@@ -72,7 +72,7 @@ end
 -- From (0.5, 0.9) the wolves (0.5, 0.3) are north and the anvil
 -- (0.6, 0.5) some 27 degrees east of north: within the nest.
 tests["arrow echo: within 30 degrees the echo nests 12 px under the quest arrow"] = function(t)
-    local c, addon = start(0.5, 0.9)
+    local c = start(0.5, 0.9)
     local q, p = c.arrows[1], c.arrows[2]
     t.eq(q.shown, true, "the quest arrow")
     t.eq(p.shown, true, "the echo")
@@ -84,7 +84,7 @@ end
 
 -- From (0.5, 0.5) the wolves are north and the anvil east: 90 degrees.
 tests["arrow echo: beyond 30 degrees the echo slides down to its slot"] = function(t)
-    local c, addon = start(0.5, 0.5)
+    local c = start(0.5, 0.5)
     local q, p = c.arrows[1], c.arrows[2]
     t.eq(p.shown, true, "the echo")
     t.eq(p.point[3], q.point[3], "straight down, same column")
