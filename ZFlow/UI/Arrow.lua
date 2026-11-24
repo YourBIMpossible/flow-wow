@@ -862,6 +862,14 @@ function Arrow.Start(k, diag, own)
             hideAll()
             return
         end
+        -- Lead section 476 (echo): each arrow's turn goes into the view, so
+        -- the echo nests within its angle of the quest arrow or keeps to
+        -- its slot. A turn not known stays nil.
+        if type(src.view) == "table" and type(src.turns) == "table" then
+            for _, key in ipairs(N.ARROW_KEYS) do
+                if type(src.view[key]) == "table" then src.view[key].turn = src.turns[key] end
+            end
+        end
         local view = N.ArrowView(src.view)
         local lines, kept = Arrow.Lines(view, src.lines, src.lost)
         -- A height the source counted itself is counted again from the
