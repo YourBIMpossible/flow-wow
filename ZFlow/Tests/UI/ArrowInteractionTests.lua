@@ -265,7 +265,7 @@ return {
         local k, c = start()
         if not has(t, c) then return end
         local q, p = c.arrows[1], c.arrows[2]
-        t.eq(p.under, false, "the profession arrow is over the quest arrow, not under it, and takes the mouse")
+        t.eq(p.under, false, "the echo in its slot below overlaps nothing, so it is not behind and takes the mouse")
         q.hover(true)
         t.ok(hasLine(q.tipLines, "Demo: north"))
         t.ok(not hasLine(q.tipLines, "Demo: east"), "the quest arrow's tooltip is the quest step's alone")

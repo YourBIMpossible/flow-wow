@@ -23,17 +23,21 @@ end
 
 local T = {}
 
-T["stacked: profession text above, quest text below, top or bottom half"] = function(t)
+-- Echo design: stacked, the echo stands below the quest arrow, so the quest
+-- text goes above the quest arrow and the profession text below the echo.
+T["stacked: quest text above, profession text below the echo, top or bottom half"] = function(t)
     local low = { arrows = { points = { quest = { "BOTTOMLEFT", "BOTTOMLEFT", 100, 100 } } } }
     for name, layout in pairs({ default = {}, ["bottom half"] = low }) do
         local v = N.ArrowView(state(layout))
         t.eq(v.stacked, true, name .. ": stacked")
         t.eq(v.prof.text.shown, true, name)
-        t.eq(v.prof.text.to, "prof", name .. ": on the needle's own frame")
-        t.eq(v.prof.text.side, "above", name .. ": the profession step above")
-        t.eq(v.prof.text.point, { "BOTTOM", "TOP", 0, 7 }, name .. ": clear of the needle")
-        t.eq(v.quest.text.side, "below", name .. ": the quest text below")
-        t.eq(v.quest.text.point, { "TOP", "BOTTOM", 0, -2 }, name .. ": the needle is over the quest arrow, not under it")
+        t.eq(v.prof.text.to, "prof", name .. ": on the echo's own frame")
+        t.eq(v.prof.text.side, "below", name .. ": the profession step below")
+        t.eq(v.prof.text.point, { "TOP", "BOTTOM", 0, -N.TEXT_GAP_BELOW }, name .. ": under the echo")
+        t.eq(v.quest.text.side, "above", name .. ": the quest text above")
+        t.eq(v.quest.text.point, { "BOTTOM", "TOP", 0, N.TEXT_GAP_ABOVE },
+            name .. ": the echo is under the quest arrow, not over it")
+        t.ok(v.prof.point[4] < v.quest.point[4], name .. ": the echo stands lower")
     end
 end
 

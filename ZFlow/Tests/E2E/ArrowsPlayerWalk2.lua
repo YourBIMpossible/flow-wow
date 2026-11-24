@@ -6,7 +6,7 @@ local _, ns = ...
 --       being kept open;
 --   (b) a craft step has a place: the anvil or forge the player crafted at
 --       is saved when the craft succeeds (outside Rotation/, and not in the
---       list the key reads), and the needle points at the nearest one on
+--       list the key reads), and the echo points at the nearest one on
 --       the map; with none known the step is in words and says what to
 --       look for.
 -- The whole add-on on a fake client; nothing of the profession is saved
@@ -162,13 +162,13 @@ tests["player walk 2b: no anvil known: the craft in words, and what to look for"
     window(c, "Blacksmithing", 50, { belt() })
     close(c)
     local p = prof(c)
-    t.eq(p.drawn.body, 0, "no needle: no place is guessed")
+    t.eq(p.drawn.body, 0, "no echo: no place is guessed")
     t.eq(p.lines[1], "Make 1 Test Belt at an anvil (Blacksmithing 50 of 75)")
     t.ok(has(said(p), "Look for an anvil"), said(p))
     t.eq(addon.problems:count(), before)
 end
 
-tests["player walk 2b: a craft that succeeds saves the anvil; from then on the needle points at it"] = function(t)
+tests["player walk 2b: a craft that succeeds saves the anvil; from then on the echo points at it"] = function(t)
     local c, addon, before = boot({ bags = { { item = BAR, count = 6 } } })
     window(c, "Blacksmithing", 50, { belt() })
     crafted(c, 901)
@@ -183,8 +183,8 @@ tests["player walk 2b: a craft that succeeds saves the anvil; from then on the n
     walk(c, 0.3, 0.5)
     local p = prof(c)
     t.eq(p.shown, true)
-    t.ok(p.drawn.body ~= 0, "the needle is drawn")
-    t.eq(p.lookIs, "needle")
+    t.ok(p.drawn.body ~= 0, "the echo is drawn")
+    t.eq(p.lookIs, "pointer", "the echo is the quest arrow's chevron")
     t.ok(has(said(p), "anvil"), said(p))
     t.ok(not has(said(p), "Look for"), "a place is known: " .. said(p))
     t.eq(addon.problems:count(), before)
@@ -201,7 +201,7 @@ tests["player walk 2b: a smelt that succeeds saves the forge; the smelt step poi
     walk(c, 0.3, 0.5)
     local p = prof(c)
     t.ok(has(said(p), "Smelt 2 Test Bar at a forge"), said(p))
-    t.ok(p.drawn.body ~= 0, "the needle points at the forge")
+    t.ok(p.drawn.body ~= 0, "the echo points at the forge")
     t.eq(addon.problems:count(), before)
 end
 

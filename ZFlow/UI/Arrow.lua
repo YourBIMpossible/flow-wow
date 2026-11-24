@@ -521,7 +521,7 @@ function Arrow.Start(k, diag, own)
     local spec = function(name, level)
         return { name = id.framePrefix .. name, size = N.ARROW_SIZE, art = N.ARROW_ART,
                  artPath = "Interface\\AddOns\\" .. id.addon .. "\\Art\\",
-                 needle = { N.NEEDLE_W, N.NEEDLE_H }, level = level,
+                 level = level,
                  halo = { N.HALO_W, N.HALO_H, N.HALO_Y }, beam = { N.BEAM_W, N.BEAM_H },
                  beamUp = { N.BeamCoords(false) }, beamDown = { N.BeamCoords(true) } }
     end

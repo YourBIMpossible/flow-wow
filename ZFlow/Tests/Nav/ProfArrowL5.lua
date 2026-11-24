@@ -29,22 +29,22 @@ local function layoutOf(saved)
         prof = { hasStep = fed() }, screenW = 1920, screenH = 1080, size = 56 })
 end
 
-tests["prof arrow L5: the profession lane is fed and stands over the quest arrow"] = function(t)
+tests["prof arrow L5: the profession lane is fed and stands under the quest arrow as its echo"] = function(t)
     t.eq(fed(), true, "the C4 lane gives a step")
     local l = layoutOf({})
     t.eq(l.stacked, true, "stacked by default")
     t.eq(l.prof.shown, true, "the profession arrow is shown")
-    t.eq(l.prof.above, true, "over the quest arrow")
-    t.eq(l.prof.behind, false, "not behind it")
+    t.eq(l.prof.echo, "slot", "the echo, in its slot (turns unknown)")
+    t.eq(l.prof.behind, false, "in its slot, clear of the quest arrow, not behind it")
     t.eq(l.prof.anchor, "screen", "on its own place")
-    t.eq(l.prof.look, "needle", "still the needle")
-    t.eq(l.prof.tint, "own", "in its own colour")
-    t.eq(l.prof.alpha, 1, "at full strength")
+    t.eq(l.prof.look, "pointer", "the quest arrow's chevron")
+    t.eq(l.prof.tint, "echo", "in the echo's purple")
+    t.eq(l.prof.alpha, N.ECHO_ALPHA, "see-through")
     t.eq(l.quest.small, false, "the quest arrow keeps its size")
     local q, p = l.quest.position, l.prof.position
     t.eq(p[3], q[3], "same column")
-    t.eq(p[4] - q[4], 56 + N.NeedleClearance(56) + N.STACK_GAP,
-        "one arrow, the needle's turning room and a gap higher: the two never overlap")
+    t.eq(q[4] - p[4], N.EchoSlot(56),
+        "one arrow and a gap lower: the slot never crosses the quest arrow")
 end
 
 tests["prof arrow L5: the first separation puts the profession arrow directly below"] = function(t)
@@ -62,15 +62,15 @@ tests["prof arrow L5: the first separation puts the profession arrow directly be
     t.eq(p[4], 904 - 56 - N.ARROW_GAP, "one arrow and a gap lower")
 end
 
-tests["prof arrow L5: restacked, it stands over the quest arrow again; a second separation keeps its place"] = function(t)
+tests["prof arrow L5: restacked, it stands under the quest arrow again; a second separation keeps its place"] = function(t)
     local saved = N.ArrowApply({}, { op = "mode", mode = "separate" }, CTX)
     saved = N.ArrowApply(saved, { op = "move", key = "prof", point = { "BOTTOMLEFT", "BOTTOMLEFT", 100, 100 } }, CTX)
     saved = N.ArrowApply(saved, { op = "restack" }, CTX)
     local l = layoutOf(saved)
     t.eq(l.stacked, true, "restacked")
-    t.eq(l.prof.above, true, "over the quest arrow again")
+    t.eq(l.prof.echo, "slot", "the quest arrow's echo again")
     t.eq(l.prof.anchor, "screen", "on its own place")
-    t.eq(l.prof.position[4] > l.quest.position[4], true, "higher than the quest arrow")
+    t.eq(l.prof.position[4] < l.quest.position[4], true, "lower than the quest arrow")
     t.eq(l.prof.shown, true, "and still fed")
     saved = N.ArrowApply(saved, { op = "mode", mode = "separate" }, CTX)
     t.eq(layoutOf(saved).prof.position[3], 100, "its own place is kept")

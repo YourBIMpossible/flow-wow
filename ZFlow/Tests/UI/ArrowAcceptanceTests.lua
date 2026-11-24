@@ -89,9 +89,11 @@ return {
         q.click("right")
         q.choose("restack")
         t.eq(layout(c).mode, "stacked")
-        t.eq(p.attached, nil, "the profession arrow has its own place, over the quest arrow")
-        t.eq(p.under, false, "not under it")
-        t.eq(p.lookIs, "needle", "drawn as the stack's profession arrow again")
+        t.eq(p.attached, nil, "the profession arrow has its own place, under the quest arrow")
+        t.eq(p.point, { STACK[1], STACK[2], STACK[3], STACK[4] - N.EchoSlot(N.ARROW_SIZE) },
+            "in the echo's slot below the quest arrow")
+        t.eq(p.under, false, "in its slot, clear of the quest arrow, not behind it")
+        t.eq(p.lookIs, "pointer", "drawn as the stack's echo again")
         t.eq(layout(c).points.quest, STACK, "the quest arrow did not move")
         t.eq(q.point, STACK)
         t.eq(k.problems:count(), 0)
@@ -127,8 +129,8 @@ return {
         t.eq(layout(c2).mode, "stacked")
         t.eq(q2.point, STACK)
         t.eq(p2.attached, nil)
-        t.eq(p2.under, false)
-        t.eq(p2.lookIs, "needle")
+        t.eq(p2.under, false, "in its slot, clear of the quest arrow, not behind it")
+        t.eq(p2.lookIs, "pointer")
         t.eq(k2.problems:count(), 0)
     end,
 
@@ -147,17 +149,19 @@ return {
         t.eq(k.problems:count(), 0)
     end,
 
-    ["arrow acceptance: the separated needle wears the quest colour meanings and stays the fainter arrow"] = function(t)
+    ["arrow acceptance: the separated echo wears the colour meanings in purple and stays the fainter arrow"] = function(t)
         local k, c, d = start()
         local ok, q, p = both(t, c)
         if not ok then return end
         apart(c, d)
         c.advance(3, 60)
-        local r, g, b = N.ArrowColor("zone", N.ARROW_DEMO_PROF or A.DEMO.profDistance)
-        t.ok(near(p.drawn.colour, { r, g, b }), "the colour the quest arrow would have at that distance")
+        local r, g, b = N.ArrowColor("zone", N.ARROW_DEMO_PROF or A.DEMO.profDistance, N.ECHO_PALETTE)
+        t.ok(near(p.drawn.colour, { r, g, b }), "the echo purple for that distance")
+        local qr, qg, qb = N.ArrowColor("zone", N.ARROW_DEMO_PROF or A.DEMO.profDistance)
+        t.ok(not near(p.drawn.colour, { qr, qg, qb }), "not the quest arrow's colour")
         t.eq(q.faded, 1, "the quest arrow at full opacity")
         t.eq(p.faded, N.PROF_HOLDER_ALPHA)
-        t.ok(p.faded < q.faded, "the needle is the fainter one")
+        t.ok(p.faded < q.faded, "the echo is the fainter one")
         t.eq(k.problems:count(), 0)
     end,
 }

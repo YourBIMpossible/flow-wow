@@ -6,8 +6,8 @@ local N = ns.Nav
 local W, H = 1000, 800
 -- The default point { "TOP", "TOP", 0, -120 } on this screen: left 472, bottom 624.
 local STACK_LEFT, STACK_BOTTOM = 472, 624
--- How far the profession arrow stands over the quest arrow in the stack.
-local RISE = 56 + N.NeedleClearance(56) + N.STACK_GAP
+-- How far the echo's slot stands under the quest arrow in the stack.
+local SLOT = N.EchoSlot(56)
 
 local function state(layout, over)
     local s = { layout = layout, gate = "open", screenW = W, screenH = H,
@@ -65,9 +65,9 @@ local function separated()
 end
 
 return {
-    -- Two arrows (zflow-prof-feed): the profession arrow stands over the
-    -- quest arrow, each at full size and strength, never one on the other.
-    ["O1 stacked look: the profession arrow over the quest arrow, both at full strength"] = function(t)
+    -- Two arrows (echo design): the profession arrow is the quest arrow's
+    -- echo, behind it and below it; the quest arrow keeps full size and strength.
+    ["O1 stacked look: the profession arrow is the quest arrow's echo, under it; the quest arrow at full strength"] = function(t)
         local L = N.ArrowLayout(state(nil))
         t.eq(L.stacked, true, "stacked is the default")
         t.eq(L.quest.shown, true, "quest shown")
@@ -76,19 +76,21 @@ return {
         t.eq(L.quest.small, false, "quest not small")
         t.eq(L.quest.look, "pointer", "quest look")
         t.eq(L.prof.shown, true, "prof shown")
-        t.eq(L.prof.alpha, 1, "prof at full strength")
+        t.eq(L.prof.alpha, N.ECHO_ALPHA, "prof see-through as the echo")
         t.eq(L.prof.scale, 1, "prof scale")
-        t.eq(L.prof.look, "needle", "prof is the needle")
+        t.eq(L.prof.look, "pointer", "prof is the quest arrow's chevron")
         t.eq(L.prof.anchor, "screen", "the profession arrow has its own place")
-        t.eq(L.prof.behind, false, "not behind the quest arrow")
-        t.eq(L.prof.above, true, "over the quest arrow")
-        t.eq(L.prof.tint, "own", "stacked needle keeps its own colour")
+        t.eq(L.prof.behind, false, "in its slot, clear of the quest arrow, not behind it")
+        t.eq(L.prof.above, nil, "never over the quest arrow")
+        t.eq(L.prof.echo, "slot", "turns unknown: in its slot")
+        t.eq(L.prof.tint, "echo", "stacked echo in its purple")
         at(t, L.quest.position, STACK_LEFT, STACK_BOTTOM, "quest at the default place")
-        at(t, L.prof.position, STACK_LEFT, STACK_BOTTOM + RISE, "the profession arrow over it")
-        t.ok(RISE >= 56 + N.NeedleClearance(56), "the needle's whole turning circle is clear of the quest arrow")
-        t.eq(N.ON_NEEDLE_ALPHA, 0.7, "constant alpha"); t.eq(N.ON_NEEDLE_SCALE, 0.8, "constant scale")
+        at(t, L.prof.position, STACK_LEFT, STACK_BOTTOM - SLOT, "the echo under it")
+        t.ok(SLOT >= 56, "the slot is clear of the quest arrow")
+        t.eq(N.ECHO_ALPHA, 0.6, "constant echo alpha"); t.eq(N.ECHO_OFFSET, 12, "constant nest offset")
+        near(t, N.ECHO_NEST, math.rad(30), "constant nest angle")
         t.eq(N.PROF_HOLDER_ALPHA, 0.85, "constant holder alpha")
-        t.eq(N.NEEDLE_W, 25.6, "needle width"); t.eq(N.NEEDLE_H, 109.1, "needle height")
+        t.eq(N.NEEDLE_W, nil, "no needle any more"); t.eq(N.NeedleClearance, nil, "no needle clearance")
     end,
 
     ["stack of two: one arrow stands where the single arrow stands; text room keeps both on the screen"] = function(t)
@@ -97,33 +99,44 @@ return {
         local only = N.ArrowLayout(state(nil, { quest = { hasStep = false } }))
         at(t, only.prof.position, STACK_LEFT, STACK_BOTTOM, "profession alone: the stack's place")
         t.eq(only.prof.look, "pointer", "alone it is drawn as the one arrow")
-        -- Only its text (mode off): its frame is on the quest arrow's place.
-        local bare = N.ArrowLayout(state(nil, { prof = { hasStep = true, mode = "off" } }))
-        at(t, bare.quest.position, STACK_LEFT, STACK_BOTTOM, "bare: quest stays")
-        at(t, bare.prof.position, STACK_LEFT, STACK_BOTTOM, "bare: the text frame on the quest arrow's place")
-        -- N.ArrowStack on its own: two points, the second higher by the rise.
-        local q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 300 }, 56, W, H, 20, 30, true)
-        at(t, q, 300, 300, "room on both sides: not moved"); at(t, p, 300, 300 + RISE, "prof over it")
-        -- Quest text would leave the bottom: the stack goes up, as one.
-        q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 10 }, 56, W, H, 20, 30, true)
-        at(t, q, 300, 30, "up by what the quest text needs"); at(t, p, 300, 30 + RISE, "the profession arrow with it")
-        -- Profession text would leave the top: the stack goes down.
-        q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, H - 56 }, 56, W, H, 20, 30, true)
-        at(t, p, 300, H - 56 - 20, "its text ends at the top edge"); at(t, q, 300, H - 56 - 20 - RISE, "the quest arrow under it")
-        -- Screen size unknown: nothing is moved, only the rise.
-        q, p = N.ArrowStack({ "CENTER", "CENTER", 0, 0 }, 56, nil, nil, 20, 30, true)
+        -- Not nested (turns unknown): its frame is in the slot, under the quest arrow.
+        local bare = N.ArrowLayout(state(nil, { prof = { hasStep = true, nest = false } }))
+        at(t, bare.quest.position, STACK_LEFT, STACK_BOTTOM, "slot: quest stays")
+        at(t, bare.prof.position, STACK_LEFT, STACK_BOTTOM - SLOT, "slot: the frame under the quest arrow")
+        local nested = N.ArrowLayout(state(nil, { prof = { hasStep = true, nest = true } }))
+        t.eq(nested.prof.echo, "nest", "nested echo")
+        at(t, nested.quest.position, STACK_LEFT, STACK_BOTTOM, "nest: quest stays, the slot's room kept")
+        at(t, nested.prof.position, STACK_LEFT, STACK_BOTTOM - N.ECHO_OFFSET, "nest: just under the quest arrow")
+        -- N.ArrowStack on its own: two points, the second lower by the slot.
+        local q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 300 }, 56, W, H, 20, 30, false)
+        at(t, q, 300, 300, "room on both sides: not moved"); at(t, p, 300, 300 - SLOT, "prof under it")
+        q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 300 }, 56, W, H, 20, 30, true)
+        at(t, q, 300, 300, "nest: not moved"); at(t, p, 300, 300 - N.ECHO_OFFSET, "nest: the offset under it")
+        -- Echo text would leave the bottom: the pair goes up, as one.
+        q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 10 }, 56, W, H, 20, 30, false)
+        at(t, p, 300, 30, "the echo's text ends at the bottom edge"); at(t, q, 300, 30 + SLOT, "the quest arrow with it")
+        q = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 10 }, 56, W, H, 20, 30, true)
+        at(t, q, 300, 30 + SLOT, "nested too: the slot's room is kept, so the quest arrow does not jump")
+        -- Quest text would leave the top: the pair goes down.
+        q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, H - 56 }, 56, W, H, 20, 30, false)
+        at(t, q, 300, H - 56 - 20, "its text ends at the top edge"); at(t, p, 300, H - 56 - 20 - SLOT, "the echo under it")
+        -- Screen size unknown: nothing is moved, only the drop.
+        q, p = N.ArrowStack({ "CENTER", "CENTER", 0, 0 }, 56, nil, nil, 20, 30, false)
         t.eq(q, { "CENTER", "CENTER", 0, 0 }, "unknown screen: quest as given")
-        t.eq(p, { "CENTER", "CENTER", 0, RISE }, "unknown screen: prof over it")
+        t.eq(p, { "CENTER", "CENTER", 0, -SLOT }, "unknown screen: prof under it")
+        t.eq(N.EchoSlot(56), 56 + N.ARROW_GAP, "the slot: one arrow and a gap")
     end,
 
-    ["O1 quest arrow is full size when no needle is under it"] = function(t)
+    ["O1 quest arrow is full size with or without the echo"] = function(t)
         local L = N.ArrowLayout(state(nil, { prof = { hasStep = false } }))
         t.eq(L.quest.alpha, 1, "alpha"); t.eq(L.quest.scale, 1, "scale"); t.eq(L.quest.small, false, "small")
         t.eq(L.prof.shown, false, "prof hidden")
         L = N.ArrowLayout(state(nil, { prof = { hasStep = true, mode = "text" } }))
         t.eq(L.quest.alpha, 1, "text-only profession lane leaves the quest arrow alone")
         L = N.ArrowLayout(state({ arrows = { hidden = { prof = true } } }))
-        t.eq(L.quest.scale, 1, "hidden needle leaves the quest arrow alone")
+        t.eq(L.quest.scale, 1, "hidden echo leaves the quest arrow alone")
+        L = N.ArrowLayout(state(nil))
+        t.eq(L.quest.scale, 1, "the echo never shrinks the quest arrow"); t.eq(L.quest.alpha, 1, "nor fades it")
     end,
 
     ["O1 stacked with no quest step: profession step takes the stack's place"] = function(t)
@@ -131,7 +144,8 @@ return {
         t.eq(L.quest.shown, false, "quest hidden")
         t.eq(L.prof.shown, true, "prof shown")
         t.eq(L.prof.look, "pointer", "as a pointer"); t.eq(L.prof.anchor, "screen", "on the screen")
-        t.eq(L.prof.tint, "quest", "quest colour meanings"); t.eq(L.prof.alpha, 0.85, "alpha")
+        t.eq(L.prof.tint, "echo", "echo purple meanings"); t.eq(L.prof.alpha, 0.85, "alpha")
+        t.eq(L.prof.echo, nil, "alone: not an echo"); t.eq(L.prof.behind, false, "nothing to stand behind")
         at(t, L.prof.position, STACK_LEFT, STACK_BOTTOM, "stack place")
     end,
 
@@ -205,7 +219,7 @@ return {
         local s = N.ArrowApply(nil, { op = "move", key = "quest", point = { "BOTTOMLEFT", "BOTTOMLEFT", 300, 300 } }, CTX)
         local L = N.ArrowLayout(state(s))
         t.eq(L.stacked, true, "still stacked")
-        at(t, L.quest.position, 300, 300, "stack moved"); at(t, L.prof.position, 300, 300 + RISE, "the profession arrow went with it")
+        at(t, L.quest.position, 300, 300, "stack moved"); at(t, L.prof.position, 300, 300 - SLOT, "the profession arrow went with it")
         s = N.ArrowApply(s, { op = "move", key = "prof", point = { "BOTTOMLEFT", "BOTTOMLEFT", 600, 100 } }, CTX)
         L = N.ArrowLayout(state(s))
         t.eq(L.stacked, false, "now separate"); at(t, L.prof.position, 600, 100, "prof own place")
@@ -260,9 +274,16 @@ return {
             point = { "BOTTOMLEFT", "BOTTOMLEFT", STACK_LEFT + 10, STACK_BOTTOM - 64 + 10 } }, CTX)
         t.eq(N.ArrowLayout(state(q)).stacked, true, "quest dropped on prof")
         -- While stacked, dropping the quest arrow anywhere just moves the stack.
-        local mv = N.ArrowApply(nil, { op = "drop", key = "quest", point = { "BOTTOMLEFT", "BOTTOMLEFT", 50, 50 } }, CTX)
+        local mv = N.ArrowApply(nil, { op = "drop", key = "quest", point = { "BOTTOMLEFT", "BOTTOMLEFT", 50, 100 } }, CTX)
         L = N.ArrowLayout(state(mv))
-        t.eq(L.stacked, true, "stack stays a stack"); at(t, L.quest.position, 50, 50, "stack moved")
+        t.eq(L.stacked, true, "stack stays a stack"); at(t, L.quest.position, 50, 100, "stack moved")
+        -- The profession arrow dropped near its slot under the quest arrow restacks too.
+        local sl = N.ArrowApply(s, { op = "drop", key = "prof",
+            point = { "BOTTOMLEFT", "BOTTOMLEFT", STACK_LEFT + 10, STACK_BOTTOM - SLOT + 10 } }, CTX)
+        sameLayout(t, N.ArrowLayout(state(sl)), want, "prof dropped on its slot")
+        local far = N.ArrowApply(s, { op = "drop", key = "prof",
+            point = { "BOTTOMLEFT", "BOTTOMLEFT", STACK_LEFT, STACK_BOTTOM - SLOT - 40 } }, CTX)
+        t.eq(N.ArrowLayout(state(far)).stacked, false, "40 px off the slot stays separate")
         t.eq(N.StackSnap(39, 0), true, "39 snaps"); t.eq(N.StackSnap(40, 0), false, "40 does not")
         t.eq(N.StackSnap(30, 30), false, "diagonal 42 does not"); t.eq(N.StackSnap(5, 5, 8), true, "own snap")
     end,
@@ -280,9 +301,9 @@ return {
         t.eq(r.arrows.points, nil, "no saved places"); t.eq(r.arrows.mode, nil, "no saved mode")
     end,
 
-    ["O7 separated profession arrow wears the quest arrow's colour meanings"] = function(t)
+    ["O7 separated profession arrow wears the echo's purple colour meanings"] = function(t)
         local L = N.ArrowLayout(state(separated()))
-        t.eq(L.prof.tint, "quest", "tint"); t.eq(L.prof.pinTint, nil, "the layout has no pinTint field")
+        t.eq(L.prof.tint, "echo", "tint"); t.eq(L.prof.pinTint, nil, "the layout has no pinTint field")
         -- Neither entry has a field for map pins or paths, stacked or
         -- separated: the layout says nothing about them.
         for name, layout in pairs({ separated = L, stacked = N.ArrowLayout(state(nil)) }) do
@@ -297,27 +318,32 @@ return {
             end
         end
         local own = { 0.9, 0.1, 0.9 }
-        local P = N.ARROW_PALETTE.standard
+        local E = N.ECHO_PALETTE
         local r, g, b, a = N.ArrowPaint(L.prof, "zone", 40, nil, own)
-        colour(t, r, g, b, P.near, "green at 40 yd, not the activity's colour"); t.eq(a, 0.85, "at 0.85")
-        r, g, b = N.ArrowPaint(L.prof, "zone", 600, nil, own); colour(t, r, g, b, P.far, "orange at 600 yd")
-        r, g, b = N.ArrowPaint(L.prof, "away", 100, nil, own); colour(t, r, g, b, P.away, "grey away")
-        r, g, b = N.ArrowPaint(L.prof, "here", 0, nil, own); colour(t, r, g, b, P.here, "blue inside")
+        colour(t, r, g, b, E.near, "bright purple at 40 yd, not the activity's colour"); t.eq(a, 0.85, "at 0.85")
+        r, g, b = N.ArrowPaint(L.prof, "zone", 600, nil, own); colour(t, r, g, b, E.far, "dim purple at 600 yd")
+        r, g, b = N.ArrowPaint(L.prof, "away", 100, nil, own); colour(t, r, g, b, E.away, "greyed away")
+        r, g, b = N.ArrowPaint(L.prof, "here", 0, nil, own); colour(t, r, g, b, E.here, "lighter step inside")
         local qr, qg, qb, qa = N.ArrowPaint(L.quest, "zone", 250, nil, own)
+        local er, eg, eb = N.ArrowColor("zone", 250, E)
         r, g, b = N.ArrowPaint(L.prof, "zone", 250, nil, own)
-        colour(t, r, g, b, { qr, qg, qb }, "same colour as the quest arrow would be"); t.eq(qa, 1, "quest at full opacity")
-        -- Stacked, the needle keeps its own colour.
+        colour(t, r, g, b, { er, eg, eb }, "the same far-to-near blend, in purple"); t.eq(qa, 1, "quest at full opacity")
+        t.ok(r ~= qr or g ~= qg or b ~= qb, "never the quest arrow's colour")
+        local cb = N.ARROW_PALETTE.colourBlind
+        r, g, b = N.ArrowPaint(L.prof, "zone", 40, cb, own)
+        colour(t, r, g, b, E.near, "whatever palette the quest arrow uses")
+        -- Stacked, the echo wears the same purple, see-through.
         local S = N.ArrowLayout(state(nil))
-        t.eq(S.prof.tint, "own", "stacked tint")
+        t.eq(S.prof.tint, "echo", "stacked tint")
         r, g, b, a = N.ArrowPaint(S.prof, "zone", 40, nil, own)
-        colour(t, r, g, b, own, "stacked needle own colour"); t.eq(a, 1, "stacked needle at full strength")
+        colour(t, r, g, b, E.near, "stacked echo purple"); t.eq(a, N.ECHO_ALPHA, "stacked echo see-through")
     end,
 
     ["O8 separated profession arrow stays faint and secondary"] = function(t)
         local L = N.ArrowLayout(state(separated()))
         t.eq(L.prof.faint, true, "faint"); t.eq(L.prof.alpha, 0.85, "alpha 0.85")
         t.ok(L.prof.alpha < L.quest.alpha, "lower opacity than the quest arrow")
-        t.eq(L.prof.look, "needle", "still the needle"); t.eq(L.prof.emphasis, "secondary", "secondary")
+        t.eq(L.prof.look, "pointer", "the echo's chevron"); t.eq(L.prof.emphasis, "secondary", "secondary")
         t.eq(L.prof.scale, 1, "scale"); t.eq(L.prof.behind, false, "not behind anything")
         t.eq(L.quest.faint, false, "quest not faint"); t.eq(L.quest.emphasis, "primary", "quest primary")
     end,
@@ -380,14 +406,17 @@ return {
         at(t, L.quest.position, STACK_LEFT, STACK_BOTTOM, "quest default"); at(t, L.prof.position, 20, 30, "prof from saved")
         L = N.ArrowLayout(state({ arrows = { points = { prof = { "BOTTOMLEFT", "BOTTOMLEFT", 20, 30 } } } }))
         t.eq(L.stacked, true, "a saved place without a mode is still stacked")
-        at(t, L.prof.position, STACK_LEFT, STACK_BOTTOM + RISE, "and stands with the stack")
-        -- At the very top the stack of two is moved down, as one, so the
-        -- profession arrow stays on the screen.
+        at(t, L.prof.position, STACK_LEFT, STACK_BOTTOM - SLOT, "and stands with the stack")
+        -- At the very bottom the pair is moved up, as one, so the echo's
+        -- slot stays on the screen; at the very top nothing needs moving.
+        L = N.ArrowLayout(state({ arrows = { points = { quest = { "BOTTOM" } } } }))
+        at(t, L.quest.position, 472, SLOT, "anchor only: relative anchor and offsets default")
+        at(t, L.prof.position, 472, 0, "the echo at the bottom edge")
+        L = N.ArrowLayout(state({ arrows = { points = { quest = { "BOTTOM", nil, 10 } } } }))
+        at(t, L.quest.position, 482, SLOT, "x only")
         L = N.ArrowLayout(state({ arrows = { points = { quest = { "TOP" } } } }))
-        at(t, L.quest.position, 472, 744 - RISE, "anchor only: relative anchor and offsets default")
-        at(t, L.prof.position, 472, 744, "the profession arrow at the top edge")
-        L = N.ArrowLayout(state({ arrows = { points = { quest = { "TOP", nil, 10 } } } }))
-        at(t, L.quest.position, 482, 744 - RISE, "x only")
+        at(t, L.quest.position, 472, 744, "at the top: the quest arrow stays at the edge")
+        at(t, L.prof.position, 472, 744 - SLOT, "the echo under it")
         L = N.ArrowLayout(state({ arrows = { points = { quest = { "TOP" } } } }, { prof = { hasStep = false } }))
         at(t, L.quest.position, 472, 744, "one arrow: where the single arrow stands")
         L = N.ArrowLayout(state({ arrows = { hidden = { prof = true } } }))

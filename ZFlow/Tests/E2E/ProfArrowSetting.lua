@@ -41,17 +41,17 @@ local function start(account)
     return c, addon
 end
 
--- What the arrows show: is a profession needle up, and is any line about
+-- What the arrows show: is a profession echo up, and is any line about
 -- the trainer said on any arrow.
 local function seen(c)
-    local needle, said = false, false
+    local echo, said = false, false
     for i, h in ipairs(c.arrows or {}) do
-        if i > 1 and h.shown then needle = true end
+        if i > 1 and h.shown then echo = true end
         for _, line in ipairs(type(h.lines) == "table" and h.lines or {}) do
             if type(line) == "string" and line:find("Mining trainer", 1, true) then said = true end
         end
     end
-    return needle, said
+    return echo, said
 end
 
 local function imported(nav)
@@ -64,8 +64,8 @@ tests["prof arrow: imported nav.profArrow off gives no profession step"] = funct
     t.eq(account.settings.nav.profArrow, false, "the import lands the choice in the account settings")
     local c, addon = start(account)
     t.eq(addon.settings:get(SETTING), false, "the add-on reads the imported choice")
-    local needle, said = seen(c)
-    t.eq(needle, false, "no profession needle")
+    local echo, said = seen(c)
+    t.eq(echo, false, "no profession echo")
     t.eq(said, false, "no trainer line on any arrow")
     t.eq(c.arrows[1] and c.arrows[1].shown, true, "the quest arrow is still shown")
 end
@@ -74,8 +74,8 @@ end
 tests["prof arrow: imported nav.profArrow on, or no import, keeps the profession step"] = function(t)
     for name, account in pairs({ ["imported on"] = imported({ profArrow = true }), ["no import"] = {} }) do
         local c = start(account)
-        local needle, said = seen(c)
-        t.eq(needle, true, name .. ": the profession needle is shown")
+        local echo, said = seen(c)
+        t.eq(echo, true, name .. ": the profession echo is shown")
         t.eq(said, true, name .. ": the trainer is said")
     end
 end
@@ -99,15 +99,15 @@ end
 
 tests["prof arrow: turned off during play, the profession step goes; back on, it returns"] = function(t)
     local c, addon = start({})
-    t.eq(select(1, seen(c)), true, "on: the needle is shown")
+    t.eq(select(1, seen(c)), true, "on: the echo is shown")
     addon.settings:set(SETTING, false)
     c.advance(2, 4)
-    local needle, said = seen(c)
-    t.eq(needle, false, "off: no needle")
+    local echo, said = seen(c)
+    t.eq(echo, false, "off: no echo")
     t.eq(said, false, "off: no trainer line")
     addon.settings:set(SETTING, true)
     c.advance(2, 4)
-    t.eq(select(1, seen(c)), true, "on again: the needle is back")
+    t.eq(select(1, seen(c)), true, "on again: the echo is back")
 end
 
 return tests

@@ -7,11 +7,11 @@ local W, H = 1000, 800
 -- The default point { "TOP", "TOP", 0, -120 } on this screen: left 472, bottom 624.
 local STACK_LEFT, STACK_BOTTOM = 472, 624
 local SEPARATE = { arrows = { mode = "separate" } }
--- How far the profession arrow stands over the quest arrow in the stack.
-local RISE = 56 + N.NeedleClearance(56) + N.STACK_GAP
+-- How far the echo's slot stands under the quest arrow in the stack.
+local SLOT = N.EchoSlot(56)
 local CTX = { screenW = W, screenH = H }
 
--- A state where the needle shows under a pointing quest arrow.
+-- A state where the echo shows with a pointing quest arrow (turns unknown: slot).
 local function state(over, questOver, profOver)
     local s = {
         gate = "open", screenW = W, screenH = H, facingKnown = true,
@@ -50,26 +50,53 @@ end
 
 local T = {}
 
-T["stacked: both arrows at full size and strength, the profession arrow over the quest arrow"] = function(t)
+local function echoColour(d)
+    local st = N.ArrowState({ cont = 1, zone = 10 }, { cont = 1, zone = 10 }, false)
+    return N.ArrowColor(st, d, N.ECHO_PALETTE)
+end
+
+T["stacked: the quest arrow at full size and strength, the profession arrow its echo below"] = function(t)
     local v = N.ArrowView(state())
     t.eq(v.stacked, true, "stacked")
     t.eq(v.quest.shown, true, "quest shown")
-    full(t, v.quest, "quest under the profession arrow")
+    full(t, v.quest, "quest over its echo")
     t.eq(v.quest.mode, "arrow", "quest points")
-    t.eq(v.prof.shown, true, "needle shown")
-    t.eq(v.prof.look, "needle", "needle look")
-    t.eq(v.prof.mode, "arrow", "needle points")
-    t.eq(v.prof.behind, false, "not behind the quest arrow")
-    t.eq(v.prof.above, true, "over it")
+    t.eq(v.prof.shown, true, "echo shown")
+    t.eq(v.prof.look, "pointer", "the quest arrow's chevron")
+    t.eq(v.prof.mode, "arrow", "echo points")
+    t.eq(v.prof.behind, false, "in its slot, clear of the quest arrow, not behind it")
+    t.eq(v.prof.above, nil, "never over it")
+    t.eq(v.prof.echo, "slot", "turns unknown: in its slot")
     t.eq(v.prof.anchor, "screen", "on its own place")
-    t.eq(v.prof.scale, 1, "needle scale")
-    t.eq(v.prof.alpha, 1, "needle alpha")
-    colour(t, v.prof.colour, 0.2, 0.2, 0.2, "needle keeps its own colour stacked")
-    local l, b = edge(v.quest.point)
-    t.eq(l, STACK_LEFT, "left"); t.eq(b, STACK_BOTTOM, "bottom")
+    t.eq(v.prof.scale, 1, "echo scale")
+    t.eq(v.prof.alpha, N.ECHO_ALPHA, "echo see-through")
+    local r, g, b = echoColour(200)
+    colour(t, v.prof.colour, r, g, b, "echo purple stacked, not its own colour")
+    local l, bt = edge(v.quest.point)
+    t.eq(l, STACK_LEFT, "left"); t.eq(bt, STACK_BOTTOM, "bottom")
+    local pl, pb = edge(v.prof.point)
+    t.eq(pl, STACK_LEFT, "echo column"); t.eq(pb, STACK_BOTTOM - SLOT, "echo in its slot below")
 end
 
-T["stacked: quest arrow is full size and alpha with or without a pointing needle"] = function(t)
+T["stacked: the echo nests within 30 degrees of the quest bearing, else slides to its slot"] = function(t)
+    local nest = N.ArrowView(state(nil, { turn = 1 }, { turn = 1 + math.rad(20) }))
+    t.eq(nest.prof.echo, "nest", "20 degrees apart: nested")
+    local _, qb = edge(nest.quest.point)
+    local _, pb = edge(nest.prof.point)
+    t.eq(qb, STACK_BOTTOM, "the quest arrow does not move")
+    t.eq(pb, qb - N.ECHO_OFFSET, "nested just under the quest arrow")
+    full(t, nest.quest, "nested: quest full")
+    local wide = N.ArrowView(state(nil, { turn = 1 }, { turn = 1 + math.rad(60) }))
+    t.eq(wide.prof.echo, "slot", "60 degrees apart: in its slot")
+    _, qb = edge(wide.quest.point)
+    _, pb = edge(wide.prof.point)
+    t.eq(qb, STACK_BOTTOM, "the quest arrow still does not move")
+    t.eq(pb, qb - SLOT, "slid straight down to the slot")
+    t.eq(N.ArrowView(state(nil, { turn = 1 }, nil)).prof.echo, "slot", "one turn unknown: slot")
+    t.eq(N.ArrowView(state(nil, { turn = 1 }, { turn = 1, here = true })).prof.echo, "slot", "ring: slot")
+end
+
+T["stacked: quest arrow is full size and alpha with or without a pointing echo"] = function(t)
     local cases = {
         { "no profession step", state(nil, nil, { hasStep = false }) },
         { "profession setting off", state(nil, nil, { on = false }) },
@@ -83,20 +110,21 @@ T["stacked: quest arrow is full size and alpha with or without a pointing needle
         local v = N.ArrowView(c[2])
         t.eq(v.quest.shown, true, c[1] .. ": quest shown")
         full(t, v.quest, c[1])
-        t.ok(not (v.prof.shown and v.prof.mode == "arrow"), c[1] .. ": no pointing needle")
+        t.ok(not (v.prof.shown and v.prof.mode == "arrow"), c[1] .. ": no pointing echo")
     end
-    -- Exactly 24 yd is no longer "on the point": the needle points, and
+    -- Exactly 24 yd is no longer "on the point": the echo points, and
     -- the quest arrow is as it was.
     local at24 = N.ArrowView(state(nil, nil, { distance = 24 }))
     full(t, at24.quest, "24 yd from the profession step")
-    t.eq(at24.prof.mode, "arrow", "24 yd: the needle points")
+    t.eq(at24.prof.mode, "arrow", "24 yd: the echo points")
+    full(t, N.ArrowView(state()).quest, "with a pointing echo")
     -- On the main step's point the profession arrow stays.
     local stop = N.ArrowView(state(nil, { distance = 10 }))
     full(t, stop.quest, "on the main step's point")
     t.ok(stop.prof.shown and stop.prof.mode == "arrow", "on the main step's point: the profession arrow stays")
 end
 
-T["NV1 corpse arrow is full size and alpha even if the needle was showing"] = function(t)
+T["NV1 corpse arrow is full size and alpha even if the echo was showing"] = function(t)
     local live = N.ArrowView(state())
     full(t, live.quest, "before dying")
     local dead = N.ArrowView(state({ gate = "corpse" }))
@@ -104,7 +132,7 @@ T["NV1 corpse arrow is full size and alpha even if the needle was showing"] = fu
     t.eq(dead.quest.mode, "corpse", "corpse mode")
     full(t, dead.quest, "corpse arrow")
     colour(t, dead.quest.colour, 1, 0.2, 0.2, "corpse red")
-    t.eq(dead.prof.shown, false, "no needle while dead")
+    t.eq(dead.prof.shown, false, "no echo while dead")
     -- Same answer whatever was drawn before: nothing is remembered.
     local again = N.ArrowView(state({ gate = "corpse" }))
     t.eq(again.quest.scale, dead.quest.scale, "repeat scale")
@@ -114,18 +142,18 @@ T["NV1 corpse arrow is full size and alpha even if the needle was showing"] = fu
 end
 
 T["NV2 arrived ring is full size and alpha inside the area but off the point"] = function(t)
-    -- Inside the main step's area, 80 yd from its own point: the needle still
+    -- Inside the main step's area, 80 yd from its own point: the echo still
     -- points, the ring is not shrunk.
     local v = N.ArrowView(state(nil, { here = true, distance = 80 }))
     t.eq(v.quest.mode, "ring", "arrived ring")
     full(t, v.quest, "ring off the point")
-    t.eq(v.prof.shown, true, "needle still shown")
-    t.eq(v.prof.mode, "arrow", "needle still points")
-    t.eq(v.prof.alpha, 1, "needle alpha")
+    t.eq(v.prof.shown, true, "echo still shown")
+    t.eq(v.prof.mode, "arrow", "echo still points")
+    t.eq(v.prof.alpha, N.ECHO_ALPHA, "echo alpha")
     local th = N.ARROW_PALETTE.standard.here
     colour(t, v.quest.colour, th[1], th[2], th[3], "ring is the in-area colour")
-    -- On the point: ring, full, and the profession arrow stays (it stands
-    -- over the quest arrow, so a quest stop does not switch it off).
+    -- On the point: ring, full, and the profession arrow stays (it has its
+    -- own place with the quest arrow, so a quest stop does not switch it off).
     local on = N.ArrowView(state(nil, { here = true, distance = 5 }))
     t.eq(on.quest.mode, "ring", "ring on the point")
     full(t, on.quest, "ring on the point")
@@ -138,12 +166,11 @@ T["NV3 travel icon: scale and alpha are a pair, never scale 1 with alpha 0.7"] =
     t.eq(with.quest.beside, true, "quest arrow stands beside the icon")
     t.eq(with.quest.scale, 0.5, "beside the icon: 0.5")
     t.eq(with.quest.alpha, 1, "beside the icon: alpha 1")
-    -- Icon gone again: back to full, both values, with the profession
-    -- arrow over it.
+    -- Icon gone again: back to full, both values, with the echo under it.
     local after = N.ArrowView(state(nil, { travel = false }))
-    full(t, after.quest, "icon gone, profession arrow over it")
-    -- Icon gone and needle gone: back to full, both values.
-    full(t, N.ArrowView(state(nil, { travel = false }, { hasStep = false })).quest, "icon gone, no needle")
+    full(t, after.quest, "icon gone, echo under it")
+    -- Icon gone and echo gone: back to full, both values.
+    full(t, N.ArrowView(state(nil, { travel = false }, { hasStep = false })).quest, "icon gone, no echo")
     -- No travel icon on the corpse arrow or the ring.
     local ring = N.ArrowView(state(nil, { travel = true, here = true }))
     t.eq(ring.quest.beside, false, "ring: not beside")
@@ -166,10 +193,8 @@ T["scale and alpha only ever take an allowed pair, over every combination"] = fu
                                         { here = qHere, distance = qd, travel = travel },
                                         { hasStep = pStep, here = pHere, bearingKnown = can }))
                                     local s, a = v.quest.scale, v.quest.alpha
-                                    local needle = v.stacked and v.prof.shown and v.prof.mode == "arrow"
-                                        and v.prof.anchor == "quest"
+                                    -- The echo never shrinks or fades the quest arrow.
                                     local ok = (s == 1 and a == 1) or (s == 0.5 and a == 1 and v.quest.beside)
-                                        or (s == 0.8 and a == 0.7 and needle and v.quest.mode == "arrow")
                                     n = n + 1
                                     if not ok then
                                         t.ok(false, string.format("bad pair %s/%s at %s %s here=%s d=%s travel=%s",
@@ -189,7 +214,7 @@ T["scale and alpha only ever take an allowed pair, over every combination"] = fu
     t.eq(n, 512, "combinations checked")
 end
 
-T["separated: quest arrow always full, profession arrow faint with quest colour meanings"] = function(t)
+T["separated: quest arrow always full, profession arrow faint with the echo's purple meanings"] = function(t)
     local v = N.ArrowView(state({ layout = SEPARATE }))
     t.eq(v.stacked, false, "separated")
     full(t, v.quest, "separated quest arrow")
@@ -198,20 +223,21 @@ T["separated: quest arrow always full, profession arrow faint with quest colour 
     t.eq(v.prof.behind, false, "not behind")
     t.eq(v.prof.scale, 1, "full scale")
     t.eq(v.prof.alpha, 0.85, "lower opacity")
+    t.eq(v.prof.look, "pointer", "the echo's chevron"); t.eq(v.prof.echo, nil, "separated: not an echo")
     -- Directly below the quest arrow: 56 + 8 lower.
     local l, b = edge(v.prof.point)
     t.eq(l, STACK_LEFT, "left"); t.eq(b, STACK_BOTTOM - 64, "bottom")
-    -- Quest colour meanings at every state, never its own colour.
-    local th = N.ARROW_PALETTE.standard
+    -- Echo purple meanings at every state, never its own colour.
+    local th = N.ECHO_PALETTE
     for _, d in ipairs({ 40, 320, 600, 2000 }) do
-        local r, g, bl = N.ArrowColor("zone", d)
+        local r, g, bl = echoColour(d)
         colour(t, N.ArrowView(state({ layout = SEPARATE }, nil, { distance = d })).prof.colour, r, g, bl, "at " .. d)
     end
     local away = N.ArrowView(state({ layout = SEPARATE }, nil, { target = { cont = 1, zone = 11 } }))
-    colour(t, away.prof.colour, th.away[1], th.away[2], th.away[3], "another zone: grey")
-    t.eq(away.prof.alpha, 0.85, "grey at lower opacity")
+    colour(t, away.prof.colour, th.away[1], th.away[2], th.away[3], "another zone: greyed purple")
+    t.eq(away.prof.alpha, 0.85, "greyed at lower opacity")
     local here = N.ArrowView(state({ layout = SEPARATE }, nil, { here = true }))
-    colour(t, here.prof.colour, th.here[1], th.here[2], th.here[3], "in the area: blue")
+    colour(t, here.prof.colour, th.here[1], th.here[2], th.here[3], "in the area: the lighter step")
     t.eq(here.prof.mode, "ring", "ring at its step")
     t.eq(here.prof.alpha, 0.35, "ring fainter still")
     -- The main step's point does not switch a separated profession arrow off.
@@ -283,29 +309,29 @@ T["reset returns the default stacked view; restack returns the stacked view"] = 
     local wanted = N.ArrowView(state({ layout = { arrows = { points = {
         quest = { "BOTTOMLEFT", "BOTTOMLEFT", 100, 100 } } } } }))
     t.eq(restacked, wanted, "restack equals the stacked view at the quest arrow's place")
-    full(t, restacked.quest, "restacked quest under the profession arrow")
+    full(t, restacked.quest, "restacked quest over its echo")
     t.eq(restacked.prof.anchor, "screen", "the profession arrow on its own place")
-    t.eq(restacked.prof.above, true, "over the quest arrow again")
+    t.eq(restacked.prof.echo, "slot", "the quest arrow's echo again")
     local ql, qb = edge(restacked.quest.point)
     local pl, pb = edge(restacked.prof.point)
-    t.eq(pl, ql, "same column"); t.eq(pb, qb + RISE, "one rise over it")
+    t.eq(pl, ql, "same column"); t.eq(pb, qb - SLOT, "one slot under it")
 end
 
-T["text anchors: below or above by screen half, clear of the needle"] = function(t)
+T["text anchors: below or above by screen half; with the echo, on opposite sides"] = function(t)
     -- Default place is in the top half and the lines fit above it.
     local plain = N.ArrowView(state(nil, nil, { hasStep = false }))
     t.eq(plain.quest.text.shown, true, "text shown")
     t.eq(plain.quest.text.to, "quest", "on the quest arrow")
     t.eq(plain.quest.text.side, "above", "top half: above")
     t.eq(plain.quest.text.point, { "BOTTOM", "TOP", 0, 4 }, "above, 4 clear")
-    -- With the needle: the lines move out by its clearance (7 on a 56 frame).
-    t.eq(N.NeedleClearance(56), 7, "needle clearance")
+    -- No needle any more: no clearance to keep.
+    t.eq(N.NeedleClearance, nil, "no needle clearance")
     local stacked = N.ArrowView(state())
-    t.eq(stacked.quest.text.point, { "TOP", "BOTTOM", 0, -2 }, "two arrows: the quest lines below, 2 clear")
-    -- The needle's lines are on its own frame, above it, clear of the needle.
-    t.eq(stacked.prof.text.to, "prof", "needle text is on its own frame")
-    t.eq(stacked.prof.text.side, "above", "over the profession arrow")
-    t.eq(stacked.prof.text.point, { "BOTTOM", "TOP", 0, 7 }, "clear of the needle")
+    t.eq(stacked.quest.text.point, { "BOTTOM", "TOP", 0, 4 }, "two arrows: the quest lines above, 4 clear")
+    -- The echo's lines are on its own frame, below it.
+    t.eq(stacked.prof.text.to, "prof", "echo text is on its own frame")
+    t.eq(stacked.prof.text.side, "below", "under the echo")
+    t.eq(stacked.prof.text.point, { "TOP", "BOTTOM", 0, -2 }, "below, 2 clear")
     -- Bottom half: below.
     local low = { arrows = { points = { quest = { "BOTTOMLEFT", "BOTTOMLEFT", 100, 100 } } } }
     local below = N.ArrowView(state({ layout = low }, nil, { hasStep = false }))
@@ -322,7 +348,7 @@ T["text anchors: below or above by screen half, clear of the needle"] = function
     -- Separated: the profession text hangs on its own arrow.
     local sep = N.ArrowView(state({ layout = SEPARATE }))
     t.eq(sep.prof.text.to, "prof", "own arrow")
-    t.eq(sep.prof.text.first, 7, "clear of its own needle")
+    t.eq(sep.prof.text.first, N.TEXT_GAP_ABOVE, "its plain gap: no needle to clear")
     t.eq(sep.quest.text.first, 4, "quest text back to its plain gap")
 end
 
@@ -362,84 +388,83 @@ T["pure: the state is not changed and the same state gives the same view"] = fun
 end
 
 
--- LD1, then owner decision D2: stacked, the needle's lines count toward the
+-- LD1, then owner decision D2: stacked, the echo's lines count toward the
 -- room the text needs whenever they are shown, and they are shown while the
--- needle is "off" too (it is bare: its text without its art).
--- The top of the profession text and the bottom of the quest text.
+-- echo is "off" too (it is bare: its text without its art).
+-- The top of the quest text and the bottom of the profession text.
 local function reach(v, qNeed, pNeed)
     local _, pb = edge(v.prof.point)
     local _, qb = edge(v.quest.point)
-    return pb + 56 + v.prof.text.first + pNeed, qb - v.quest.text.first - qNeed
+    return qb + 56 + v.quest.text.first + qNeed, pb - v.prof.text.first - pNeed
 end
 
-T["stack of two: profession text above its arrow, quest text below its arrow, never between"] = function(t)
+T["stack of two: quest text above its arrow, profession text below the echo, never between"] = function(t)
     local v = N.ArrowView(state(nil, { textHeight = 14 }, { textHeight = 28 }))
-    t.eq(v.prof.above, true, "the profession arrow is the upper one")
+    t.eq(v.prof.echo, "slot", "the profession arrow is the lower one, the echo")
     local ql, qb = edge(v.quest.point)
     local pl, pb = edge(v.prof.point)
-    t.eq(pl, ql, "one column"); t.eq(pb, qb + RISE, "one rise over the quest arrow")
-    t.ok(pb >= qb + 56 + N.NeedleClearance(56), "the two never overlap")
-    t.eq(v.quest.text.to, "quest"); t.eq(v.quest.text.side, "below", "quest text below the quest arrow")
-    t.eq(v.prof.text.to, "prof"); t.eq(v.prof.text.side, "above", "profession text above the profession arrow")
-    t.eq(v.quest.text.point, { "TOP", "BOTTOM", 0, -N.TEXT_GAP_BELOW }, "hangs under the quest arrow")
-    t.eq(v.prof.text.point, { "BOTTOM", "TOP", 0, N.NeedleClearance(56) }, "stands over the needle")
+    t.eq(pl, ql, "one column"); t.eq(pb, qb - SLOT, "one slot under the quest arrow")
+    t.ok(pb + 56 <= qb, "in its slot the two never overlap")
+    t.eq(v.quest.text.to, "quest"); t.eq(v.quest.text.side, "above", "quest text above the quest arrow")
+    t.eq(v.prof.text.to, "prof"); t.eq(v.prof.text.side, "below", "profession text below the echo")
+    t.eq(v.quest.text.point, { "BOTTOM", "TOP", 0, N.TEXT_GAP_ABOVE }, "stands over the quest arrow")
+    t.eq(v.prof.text.point, { "TOP", "BOTTOM", 0, -N.TEXT_GAP_BELOW }, "hangs under the echo")
 end
 
-T["stack of two: lines of a needle that is off stand right over the quest arrow (D2)"] = function(t)
-    -- Arrow top 40 under the screen top: the stack is moved down so the
-    -- profession arrow and its two lines stay on the screen.
-    local top = { arrows = { points = { quest = { "TOP", "TOP", 0, -40 } } } }
-    local drawn = N.ArrowView(state({ layout = top }, { textHeight = 14 }, { textHeight = 28 }))
+T["stack of two: lines of an echo that is off stand in its slot under the quest arrow (D2)"] = function(t)
+    -- Arrow bottom 40 over the screen bottom: the pair is moved up so the
+    -- echo and its two lines stay on the screen.
+    local low = { arrows = { points = { quest = { "BOTTOM", "BOTTOM", 0, 40 } } } }
+    local drawn = N.ArrowView(state({ layout = low }, { textHeight = 14 }, { textHeight = 28 }))
     t.eq(drawn.prof.shown, true)
-    t.eq(drawn.quest.text.side, "below", "the quest line is below")
+    t.eq(drawn.quest.text.side, "above", "the quest line is above")
     t.eq(drawn.prof.text.to, "prof", "section 341: on its own frame")
-    t.eq(drawn.prof.text.side, "above", "needle drawn: its lines are over it")
+    t.eq(drawn.prof.text.side, "below", "echo drawn: its lines are under it")
     local topEdge, bottomEdge = reach(drawn, 14, 28)
-    t.ok(topEdge <= H, "the profession lines end on the screen")
-    t.ok(bottomEdge >= 0, "the quest line ends on the screen")
-    -- The needle cannot point (no bearing): it is not drawn, its lines still are.
-    local off = N.ArrowView(state({ layout = top }, { textHeight = 14 }, { textHeight = 28, bearingKnown = false }))
+    t.ok(topEdge <= H, "the quest line ends on the screen")
+    t.eq(bottomEdge, 0, "the profession lines end at the bottom edge")
+    -- The echo cannot point (no bearing): it is not drawn, its lines still are.
+    local off = N.ArrowView(state({ layout = low }, { textHeight = 14 }, { textHeight = 28, bearingKnown = false }))
     t.eq(off.prof.mode, "off")
     t.eq(off.prof.shown, false)
     t.eq(off.prof.text.shown, true)
     t.eq(off.prof.text.to, "prof")
-    t.eq(off.prof.text.side, "above", "its lines are above, as when it is drawn")
-    t.eq(off.prof.text.point, { "BOTTOM", "TOP", 0, N.TEXT_GAP_ABOVE }, "with the plain gap: no needle to clear")
-    t.eq(off.prof.point, off.quest.point, "its frame stands on the quest arrow's place")
-    t.eq(off.quest.text.side, "below", "so the quest line is still below, never under the profession lines")
+    t.eq(off.prof.text.side, "below", "its lines are below, as when it is drawn")
+    t.eq(off.prof.text.point, { "TOP", "BOTTOM", 0, -N.TEXT_GAP_BELOW }, "with the plain gap")
+    t.eq(off.prof.echo, "slot", "a bare echo keeps its slot")
+    t.eq(off.prof.point, drawn.prof.point, "its frame stands in the slot, as when drawn")
+    t.eq(off.quest.text.side, "above", "so the quest line is still above, never over the profession lines")
     -- The quest step at its point: the profession arrow is still drawn.
-    local here = N.ArrowView(state({ layout = top }, { textHeight = 14, distance = 0 }, { textHeight = 28 }))
+    local here = N.ArrowView(state({ layout = low }, { textHeight = 14, distance = 0 }, { textHeight = 28 }))
     t.eq(here.prof.mode, "arrow", "a quest stop does not switch it off")
-    t.eq(here.prof.text.side, "above", "at the quest's point: its lines are over it")
+    t.eq(here.prof.text.side, "below", "at the quest's point: its lines are under it")
 end
 
--- Lead section 341. The needle's lines go on the other side only when that
--- can be worked out and they fit there; otherwise the one stack on the quest
--- arrow, as before.
-T["stacked text: the needle's lines mirror the quest lines, above when those are below"] = function(t)
+-- Echo design: the two texts always stand on opposite outer sides of the
+-- pair, wherever it is on the screen.
+T["stacked text: the echo's lines and the quest lines on opposite sides, in the bottom half too"] = function(t)
     local low = { arrows = { points = { quest = { "BOTTOMLEFT", "BOTTOMLEFT", 100, 100 } } } }
     local v = N.ArrowView(state({ layout = low }, { textHeight = 28 }, { textHeight = 28 }))
-    t.eq(v.quest.text.side, "below", "bottom half: quest lines below")
+    t.eq(v.quest.text.side, "above", "bottom half: quest lines still above")
     t.eq(v.prof.text.to, "prof")
-    t.eq(v.prof.text.side, "above")
-    t.eq(v.prof.text.point, { "BOTTOM", "TOP", 0, 7 })
+    t.eq(v.prof.text.side, "below")
+    t.eq(v.prof.text.point, { "TOP", "BOTTOM", 0, -N.TEXT_GAP_BELOW })
 end
 
-T["stack of two: at a screen edge the stack is moved so no text is cut off"] = function(t)
-    -- Saved at the very top: the stack goes down by what the profession
-    -- arrow and its lines need.
+T["stack of two: at a screen edge the pair is moved so no text is cut off"] = function(t)
+    -- Saved at the very top: the pair goes down by what the quest lines need.
     local top = { arrows = { points = { quest = { "TOP", "TOP", 0, -5 } } } }
     local v = N.ArrowView(state({ layout = top }, { textHeight = 14 }, { textHeight = 28 }))
-    t.eq(v.quest.text.side, "below"); t.eq(v.prof.text.to, "prof"); t.eq(v.prof.text.side, "above")
+    t.eq(v.quest.text.side, "above"); t.eq(v.prof.text.to, "prof"); t.eq(v.prof.text.side, "below")
     local topEdge, bottomEdge = reach(v, 14, 28)
-    t.eq(topEdge, H, "the profession lines end at the top edge")
-    t.ok(bottomEdge >= 0, "the quest line is on the screen")
-    -- Saved at the very bottom: the stack goes up by what the quest line needs.
+    t.eq(topEdge, H, "the quest line ends at the top edge")
+    t.ok(bottomEdge >= 0, "the profession lines are on the screen")
+    -- Saved at the very bottom: the pair goes up by the slot and the echo's lines.
     local low = { arrows = { points = { quest = { "BOTTOM", "BOTTOM", 0, 0 } } } }
     v = N.ArrowView(state({ layout = low }, { textHeight = 14 }, { textHeight = 28 }))
     topEdge, bottomEdge = reach(v, 14, 28)
-    t.eq(bottomEdge, 0, "the quest line ends at the bottom edge")
-    t.ok(topEdge <= H, "the profession lines are on the screen")
+    t.eq(bottomEdge, 0, "the profession lines end at the bottom edge")
+    t.ok(topEdge <= H, "the quest line is on the screen")
     -- With one arrow only the saved place is kept as it is.
     local one = N.ArrowView(state({ layout = top }, { textHeight = 14 }, { hasStep = false }))
     local _, b = edge(one.quest.point)
@@ -449,17 +474,17 @@ end
 T["stacked text: screen size unknown, each text still on its own arrow's outer side"] = function(t)
     local v = N.ArrowView(state({ screenW = false, screenH = false }))
     t.eq(v.prof.text.to, "prof")
-    t.eq(v.prof.text.side, "above")
-    t.eq(v.quest.text.side, "below")
+    t.eq(v.prof.text.side, "below")
+    t.eq(v.quest.text.side, "above")
 end
 
-T["stacked text: quest text off, the needle's lines stay where they were"] = function(t)
+T["stacked text: quest text off, the echo's lines stay where they were"] = function(t)
     local hidden = { arrows = { text = { quest = false } } }
     local v = N.ArrowView(state({ layout = hidden }))
     t.eq(v.quest.text.shown, false)
     t.eq(v.prof.text.shown, true)
     t.eq(v.prof.text.to, "prof", "on its own arrow")
-    t.eq(v.prof.text.side, "above", "above it, as with the quest text on")
+    t.eq(v.prof.text.side, "below", "below it, as with the quest text on")
 end
 
 return T

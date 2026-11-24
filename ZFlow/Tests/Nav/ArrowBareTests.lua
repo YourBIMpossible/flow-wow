@@ -97,15 +97,16 @@ T["view: a needle that is off with a step is bare, and is not drawn"] = function
     t.eq(blind.prof.text.to, "prof", "on its own frame")
 end
 
-T["view: stacked and off, the text is on the needle's own frame, above; the quest lines below"] = function(t)
+T["view: stacked and off, the text is on the echo's own frame, below; the quest lines above"] = function(t)
     local off = N.ArrowView(state(nil, nil, { bearingKnown = false }))
     t.eq(off.prof.mode, "off")
     t.eq(off.prof.shown, false)
     t.eq(off.prof.bare, true)
     t.eq(off.prof.text.shown, true)
     t.eq(off.prof.text.to, "prof")
-    t.eq(off.prof.text.side, "above", "its lines above")
-    t.eq(off.quest.text.side, "below", "the quest lines below")
+    t.eq(off.prof.text.side, "below", "its lines below")
+    t.eq(off.quest.text.side, "above", "the quest lines above")
+    t.eq(off.prof.echo, "slot", "a bare echo keeps its slot")
     -- A quest stop no longer switches the profession arrow off: not bare.
     local onPoint = N.ArrowView(state(nil, { distance = 5 }))
     t.eq(onPoint.prof.mode, "arrow", "the quest step is at its point: it still points")
@@ -134,16 +135,17 @@ T["view: the quest arrow is never said to be bare here"] = function(t)
     t.eq(N.ArrowView(state()).quest.bare, nil)
 end
 
-T["view: stacked and off, the needle's lines take room"] = function(t)
-    -- Arrow top 20 under the screen top: the needle's two lines (28) and
-    -- their gap do not fit above it, so the arrow is moved down for them.
-    local top = { arrows = { points = { quest = { "TOP", "TOP", 0, -20 } } } }
-    local off = N.ArrowView(state({ layout = top }, { textHeight = 14 }, { textHeight = 28, bearingKnown = false }))
+T["view: stacked and off, the echo's lines take room"] = function(t)
+    -- Arrow bottom 20 over the screen bottom: the echo's slot, its two lines
+    -- (28) and their gap do not fit under it, so the pair is moved up for them.
+    local low = { arrows = { points = { quest = { "BOTTOM", "BOTTOM", 0, 20 } } } }
+    local off = N.ArrowView(state({ layout = low }, { textHeight = 14 }, { textHeight = 28, bearingKnown = false }))
     t.eq(off.prof.mode, "off")
-    t.eq(off.prof.text.side, "above", "over the quest arrow")
-    t.eq(off.quest.text.side, "below", "the quest line under it")
-    t.eq(off.quest.point[4], -(28 + N.TEXT_GAP_ABOVE), "moved down by the lines and their gap")
-    t.eq(off.prof.point, off.quest.point, "the text frame with it")
+    t.eq(off.prof.text.side, "below", "under the echo's slot")
+    t.eq(off.quest.text.side, "above", "the quest line over the quest arrow")
+    local slot = N.EchoSlot(N.ARROW_SIZE)
+    t.eq(off.quest.point[4], slot + 28 + N.TEXT_GAP_BELOW, "moved up by the slot, the lines and their gap")
+    t.eq(off.prof.point, { "BOTTOM", "BOTTOM", 0, off.quest.point[4] - slot }, "the text frame in its slot")
 end
 
 return T

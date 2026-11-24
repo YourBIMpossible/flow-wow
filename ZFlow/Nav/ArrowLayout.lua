@@ -8,15 +8,23 @@ local N = ns.Nav
 
 -- Exact values carried over from Flow.
 N.ARROW_SIZE, N.ARROW_ART = 56, 64              -- button, art
-N.NEEDLE_W, N.NEEDLE_H = 25.6, 109.1            -- the profession needle
-N.ON_NEEDLE_SCALE, N.ON_NEEDLE_ALPHA = 0.8, 0.7 -- quest arrow while over the needle
-N.PROF_HOLDER_ALPHA = 0.85                      -- the profession arrow, always
+N.PROF_HOLDER_ALPHA = 0.85                      -- the profession arrow on its own
 N.COLOR_NEAR, N.COLOR_FAR = 40, 600             -- yards: green at, orange at
 N.STACK_SNAP = 40                               -- drop this close to restack
 N.ARROW_GAP = 8
 N.ARROW_DEFAULT_POINT = { "TOP", "TOP", 0, -120 }
 N.CORPSE_RED = { 1, 0.2, 0.2 }
 N.ARROW_KEYS = { "quest", "prof" }
+
+-- The echo (lead section 476, Muse's SECONDARY-ARROW-ECHO 3.3): the
+-- profession arrow drawn as the quest arrow's chevron, same size and pivot,
+-- purple and see-through, behind the quest arrow. Within ECHO_NEST of the
+-- quest arrow's bearing it nests ECHO_OFFSET below it; beyond, it slides
+-- straight down to its own slot (N.EchoSlot under the quest arrow), so it
+-- never crosses the quest arrow.
+N.ECHO_OFFSET = 12                              -- px: nested, its edge peeks out
+N.ECHO_NEST = math.rad(30)                      -- radians between the bearings
+N.ECHO_ALPHA = 0.6                              -- see-through
 
 local function rgb(hex)
     return { tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255,
@@ -35,6 +43,12 @@ N.ARROW_PALETTE = {
 -- N.ARROW_PALETTE with a colour for every meaning: picking one changes the
 -- colours only, never what a colour means.
 N.ARROW_PALETTES = { { "standard", "Standard" }, { "colourBlind", "Colour-blind" } }
+-- The echo's own purple family, with the same meanings as a palette row:
+-- dim far, brighter mid, bright near, its own lighter step when arrived,
+-- greyed when the step is on another map. Fixed for now (Muse 3.3); a
+-- colour setting is a later item.
+N.ECHO_PALETTE = { away = rgb("6F6480"), far = rgb("4B2A73"), mid = rgb("7A3FC0"),
+                   near = rgb("B36BFF"), here = rgb("E2C6FF") }
 
 -- The key of a saved palette word: the word when it is one of
 -- N.ARROW_PALETTES, else the first.
@@ -187,12 +201,18 @@ end
 
 -- The colour and opacity one arrow is drawn with -> r, g, b, a.
 --   entry: one arrow from N.ArrowLayout. own: { r, g, b } used when the
---   entry's tint is "own" (the needle under the quest arrow).
+--   entry's tint is "own".
 -- A tint of "quest" means the quest arrow's colour meanings at the entry's
--- own (lower) opacity: never a colour of the activity.
+-- own opacity. A tint of "echo" means the same meanings and the same
+-- far-to-near blend in the echo's purple family (N.ECHO_PALETTE), whatever
+-- palette the quest arrow is drawn in.
 function N.ArrowPaint(entry, state, d, palette, own)
     local a = entry and entry.alpha or 1
     if entry and entry.tint == "own" and own then return own[1], own[2], own[3], a end
+    if entry and entry.tint == "echo" then
+        local r, g, b = N.ArrowColor(state, d, N.ECHO_PALETTE)
+        return r, g, b, a
+    end
     local r, g, b = N.ArrowColor(state, d, palette)
     return r, g, b, a
 end
@@ -239,33 +259,46 @@ local function stackPointOf(saved, defaultPoint, size, sw, sh)
         or N.ClampPoint(N.ARROW_DEFAULT_POINT, size, sw, sh)
 end
 
--- Two arrows in one stack: the profession arrow above, the quest arrow
--- below. The needle is longer than its frame and turns, so the gap is
--- kept between the quest arrow and the needle's whole turning circle
--- (N.NeedleClearance, Nav/ArrowView.lua).
-N.STACK_GAP = 4
+-- The echo's fixed slot: how far under the quest arrow it stands when it
+-- slides out, one arrow and a gap.
+function N.EchoSlot(size)
+    size = finite(size) and size or N.ARROW_SIZE
+    return size + N.ARROW_GAP
+end
+
+-- Within the nest: the angle between two turns (radians) is at most
+-- N.ECHO_NEST. Either turn unknown: false (the echo keeps to its slot, so
+-- it can never cross the quest arrow).
+function N.EchoNests(questTurn, profTurn)
+    if not finite(questTurn) or not finite(profTurn) then return false end
+    local d = math.abs(questTurn - profTurn) % (2 * math.pi)
+    if d > math.pi then d = 2 * math.pi - d end
+    return d <= N.ECHO_NEST + 1e-9
+end
 
 -- Where the two stand when both are shown. point: the stack's place (the
--- quest arrow's). above, below: the room the profession text takes over
--- the stack and the quest text takes under it. drawn: the profession arrow
--- is drawn (false: only its text, on the quest arrow's own place).
--- On a known screen the stack is moved down or up, as one, so neither text
--- leaves it. -> questPoint, profPoint
-function N.ArrowStack(point, size, sw, sh, above, below, drawn)
+-- quest arrow's). above: the room the quest text takes over the quest
+-- arrow. below: the room the echo's text takes under the echo's slot.
+-- nest: the echo nests (else it stands in its slot). On a known screen the
+-- pair is moved down or up, as one, so neither text leaves it. The room is
+-- always kept for the slot, so the quest arrow does not move when the echo
+-- slides. -> questPoint, profPoint
+function N.ArrowStack(point, size, sw, sh, above, below, nest)
     size = finite(size) and size or N.ARROW_SIZE
     above = finite(above) and above > 0 and above or 0
     below = finite(below) and below > 0 and below or 0
-    local clear = type(N.NeedleClearance) == "function" and N.NeedleClearance(size) or 0
-    local rise = drawn and (size + clear + N.STACK_GAP) or 0
+    local slot = N.EchoSlot(size)
     local shift = 0
     if knownScreen(sw, sh) then
         local _, bottom = corner(point, size, sw, sh)
-        if bottom - below < 0 then shift = below - bottom end
-        local top = bottom + shift + size + rise + above
+        if bottom - slot - below < 0 then shift = slot + below - bottom end
+        local top = bottom + shift + size + above
         if top > sh then shift = shift - (top - sh) end
     end
+    local drop = slot
+    if nest then drop = N.ECHO_OFFSET end
     return { point[1], point[2], point[3], point[4] + shift },
-           { point[1], point[2], point[3], point[4] + shift + rise }
+           { point[1], point[2], point[3], point[4] + shift - drop }
 end
 
 -- ------------------------------------------------------------------ layout
@@ -273,15 +306,15 @@ end
 --   layout  = the saved table (see above),
 --   gate    = N.ArrowGate's answer,
 --   quest   = { hasStep, overlay, room },   -- overlay: follow, waypoint
---   prof    = { hasStep, mode, room },      -- mode "off": only its text
+--   prof    = { hasStep, room, nest },      -- nest: N.EchoNests
 --   room: the height its text takes beyond the arrow, 0 or nil for none.
 --   screenW, screenH, size, defaultPoint,
 -- }
 -- -> { quest = {...}, prof = {...}, stacked = bool }, each arrow:
 --   shown, anchor ("screen"), position { a, r, x, y } on the screen, look
---   ("pointer" or "needle"), behind, small, scale, alpha, tint ("quest" or
---   "own"), faint, emphasis, text; prof.above: it stands over the quest
---   arrow, its text above it and the quest text below the quest arrow. Map
+--   ("pointer"), behind, small, scale, alpha, tint ("quest" or "echo"),
+--   faint, emphasis, text; prof.echo: "nest" or "slot" while it stands with
+--   the quest arrow, behind it, as its echo. Map
 --   and path styling is not decided here: it does not change when the
 --   arrows are separated.
 function N.ArrowLayout(state)
@@ -314,22 +347,23 @@ function N.ArrowLayout(state)
 
     local separate = saved.mode == "separate"
     if separate then
-        -- On its own: still the needle, still faint, quest colour meanings.
-        prof.anchor, prof.look, prof.tint = "screen", "needle", "quest"
+        -- On its own: the echo's chevron and purple, at its own place.
+        prof.anchor, prof.look, prof.tint = "screen", "pointer", "echo"
         prof.position = N.ClampPoint(saved.points.prof, size, sw, sh)
             or N.ArrowBeside(stackPoint, size, sw, sh) or stackPoint
     elseif not questShown then
         -- Nothing to stand under: the profession step takes the stack's place.
-        prof.anchor, prof.look, prof.tint = "screen", "pointer", "quest"
+        prof.anchor, prof.look, prof.tint = "screen", "pointer", "echo"
     else
-        -- Two arrows, one over the other: the profession arrow on top, in
-        -- its own colour and at full strength, so the two never overlap or
-        -- read as one. The quest arrow keeps its size.
-        prof.anchor, prof.look, prof.tint = "screen", "needle", "own"
-        prof.above, prof.alpha, prof.faint = true, 1, false
+        -- The echo: the quest arrow's chevron behind it, see-through and
+        -- purple, nested or in its slot below. The quest arrow keeps its
+        -- size, opacity and colours.
+        prof.anchor, prof.look, prof.tint = "screen", "pointer", "echo"
+        prof.behind, prof.alpha = p.nest and true or false, N.ECHO_ALPHA
+        prof.echo = p.nest and "nest" or "slot"
         if profShown then
             quest.position, prof.position = N.ArrowStack(stackPoint, size, sw, sh,
-                p.room, q.room, p.mode ~= "off")
+                q.room, p.room, p.nest)
         end
     end
     return { quest = quest, prof = prof, stacked = not separate }
@@ -391,11 +425,11 @@ function N.ArrowApply(layout, action, ctx)
         if to and other and knownScreen(sw, sh) then
             local ax, ay = centre(to, size, sw, sh)
             local bx, by = centre(other, size, sw, sh)
-            -- The profession arrow stands one rise over the quest arrow in
-            -- the stack: let go near that place it is stacked too.
-            local rise = size + N.NeedleClearance(size) + N.STACK_GAP
+            -- The echo's slot is under the quest arrow: let go near that
+            -- place it is stacked too.
+            local slot = N.EchoSlot(size)
             if N.StackSnap(ax - bx, ay - by, ctx.snap)
-                or (key == "prof" and N.StackSnap(ax - bx, ay - by - rise, ctx.snap)) then
+                or (key == "prof" and N.StackSnap(ax - bx, ay - by + slot, ctx.snap)) then
                 -- Stacked again where the quest arrow stands; places kept.
                 s.mode = "stacked"
                 return withArrows(layout, s)
