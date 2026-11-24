@@ -104,6 +104,24 @@ tests["arrow echo: never three arrows: nested, slid, or with no facing"] = funct
     end
 end
 
+tests["arrow echo: never three arrows once separated, with or without facing"] = function(t)
+    -- A real separation: the player drags the echo away from the stack.
+    local c, addon = start(0.8, 0.5)
+    local FAR = { "CENTER", "CENTER", -300, -200 }
+    c.arrows[2].drag(FAR); c.advance(2, 8)
+    for _, when in ipairs({ "separated", "separated, no facing", "separated, facing back" }) do
+        if when == "separated, no facing" then c.setFacing(nil); c.advance(2, 8) end
+        if when == "separated, facing back" then c.setFacing(0); c.advance(2, 8) end
+        local q, p = c.arrows[1], c.arrows[2]
+        t.eq(#c.arrows, 2, when .. ": two arrow frames, never a third")
+        t.eq(q.shown, true, when .. ": the quest arrow")
+        t.eq(p.shown, true, when .. ": the profession arrow")
+        t.eq(p.point, FAR, when .. ": where the player let it go")
+        t.eq(p.under, false, when .. ": not behind anything")
+    end
+    t.eq(problems(addon), 0, "no problem from the arrows")
+end
+
 tests["arrow echo: the quest arrow is coloured by distance as before, the echo dim to bright in purple"] = function(t)
     -- Far: the trainer 400 yards east; the waypoint 100 yards north.
     local c = start(0.9, 0.5)
