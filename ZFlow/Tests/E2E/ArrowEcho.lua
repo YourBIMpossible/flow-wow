@@ -42,13 +42,13 @@ local function problems(addon)
     return n
 end
 
-local function two(t, c, when)
+local function two(t, c, when, behind)
     local q, p = c.arrows[1], c.arrows[2]
     t.eq(#c.arrows, 2, when .. ": two arrow frames, never a third")
     t.eq(q.shown, true, when .. ": the quest arrow")
     t.eq(p.shown, true, when .. ": the echo")
     t.eq(q.under, false, when .. ": the quest arrow in front")
-    t.eq(p.under, true, when .. ": the echo behind it")
+    t.eq(p.under, behind, when .. ": the echo behind it only while tucked under")
     t.ok(p.lookIs ~= "needle", when .. ": no needle")
     t.eq(q.scaled, 1, when .. ": the quest arrow at full size")
     t.eq(p.scaled, 1, when .. ": the echo the same size")
@@ -70,7 +70,7 @@ end
 tests["arrow echo: both steps within 30 degrees: the echo is tucked 12 px under the quest arrow"] = function(t)
     -- The trainer 200 yards north and 30 east: about 9 degrees off north.
     local c, addon = start(0.53, 0.1)
-    local q, p = two(t, c, "nested")
+    local q, p = two(t, c, "nested", true)
     t.eq(q.point[4] - p.point[4], 12, "12 px down")
     t.ok((p.lines or {})[1] ~= nil, "the profession step is said")
     t.eq(p.textPoint and p.textPoint[1], "TOP", "its lines below it")
@@ -81,25 +81,25 @@ end
 tests["arrow echo: the steps more than 30 degrees apart: the echo slides straight down"] = function(t)
     -- The trainer 300 yards east: 90 degrees off north.
     local c, addon = start(0.8, 0.5)
-    local q, p = two(t, c, "slid")
+    local q, p = two(t, c, "slid", false)
     t.eq(q.point[4] - p.point[4], 56 + N.ARROW_GAP, "one arrow and a gap down")
     local qy = q.point[4]
     -- The player turns: the two steps are still 90 degrees apart.
     c.setFacing(2); c.advance(2, 8)
-    q, p = two(t, c, "turned")
+    q, p = two(t, c, "turned", false)
     t.eq(q.point[4], qy, "the quest arrow stays")
     t.eq(q.point[4] - p.point[4], 56 + N.ARROW_GAP, "the echo stays below")
     t.eq(problems(addon), 0, "no problem from the arrows")
 end
 
-tests["arrow echo: never three arrows: nested, slid, separated or with no facing"] = function(t)
-    for name, at in pairs({ nested = { 0.53, 0.1 }, slid = { 0.8, 0.5 } }) do
+tests["arrow echo: never three arrows: nested, slid, or with no facing"] = function(t)
+    for name, at in pairs({ nested = { 0.53, 0.1, true }, slid = { 0.8, 0.5, false } }) do
         local c, addon = start(at[1], at[2])
-        two(t, c, name)
+        two(t, c, name, at[3])
         c.setFacing(nil); c.advance(2, 8)
-        two(t, c, name .. ", no facing")
+        two(t, c, name .. ", no facing", at[3])
         c.setFacing(0); c.advance(2, 8)
-        two(t, c, name .. ", facing back")
+        two(t, c, name .. ", facing back", at[3])
         t.eq(problems(addon), 0, "no problem from the arrows")
     end
 end
@@ -107,13 +107,13 @@ end
 tests["arrow echo: the quest arrow is coloured by distance as before, the echo dim to bright in purple"] = function(t)
     -- Far: the trainer 400 yards east; the waypoint 100 yards north.
     local c = start(0.9, 0.5)
-    local q, p = two(t, c, "far")
+    local q, p = two(t, c, "far", false)
     local r, g, b = N.ArrowColor("zone", 100)
     close(t, q.drawn.colour, r, g, b, "the quest arrow at 100 yards, as before")
     local far = purple(t, p.drawn.colour, "the echo at 400 yards")
     -- Near: the same trainer from 60 yards; the waypoint is now far.
     c = start(0.9, 0.5, 0.84, 0.5)
-    q, p = two(t, c, "near")
+    q, p = two(t, c, "near", false)
     local d = math.sqrt(340 * 340 + 100 * 100)
     r, g, b = N.ArrowColor("zone", d)
     close(t, q.drawn.colour, r, g, b, "the quest arrow far away, as before")
@@ -123,6 +123,9 @@ tests["arrow echo: the quest arrow is coloured by distance as before, the echo d
     t.eq(q.faded, 1, "the quest arrow is not")
 end
 
+-- Lead section 510 CHANGES-1: at the 30 degree edge the echo does not jump.
+-- The trainer stands 31 degrees off the waypoint seen from the middle of the
+-- map; a few yards west it is 29. Each move is a full layout round.
 tests["arrow echo: two layouts in a row at 29 and 31 degrees: the echo does not jump"] = function(t)
     local TX, TY = 0.603, 0.157
     -- Slid at 31 first: it stays slid at 29 and at 31 again.
@@ -144,6 +147,25 @@ tests["arrow echo: two layouts in a row at 29 and 31 degrees: the echo does not 
     c.setPosition(HERE, 0.5, 0.5); c.advance(2, 8)
     q, p = two(t, c, "31 degrees after 29", true)
     t.eq(q.point[4] - p.point[4], 12, "still nested at 31 degrees")
+end
+
+-- Lead section 510 CHANGES-2: a slid echo is not behind the quest arrow, so
+-- the pointer reaches it: its tooltip and its menu, as the stacked
+-- profession arrow had. Nested, it is behind and hears no hover or click.
+tests["arrow echo: a slid echo has its tooltip and menu; a nested one hears neither"] = function(t)
+    local c = start(0.8, 0.5)
+    local _, p = two(t, c, "slid", false)
+    p.hover(true)
+    t.ok(p.tipLines ~= nil and #p.tipLines > 0, "the slid echo shows its tooltip")
+    p.hover(false)
+    p.click("right")
+    t.ok(p.menuItems ~= nil and #p.menuItems > 0, "the slid echo opens its menu")
+    c = start(0.53, 0.1)
+    _, p = two(t, c, "nested", true)
+    p.hover(true)
+    t.eq(p.tipLines, nil, "behind: no tooltip")
+    p.click("right")
+    t.eq(p.menuItems, nil, "behind: no menu")
 end
 
 return tests

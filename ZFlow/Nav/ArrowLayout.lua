@@ -361,8 +361,11 @@ function N.ArrowLayout(state)
         -- The echo: the same arrow, purple and see-through, behind the
         -- quest arrow. The quest arrow keeps its size, strength and place.
         prof.anchor, prof.look, prof.tint = "screen", "echo", "echo"
-        prof.behind, prof.alpha, prof.echo = true, N.ECHO_ALPHA, true
+        prof.alpha, prof.echo = N.ECHO_ALPHA, true
         prof.slid = state.slid and true or false
+        -- Behind only while tucked under: a slid echo stands clear of the
+        -- quest arrow and keeps its own tooltip and menu (lead section 510).
+        prof.behind = not prof.slid
         if profShown then
             quest.position, prof.position = N.ArrowStack(stackPoint, size, sw, sh,
                 q.room, p.room, p.mode ~= "off", prof.slid)
