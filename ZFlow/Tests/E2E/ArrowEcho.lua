@@ -123,4 +123,27 @@ tests["arrow echo: the quest arrow is coloured by distance as before, the echo d
     t.eq(q.faded, 1, "the quest arrow is not")
 end
 
+tests["arrow echo: two layouts in a row at 29 and 31 degrees: the echo does not jump"] = function(t)
+    local TX, TY = 0.603, 0.157
+    -- Slid at 31 first: it stays slid at 29 and at 31 again.
+    local c, addon = start(TX, TY, 0.5, 0.5)
+    local q, p = two(t, c, "31 degrees", false)
+    local down = q.point[4] - p.point[4]
+    t.eq(down, 56 + N.ARROW_GAP, "slid at 31 degrees")
+    c.setPosition(HERE, 0.494, 0.5); c.advance(2, 8)
+    q, p = two(t, c, "29 degrees after 31", false)
+    t.eq(q.point[4] - p.point[4], down, "still slid at 29 degrees")
+    c.setPosition(HERE, 0.5, 0.5); c.advance(2, 8)
+    q, p = two(t, c, "31 degrees again", false)
+    t.eq(q.point[4] - p.point[4], down, "still slid at 31 degrees")
+    t.eq(problems(addon), 0, "no problem from the arrows")
+    -- Nested at 29 first: it stays nested at 31.
+    c = start(TX, TY, 0.494, 0.5)
+    q, p = two(t, c, "29 degrees", true)
+    t.eq(q.point[4] - p.point[4], 12, "nested at 29 degrees")
+    c.setPosition(HERE, 0.5, 0.5); c.advance(2, 8)
+    q, p = two(t, c, "31 degrees after 29", true)
+    t.eq(q.point[4] - p.point[4], 12, "still nested at 31 degrees")
+end
+
 return tests

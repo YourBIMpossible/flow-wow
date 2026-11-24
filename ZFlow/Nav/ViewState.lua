@@ -1,7 +1,9 @@
 local _, ns = ...
 -- Z-Flow view state: the state table the arrow view takes (see the header of
--- N.ArrowView in Nav/ArrowView.lua), built from a client's reads. Pure given
--- a client: no frames, nothing remembered.
+-- N.ArrowView in Nav/ArrowView.lua), built from a client's reads. No frames.
+-- One thing is remembered per client: whether the echo stood below the quest
+-- arrow last time (echoSlid), so the 30 degree edge has its 5 degree band
+-- (lead section 510 CHANGES-1).
 -- Needs Nav/GuideRead.lua.
 --
 -- The reads are N.GuideRead's: client.position() (shares of a map),
@@ -17,6 +19,9 @@ ns.Nav = ns.Nav or {}
 local N = ns.Nav
 
 local VIEW = { "layout", "screenW", "screenH", "size", "defaultPoint", "gate", "palette" }
+
+-- The last echo answer, per client; weak keys, so a client let go is not kept.
+local lastSlid = setmetatable({}, { __mode = "k" })
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -91,5 +96,12 @@ function N.ViewState(client, guide)
     -- is tucked under the quest arrow or stands below it by this (lead
     -- section 476). Bearings, not turns: it is known without a facing.
     if finite(g.spread) then state.spread = g.spread end
+    -- The echo's answer of the update before, fed back so the edge moves by
+    -- N.ECHO_BAND. Asking twice in one update gives the same answer: the
+    -- band keeps a kept answer as it is.
+    if type(client) == "table" then
+        state.echoSlid = lastSlid[client]
+        lastSlid[client] = N.EchoSlid(state.spread, state.echoSlid)
+    end
     return state, { quest = beside(q), prof = beside(p) }
 end
