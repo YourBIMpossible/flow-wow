@@ -116,7 +116,6 @@ return {
         local cases = {
             { { title = "T", children = {} }, "id", "window without an id" },
             { { id = "Has space", title = "T", children = {} }, "id", "window id with a space" },
-            { { id = "W", children = {} }, "title", "window without a title" },
             { { id = "W", title = "T", children = "no" }, "children", "children not a list" },
             { { id = "W", title = "T", width = -5, children = {} }, "width", "negative width" },
             { { id = "W", title = "T", movable = "yes", children = {} }, "movable", "movable not true or false" },

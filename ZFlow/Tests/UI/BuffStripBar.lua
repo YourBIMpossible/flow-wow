@@ -23,7 +23,7 @@ tests["buff bar: a timed buff is a row with its icon, and a bar that drains"] = 
     local kids = B.Children({
         { name = "Test Intellect", left = 750, full = 1500, soon = false },
         { name = "Test Armor", left = 30, full = 1800, soon = true },
-    }, nil, ICONS)
+    }, ICONS)
     t.eq(kids[1].kind, "line")
     t.eq(kids[1].text, "Test Intellect")
     t.eq(kids[1].icon, "tex.intellect", "the spell's own icon")
@@ -49,7 +49,7 @@ tests["buff bar: an aura stands faded, a run-out buff says cast it again, dimmed
     local kids = B.Children({
         { name = "Test Ward", soon = false },
         { name = "Test Shield", gone = true },
-    }, nil, ICONS)
+    }, ICONS)
     t.eq(kids[1].kind, "fadedLine", "an aura is a state, not a timer: faded")
     t.eq(kids[1].right, B.ON)
     t.eq(kids[1].icon, "tex.ward")
@@ -62,13 +62,14 @@ tests["buff bar: an aura stands faded, a run-out buff says cast it again, dimmed
     t.eq(#kids, 2, "no bars for either")
 end
 
-tests["buff bar: no header repeats the title, and the about line stands last, faded"] = function(t)
-    local kids = B.Children({ { name = "Test Ward", soon = false } }, B.ABOUT, ICONS)
-    for _, p in ipairs(kids) do t.ok(p.kind ~= "header", "no header part: the title already says it") end
-    local last = kids[#kids]
-    t.eq(last.kind, "fadedLine")
-    t.eq(last.key, "about")
-    t.eq(last.text, B.ABOUT)
+tests["buff bar: the rows are the strip: no header part, no standing line (owner's ruling)"] = function(t)
+    local kids = B.Children({ { name = "Test Ward", soon = false } }, ICONS)
+    for _, p in ipairs(kids) do
+        t.ok(p.kind ~= "header", "no header part")
+        t.ok(p.key ~= "about", "no standing line says what the strip is")
+    end
+    t.eq(#kids, 1, "the one buff, and nothing else")
+    t.eq(kids[1].kind, "fadedLine")
 end
 
 tests["buff bar: rows carry the longest time seen, as their full length"] = function(t)
