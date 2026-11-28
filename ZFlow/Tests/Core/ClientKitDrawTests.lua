@@ -267,4 +267,107 @@ tests["info bar: tiles draw each metric's icon, value and label, and give way to
     t.eq(saying(env, "7c"), nil, "and no tile shows")
 end
 
+-- Lead section 957 (Muse's Your Buffs delta 2+3): a window with no title
+-- draws no title strip or close button; flow lays the parts out.
+local function bare(t, env, spec)
+    local c = ns.make.client(env)
+    spec.id = "KitFlow"
+    local tree, why = K.Window(spec)
+    t.ok(type(tree) == "table", "the tree: " .. tostring(why))
+    if type(tree) ~= "table" then return nil end
+    local failed
+    local h = c.kitWindow("KitFlow", tree, { name = "KitFlowFrame", failed = function(e) failed = e end })
+    t.ok(type(h) == "table", "a handle: " .. tostring(failed))
+    if type(h) ~= "table" then return nil end
+    return h, env.KitFlowFrame, tree
+end
+
+-- The part's own frame: the one standing straight in the content frame.
+local function block(fs, f)
+    local r = fs
+    while r ~= nil and r.parent ~= nil and r.parent.parent ~= f do r = r.parent end
+    return r
+end
+
+local function bodyOf(env, f)
+    for _, r in ipairs(env.made) do
+        if r.kind == "Frame" and r.parent == f and r.shown and r.points and r.points[1]
+            and r.points[1][1] == "TOPLEFT" and r.points[1][4] == K.look.size.pad
+            and r.points[2] and r.points[2][1] == "BOTTOMRIGHT" then return r end
+    end
+    return nil
+end
+
+local function lines(...)
+    local out = {}
+    for i, text in ipairs({ ... }) do out[i] = { kind = "line", key = "l" .. i, text = text } end
+    return out
+end
+
+tests["kit draw: a window with no title has no title strip or close button, its parts at the top padding"] = function(t)
+    local env = gameEnv()
+    local size = K.look.size
+    local h, f = bare(t, env, { closable = true, width = 220, height = 100, children = lines("One") })
+    if h == nil then return end
+    t.eq(saying(env, "x"), nil, "no close button")
+    local body = bodyOf(env, f)
+    t.ok(body ~= nil, "the content frame")
+    if body == nil then return end
+    t.eq(body.points[1][5], -size.pad, "the parts start at the top padding")
+    for _, r in ipairs(env.made) do
+        if r.kind == "FontString" and r.parent == f and r.shown then t.ok(false, "no title text on the frame") end
+    end
+    -- The titled form keeps its strip.
+    local env2 = gameEnv()
+    local h2 = window(t, env2, lines("One"))
+    if h2 == nil then return end
+    local body2 = bodyOf(env2, env2.KitDrawFrame)
+    t.eq(body2 and body2.points[1][5], -(size.title + size.pad), "a titled window keeps the title room")
+end
+
+tests["kit draw: flow right lays the parts side by side and the window fits them"] = function(t)
+    local env = gameEnv()
+    local size = K.look.size
+    local h, f, tree = bare(t, env, { flow = "right", width = 220, height = 300, children = lines("One", "Two", "Three") })
+    if h == nil then return end
+    local a, b, c3 = saying(env, "One"), saying(env, "Two"), saying(env, "Three")
+    t.ok(a ~= nil and b ~= nil and c3 ~= nil, "all three drawn")
+    if a == nil or b == nil or c3 == nil then return end
+    local w = 220 - 2 * size.pad
+    local xa, xb, xc = block(a, f).points[1][4], block(b, f).points[1][4], block(c3, f).points[1][4]
+    t.eq(xa, 0, "the first at the left")
+    t.eq(xb - xa, w + size.gap, "the next one part and a gap along")
+    t.eq(xc - xb, w + size.gap, "and the third")
+    t.eq(block(b, f).points[1][5], 0, "all on the top line")
+    t.eq(f.width, 2 * size.pad + 3 * w + 2 * size.gap, "the window is as wide as the row")
+    t.ok(f.height < 300, "and as tall as its tallest part, not the height asked")
+    local wide = f.width
+    t.ok(h.update(tree), "drawn again")
+    t.eq(f.width, wide, "a redraw keeps the same width")
+end
+
+tests["kit draw: flow left runs the parts from the right"] = function(t)
+    local env = gameEnv()
+    local h, f = bare(t, env, { flow = "left", width = 220, height = 100, children = lines("One", "Two") })
+    if h == nil then return end
+    local a, b = saying(env, "One"), saying(env, "Two")
+    if a == nil or b == nil then return t.ok(false, "both drawn") end
+    t.ok(block(a, f).points[1][4] > block(b, f).points[1][4], "the first part stands at the right")
+    t.eq(block(b, f).points[1][4], 0, "the last at the left")
+end
+
+tests["kit draw: flow up draws in the order given, stacked, as down does"] = function(t)
+    for _, flow in ipairs({ "up", "down" }) do
+        local env = gameEnv()
+        local h, f = bare(t, env, { flow = flow, width = 220, height = 100, children = lines("One", "Two") })
+        if h == nil then return end
+        local a, b = saying(env, "One"), saying(env, "Two")
+        if a == nil or b == nil then return t.ok(false, "both drawn") end
+        t.eq(block(a, f).points[1][5], 0, flow .. ": the first part on top")
+        t.ok(block(b, f).points[1][5] < 0, flow .. ": the next below it")
+        t.eq(block(a, f).points[1][4], block(b, f).points[1][4], flow .. ": in one column")
+        t.eq(f.width, 220, flow .. ": the width stays")
+    end
+end
+
 return tests

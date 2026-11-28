@@ -11748,6 +11748,9 @@ function ns.make.client(env)
             kitOwned[f] = id
 
             local width, height = tonumber(cb.width) or tree.width, tonumber(cb.height) or tree.height
+            -- The width one part is drawn in when the parts run sideways
+            -- (the window's own width then fits the row).
+            local baseWidth = width
             local open = false
             local slots = {}
             local body
@@ -13007,6 +13010,11 @@ function ns.make.client(env)
             -- The frame's own art, its title, the drag area, the close
             -- button and the grip.
             local function chrome(now)
+                -- Lead section 957: a tree with no title has no title
+                -- strip, no title text and no close button.
+                local titled = type(now.title) == "string"
+                local room = 0
+                if titled then room = size.title end
                 -- The stock frame brings its own title text and close button.
                 local stockTitle, stockClose = nil, nil
                 if stockFrame then
@@ -13026,13 +13034,15 @@ function ns.make.client(env)
                     note("frame", "fallback")
                     backing(f, color.fill, "fill")
                     border(f)
-                    local strip = texture(f, "BORDER", "strip")
+                    local strip = nil
+                    if titled then strip = texture(f, "BORDER", "strip") end
                     if strip ~= nil then
                         method(strip, "SetPoint", "TOPLEFT", f, "TOPLEFT", 0, 0)
                         method(strip, "SetPoint", "BOTTOMRIGHT", f, "TOPRIGHT", 0, -size.title)
                         paint(strip, color.inset)
                     end
-                    local under = texture(f, "ARTWORK", "under")
+                    local under = nil
+                    if titled then under = texture(f, "ARTWORK", "under") end
                     if under ~= nil then
                         method(under, "SetPoint", "TOPLEFT", f, "TOPLEFT", 0, -size.title)
                         method(under, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", 0, -size.title)
@@ -13041,8 +13051,10 @@ function ns.make.client(env)
                     end
                 end
                 if stockTitle ~= nil then
-                    method(stockTitle, "SetText", now.title)
-                else
+                    local shown = ""
+                    if titled then shown = now.title end
+                    method(stockTitle, "SetText", shown)
+                elseif titled then
                     local t = words(f, font.title, "title")
                     if t ~= nil then
                         method(t, "SetPoint", "TOPLEFT", f, "TOPLEFT", size.title, 0)
@@ -13059,7 +13071,10 @@ function ns.make.client(env)
                     local bar = plain("Frame", f, "bar")
                     if bar ~= nil then
                         method(bar, "SetPoint", "TOPLEFT", f, "TOPLEFT", 0, 0)
-                        method(bar, "SetPoint", "BOTTOMRIGHT", f, "TOPRIGHT", -size.title, -size.title)
+                        -- No title: the padding band at the top.
+                        local band, inset = size.pad, 0
+                        if titled then band, inset = room, size.title end
+                        method(bar, "SetPoint", "BOTTOMRIGHT", f, "TOPRIGHT", -inset, -band)
                         method(bar, "EnableMouse", true)
                         method(bar, "RegisterForDrag", "LeftButton")
                         hook(bar, "OnDragStart", function() method(f, "StartMoving") end)
@@ -13079,15 +13094,16 @@ function ns.make.client(env)
                     -- OnHide has told it already on a client that runs it.
                     playerClosed()
                 end
+                local closes = now.closable == true and titled
                 if stockClose ~= nil then
-                    if now.closable == true then
+                    if closes then
                         method(stockClose, "Show")
                         hook(stockClose, "OnClick", closeClicked)
                         note("close", "first")
                     else
                         method(stockClose, "Hide")
                     end
-                elseif now.closable == true then
+                elseif closes then
                     local b, which = made("Button", f, "close")
                     if b ~= nil then
                         if which ~= "first" then
@@ -13136,20 +13152,30 @@ function ns.make.client(env)
                         end)
                     end
                 end
+                return room
             end
 
             -- What is drawn: a raise partway still ends the sweep, so no part
             -- of the tree before it is left showing beside the half-drawn
             -- one; the raise then goes on to the caller.
             local function drawParts(now)
+                -- Lead section 957: "right" / "left" lay the top-level
+                -- parts side by side, each as wide as the window's own
+                -- width gives; "up" draws in the order given (the
+                -- strip's bottom anchor makes it grow upward); anything
+                -- else is down.
+                local flow = "down"
+                if now.flow == "right" or now.flow == "left" then flow = now.flow end
+                local sideways = flow ~= "down"
+                if sideways then width = baseWidth end
                 sized(f, width, height)
-                chrome(now)
+                local room = chrome(now)
                 body = plain("Frame", f, "body")
                 if body == nil then error("the client made no frame for the content") end
                 method(body, "EnableMouse", false)
-                method(body, "SetPoint", "TOPLEFT", f, "TOPLEFT", size.pad, -(size.title + size.pad))
+                method(body, "SetPoint", "TOPLEFT", f, "TOPLEFT", size.pad, -(room + size.pad))
                 method(body, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -size.pad, size.pad)
-                local w, h = width - 2 * size.pad, height - size.title - 2 * size.pad
+                local w, h = width - 2 * size.pad, height - room - 2 * size.pad
                 local kids = now.children
                 local lastFlow, hasFooter = 0, false
                 topicsInWindow = false
@@ -13165,6 +13191,34 @@ function ns.make.client(env)
                     end
                 end
                 if hasFooter then h = h - size.footer end
+                if sideways then
+                    local parts = 0
+                    for i = 1, #kids do
+                        if kids[i].kind ~= "footer" then parts = parts + 1 end
+                    end
+                    local col, tallest = 0, 0
+                    for i = 1, #kids do
+                        if kids[i].kind ~= "footer" then
+                            local at = col
+                            if flow == "left" then at = parts - 1 - col end
+                            local one = { parent = body, x = at * (w + size.gap), y = 0, w = w, h = h,
+                                first = true, rows = 0 }
+                            place(kids[i], one, i == lastFlow)
+                            if one.y > tallest then tallest = one.y end
+                            col = col + 1
+                        end
+                    end
+                    -- Fits the parts: the row's length and its tallest part.
+                    local wide = 2 * size.pad
+                    if parts > 0 then wide = wide + parts * w + (parts - 1) * size.gap end
+                    local want = room + 2 * size.pad + tallest
+                    if hasFooter then want = want + size.footer end
+                    if wide ~= width or want ~= height then
+                        width, height = wide, want
+                        sized(f, width, height)
+                    end
+                    return
+                end
                 local pane = { parent = body, x = 0, y = 0, w = w, h = h, first = true, rows = 0 }
                 for i = 1, #kids do
                     if kids[i].kind ~= "footer" then place(kids[i], pane, i == lastFlow) end
@@ -13173,7 +13227,7 @@ function ns.make.client(env)
                 -- was just drawn in it: the title bar, the padding, the
                 -- parts and the footer. Its width stays.
                 if now.fit == true then
-                    local want = size.title + 2 * size.pad + pane.y
+                    local want = room + 2 * size.pad + pane.y
                     if hasFooter then want = want + size.footer end
                     if want ~= height then
                         height = want
@@ -13252,7 +13306,10 @@ function ns.make.client(env)
                     method(f, "ClearAllPoints")
                     method(f, "SetPoint", point[1], parent, point[2], point[3], point[4])
                 end
-                if w ~= nil then width = math.max(w, tonumber(tree.minWidth) or 0) end
+                if w ~= nil then
+                    width = math.max(w, tonumber(tree.minWidth) or 0)
+                    baseWidth = width
+                end
                 if ht ~= nil then height = math.max(ht, tonumber(tree.minHeight) or 0) end
                 local ok, err = pcall(draw, tree)
                 if not ok then
