@@ -24,6 +24,7 @@ local _, ns = ...
 --   BuffStrip.Rows(names, buffs, gone, peaks) -> { { name, left, soon, gone, full } }
 --   BuffStrip.Children(rows, icons, direction) -> the kit parts
 --   BuffStrip.Dock(rect, screenW, screenH, height, direction) -> point | nil
+--   BuffStrip.Bottom(point, height) -> point | nil
 --   BuffStrip.Declare(k) -> api;  api.Refresh(), api.Shown(), api.rows()
 --   ns.use(BuffStrip.NAME) -> { Rows = api.rows, Shown = api.Shown }
 --
@@ -178,20 +179,46 @@ function B.Height(rows)
 end
 
 -- Under the frame, left edges in line. nil when the frame or the screen is
--- not read or there is no room under it: the strip keeps its own place.
--- Docked upward, the strip is anchored by its bottom at the same
--- spot, so new rows stand above the ones there.
+-- not read or there is no room: the strip keeps its own place.
+-- Docked upward, the strip stands ABOVE the frame, anchored by its
+-- bottom at the frame's top, so new rows stand above the ones
+-- there and never grow over the frame (Plexy's changes, §955).
 function B.Dock(rect, screenW, screenH, height, direction)
     if type(rect) ~= "table" or not (finite(rect.l) and finite(rect.r) and finite(rect.b) and finite(rect.t)) then
         return nil
     end
     if not (finite(screenW) and finite(screenH) and finite(height)) then return nil end
     if rect.r <= rect.l or rect.t <= rect.b then return nil end
-    local top = rect.b - B.GAP
-    if top - height < 0 or B.WIDTH > screenW then return nil end
+    if B.WIDTH > screenW then return nil end
     local x = math.max(0, math.min(rect.l, screenW - B.WIDTH))
-    if direction == "up" then return { "BOTTOMLEFT", "BOTTOMLEFT", x, top - height } end
+    if direction == "up" then
+        if rect.t + B.GAP + height > screenH then return nil end
+        return { "BOTTOMLEFT", "BOTTOMLEFT", x, rect.t + B.GAP }
+    end
+    local top = rect.b - B.GAP
+    if top - height < 0 then return nil end
     return { "TOPLEFT", "BOTTOMLEFT", x, top }
+end
+
+-- A place said by its top becomes the same place said by its
+-- bottom (the bottom edge stands where the top stood, less the
+-- height), so a window anchored there grows upward. A place
+-- already said by its bottom stands as it is; a broken place
+-- gives nil.
+function B.Bottom(point, height)
+    if type(point) ~= "table" or not finite(point[3]) or not finite(point[4]) or not finite(height) then
+        return nil
+    end
+    local anchor = point[1]
+    if anchor == "BOTTOMLEFT" or anchor == "BOTTOM" or anchor == "BOTTOMRIGHT" then
+        return { anchor, point[2], point[3], point[4] }
+    end
+    local base = nil
+    if anchor == "TOPLEFT" then base = "BOTTOMLEFT" end
+    if anchor == "TOP" then base = "BOTTOM" end
+    if anchor == "TOPRIGHT" then base = "BOTTOMRIGHT" end
+    if base == nil or type(point[2]) ~= "string" then return nil end
+    return { base, point[2], point[3], point[4] - height }
 end
 
 function B.Declare(k)
@@ -261,9 +288,20 @@ function B.Declare(k)
         return out
     end
 
-    local function open(tree, height, direction)
+    -- The direction the player picked, or down when the saved
+    -- word is not one of the four.
+    local function direction()
+        local v = ctx.settings:get(B.GROW)
+        for _, d in ipairs(B.DIRECTIONS) do if v == d then return v end end
+        return "down"
+    end
+
+    local stripHeight = 0     -- the height the strip last stood at
+
+    local function open(tree, height, dir)
         local c = ctx.client
         if type(c.kitWindow) ~= "function" then return false end
+        stripHeight = height
         if handle then
             handle.update(tree)
             handle.show(true)
@@ -274,13 +312,23 @@ function B.Declare(k)
         local point, width = ns.Kit.Place(saved, tree)
         if type(saved) ~= "table" then
             local w, h = ask("screen")
-            point = B.Dock(ask("frameRect", B.FRAME), w, h, height, direction) or point
+            point = B.Dock(ask("frameRect", B.FRAME), w, h, height, dir) or point
+        elseif dir == "up" then
+            -- A saved place is said by its top; said by its
+            -- bottom instead, the strip grows up from where
+            -- it stands (§955).
+            local bottom = B.Bottom(point, height)
+            if bottom ~= nil then point = bottom end
         end
         handle = c.kitWindow(B.ID, tree, {
             name = id.framePrefix .. "BuffStrip",
             point = point, width = width, height = height,
             onMoved = function(at)
                 if type(at) ~= "table" then return end
+                if direction() == "up" then
+                    local bottom = B.Bottom(at, stripHeight)
+                    if bottom ~= nil then at = bottom end
+                end
                 local ok, why = k.store:set("account", B.PATH, { point = { at[1], at[2], at[3], at[4] } })
                 if not ok then k.problems:add(B.NAME, "place", tostring(why)) end
             end,
@@ -292,14 +340,6 @@ function B.Declare(k)
         end
         handle.show(true)
         return true
-    end
-
-    -- The direction the player picked, or down when the saved
-    -- word is not one of the four.
-    local function direction()
-        local v = ctx.settings:get(B.GROW)
-        for _, d in ipairs(B.DIRECTIONS) do if v == d then return v end end
-        return "down"
     end
 
     function api.Refresh()
