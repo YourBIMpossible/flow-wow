@@ -155,7 +155,14 @@ function B.Children(rows, icons, direction)
         blocks[#blocks + 1] = block
     end
     local kids = {}
-    if direction == "up" then
+    if direction == "right" or direction == "left" then
+        -- Sideways, the window's top-level parts stand side by
+        -- side: each buff travels as one stack, its line over
+        -- its bar, or the bar would stand beside the line.
+        for i, block in ipairs(blocks) do
+            kids[#kids + 1] = { kind = "stack", key = "tile" .. i, children = block }
+        end
+    elseif direction == "up" then
         for i = #blocks, 1, -1 do
             for _, p in ipairs(blocks[i]) do kids[#kids + 1] = p end
         end
