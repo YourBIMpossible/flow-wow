@@ -18,14 +18,14 @@ local KIND = {
     listen = { "listen", "onFrame", "watchBank", "watchMerchant", "watchTrainer",
                "onSpellLearned", "onItemTooltip", "onLootRoll", "onPrint", "onError", "watchCombatLog",
                "watchSoundDevices", "watchUnitCombat", "watchMoves", "onMerchantRedraw",
-               "watchAuctionResults", "onUnitTooltip", "watchAuctionRows", "onSystemMessage",
+               "watchAuctionResults", "onUnitTooltip", "onSpellTooltip", "watchAuctionRows", "onSystemMessage",
                -- G4: the bag window's redraw (Items/BagMarks.lua).
                "onBagRedraw",
                -- R4: Bagnon/BagBrother loaded after Z-Flow (its ADDON_LOADED).
                "bagAddonLoaded",
                -- N60a: the chat filter and the link click (UI/Chat.lua).
                "chatFilter", "onLinkClick" },
-    show = { "print", "panel", "minimapPin", "copyBox", "icon", "arrow", "windowButton", "secureButton",
+    show = { "print", "panel", "minimapPin", "copyBox", "icon", "arrow", "windowButton", "secureButton", "stateHandler",
              "optionsPage", "guideLines", "taxiMark", "mapPins", "mapClick", "comboBar", "slotIcon",
              "markMerchantButtons", "rowPanel", "textEntry",
              -- G4: the marks on bag slots (Items/BagMarks.lua).
@@ -65,7 +65,7 @@ local KIND = {
     -- stopCraftRepeat (section 234): stops the game repeat; not a craft.
     -- N57 (lead section 249 item 2): the binding writes, each only on the
     -- player's own key press on the settings page, out of combat.
-    act = { "restartSound", "soundWays", "craftRecipe", "stopCraftRepeat",
+    act = { "restartSound", "screenshot", "soundWays", "craftRecipe", "stopCraftRepeat",
             "setBindingClick", "clearBinding", "saveBindings", "overrideBindingClick", "clearOverrideKeys",
             -- S19 (P-SETS branch 2): one piece put on, only on the player's
             -- own click on a set icon, out of combat.
@@ -289,6 +289,11 @@ local READS = {
 -- Lead DISPATCH 426: the dungeon journal, asked by the Bosses tab and the diag word.
 READS.journalBoss = false
 READS.bagSlots = false
+READS.bankSlots = false
+READS.itemSpellName = false
+READS.forms = false
+READS.assistantSpell = false
+READS.unitCreature = false
 READS.bagSlot = false
 -- P-QUEST (lead section 354 item 4): whether a quest can be shared; read by
 -- Nav/QuestAdvice.lua only. Its name (C_QuestLog.IsPushableQuest) is in

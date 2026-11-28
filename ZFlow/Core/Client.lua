@@ -4313,6 +4313,7 @@ function ns.make.client(env)
     --   h.get(attr) -> what the frame holds for it, or nil.
     -- Nothing here binds a key, registers a state driver, clicks the
     -- button, or casts: it holds attributes, and only you press the key.
+    local secureFrames = setmetatable({}, { __mode = "k" })   -- secureButton h -> its frame
     function c.secureButton(spec)
         spec = type(spec) == "table" and spec or {}
         local ok, f = call(env.CreateFrame, "Button", spec.name, env.UIParent, "SecureActionButtonTemplate")
@@ -4332,6 +4333,70 @@ function ns.make.client(env)
             local okGet, v = method(f, "GetAttribute", attr)
             if not okGet then return nil end
             return v
+        end
+        secureFrames[h] = f
+        return h
+    end
+
+    -- D-04 (Rotation/KeyFrame.lua; lead sections 697, 701, 729): a state
+    -- handler for the key: a SecureHandlerStateTemplate frame with the frame
+    -- ref "key" to the frame of spec.button (a c.secureButton handle).
+    --   c.stateHandler({ name, button, state }) -> h | nil
+    --     h.setAttribute(attr, value), h.driver(condition), h.snippet(text):
+    --     each true, or false and why. Each asks InCombatLockdown() first:
+    --     anything but a plain false is "lockdown" and the frame is not
+    --     touched; a call the client refuses is "refused".
+    --   h.driver: UnregisterStateDriver(frame, state) first when one was
+    --     registered (Flow Cast.lua :930), then RegisterStateDriver.
+    --   h.snippet sets "_onstate-<state>": code the game itself runs in its
+    --     restricted environment when the state changes (a form shift).
+    -- The frame ref is set at the first call made outside a fight. nil when
+    -- the button is not one of ours, the state is no name, or the client
+    -- made no frame. Nothing here clicks, casts or binds a key.
+    function c.stateHandler(spec)
+        if type(spec) ~= "table" or type(spec.state) ~= "string" or spec.state == "" then return nil end
+        local key = secureFrames[spec.button]
+        if key == nil then return nil end
+        local name = nil
+        if type(spec.name) == "string" then name = spec.name end
+        local ok, f = call(env.CreateFrame, "Frame", name, env.UIParent, "SecureHandlerStateTemplate")
+        if not ok or f == nil then return nil end
+        local state = spec.state
+        local refSet, driven = false, false
+        local function unlocked()
+            local okLock, locked = call(env.InCombatLockdown)
+            return okLock and locked == false
+        end
+        local function ready()
+            if not unlocked() then return false, "lockdown" end
+            if not refSet then
+                if not method(f, "SetFrameRef", "key", key) then return false, "refused" end
+                refSet = true
+            end
+            return true
+        end
+        local h = {}
+        function h.setAttribute(attr, value)
+            local can, why = ready()
+            if not can then return false, why end
+            if not method(f, "SetAttribute", attr, value) then return false, "refused" end
+            return true
+        end
+        function h.driver(condition)
+            if type(condition) ~= "string" then return false, "refused" end
+            local can, why = ready()
+            if not can then return false, why end
+            if driven then call(env.UnregisterStateDriver, f, state) end
+            if not call(env.RegisterStateDriver, f, state, condition) then return false, "refused" end
+            driven = true
+            return true
+        end
+        function h.snippet(code)
+            if type(code) ~= "string" then return false, "refused" end
+            local can, why = ready()
+            if not can then return false, why end
+            if not method(f, "SetAttribute", "_onstate-" .. state, code) then return false, "refused" end
+            return true
         end
         return h
     end
@@ -15277,6 +15342,184 @@ function ns.make.client(env)
             end
         end
         return n
+    end
+
+    -- Audit client needs: reads the Rotation, Items and UI modules asked
+    -- for. Each only reads, except c.screenshot (one screenshot) and
+    -- c.onSpellTooltip (lines on the game's spell tooltip). First guesses,
+    -- not seen in game on 16001.
+
+    -- D-03 (Rotation/Driver.lua D.Assistant): the spell the game's one-button
+    -- assistant offers now, by name, or nil: C_AssistedCombat.GetActionSpell()
+    -- (a spell id; warcraft.wiki.gg, the forever flavour from 1.60.1), named
+    -- as spellName does. Asks nothing else and casts nothing.
+    function c.assistantSpell()
+        local group = env.C_AssistedCombat
+        if type(group) ~= "table" then return nil end
+        local ok, id = call(group.GetActionSpell)
+        if not ok or hidden(id) or type(id) ~= "number" or id <= 0 then return nil end
+        local name = spellName(id)
+        if type(name) ~= "string" then return nil end
+        return name
+    end
+
+    -- Items/BankTakeOut.lua Where: the bank's stacks with where each one is,
+    -- in the shape of bagSlots(): { { bag, slot, item, count }, ... }, tab
+    -- then slot order. nil while the bank is not known to be open, or when
+    -- any tab or slot could not be read (never a short list).
+    function c.bankSlots()
+        if c.bankOpen() ~= true then return nil end
+        local ids = bankIds()
+        if not ids then return nil end
+        local slotsOf = container("GetContainerNumSlots")
+        local out = {}
+        for _, bag in ipairs(ids) do
+            local ok, total = call(slotsOf, bag)
+            if not ok or not wholeCount(total) then return nil end
+            for slot = 1, total do
+                local item, count = slotItem(bag, slot)
+                if item == false then return nil end
+                if item ~= nil then out[#out + 1] = { bag = bag, slot = slot, item = item, count = count } end
+            end
+        end
+        return out
+    end
+
+    -- Items/CraftProgress.lua: the player's cast now.
+    --   c.casting() -> startMs, endMs, channel | nil
+    -- UnitCastingInfo("player") (fourth and fifth answers: start and end in
+    -- ms), else UnitChannelInfo("player") (channel true). nil when not
+    -- casting, or the read is absent, raised or hidden.
+    function c.casting()
+        local ok, name, _, _, startMs, endMs = call(env.UnitCastingInfo, "player")
+        local channel = false
+        if not ok or name == nil then
+            ok, name, _, _, startMs, endMs = call(env.UnitChannelInfo, "player")
+            channel = true
+        end
+        if not ok or name == nil or hidden(name) or hidden(startMs) or hidden(endMs) then return nil end
+        if type(startMs) ~= "number" or type(endMs) ~= "number" then return nil end
+        return startMs, endMs, channel
+    end
+
+    -- Rotation/FormSpells.lua: the forms the player has.
+    --   c.forms() -> { { index, name, active }, ... } or nil
+    -- GetNumShapeshiftForms(), GetShapeshiftFormInfo(i) -> icon, active,
+    -- castable, spell id; the name read as spellName does. nil when any form
+    -- could not be read (never a short list); {} for a class with none.
+    function c.forms()
+        local okN, n = call(env.GetNumShapeshiftForms)
+        if not okN or hidden(n) or not wholeCount(n) then return nil end
+        local out = {}
+        for i = 1, n do
+            local ok, _, active, _, id = call(env.GetShapeshiftFormInfo, i)
+            if not ok or hidden(active) or hidden(id) or type(id) ~= "number" then return nil end
+            local name = spellName(id)
+            if type(name) ~= "string" then return nil end
+            out[#out + 1] = { index = i, name = name, active = active == true or active == 1 }
+        end
+        return out
+    end
+
+    -- Rotation/FormSpells.lua: told each time the game's spell tooltip has
+    -- been filled:
+    --   client.onSpellTooltip(fn) -> cancel;  fn(name, add);  add(text, r, g, b)
+    -- As onItemTooltip: TooltipDataProcessor.AddTooltipPostCall for spell
+    -- data (GameTooltip only) where the client has it, else
+    -- GameTooltip:HookScript("OnTooltipSetSpell"), marked once per fill.
+    -- The name is GameTooltip:GetSpell()'s first answer. nil when the client
+    -- offers neither; cancel only stops fn being told.
+    local spellTipListeners, spellTipHooked = {}, false
+    local function spellTipFilled(tip)
+        if type(tip) ~= "table" or type(tip.GetSpell) ~= "function" then return end
+        local ok, name = pcall(tip.GetSpell, tip)
+        name = text(ok, name)
+        if not name then return end
+        local function add(s, r, g, b)
+            if type(s) ~= "string" or type(tip.AddLine) ~= "function" then return end
+            pcall(tip.AddLine, tip, s, r, g, b)
+        end
+        for _, fn in ipairs({ unpack(spellTipListeners) }) do pcall(fn, name, add) end
+    end
+    local function hookSpellTooltip()
+        if spellTipHooked then return true end
+        local proc, enum = env.TooltipDataProcessor, env.Enum
+        local spellData = nil
+        if type(enum) == "table" and type(enum.TooltipDataType) == "table" then spellData = enum.TooltipDataType.Spell end
+        if type(proc) == "table" and spellData ~= nil
+            and call(proc.AddTooltipPostCall, spellData, function(t2)
+                if t2 == env.GameTooltip then spellTipFilled(t2) end
+            end) then
+            spellTipHooked = true
+            return true
+        end
+        local tip = env.GameTooltip
+        if type(tip) == "table" and type(tip.HookScript) == "function" then
+            local okHas, has = call(tip.HasScript, tip, "OnTooltipSetSpell")
+            local filled = false
+            if okHas and has == true and call(tip.HookScript, tip, "OnTooltipSetSpell", function(t2)
+                if filled then return end
+                filled = true
+                spellTipFilled(t2)
+            end) then
+                call(tip.HookScript, tip, "OnTooltipCleared", function() filled = false end)
+                spellTipHooked = true
+                return true
+            end
+        end
+        return false
+    end
+    function c.onSpellTooltip(fn)
+        if type(fn) ~= "function" or not hookSpellTooltip() then return nil end
+        spellTipListeners[#spellTipListeners + 1] = fn
+        return function()
+            for i = #spellTipListeners, 1, -1 do
+                if spellTipListeners[i] == fn then table.remove(spellTipListeners, i) end
+            end
+        end
+    end
+
+    -- D-12 (Rotation/BuffItemPick.lua): the name of an item's use spell, or
+    -- nil: C_Item.GetItemSpell(item), else GetItemSpell(item), first answer
+    -- (as itemUse reads it). item: an item ID or link.
+    function c.itemSpellName(item)
+        if item == nil then return nil end
+        local group = env.C_Item
+        local fn = env.GetItemSpell
+        if type(group) == "table" and type(group.GetItemSpell) == "function" then fn = group.GetItemSpell end
+        local ok, name = call(fn, item)
+        if not ok or hidden(name) or type(name) ~= "string" or name == "" then return nil end
+        return name
+    end
+
+    -- C-17 (UI/PlateQuests.lua): true when that unit is your target, false
+    -- when not, nil when not known: UnitIsUnit(unit, "target").
+    function c.plateIsTarget(unit)
+        if type(unit) ~= "string" or unit == "" then return nil end
+        return yesNo(call(env.UnitIsUnit, unit, "target"))
+    end
+
+    -- C-21 (UI/PlateQuests.lua tooltip): the npc id of any unit token
+    -- ("mouseover", "target", a plate), from UnitGUID's id field as
+    -- plateCreature reads it; nil for a player, a pet, or not known.
+    local UNIT_CREATURE_KINDS = { Creature = true, Vehicle = true }
+    function c.unitCreature(unit)
+        if type(unit) ~= "string" or unit == "" then return nil end
+        local ok, id = call(env.UnitGUID, unit)
+        if not ok or id == nil or hidden(id) or type(id) ~= "string" then return nil end
+        local kind, npc = id:match("^(%a+)%-[^-]*%-[^-]*%-[^-]*%-[^-]*%-(%d+)%-")
+        if not UNIT_CREATURE_KINDS[kind] then return nil end
+        local n = tonumber(npc)
+        if type(n) ~= "number" or n <= 0 then return nil end
+        return n
+    end
+
+    -- D-26 (Rotation/Audit.lua): takes one screenshot, as Flow did at a
+    -- disagreement: Screenshot(). true when the call ran, false when the
+    -- client has none or it raised. Audit limits how often it is asked.
+    function c.screenshot()
+        local ok = call(env.Screenshot)
+        return ok == true
     end
     return c
 end
