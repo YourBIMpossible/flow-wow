@@ -22,10 +22,25 @@ local _, ns = ...
 --
 --   BuffStrip.Time(seconds) -> "12 min" | "40 s" | nil (no time to show)
 --   BuffStrip.Rows(names, buffs, gone, peaks) -> { { name, left, soon, gone, full } }
---   BuffStrip.Children(rows, about, icons) -> the kit parts
---   BuffStrip.Dock(rect, screenW, screenH, height) -> point | nil
+--   BuffStrip.Children(rows, icons, direction) -> the kit parts
+--   BuffStrip.Dock(rect, screenW, screenH, height, direction) -> point | nil
+--   BuffStrip.Bottom(point, height) -> point | nil
 --   BuffStrip.Declare(k) -> api;  api.Refresh(), api.Shown(), api.rows()
 --   ns.use(BuffStrip.NAME) -> { Rows = api.rows, Shown = api.Shown }
+--
+-- The owner's form (2026-11-28): "I do not want a header I just
+-- need rows that draw down as the time draws down. With options
+-- in any direction the user chooses based on their UI
+-- preference." So the strip has NO header: no title on its
+-- window, no close button, and no standing line that says what
+-- it is — the rows are the strip (this supersedes lead section
+-- 578's standing line for this strip). And the rows run in the
+-- direction the player picks (BuffStrip.GROW): down as before,
+-- up (the rows run upward from where the strip stands), or
+-- right / left (the window carries the choice as its flow; the
+-- sideways drawing is the client's, a CLIENT NEED in the
+-- READY). A timed buff's bar still drains as its time draws
+-- down.
 --
 -- Not seen in game: where the strip stands against the real player frame,
 -- and whether every class buff here is in the game's buff list by the name
@@ -37,32 +52,25 @@ ns.BuffStrip = B
 B.NAME = "buffStrip"
 B.ID = "buffStrip"
 B.SETTING = "combat.buffStrip"
+B.GROW = "combat.buffStripDirection"
+B.DIRECTIONS = { "down", "up", "right", "left" }
 B.PATH = "layout.buffStrip"
 B.FRAME = "PlayerFrame"
-B.HEADER = "Your buffs"
 B.EVERY = 1
 B.SOON = 60
 B.KEEP = 120
 B.GAP = 4
-B.WIDTH, B.HEAD, B.ROW = 220, 34, 30
--- B.HEAD stays though the header part is gone (§948): it is the
--- window's own title bar and the padding above and below the
--- rows, which the height still has to cover.
+B.WIDTH, B.PAD, B.ROW = 220, 10, 30
+-- No title bar (the owner's form): B.PAD is only the window's own
+-- padding above and below the rows, which the height still covers.
 B.BAR = 18     -- the room a timed buff's bar stands in (bar and its gap)
 B.ON = "on"
 B.SOON_TEXT = "Runs out soon. Cast it again."
 B.GONE_TEXT = "Cast it again."
 B.LABEL = "Show your class buffs and their time left"
--- Owner's report (lead section 561 item 6): "I have no idea what these are
--- or why they're there." The strip says what it is in one line every time
--- it shows (lead section 578 point A), and it can be closed: closing it
--- switches the setting off and one chat line says how to turn it back on,
--- by the click and by the word.
-B.ABOUT = "Your own class buffs and the time each has left. Close this to switch it off."
-B.CLOSED = "\"%s\" is switched off. To show it again, left-click the minimap button (or type %s"
-    .. " settings) and turn on \"%s\" under Combat."
-B.ABOUT_ROWS = 2     -- rows of room for the one line, which may wrap
 B.HELP = "A small strip under your player frame lists your own class buffs with the time left, and names one that ran out so you can cast it again."
+B.GROW_LABEL = "Which way the buff rows run"
+B.GROW_HELP = "Down, up, right or left, as your screen layout suits. Sideways (right or left) stands as down until the drawing code for it lands."
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -106,49 +114,60 @@ function B.Rows(names, buffs, gone, peaks)
     return out
 end
 
--- The buff bar (all-windows row 2): one row per buff with the spell's
--- own icon; a timed buff has the time at its right and a thin bar
--- under it that drains (the bar's words are the time left); an aura
--- stands faded with "on"; one that ran out says what to do where its
--- timer was, and stands dimmed. No header repeats the title — the
--- window's title already says "Your buffs".
--- about: the one line that says what the strip is, or nil — it stands
--- last, faded. icons: { [name] = texture }, or nil.
-function B.Children(rows, about, icons)
-    local kids = {}
+-- The buff rows (all-windows row 2, the owner's form): one row
+-- per buff with the spell's own icon; a timed buff has the time
+-- at its right and a thin bar under it that drains as the time
+-- draws down (the bar's words are the time left); an aura stands
+-- faded with "on"; one that ran out says what to do where its
+-- timer was, and stands dimmed. No header, no standing line.
+-- icons: { [name] = texture }, or nil. direction: "up" runs the
+-- rows upward (each buff's parts stay together, the bar under
+-- its own row); anything else keeps the pack's order — sideways
+-- is the window's flow, not an order.
+function B.Children(rows, icons, direction)
     local list = {}
     if type(rows) == "table" then list = rows end
     local function iconOf(name)
         if type(icons) == "table" then return icons[name] end
         return nil
     end
+    local blocks = {}
     for i, r in ipairs(list) do
+        local block = {}
         if r.gone then
-            kids[#kids + 1] = { kind = "line", key = "buff" .. i, text = tostring(r.name),
+            block[#block + 1] = { kind = "line", key = "buff" .. i, text = tostring(r.name),
                 icon = iconOf(r.name), right = B.GONE_TEXT, tone = "bad", enabled = false }
         elseif r.left ~= nil then
             local line = { kind = "line", key = "buff" .. i, text = tostring(r.name),
                 icon = iconOf(r.name), right = B.Time(r.left) or B.ON }
             if r.soon then line.tone, line.sub = "warn", B.SOON_TEXT end
-            kids[#kids + 1] = line
+            block[#block + 1] = line
             local full = r.full
             if not finite(full) or full <= 0 then full = r.left end
             local bar = { kind = "bar", key = "bar" .. i, text = B.Time(r.left) or B.ON,
                 value = r.left, max = full }
             if r.soon then bar.tone = "warn" end
-            kids[#kids + 1] = bar
+            block[#block + 1] = bar
         else
-            kids[#kids + 1] = { kind = "fadedLine", key = "buff" .. i, text = tostring(r.name),
+            block[#block + 1] = { kind = "fadedLine", key = "buff" .. i, text = tostring(r.name),
                 icon = iconOf(r.name), right = B.ON }
         end
+        blocks[#blocks + 1] = block
     end
-    if type(about) == "string" and about ~= "" then
-        kids[#kids + 1] = { kind = "fadedLine", key = "about", text = about, wrap = true }
+    local kids = {}
+    if direction == "up" then
+        for i = #blocks, 1, -1 do
+            for _, p in ipairs(blocks[i]) do kids[#kids + 1] = p end
+        end
+    else
+        for _, block in ipairs(blocks) do
+            for _, p in ipairs(block) do kids[#kids + 1] = p end
+        end
     end
     return kids
 end
 
-function B.Height(rows, about)
+function B.Height(rows)
     local list = {}
     if type(rows) == "table" then list = rows end
     local n = 0
@@ -156,21 +175,50 @@ function B.Height(rows, about)
         n = n + B.ROW
         if r.left ~= nil and not r.gone then n = n + B.BAR end
     end
-    if type(about) == "string" and about ~= "" then n = n + B.ABOUT_ROWS * B.ROW end
-    return B.HEAD + n
+    return B.PAD + n
 end
 
 -- Under the frame, left edges in line. nil when the frame or the screen is
--- not read or there is no room under it: the strip keeps its own place.
-function B.Dock(rect, screenW, screenH, height)
+-- not read or there is no room: the strip keeps its own place.
+-- Docked upward, the strip stands ABOVE the frame, anchored by its
+-- bottom at the frame's top, so new rows stand above the ones
+-- there and never grow over the frame (Plexy's changes, §955).
+function B.Dock(rect, screenW, screenH, height, direction)
     if type(rect) ~= "table" or not (finite(rect.l) and finite(rect.r) and finite(rect.b) and finite(rect.t)) then
         return nil
     end
     if not (finite(screenW) and finite(screenH) and finite(height)) then return nil end
     if rect.r <= rect.l or rect.t <= rect.b then return nil end
+    if B.WIDTH > screenW then return nil end
+    local x = math.max(0, math.min(rect.l, screenW - B.WIDTH))
+    if direction == "up" then
+        if rect.t + B.GAP + height > screenH then return nil end
+        return { "BOTTOMLEFT", "BOTTOMLEFT", x, rect.t + B.GAP }
+    end
     local top = rect.b - B.GAP
-    if top - height < 0 or B.WIDTH > screenW then return nil end
-    return { "TOPLEFT", "BOTTOMLEFT", math.max(0, math.min(rect.l, screenW - B.WIDTH)), top }
+    if top - height < 0 then return nil end
+    return { "TOPLEFT", "BOTTOMLEFT", x, top }
+end
+
+-- A place said by its top becomes the same place said by its
+-- bottom (the bottom edge stands where the top stood, less the
+-- height), so a window anchored there grows upward. A place
+-- already said by its bottom stands as it is; a broken place
+-- gives nil.
+function B.Bottom(point, height)
+    if type(point) ~= "table" or not finite(point[3]) or not finite(point[4]) or not finite(height) then
+        return nil
+    end
+    local anchor = point[1]
+    if anchor == "BOTTOMLEFT" or anchor == "BOTTOM" or anchor == "BOTTOMRIGHT" then
+        return { anchor, point[2], point[3], point[4] }
+    end
+    local base = nil
+    if anchor == "TOPLEFT" then base = "BOTTOMLEFT" end
+    if anchor == "TOP" then base = "BOTTOM" end
+    if anchor == "TOPRIGHT" then base = "BOTTOMRIGHT" end
+    if base == nil or type(point[2]) ~= "string" then return nil end
+    return { base, point[2], point[3], point[4] - height }
 end
 
 function B.Declare(k)
@@ -240,9 +288,20 @@ function B.Declare(k)
         return out
     end
 
-    local function open(tree, height)
+    -- The direction the player picked, or down when the saved
+    -- word is not one of the four.
+    local function direction()
+        local v = ctx.settings:get(B.GROW)
+        for _, d in ipairs(B.DIRECTIONS) do if v == d then return v end end
+        return "down"
+    end
+
+    local stripHeight = 0     -- the height the strip last stood at
+
+    local function open(tree, height, dir)
         local c = ctx.client
         if type(c.kitWindow) ~= "function" then return false end
+        stripHeight = height
         if handle then
             handle.update(tree)
             handle.show(true)
@@ -253,27 +312,25 @@ function B.Declare(k)
         local point, width = ns.Kit.Place(saved, tree)
         if type(saved) ~= "table" then
             local w, h = ask("screen")
-            point = B.Dock(ask("frameRect", B.FRAME), w, h, height) or point
+            point = B.Dock(ask("frameRect", B.FRAME), w, h, height, dir) or point
+        elseif dir == "up" then
+            -- A saved place is said by its top; said by its
+            -- bottom instead, the strip grows up from where
+            -- it stands (§955).
+            local bottom = B.Bottom(point, height)
+            if bottom ~= nil then point = bottom end
         end
         handle = c.kitWindow(B.ID, tree, {
             name = id.framePrefix .. "BuffStrip",
             point = point, width = width, height = height,
             onMoved = function(at)
                 if type(at) ~= "table" then return end
+                if direction() == "up" then
+                    local bottom = B.Bottom(at, stripHeight)
+                    if bottom ~= nil then at = bottom end
+                end
                 local ok, why = k.store:set("account", B.PATH, { point = { at[1], at[2], at[3], at[4] } })
                 if not ok then k.problems:add(B.NAME, "place", tostring(why)) end
-            end,
-            -- Closed by the player: the setting goes off, so it stays
-            -- closed, and one line says how to get it back.
-            onClose = function()
-                local ok, why = ctx.settings:set(B.SETTING, false)
-                if ok == false then
-                    k.problems:add(B.NAME, "close", tostring(why))
-                    return
-                end
-                if type(c.print) == "function" then
-                    c.print(id.title .. ": " .. B.CLOSED:format(B.HEADER, tostring(id.slash), B.LABEL))
-                end
             end,
             failed = function(err) k.problems:add(B.NAME, "draw", tostring(err)) end,
         })
@@ -292,16 +349,19 @@ function B.Declare(k)
         if type(list) ~= "table" or type(buffs) ~= "table" or ask("dead") == true then return hide() end
         rows = B.Rows(list, buffs, track(list, buffs, ask("now")), peak)
         if #rows == 0 then return hide() end
-        -- Every time it shows it says what it is (section 578 point A).
-        local about = B.ABOUT
-        local height = B.Height(rows, about)
-        local tree, why = ns.Kit.Window({ id = B.ID, title = (k.id or ns.id).title .. ": " .. B.HEADER,
-            width = B.WIDTH, height = height, closable = true, escape = false, children = B.Children(rows, about, icons(list)) })
+        local dir = direction()
+        local height = B.Height(rows)
+        -- No title: no header (the owner's form). Not closable:
+        -- there is no close button on a headerless strip; the
+        -- switch in Settings is how it is turned off.
+        local tree, why = ns.Kit.Window({ id = B.ID, flow = dir,
+            width = B.WIDTH, height = height, closable = false, escape = false,
+            children = B.Children(rows, icons(list), dir) })
         if not tree then
             k.problems:add(B.NAME, "tree", tostring(why))
             return
         end
-        open(tree, height)
+        open(tree, height, dir)
     end
 
     function api.Shown() return handle ~= nil and handle.shown() == true end
@@ -310,6 +370,10 @@ function B.Declare(k)
     k:Setting({ key = B.SETTING, scope = "account", type = "bool", default = true,
         label = B.LABEL, group = "combat", help = B.HELP,
         synonyms = { "buff", "buffs", "reminder", "time left", "player frame", "strip" } })
+
+    k:Setting({ key = B.GROW, scope = "account", type = "choice", choices = B.DIRECTIONS, default = "down",
+        label = B.GROW_LABEL, group = "combat", help = B.GROW_HELP,
+        synonyms = { "buff", "buffs", "direction", "up", "down", "sideways", "layout" } })
 
     k:Module({
         name = B.NAME,

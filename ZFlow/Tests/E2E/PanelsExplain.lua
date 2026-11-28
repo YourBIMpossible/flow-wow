@@ -47,18 +47,21 @@ tests["panels explain: Advice says what it is above its prompts, every time it s
     t.ok(part(c2, A.KIT_ID, "about") ~= nil, "and says what it is again")
 end
 
--- Red on 6f77dd79: after the reload the row is gone (it was said once).
-tests["panels explain: Your buffs says what it is every time it shows"] = function(t)
+-- The owner's ruling (2026-11-28) supersedes section 578 for this
+-- strip: minimal, no header, the rows are the strip — no standing
+-- line says what it is, before or after a reload.
+tests["panels explain: Your buffs carries no standing line (owner's ruling)"] = function(t)
     local c, addon = start()
     c.setPlayerBuffs({ ["Arcane Intellect"] = 1500 })
     c.advance(B.EVERY + 0.1, 2)
-    t.ok(part(c, B.ID, "about") ~= nil, "a row says what the strip is")
+    t.ok(c.kitWindows()[B.ID] ~= nil, "the strip shows")
+    t.eq(part(c, B.ID, "about"), nil, "no row says what the strip is")
     t.eq(addon.store:get("account", "layout.explained.buffStrip"), nil, "nothing is kept about it")
     local c2 = start(c.saved(ns.id.accountDB))
     c2.setPlayerBuffs({ ["Arcane Intellect"] = 1500 })
     c2.advance(B.EVERY + 0.1, 2)
     t.ok(c2.kitWindows()[B.ID] ~= nil, "the strip shows after the reload")
-    t.ok(part(c2, B.ID, "about") ~= nil, "and says what it is again")
+    t.eq(part(c2, B.ID, "about"), nil, "and still no standing line")
 end
 
 return tests

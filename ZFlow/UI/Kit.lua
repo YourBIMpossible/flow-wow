@@ -11,9 +11,12 @@
 -- Items/Prices.lua, for coin text (the one place that builds it).
 --
 --   Kit.Window(spec) -> tree | nil, reason
---     spec: id (a word: letters, digits, _), title, children (a list of
---     parts); optional width, height, point, movable, closable, escape,
---     resizable, fit (true: as tall as its parts, whatever height says).
+--     spec: id (a word: letters, digits, _), children (a list of
+--     parts); optional title (no title: the window draws no header),
+--     width, height, point, movable, closable, escape,
+--     resizable, fit (true: as tall as its parts, whatever height says),
+--     flow (which way the parts run: "down", "up", "right" or "left";
+--     the drawing's to honor — a strip with no header asks for it).
 --     A tree is a checked copy with every default filled in and
 --     a `path` on every part ("3", "5.1" for a row's control, "8.2" for the
 --     second part in a scroll). A window that lists things (a scroll, a
@@ -596,13 +599,25 @@ local function size(v, default, field)
 end
 
 function Kit.Window(spec)
-    if type(spec) ~= "table" then return nil, "a window must be a table with id, title and children" end
+    if type(spec) ~= "table" then return nil, "a window must be a table with id and children" end
     if type(spec.id) ~= "string" or not spec.id:match("^%a[%w_]*$") then
         return nil, "a window needs id: one word of letters, digits and _"
     end
     local tree = { kind = "window", id = spec.id }
-    local ok, why = needText(spec, tree, "title", "a window")
-    if not ok then return nil, why end
+    -- A title is the window's choice: no title, no header (the
+    -- owner's form for a strip, 2026-11-28).
+    if spec.title ~= nil then
+        local ok, why = needText(spec, tree, "title", "a window")
+        if not ok then return nil, why end
+    end
+    -- Which way the parts run, when the window says: the kit
+    -- carries it, the drawing honors it.
+    if spec.flow ~= nil then
+        if spec.flow ~= "down" and spec.flow ~= "up" and spec.flow ~= "right" and spec.flow ~= "left" then
+            return nil, "a window: flow must be down, up, right or left"
+        end
+        tree.flow = spec.flow
+    end
     if type(spec.children) ~= "table" then return nil, "a window: children must be a list of parts" end
     local width, whyW = size(spec.width, Kit.WIDTH, "width")
     if not width then return nil, whyW end
@@ -610,6 +625,7 @@ function Kit.Window(spec)
     if not height then return nil, whyH end
     tree.width, tree.height = width, height
     tree.minWidth, tree.minHeight = math.min(width, Kit.MIN_WIDTH), math.min(height, Kit.MIN_HEIGHT)
+    local ok, why
     for _, field in ipairs({ "movable", "closable", "escape" }) do
         ok, why = flag(spec, tree, field, true, "a window")
         if not ok then return nil, why end
