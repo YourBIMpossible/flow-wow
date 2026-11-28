@@ -96,7 +96,7 @@ tests["buff bar: a numeric texture is kept as the buff's icon (Zen's changes)"] 
     c.setScreen(1024, 768)
     c.setFrameRect(B.FRAME, { l = 20, r = 250, b = 640, t = 740 })
     c.setClass("MAGE")
-    local addon = ns.offline.addon(c)
+    ns.offline.addon(c)
     local lastTree
     local realKit = c.kitWindow
     c.kitWindow = function(id, tree, extra)
