@@ -42,6 +42,7 @@ CD.SETTING = "cooldowns.place"
 CD.PATH = "layout.cooldowns.frame"
 CD.DEFAULT_POINT = { "CENTER", "CENTER", 380, 220 }
 CD.SIZE = 38          -- a face in the Separate group
+CD.LABEL = "Cooldowns" -- Lead section 408: the line under the first face
 CD.COMBINED_SIZE = 58 -- the Combined face: the Flow button's size
 CD.GAP = 4
 CD.MIN_LEFT = 1.5
@@ -223,7 +224,10 @@ function CD.Declare(k)
     local function faceAt(i)
         if faces[i] == nil then
             local spec = { size = CD.SIZE }
-            if i == 1 then spec.name = prefix() .. CD.FACE_NAME end
+            if i == 1 then
+                spec.name = prefix() .. CD.FACE_NAME
+                spec.label = CD.LABEL
+            end
             faces[i] = ask(client, "cooldownFace", spec)
         end
         return faces[i]
@@ -231,7 +235,8 @@ function CD.Declare(k)
 
     local function big()
         if bigFace == nil then
-            bigFace = ask(client, "cooldownFace", { name = prefix() .. CD.COMBINED_NAME, size = CD.COMBINED_SIZE })
+            bigFace = ask(client, "cooldownFace",
+                { name = prefix() .. CD.COMBINED_NAME, size = CD.COMBINED_SIZE, label = CD.LABEL })
         end
         return bigFace
     end
@@ -261,6 +266,11 @@ function CD.Declare(k)
         return true
     end
 
+    -- The label is dim while nothing is cooling.
+    local function dim(h, on)
+        if type(h.labelDim) == "function" then h.labelDim(on) end
+    end
+
     local function hideFrom(i)
         for j = i, CD.MAX_FACES do
             if faces[j] ~= nil then faces[j].show(false) end
@@ -275,6 +285,7 @@ function CD.Declare(k)
                 h.icon(nil)
                 h.clear()
                 h.place({ p[1], p[2], p[3], p[4] })
+                dim(h, true)
                 h.show(true)
             end
             hideFrom(2)
@@ -283,6 +294,7 @@ function CD.Declare(k)
         for i = 1, #ordered do
             local h = faceAt(i)
             if h ~= nil then
+                if i == 1 then dim(h, false) end
                 h.place({ p[1], p[2], p[3] + (i - 1) * (CD.SIZE + CD.GAP), p[4] })
                 if not draw(h, ordered[i]) then h.show(false) end
             end
@@ -303,9 +315,11 @@ function CD.Declare(k)
         if row == nil then
             h.icon(nil)
             h.clear()
+            dim(h, true)
             h.show(true)
             return
         end
+        dim(h, false)
         if not draw(h, row) then h.show(false) end
     end
 

@@ -339,8 +339,15 @@ function IB.Declare(k)
 
     local function render()
         if not bar then return end
-        local ok, err = pcall(bar.setText, IB.Text(ids, values, get("infoBar.layout")))
+        local layout = get("infoBar.layout")
+        local ok, err = pcall(bar.setText, IB.Text(ids, values, layout))
         if not ok then fail("text", err) end
+        -- Lead section 408: a client that draws tiles is given them; the
+        -- text stays set for one that does not.
+        if type(bar.tiles) == "function" then
+            local okT, errT = pcall(bar.tiles, IB.Tiles(ids, values), layout)
+            if not okT then fail("tiles", errT) end
+        end
         if broker then
             local okB, errB = pcall(function() broker.text = IB.Text(ids, values, "strip") end)
             if not okB then fail("broker", errB) end

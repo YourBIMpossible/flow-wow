@@ -731,6 +731,7 @@ function ns.make.fakeClient(opts)
         if s.noFrames then return nil end
         spec = type(spec) == "table" and spec or {}
         local rec = { name = spec.name, size = tonumber(spec.size) or 38, shown = false }
+        if type(spec.label) == "string" and spec.label ~= "" then rec.label = spec.label end
         local h = {}
         function h.place(point)
             if type(point) ~= "table" then return end
@@ -780,6 +781,10 @@ function ns.make.fakeClient(opts)
         function h.clear()
             rec.sweep = nil
             rec.seconds = nil
+        end
+        function h.labelDim(on)
+            if rec.label == nil then return end
+            rec.labelDim = on == true
         end
         c.cooldownFaces[#c.cooldownFaces + 1] = rec
         return h
@@ -2843,6 +2848,16 @@ function ns.make.fakeClient(opts)
         local moved, resized, clicked, hovered
         local function tell(fn, ...) if type(fn) == "function" then pcall(fn, ...) end end
         function h.setText(text) b.text = tostring(text or "") end
+        -- b.tiles: copies of the last tiles drawn, nil when none; b.tileLayout.
+        function h.tiles(list, layout)
+            b.tileLayout = layout
+            if type(list) ~= "table" or #list == 0 then b.tiles = nil; return end
+            b.tiles = {}
+            for i = 1, #list do
+                local t = list[i]
+                b.tiles[i] = { id = t.id, icon = t.icon, text = t.text, label = t.label, available = t.available }
+            end
+        end
         function h.show(on) b.shown = on and true or false end
         function h.font(size) b.fontSize = size end
         function h.alpha(a) b.alpha = a end

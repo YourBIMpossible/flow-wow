@@ -2785,7 +2785,10 @@ function ns.make.client(env)
             end
             return 0.1, 0.1, 0.1
         end
+        -- The last colour, so a swap of picture keeps it.
+        local lastR, lastG, lastB = 0.1, 0.1, 0.1
         local function tint(r, g, b)
+            lastR, lastG, lastB = r, g, b
             if not tex then return end
             if disc then
                 method(tex, "SetVertexColor", r, g, b, 1)
@@ -2794,6 +2797,14 @@ function ns.make.client(env)
             end
         end
         tint(colourOf(spec.r, spec.g, spec.b))
+        -- Lead section 408: hollow, the pin is the addon's ring (the arrow
+        -- art's ArrowRing, a clear middle) in the same colour, so the
+        -- player marker shows through. A first guess: not seen in game.
+        local ringPath = nil
+        if type(ns.id) == "table" and type(ns.id.addon) == "string" then
+            ringPath = "Interface\\AddOns\\" .. ns.id.addon .. "\\Art\\ArrowRing"
+        end
+        local isHollow = false
         local h = {}
         function h.place(x, y, edge)
             if type(x) ~= "number" or type(y) ~= "number" or x ~= x or y ~= y then return end
@@ -2804,7 +2815,18 @@ function ns.make.client(env)
         end
         function h.hide() method(f, "Hide") end
         function h.colour(r, g, b) tint(colourOf(r, g, b)) end
-        function h.hollow(on) end
+        function h.hollow(on)
+            local want = on == true
+            if want == isHollow or not tex or ringPath == nil then return end
+            if want then
+                if not method(tex, "SetTexture", ringPath) then return end
+                disc = true
+            else
+                disc = method(tex, "SetTexture", "Interface\\CharacterFrame\\TempPortraitAlphaMask") == true
+            end
+            isHollow = want
+            tint(lastR, lastG, lastB)
+        end
         return h
     end
 
@@ -8159,12 +8181,112 @@ function ns.make.client(env)
         function h.setText(s)
             if text ~= nil then method(text, "SetText", tostring(s or "")) end
         end
+
+        -- Lead section 408: h.tiles(list, layout) draws one tile a metric,
+        -- list = { { icon, text, label, available }, ... } as IB.Tiles
+        -- gives: the icon, the value, the label after it in a quiet tone.
+        -- "box" stands them one a line, else side by side on one line. An
+        -- empty or missing list shows the one text again. Tiles are made
+        -- once and kept; what a draw does not ask for is hidden.
+        local quiet = { 0.7, 0.7, 0.7, 1 }
+        local plainInk = { 1, 1, 1, 1 }
+        if look ~= nil and type(look.color) == "table" then
+            if type(look.color.textDim) == "table" then quiet = look.color.textDim end
+            if type(look.color.text) == "table" then plainInk = look.color.text end
+        end
+        local tilePool = {}
+        local TILE_ICON, TILE_ROW, TILE_PAD = 14, 16, 6
+        local function tileAt(i)
+            local t = tilePool[i]
+            if t ~= nil then return t end
+            t = {}
+            local okI, icon = method(f, "CreateTexture", nil, "ARTWORK")
+            if okI and type(icon) == "table" then
+                t.icon = icon
+                method(icon, "SetSize", TILE_ICON, TILE_ICON)
+            end
+            local okV, value = method(f, "CreateFontString", nil, "OVERLAY", barFont)
+            if okV and type(value) == "table" then t.value = value end
+            local okL, label = method(f, "CreateFontString", nil, "OVERLAY", barFont)
+            if okL and type(label) == "table" then t.label = label end
+            tilePool[i] = t
+            return t
+        end
+        local function tileShow(t, on)
+            local how = "Hide"
+            if on then how = "Show" end
+            if t.icon ~= nil then method(t.icon, how) end
+            if t.value ~= nil then method(t.value, how) end
+            if t.label ~= nil then method(t.label, how) end
+        end
+        function h.tiles(list, layout)
+            local n = 0
+            if type(list) == "table" then n = #list end
+            if text ~= nil then
+                if n > 0 then method(text, "Hide") else method(text, "Show") end
+            end
+            local okW, w = method(f, "GetWidth")
+            if not okW or type(w) ~= "number" or hidden(w) or w <= 0 then w = width end
+            local box = layout == "box"
+            local each = w - 2 * TILE_PAD
+            if not box and n > 0 then each = math.floor(each / n) end
+            for i = 1, n do
+                local tile, t = list[i], tileAt(i)
+                local x, y = TILE_PAD, -4
+                if box then y = -4 - (i - 1) * TILE_ROW else x = TILE_PAD + (i - 1) * each end
+                local left = x
+                if t.icon ~= nil then
+                    method(t.icon, "ClearAllPoints")
+                    method(t.icon, "SetPoint", "TOPLEFT", f, "TOPLEFT", x, y)
+                    local took = type(tile) == "table" and tile.icon ~= nil
+                        and method(t.icon, "SetTexture", tile.icon)
+                    if took then
+                        method(t.icon, "SetDesaturated", tile.available ~= true)
+                        left = x + TILE_ICON + 3
+                    else
+                        method(t.icon, "SetTexture", nil)
+                    end
+                end
+                if t.value ~= nil then
+                    method(t.value, "ClearAllPoints")
+                    method(t.value, "SetPoint", "TOPLEFT", f, "TOPLEFT", left, y - 1)
+                    local v = ""
+                    if type(tile) == "table" and tile.text ~= nil then v = tostring(tile.text) end
+                    method(t.value, "SetText", v)
+                    if type(tile) == "table" and tile.available == true then
+                        method(t.value, "SetTextColor", plainInk[1], plainInk[2], plainInk[3], plainInk[4] or 1)
+                    else
+                        method(t.value, "SetTextColor", quiet[1], quiet[2], quiet[3], quiet[4] or 1)
+                    end
+                end
+                if t.label ~= nil then
+                    method(t.label, "ClearAllPoints")
+                    if t.value ~= nil then
+                        method(t.label, "SetPoint", "LEFT", t.value, "RIGHT", 4, 0)
+                    else
+                        method(t.label, "SetPoint", "TOPLEFT", f, "TOPLEFT", left, y - 1)
+                    end
+                    local lab = ""
+                    if type(tile) == "table" and type(tile.label) == "string" then lab = tile.label end
+                    method(t.label, "SetText", lab)
+                    method(t.label, "SetTextColor", quiet[1], quiet[2], quiet[3], quiet[4] or 1)
+                end
+                tileShow(t, true)
+            end
+            for i = n + 1, #tilePool do tileShow(tilePool[i], false) end
+        end
         function h.show(on) method(f, on and "Show" or "Hide") end
         function h.font(size)
             size = tonumber(size)
             if text == nil or size == nil then return end
             local okF, path, _, flags = method(text, "GetFont")
-            if okF and type(path) == "string" then method(text, "SetFont", path, size, flags or "") end
+            if okF and type(path) == "string" then
+                method(text, "SetFont", path, size, flags or "")
+                for _, t in ipairs(tilePool) do
+                    if t.value ~= nil then method(t.value, "SetFont", path, size, flags or "") end
+                    if t.label ~= nil then method(t.label, "SetFont", path, size, flags or "") end
+                end
+            end
         end
         function h.alpha(a)
             a = tonumber(a)
@@ -9585,6 +9707,20 @@ function ns.make.client(env)
             end
         end
 
+        -- Lead section 408: spec.label, when given, is a line under the
+        -- face, in the game's small font. h.labelDim(on) greys it.
+        local label
+        if type(spec.label) == "string" and spec.label ~= "" then
+            local okL, madeL = method(f, "CreateFontString", nil, "OVERLAY")
+            if okL and type(madeL) == "table" then
+                label = madeL
+                method(label, "SetFontObject", env.GameFontNormalSmall)
+                method(label, "SetPoint", "TOP", f, "BOTTOM", 0, -2)
+                method(label, "SetText", spec.label)
+                method(label, "SetTextColor", 1, 0.82, 0)
+            end
+        end
+
         local function plain(v)
             return v ~= nil and not hidden(v) and type(v) == "number" and v == v and v >= 0 and v ~= math.huge
         end
@@ -9655,6 +9791,14 @@ function ns.make.client(env)
         function h.clear()
             sweep(false)
             h.seconds(nil)
+        end
+        function h.labelDim(on)
+            if label == nil then return end
+            if on then
+                method(label, "SetTextColor", 0.5, 0.5, 0.5)
+            else
+                method(label, "SetTextColor", 1, 0.82, 0)
+            end
         end
         return h
     end
@@ -12291,7 +12435,9 @@ function ns.make.client(env)
 
             -- A list row: an icon, a name, a second line under it, and a
             -- short text at the right. A click tells the caller.
-            function DRAW.line(part, pane)
+            -- Lead section 408: a faded line is a line in the theme's dim
+            -- text: the name dim, the second line off, a tone softened.
+            local function lineDraw(part, pane, faded)
                 local hgt = size.lineHeight
                 local hasSub = type(part.sub) == "string" and part.sub ~= ""
                 if hasSub then hgt = size.rowHeightDesc end
@@ -12318,7 +12464,13 @@ function ns.make.client(env)
                 if r ~= nil then
                     if type(part.right) == "string" and part.right ~= "" then
                         method(r, "SetPoint", "RIGHT", h, "RIGHT", -right, 0)
-                        inked(r, color[part.tone or "textDim"] or color.textDim)
+                        local tone = color.textDim
+                        if part.tone ~= nil and color[part.tone] ~= nil then tone = color[part.tone] end
+                        if faded and part.tone ~= nil then
+                            inked(r, { tone[1], tone[2], tone[3], (tone[4] or 1) * 0.6 })
+                        else
+                            inked(r, tone)
+                        end
                         method(r, "SetText", part.right)
                         right = right + widthOf(r, size.buttonMin) + size.gap
                     else
@@ -12334,7 +12486,13 @@ function ns.make.client(env)
                     end
                     method(nm, "SetWidth", math.max(pane.w - left - right, 1))
                     method(nm, "SetJustifyH", "LEFT")
-                    if off then inked(nm, color.textOff) else inked(nm, color.text) end
+                    if off then
+                        inked(nm, color.textOff)
+                    elseif faded then
+                        inked(nm, color.textDim)
+                    else
+                        inked(nm, color.text)
+                    end
                     local wraps = part.wrap == true and not hasSub
                     -- words() turns wrapping off, and the name is kept from
                     -- draw to draw: set it each time.
@@ -12360,7 +12518,7 @@ function ns.make.client(env)
                         method(sub, "SetPoint", "BOTTOMLEFT", h, "BOTTOMLEFT", left, size.gapSmall)
                         method(sub, "SetWidth", math.max(pane.w - left - right, 1))
                         method(sub, "SetJustifyH", "LEFT")
-                        if off then inked(sub, color.textOff) else inked(sub, color.textDim) end
+                        if off or faded then inked(sub, color.textOff) else inked(sub, color.textDim) end
                         method(sub, "SetText", part.sub)
                     else
                         method(sub, "SetText", "")
@@ -12371,6 +12529,8 @@ function ns.make.client(env)
                     hook(h, "OnMouseUp", function() tell(part.onClick) end)
                 end
             end
+            function DRAW.line(part, pane) lineDraw(part, pane, false) end
+            function DRAW.fadedLine(part, pane) lineDraw(part, pane, true) end
 
             function DRAW.row(part, pane)
                 local off = part.enabled == false
@@ -12553,6 +12713,183 @@ function ns.make.client(env)
                     inked(b, color.textDim)
                     method(b, "SetText", part.how)
                 end
+            end
+
+            -- Lead section 408: a card is one tinted, edged block: the icon
+            -- at the left, the title over the second line, the whole block
+            -- the click. Drawn at x, y in parent, w wide; gives back the
+            -- block and its height.
+            local function cardAt(part, parent, x, y, w, tag)
+                local b = plain("Frame", parent, tag)
+                if b == nil then error("the client made no frame for a part") end
+                local pad = size.cardPad
+                local hgt = size.cardMin
+                method(b, "SetPoint", "TOPLEFT", parent, "TOPLEFT", x, -y)
+                sized(b, w, hgt)
+                method(b, "EnableMouse", false)
+                local off = part.enabled == false
+                local tone = nil
+                if part.tone ~= nil and not off then tone = color[part.tone] end
+                backing(b, color.inset, "inset")
+                local tint = texture(b, "BORDER", "tint")
+                if tint ~= nil then
+                    if tone ~= nil then
+                        method(tint, "SetAllPoints", b)
+                        paint(tint, { tone[1], tone[2], tone[3], 0.15 })
+                        method(tint, "Show")
+                    else
+                        method(tint, "Hide")
+                    end
+                end
+                local edge = color.edge
+                if tone ~= nil then edge = tone end
+                edgeLine(b, "TOP", edge, "e")
+                edgeLine(b, "BOTTOM", edge, "e")
+                edgeLine(b, "LEFT", edge, "e")
+                edgeLine(b, "RIGHT", edge, "e")
+                local left = pad
+                local holder = plain("Frame", b, "icon")
+                if holder ~= nil then
+                    local icon = texture(holder, "ARTWORK", "icon")
+                    local own = icon ~= nil and part.icon ~= nil and pictured(icon, part.icon)
+                    if own then
+                        sized(holder, size.icon, size.icon)
+                        method(holder, "SetPoint", "LEFT", b, "LEFT", pad, 0)
+                        method(icon, "SetAllPoints", holder)
+                        method(icon, "SetDesaturated", off)
+                        method(holder, "Show")
+                        left = pad * 2 + size.icon
+                    else
+                        method(holder, "Hide")
+                    end
+                end
+                local textW = math.max(w - left - pad, 1)
+                local hasSub = type(part.sub) == "string" and part.sub ~= ""
+                local wraps = part.wrap == true
+                local nm = words(b, font.label, "title")
+                local nameH = 0
+                if nm ~= nil then
+                    method(nm, "SetWidth", textW)
+                    method(nm, "SetJustifyH", "LEFT")
+                    method(nm, "SetWordWrap", wraps)
+                    if off then inked(nm, color.textOff) else inked(nm, color.text) end
+                    method(nm, "SetText", part.text)
+                    local okH, textH = method(nm, "GetStringHeight")
+                    if okH and type(textH) == "number" and not hidden(textH) and textH > 0 then
+                        nameH = math.ceil(textH)
+                    end
+                    if hasSub then
+                        method(nm, "SetPoint", "TOPLEFT", b, "TOPLEFT", left, -pad)
+                    else
+                        method(nm, "SetPoint", "LEFT", b, "LEFT", left, 0)
+                    end
+                end
+                local sub = words(b, font.small, "sub")
+                local subH = 0
+                if sub ~= nil then
+                    if hasSub then
+                        method(sub, "SetWidth", textW)
+                        method(sub, "SetJustifyH", "LEFT")
+                        method(sub, "SetWordWrap", wraps)
+                        if off then inked(sub, color.textOff) else inked(sub, color.textDim) end
+                        method(sub, "SetText", part.sub)
+                        method(sub, "SetPoint", "BOTTOMLEFT", b, "BOTTOMLEFT", left, pad)
+                        local okS, sH = method(sub, "GetStringHeight")
+                        if okS and type(sH) == "number" and not hidden(sH) and sH > 0 then
+                            subH = math.ceil(sH)
+                        end
+                    else
+                        method(sub, "SetText", "")
+                    end
+                end
+                -- A card that wraps is as tall as its text; never below
+                -- cardMin. A height the client does not give leaves it so.
+                if wraps then
+                    local tall = nameH + 2 * pad
+                    if hasSub then tall = tall + subH + size.gapSmall end
+                    if tall > hgt then
+                        hgt = tall
+                        sized(b, w, hgt)
+                    end
+                end
+                hover(b, part.tooltip)
+                if not off and type(part.onClick) == "function" then
+                    hook(b, "OnMouseUp", function() tell(part.onClick) end)
+                end
+                return b, hgt
+            end
+
+            function DRAW.card(part, pane)
+                local _, hgt = cardAt(part, pane.parent, pane.x, pane.y, pane.w, "card")
+                pane.y = pane.y + hgt + size.gapSmall
+            end
+
+            -- Cards in rows of columns, each the same width; a row is as
+            -- tall as its tallest card, and every card in it is made so.
+            local gridRow = {}
+            function DRAW.grid(part, pane)
+                local cols = part.columns
+                if type(cols) ~= "number" or cols < 1 then cols = 1 end
+                local kids = part.children
+                if type(kids) ~= "table" then return end
+                local gap = size.gridGap
+                local cw = math.max(math.floor((pane.w - gap * (cols - 1)) / cols), 1)
+                local i = 1
+                while i <= #kids do
+                    local tallest, n = 0, 0
+                    for c = 0, cols - 1 do
+                        local kid = kids[i]
+                        if kid == nil then break end
+                        local b, hgt = cardAt(kid, pane.parent, pane.x + c * (cw + gap), pane.y, cw, "gridCard")
+                        n = n + 1
+                        gridRow[n] = b
+                        if hgt > tallest then tallest = hgt end
+                        i = i + 1
+                    end
+                    for k = 1, n do
+                        sized(gridRow[k], cw, tallest)
+                        gridRow[k] = nil
+                    end
+                    pane.y = pane.y + tallest + gap
+                end
+            end
+
+            -- A recessed track with the share filled in the tone colour,
+            -- the accent when it has none, and the label over it.
+            function DRAW.bar(part, pane)
+                local h = box(pane, size.barHeight + size.gapSmall, "bar")
+                local well = plain("Frame", h, "well")
+                if well == nil then return end
+                method(well, "SetPoint", "TOPLEFT", h, "TOPLEFT", 0, 0)
+                sized(well, pane.w, size.barHeight)
+                method(well, "EnableMouse", false)
+                backing(well, color.inset, "inset")
+                border(well)
+                local fill = texture(well, "ARTWORK", "fill")
+                if fill ~= nil then
+                    local share = part.share
+                    if type(share) ~= "number" or hidden(share) or share < 0 then share = 0 end
+                    if share > 1 then share = 1 end
+                    local fw = math.floor((pane.w - 2 * size.edge) * share)
+                    if fw > 0 then
+                        local rgba = color.accent
+                        if part.tone ~= nil and color[part.tone] ~= nil then rgba = color[part.tone] end
+                        method(fill, "SetPoint", "TOPLEFT", well, "TOPLEFT", size.edge, -size.edge)
+                        sized(fill, fw, size.barHeight - 2 * size.edge)
+                        paint(fill, rgba)
+                        method(fill, "Show")
+                    else
+                        method(fill, "Hide")
+                    end
+                end
+                local label = words(well, font.small, "label")
+                if label ~= nil then
+                    method(label, "SetPoint", "CENTER", well, "CENTER", 0, 0)
+                    method(label, "SetJustifyH", "CENTER")
+                    inked(label, color.text)
+                    method(label, "SetText", part.text)
+                end
+                if type(part.tooltip) == "string" and part.tooltip ~= "" then hover(well, part.tooltip) end
             end
 
             -- The strip at the bottom: text and coins left; the slot, then

@@ -75,6 +75,22 @@ tests["info bar: turned off it shows nothing; turned on, the four default metric
     t.eq(text(c), "1.23g  |  Bags 12  |  Durability 50%  |  Experience 45%")
 end
 
+tests["info bar: lead section 408: the client is given one tile a metric, in order"] = function(t)
+    local c, addon = boot({ before = values, account = off() })
+    on(addon, "infoBar.shown", true)
+    local b = bar(c)
+    t.ok(b ~= nil and type(b.tiles) == "table", "tiles were drawn")
+    if b == nil or type(b.tiles) ~= "table" then return end
+    t.eq(#b.tiles, 4)
+    t.eq(b.tiles[1].id, "gold")
+    t.eq(b.tiles[1].text, "1.23g")
+    t.eq(b.tiles[1].label, "Gold")
+    t.ok(type(b.tiles[1].icon) == "string", "with its icon")
+    t.eq(b.tileLayout, "strip", "the strip layout by default")
+    on(addon, "infoBar.layout", "box")
+    t.eq(bar(c).tileLayout, "box", "the box layout once chosen")
+end
+
 tests["info bar: a hidden bar reads nothing and listens to nothing of its own"] = function(t)
     local c, addon = boot({ before = values, count = true,
         account = off("gold xp rep clock fps latency hearth") })

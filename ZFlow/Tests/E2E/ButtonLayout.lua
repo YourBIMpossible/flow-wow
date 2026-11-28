@@ -141,6 +141,8 @@ tests["cooldowns: a spell on its own cooldown gets a face, a sweep and its secon
     t.eq(face.point, CD.DEFAULT_POINT, "the group stands at its default place")
     t.eq(face.size, CD.SIZE)
     t.eq(face.name, ns.id.framePrefix .. CD.FACE_NAME, "the face's name is built from the frame prefix, like the buttons'")
+    t.eq(face.label, "Cooldowns", "lead section 408: the group says what it is under its first face")
+    t.eq(face.labelDim, false, "lit while something cools")
 end
 
 tests["cooldowns: ready, global-only and unread spells get no face; the group still stands"] = function(t)
@@ -153,6 +155,8 @@ tests["cooldowns: ready, global-only and unread spells get no face; the group st
     t.eq(face.sweep, nil)
     t.eq(face.seconds, nil)
     t.eq(face.texture, nil)
+    t.eq(face.label, "Cooldowns", "the empty group still says what it is")
+    t.eq(face.labelDim, true, "dim while nothing cools")
 end
 
 tests["cooldowns: faces stand soonest first, in a row from the group's place"] = function(t)
