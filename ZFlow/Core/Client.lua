@@ -8260,6 +8260,7 @@ function ns.make.client(env)
             if type(look.color.text) == "table" then plainInk = look.color.text end
         end
         local tilePool = {}
+        local tileFont = nil
         local TILE_ICON, TILE_ROW, TILE_PAD = 14, 16, 6
         local function tileAt(i)
             local t = tilePool[i]
@@ -8274,6 +8275,10 @@ function ns.make.client(env)
             if okV and type(value) == "table" then t.value = value end
             local okL, label = method(f, "CreateFontString", nil, "OVERLAY", barFont)
             if okL and type(label) == "table" then t.label = label end
+            if tileFont ~= nil then
+                if t.value ~= nil then method(t.value, "SetFont", tileFont[1], tileFont[2], tileFont[3]) end
+                if t.label ~= nil then method(t.label, "SetFont", tileFont[1], tileFont[2], tileFont[3]) end
+            end
             tilePool[i] = t
             return t
         end
@@ -8347,6 +8352,7 @@ function ns.make.client(env)
             local okF, path, _, flags = method(text, "GetFont")
             if okF and type(path) == "string" then
                 method(text, "SetFont", path, size, flags or "")
+                tileFont = { path, size, flags or "" }
                 for _, t in ipairs(tilePool) do
                     if t.value ~= nil then method(t.value, "SetFont", path, size, flags or "") end
                     if t.label ~= nil then method(t.label, "SetFont", path, size, flags or "") end
