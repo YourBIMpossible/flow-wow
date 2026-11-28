@@ -70,7 +70,7 @@ B.GONE_TEXT = "Cast it again."
 B.LABEL = "Show your class buffs and their time left"
 B.HELP = "A small strip under your player frame lists your own class buffs with the time left, and names one that ran out so you can cast it again."
 B.GROW_LABEL = "Which way the buff rows run"
-B.GROW_HELP = "Down, up, right or left, as your screen layout suits. Sideways (right or left) stands as down until the drawing code for it lands."
+B.GROW_HELP = "Down, up, right or left, as your screen layout suits."
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -155,7 +155,14 @@ function B.Children(rows, icons, direction)
         blocks[#blocks + 1] = block
     end
     local kids = {}
-    if direction == "up" then
+    if direction == "right" or direction == "left" then
+        -- Sideways, the window's top-level parts stand side by
+        -- side: each buff travels as one stack, its line over
+        -- its bar, or the bar would stand beside the line.
+        for i, block in ipairs(blocks) do
+            kids[#kids + 1] = { kind = "stack", key = "tile" .. i, children = block }
+        end
+    elseif direction == "up" then
         for i = #blocks, 1, -1 do
             for _, p in ipairs(blocks[i]) do kids[#kids + 1] = p end
         end

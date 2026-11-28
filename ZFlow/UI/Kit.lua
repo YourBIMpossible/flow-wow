@@ -62,6 +62,11 @@
 --   bar        text, value, max, tone, tooltip  (K-0: a progress bar;
 --              the kit works out share, the fill between 0 and 1)
 --   fadedLine  a line's fields, drawn faded (K-0)
+--   stack      children (line, fadedLine and bar parts only): parts held
+--              together as one tile, its children laid top to bottom
+--              inside it wherever the tile stands — a window whose flow
+--              runs sideways lays its top-level parts side by side, so
+--              a thing of two parts (a line over its bar) travels as one.
 --   empty      text (what is missing), how (how to get it): both needed
 --   footer     text, money (whole copper), slot (a name another lane's
 --              button is put in), buttons = { button ... }
@@ -501,6 +506,31 @@ function PARTS.grid(p, out, path, ctx)
         end
     end
     local children, why = parts(p.children, path .. ".", ctx, "a grid")
+    if not children then return nil, why end
+    out.children = children
+    return true
+end
+
+-- A stack: parts held together as one tile — its children laid top to
+-- bottom inside it, wherever the tile itself stands. A window whose
+-- flow runs sideways lays its top-level parts side by side, so a
+-- thing made of two parts (a buff's line over its bar) must be one
+-- part, or the bar stands beside the line. Lines and bars only, and
+-- never a stack in a stack; the children are named before they are
+-- checked, as a grid's are.
+function PARTS.stack(p, out, path, ctx)
+    if type(p.children) ~= "table" or #p.children == 0 then
+        return nil, "a stack: children must be a list of lines and bars, at least one"
+    end
+    for i = 1, #p.children do
+        local child = p.children[i]
+        if type(child) ~= "table" then return nil, "a stack holds lines and bars only: child " .. i .. " is not a part" end
+        local k = child.kind
+        if k ~= "line" and k ~= "fadedLine" and k ~= "bar" then
+            return nil, "a stack holds lines and bars only: child " .. i .. " is a " .. tostring(k)
+        end
+    end
+    local children, why = parts(p.children, path .. ".", ctx, "a stack")
     if not children then return nil, why end
     out.children = children
     return true

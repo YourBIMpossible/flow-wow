@@ -46,7 +46,7 @@ tests["buff flow: up runs the rows upward, the bar under its own row"] = functio
     t.eq(up[2].text, "Test Intellect")
     t.eq(up[3].kind, "bar", "the bar stays under its own row")
     local side = B.Children(ROWS, ICONS, "right")
-    t.eq(side[1].text, "Test Intellect", "sideways keeps the order: the drawing turns it")
+    t.eq(side[1].children[1].text, "Test Intellect", "sideways keeps the order: the first tile is the first buff")
 end
 
 tests["buff flow: the height holds no title bar and no standing line"] = function(t)
@@ -65,6 +65,22 @@ tests["buff flow: docked upward, the strip stands above the frame and grows up"]
     t.eq(B.Dock({ l = 20, r = 250, b = 640, t = 740 }, 1024, 768, 94, "up"), nil, "no room above the frame: not docked")
     t.eq(B.Dock(rect, 1024, 768, 94, "down"), { "TOPLEFT", "BOTTOMLEFT", 20, 300 - B.GAP }, "down as today")
     t.eq(B.Dock(rect, 1024, 768, 94), { "TOPLEFT", "BOTTOMLEFT", 20, 300 - B.GAP }, "no direction: down")
+end
+
+tests["buff flow: sideways, each buff is one tile: its line over its bar"] = function(t)
+    local right = B.Children(ROWS, ICONS, "right")
+    t.eq(#right, 2, "one part per buff at the top level")
+    t.eq(right[1].kind, "stack")
+    t.eq(right[1].children[1].kind, "line")
+    t.eq(right[1].children[1].text, "Test Intellect")
+    t.eq(right[1].children[2].kind, "bar", "the bar stands under its line, inside the tile")
+    t.eq(right[2].kind, "stack")
+    t.eq(right[2].children[1].kind, "fadedLine", "an aura is a tile of one row")
+    local left = B.Children(ROWS, ICONS, "left")
+    t.eq(left[1].kind, "stack", "left groups the same way")
+    t.eq(left[1].children[2].kind, "bar")
+    local down = B.Children(ROWS, ICONS, "down")
+    t.eq(down[1].kind, "line", "down stays flat, as before")
 end
 
 tests["buff flow: a top-anchored place becomes a bottom one, for growing up"] = function(t)
