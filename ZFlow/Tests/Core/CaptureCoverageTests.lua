@@ -294,6 +294,8 @@ READS.itemSpellName = false
 READS.forms = false
 READS.assistantSpell = false
 READS.unitCreature = false
+READS.plateIsTarget = false
+READS.casting = false
 READS.bagSlot = false
 -- P-QUEST (lead section 354 item 4): whether a quest can be shared; read by
 -- Nav/QuestAdvice.lua only. Its name (C_QuestLog.IsPushableQuest) is in
