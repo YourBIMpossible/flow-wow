@@ -70,7 +70,7 @@ B.GONE_TEXT = "Cast it again."
 B.LABEL = "Show your class buffs and their time left"
 B.HELP = "A small strip under your player frame lists your own class buffs with the time left, and names one that ran out so you can cast it again."
 B.GROW_LABEL = "Which way the buff rows run"
-B.GROW_HELP = "Down, up, right or left, as your screen layout suits. Sideways (right or left) stands as down until the drawing code for it lands."
+B.GROW_HELP = "Down, up, right or left, as your screen layout suits."
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
