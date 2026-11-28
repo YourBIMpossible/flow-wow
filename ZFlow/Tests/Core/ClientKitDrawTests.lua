@@ -346,6 +346,27 @@ tests["kit draw: flow right lays the parts side by side and the window fits them
     t.eq(f.width, wide, "a redraw keeps the same width")
 end
 
+tests["kit draw: a stack in sideways flow is one tile, its bar under its line"] = function(t)
+    local env = gameEnv()
+    local size = K.look.size
+    local function tile(n, text)
+        return { kind = "stack", key = "tile" .. n, children = {
+            { kind = "line", key = "l" .. n, text = text },
+            { kind = "bar", key = "b" .. n, text = text .. " left", value = 5, max = 10, share = 0.5 },
+        } }
+    end
+    local h, f = bare(t, env, { flow = "right", width = 220, height = 300, children = { tile(1, "One"), tile(2, "Two") } })
+    if h == nil then return end
+    local a, ab, b = saying(env, "One"), saying(env, "One left"), saying(env, "Two")
+    t.ok(a ~= nil and ab ~= nil and b ~= nil, "both tiles drawn")
+    if a == nil or ab == nil or b == nil then return end
+    local w = 220 - 2 * size.pad
+    t.eq(block(b, f).points[1][4] - block(a, f).points[1][4], w + size.gap, "the tiles stand side by side")
+    t.eq(block(ab, f).points[1][4], block(a, f).points[1][4], "the bar in the line's column")
+    t.ok(block(ab, f).points[1][5] < block(a, f).points[1][5], "the bar under its line")
+    t.eq(f.width, 2 * size.pad + 2 * w + size.gap, "two tiles wide, not four parts")
+end
+
 tests["kit draw: flow left runs the parts from the right"] = function(t)
     local env = gameEnv()
     local h, f = bare(t, env, { flow = "left", width = 220, height = 100, children = lines("One", "Two") })

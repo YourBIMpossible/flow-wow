@@ -12605,6 +12605,14 @@ function ns.make.client(env)
             end
             function DRAW.line(part, pane) lineDraw(part, pane, false) end
             function DRAW.fadedLine(part, pane) lineDraw(part, pane, true) end
+            -- Lead section 958 (Muse delta 4): a stack is one tile, its
+            -- children drawn top to bottom in the room the tile stands in;
+            -- the tile is as tall as they are.
+            function DRAW.stack(part, pane)
+                local kids = part.children
+                if type(kids) ~= "table" then return end
+                for i = 1, #kids do place(kids[i], pane, false) end
+            end
 
             function DRAW.row(part, pane)
                 local off = part.enabled == false
