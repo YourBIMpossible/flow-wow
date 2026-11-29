@@ -62,7 +62,8 @@ N.TripRoute = T
 T.NAME = "tripRoute"
 T.WORD = "route"
 T.HELP = "plan your quests on this map in order and walk them with the arrow; route skip, route new, route off;"
-    .. " route mode quests|optimal|complete; route sort xp|distance; route steps <number>|all"
+    .. " route mode quests|optimal|complete; route sort xp|distance; route steps <number>|all;"
+    .. " route include quests|newquests on|off, all or none"
 T.SETTING = "quest.route"
 T.ARRIVE_YARDS = 10      -- a run stop is reached this close
 T.ARRIVE_SHARE = 0.01    -- the same when the map's size is not known
@@ -505,6 +506,63 @@ end
 -- (QuestXP:GetQuestLogRewardXP(questId), Questie 12.12.0
 -- Database/QuestXP/QuestieXP.lua:93, read through client.questieModule;
 -- no XP data ships here). 0, nil or a read that raises is not known.
+-- FLOW-PARITY A1-26: the kinds of stop the route takes (Flow's
+-- "/flow nav include"; Nav/RouteKinds.lua over the account's saved kinds,
+-- where Import/FromFlow.lua puts Flow's nav.kinds). T.Plan leaves out the
+-- stops of a kind the player turned off; a stop no kind claims stays.
+T.KINDS_PATH = "settings.nav.kinds"      -- account
+T.KINDS_SAID = "Route takes: %s."
+T.KINDS_HOW = "Change it with the route word: include quests on|off, include newquests on|off,"
+    .. " include all or include none."
+T.KINDS_BAD = "No kind called %s: quests or newquests."
+T.KIND_WORDS = { quests = "quests", newquests = "newQuests" }
+
+-- The saved kinds (account), or nil when none or no store.
+function T.Kinds(store)
+    if type(store) ~= "table" or type(store.get) ~= "function" then return nil end
+    local ok, v = pcall(store.get, store, "account", T.KINDS_PATH)
+    if ok and type(v) == "table" then return v end
+    return nil
+end
+
+-- The route word's include part: kinds -> the new kinds (nil: unchanged)
+-- and the line to say. word: a kind, all or none; onOff: on or off.
+function T.Include(kinds, word, onOff)
+    local RK = N.RouteKinds
+    if type(RK) ~= "table" then return nil, T.KINDS_HOW end
+    word = tostring(word or ""):lower()
+    if word == "" then
+        return nil, T.KINDS_SAID:format(RK.Summary(kinds)) .. " " .. T.KINDS_HOW
+    end
+    local now
+    if word == "all" or word == "none" then
+        now = RK.Set(kinds, word, true)
+    else
+        local key = T.KIND_WORDS[word]
+        if key == nil then return nil, T.KINDS_BAD:format(word) end
+        onOff = tostring(onOff or ""):lower()
+        if onOff ~= "on" and onOff ~= "off" then return nil, T.KINDS_HOW end
+        now = RK.Set(kinds, key, onOff == "on")
+    end
+    if type(now) ~= "table" then return nil, T.KINDS_HOW end
+    return now, T.KINDS_SAID:format(RK.Summary(now))
+end
+
+-- The stops (and pick-ups) of a kind the saved kinds leave out are gone.
+-- A pick-up with no kind is one to pick up, as T.Plan makes it.
+local function ofKinds(stops, kinds, pickup)
+    local RK = N.RouteKinds
+    if type(RK) ~= "table" or type(RK.KindOf) ~= "function" then return stops end
+    local out = {}
+    for _, s in ipairs(stops) do
+        local probe = s
+        if pickup and type(s) == "table" and s.kind == nil then probe = { kind = "pickup", quest = s.quest } end
+        local key = RK.KindOf(probe)
+        if key == nil or RK.Includes(kinds, key) then out[#out + 1] = s end
+    end
+    return out
+end
+
 T.SORT_PATH = "settings.nav.routeSort"   -- account
 T.SORT_SAID = {
     xp = "Route: the quests worth the most XP first (from Questie); the rest by distance after them.",
@@ -635,6 +693,10 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep)
     -- B-42: only the steps the party route keeps.
     if type(keep) == "function" then stops = keep(stops) end
     pickups = type(pickups) == "table" and pickups or {}
+    -- A1-26: the kinds of stop the player left out stay off.
+    local kinds = T.Kinds(store)
+    stops = ofKinds(stops, kinds, false)
+    pickups = ofKinds(pickups, kinds, true)
     if #stops == 0 and #pickups == 0 then return nil, T.WHY_NONE end
     local w, h, yards = scale(here)
     -- No more than the planner takes: the nearest ones, room kept for the pick-ups.
@@ -1504,6 +1566,21 @@ function T.Declare(k, diag)
             say({ T.SORT_SAID[arg] })
             local r = api.Plan()
             if r and r.note == T.SORT_NO_XP then say({ T.SORT_NO_XP }) end
+            say(api.Lines() or { T.DONE })
+            return
+        end
+        if word == "include" then
+            local st
+            if ctx then st = ctx.store end
+            local what, onOff = tostring(rest or ""):lower():match("^%s*%S+%s*(%S*)%s*(%S*)")
+            local now, line = T.Include(T.Kinds(st), what, onOff)
+            if now == nil then
+                say({ line })
+                return
+            end
+            keep(T.KINDS_PATH, now)
+            say({ line })
+            api.Plan()
             say(api.Lines() or { T.DONE })
             return
         end

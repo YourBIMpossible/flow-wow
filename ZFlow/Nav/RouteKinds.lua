@@ -3,9 +3,8 @@ local _, ns = ...
 -- section 547). Flow's "/flow nav include" choice, as pure rules over the
 -- saved table settings.nav.kinds (account; Import/FromFlow.lua already
 -- brings Flow's nav.kinds there).
--- Not here yet: a caller. The slash word and the filter on the route's
--- stops belong in Nav/TripRoute.lua (Zen is its single writer); this file
--- is what that hook calls.
+-- The caller is Nav/TripRoute.lua: T.Plan filters the route's stops by
+-- these rules and the route word's "include" sets them (T.Include).
 -- Compared with Flow Modules/Nav/Nav.lua N.Kinds, N:Includes, N.FilterKinds
 -- and N.KindsSummary: the same keys, defaults and summary words. A stop no
 -- kind claims stays on the route, as in Flow. Here only quest stops are
@@ -32,7 +31,10 @@ RK.DEFAULT = {}
 for _, k in ipairs(RK.KINDS) do RK.DEFAULT[k.key] = k.default end
 
 function RK.Includes(kinds, key)
-    local v = type(kinds) == "table" and kinds[key] or nil
+    -- A plain if: with "and ... or nil" a saved false became nil, so a
+    -- kind turned off was taken all the same.
+    local v = nil
+    if type(kinds) == "table" then v = kinds[key] end
     if type(v) == "boolean" then return v end
     return RK.DEFAULT[key] == true
 end
@@ -40,7 +42,9 @@ end
 function RK.Set(kinds, key, on)
     if type(on) ~= "boolean" then return nil, "on or off" end
     local out = {}
-    for k, v in pairs(type(kinds) == "table" and kinds or {}) do out[k] = v end
+    if type(kinds) == "table" then
+        for k, v in pairs(kinds) do out[k] = v end
+    end
     if key == "all" or key == "none" then
         for _, k in ipairs(RK.KINDS) do out[k.key] = key == "all" end
         return out
@@ -59,7 +63,8 @@ end
 
 function RK.Filter(stops, kinds)
     local out = {}
-    for _, s in ipairs(type(stops) == "table" and stops or {}) do
+    if type(stops) ~= "table" then return out end
+    for _, s in ipairs(stops) do
         local key = RK.KindOf(s)
         if key == nil or RK.Includes(kinds, key) then out[#out + 1] = s end
     end
