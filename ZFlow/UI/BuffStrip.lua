@@ -199,8 +199,12 @@ function B.Dock(rect, screenW, screenH, height, direction)
     if B.WIDTH > screenW then return nil end
     local x = math.max(0, math.min(rect.l, screenW - B.WIDTH))
     if direction == "up" then
-        if rect.t + B.GAP + height > screenH then return nil end
-        return { "BOTTOMLEFT", "BOTTOMLEFT", x, rect.t + B.GAP }
+        if rect.t + B.GAP + height <= screenH then
+            return { "BOTTOMLEFT", "BOTTOMLEFT", x, rect.t + B.GAP }
+        end
+        -- No room above: grow down instead of not docking
+        -- (Plexy's flag on delta 4); the down dock below
+        -- still gives nil when there is no room there either.
     end
     local top = rect.b - B.GAP
     if top - height < 0 then return nil end
@@ -226,6 +230,26 @@ function B.Bottom(point, height)
     if anchor == "TOPRIGHT" then base = "BOTTOMRIGHT" end
     if base == nil or type(point[2]) ~= "string" then return nil end
     return { base, point[2], point[3], point[4] - height }
+end
+
+-- The mirror: a place said by its bottom becomes the same place
+-- said by its top, so a place saved while the strip grew up
+-- opens by its top again once it grows down (Plexy's flag on
+-- delta 4). A place already said by its top stands.
+function B.Top(point, height)
+    if type(point) ~= "table" or not finite(point[3]) or not finite(point[4]) or not finite(height) then
+        return nil
+    end
+    local anchor = point[1]
+    if anchor == "TOPLEFT" or anchor == "TOP" or anchor == "TOPRIGHT" then
+        return { anchor, point[2], point[3], point[4] }
+    end
+    local base = nil
+    if anchor == "BOTTOMLEFT" then base = "TOPLEFT" end
+    if anchor == "BOTTOM" then base = "TOP" end
+    if anchor == "BOTTOMRIGHT" then base = "TOPRIGHT" end
+    if base == nil or type(point[2]) ~= "string" then return nil end
+    return { base, point[2], point[3], point[4] + height }
 end
 
 function B.Declare(k)
@@ -326,6 +350,12 @@ function B.Declare(k)
             -- it stands (§955).
             local bottom = B.Bottom(point, height)
             if bottom ~= nil then point = bottom end
+        else
+            -- And a place saved while the strip grew up is
+            -- said by its bottom; said by its top again, it
+            -- opens at the same spot growing down.
+            local top = B.Top(point, height)
+            if top ~= nil then point = top end
         end
         handle = c.kitWindow(B.ID, tree, {
             name = id.framePrefix .. "BuffStrip",
@@ -335,6 +365,9 @@ function B.Declare(k)
                 if direction() == "up" then
                     local bottom = B.Bottom(at, stripHeight)
                     if bottom ~= nil then at = bottom end
+                else
+                    local top = B.Top(at, stripHeight)
+                    if top ~= nil then at = top end
                 end
                 local ok, why = k.store:set("account", B.PATH, { point = { at[1], at[2], at[3], at[4] } })
                 if not ok then k.problems:add(B.NAME, "place", tostring(why)) end
