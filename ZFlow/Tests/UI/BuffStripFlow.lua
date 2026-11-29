@@ -62,7 +62,8 @@ tests["buff flow: docked upward, the strip stands above the frame and grows up"]
     local rect = { l = 20, r = 250, b = 300, t = 400 }
     t.eq(B.Dock(rect, 1024, 768, 94, "up"), { "BOTTOMLEFT", "BOTTOMLEFT", 20, 400 + B.GAP },
         "above the frame, anchored by its bottom: new rows stand above, never over the frame")
-    t.eq(B.Dock({ l = 20, r = 250, b = 640, t = 740 }, 1024, 768, 94, "up"), nil, "no room above the frame: not docked")
+    t.eq(B.Dock({ l = 20, r = 250, b = 640, t = 740 }, 1024, 768, 94, "up"), { "TOPLEFT", "BOTTOMLEFT", 20, 640 - B.GAP },
+        "no room above the frame: docks below instead (Plexy's flag on delta 4; was: not docked)")
     t.eq(B.Dock(rect, 1024, 768, 94, "down"), { "TOPLEFT", "BOTTOMLEFT", 20, 300 - B.GAP }, "down as today")
     t.eq(B.Dock(rect, 1024, 768, 94), { "TOPLEFT", "BOTTOMLEFT", 20, 300 - B.GAP }, "no direction: down")
 end
@@ -91,6 +92,54 @@ tests["buff flow: a top-anchored place becomes a bottom one, for growing up"] = 
         "already a bottom anchor: kept as it stands")
     t.eq(B.Bottom(nil, 58), nil)
     t.eq(B.Bottom({ "TOPLEFT" }, 58), nil, "a broken place is not converted")
+end
+
+tests["buff flow: up with no room above grows down instead (Plexy's flag)"] = function(t)
+    local rect = { l = 20, r = 250, b = 640, t = 740 }
+    t.eq(B.Dock(rect, 1024, 768, 94, "up"), { "TOPLEFT", "BOTTOMLEFT", 20, 640 - B.GAP },
+        "740 + gap + 94 does not fit in 768: the strip docks below the frame, as down does")
+end
+
+tests["buff flow: a bottom-anchored place becomes a top one, for growing down"] = function(t)
+    t.eq(B.Top({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 442 }, 58), { "TOPLEFT", "BOTTOMLEFT", 300, 500 },
+        "the bottom edge said, the top edge is 58 above it")
+    t.eq(B.Top({ "BOTTOMRIGHT", "BOTTOMLEFT", 300, 442 }, 58), { "TOPRIGHT", "BOTTOMLEFT", 300, 500 })
+    t.eq(B.Top({ "TOPLEFT", "BOTTOMLEFT", 300, 500 }, 58), { "TOPLEFT", "BOTTOMLEFT", 300, 500 },
+        "a top place stands")
+    t.eq(B.Top({ "CENTER", "BOTTOMLEFT", 300, 500 }, 58), nil, "a centre place is not converted")
+    t.eq(B.Top(nil, 58), nil)
+    t.eq(B.Top({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 442 }, "x"), nil, "a height that is not a number: nil")
+end
+
+tests["buff flow: set back to down, a place saved while up opens by its top again"] = function(t)
+    if type(ns.offline) ~= "table" or type(ns.offline.addon) ~= "function" then
+        t.skip("no whole add-on offline")
+        return
+    end
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, { layout = { arrowIntroSeen = true,
+            buffStrip = { point = { "BOTTOMLEFT", "BOTTOMLEFT", 300, 442 } } },
+        settings = { combat = { buffStripDirection = "down" } } })
+    c.setSaved(ns.id.charDB, {})
+    c.setScreen(1024, 768)
+    c.setFrameRect(B.FRAME, { l = 20, r = 250, b = 640, t = 740 })
+    c.setClass("MAGE")
+    local extras = {}
+    local draw = c.kitWindow
+    c.kitWindow = function(id, tree, extra)
+        extras[id] = extra
+        return draw(id, tree, extra)
+    end
+    local addon = ns.offline.addon(c)
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    c.setPlayerBuffs({ ["Arcane Intellect"] = 1500 })
+    c.advance(B.EVERY + 0.1, 2)
+    local height = B.PAD + B.ROW + B.BAR
+    t.eq(extras[B.ID] and extras[B.ID].point, { "TOPLEFT", "BOTTOMLEFT", 300, 442 + height },
+        "the bottom-saved place is converted back: down grows from the same spot")
+    t.eq(c.kitDrag(B.ID, { "BOTTOMLEFT", "BOTTOMLEFT", 320, 460 }), true, "dragged")
+    t.eq(addon.store:get("account", B.PATH), { point = { "TOPLEFT", "BOTTOMLEFT", 320, 460 + height } },
+        "a drag while down is saved by its top")
 end
 
 tests["buff flow: moved and set to up, the strip still grows upward"] = function(t)
