@@ -47,6 +47,24 @@ tests["where word A2-14: a long list is cut; what is not known is said"] = funct
     t.ok(not has(lines, "Zone " .. (WW().SHOW + 1)), "only the first ones shown")
 end
 
+-- A2-14 CHANGES-1 (Plexy, lead section 969 item 4): whereNext counts quests
+-- it could not rule out (Nav/WhereNext.lua :17-21): a log not read counts
+-- quests already in the log, and a race or class not known rules nothing
+-- out. The word says each, so the count is not read as "quests you can take".
+tests["where word A2-14: a log, race or class not known is said, one line each"] = function(t)
+    if type(WW()) ~= "table" then return t.ok(false, "no WhereWord") end
+    local function said(info, line)
+        local lines = WW().Lines(LIST, nil, info)
+        t.ok(has(lines, line), table.concat(lines, " / "))
+    end
+    said({ level = 9, logKnown = false }, WW().LOG_UNKNOWN)
+    said({ level = 9, raceKnown = false }, WW().RACE_UNKNOWN)
+    said({ level = 9, classKnown = false }, WW().CLASS_UNKNOWN)
+    local all = WW().Lines(LIST, nil, { level = 9, logKnown = true, raceKnown = true, classKnown = true })
+    t.ok(not has(all, WW().LOG_UNKNOWN) and not has(all, WW().RACE_UNKNOWN) and not has(all, WW().CLASS_UNKNOWN),
+        "known: no such line")
+end
+
 tests["where word A2-14: no answer says why; an empty answer says so"] = function(t)
     if type(WW()) ~= "table" then return t.ok(false, "no WhereWord") end
     t.eq(WW().Lines(nil, X().WHY_NO_QUESTIE, nil), { WW().WHY:format(X().WHY_NO_QUESTIE) })
