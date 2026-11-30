@@ -80,7 +80,6 @@ tests["focus menu e2e: a step with no quest has no custom route row"] = function
 end
 
 tests["focus menu e2e: no row says the route changed"] = function(t)
-    local M = ns.ArrowMenu
     local said = texts(focusLevel({ step = { name = "A", quest = 1 } })) .. " | "
         .. texts(focusLevel({ step = { name = "A", quest = 1 }, focus = { has = true, title = "B" } }))
     for _, claim in ipairs({ "go here next", "your route now", "route follows" }) do
