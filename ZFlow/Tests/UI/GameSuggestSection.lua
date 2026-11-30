@@ -76,6 +76,7 @@ tests["game settings section: pressing applies once and the result lines stand"]
     local c = client()
     c.setCombat(false)
     local said = S.Apply(c)
+    t.eq(said, nil, "a press that runs says nothing extra; the result lines carry it")
     t.eq(#c.gameSettingWrites, #GS.LIST, "one write per setting, from the press and nothing else")
     t.eq(c.gameSettingWrites[1][1], "autoLootDefault", "in the list's order")
     local notes = noteTexts(S.Rows(c))
