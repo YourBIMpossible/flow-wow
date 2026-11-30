@@ -527,9 +527,17 @@ end
 
 -- The route word's include part: kinds -> the new kinds (nil: unchanged)
 -- and the line to say. word: a kind, all or none; onOff: on or off.
-function T.Include(kinds, word, onOff)
+-- lowOn (A2-05): the setting nav.lowQuests now; when given, the lowQuests
+-- kind is read as it, so the line never says an old on/off.
+function T.Include(kinds, word, onOff, lowOn)
     local RK = N.RouteKinds
     if type(RK) ~= "table" then return nil, T.KINDS_HOW end
+    if type(lowOn) == "boolean" then
+        local copy = {}
+        for k2, v in pairs(type(kinds) == "table" and kinds or {}) do copy[k2] = v end
+        copy.lowQuests = lowOn
+        kinds = copy
+    end
     word = tostring(word or ""):lower()
     if word == "" then
         return nil, T.KINDS_SAID:format(RK.Summary(kinds)) .. " " .. T.KINDS_HOW
@@ -1591,7 +1599,10 @@ function T.Declare(k, diag)
             local st
             if ctx then st = ctx.store end
             local what, onOff = tostring(rest or ""):lower():match("^%s*%S+%s*(%S*)%s*(%S*)")
-            local now, line = T.Include(T.Kinds(st), what, onOff)
+            local lowOn = nil
+            local LQ0 = N.LowQuests
+            if type(LQ0) == "table" and type(LQ0.On) == "function" then lowOn = LQ0.On() == true end
+            local now, line = T.Include(T.Kinds(st), what, onOff, lowOn)
             if now == nil then
                 say({ line })
                 return
