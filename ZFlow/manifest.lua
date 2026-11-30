@@ -221,6 +221,7 @@ return {
         "UI/SettingsKeys.lua",
         "UI/SettingsPanel.lua",
         "UI/SettingsWindow.lua",
+        "UI/GameSuggestSection.lua",
         "UI/SettingsOptions.lua",
         "UI/Rows.lua",
         "UI/Intro.lua",

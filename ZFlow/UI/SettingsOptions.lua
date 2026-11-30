@@ -231,6 +231,14 @@ function O.Rows(k, keys)
         if page.topic.id == O.ACTIONS_TOPIC and type(ns.SettingsPage.Actions) == "function" then
             rows[#rows + 1] = { kind = "actions", actions = ns.SettingsPage.Actions(k) }
         end
+        -- The suggested game settings (F-14): the game's own settings,
+        -- under their own heading after this topic's groups and buttons.
+        if page.topic.id == O.ACTIONS_TOPIC then
+            local S = ns.GameSuggestSection
+            if type(S) == "table" and type(S.Rows) == "function" then
+                for _, r in ipairs(S.Rows(k.client, page.topic.id)) do rows[#rows + 1] = r end
+            end
+        end
         if keyRows and headed then rows[#rows + 1] = { kind = "section", text = ns.SettingsKeys.SECTION } end
     else
         rows[#rows + 1] = { kind = "note", text = O.NONE, how = O.NONE_HOW }
@@ -355,12 +363,27 @@ function O.Declare(k)
     -- said. -> true when the button was one of the page's and ran.
     local plainNav = nav
     nav = function(kind, value)
+        if kind == "close" then
+            -- The game-settings section's result lines stand only while
+            -- the window does (F-14).
+            local S = ns.GameSuggestSection
+            if type(S) == "table" and type(S.Clear) == "function" then S.Clear() end
+        end
         if kind ~= "action" then return plainNav(kind, value) end
         -- A key row's button (UI/SettingsKeys.lua): its own lock check, it
         -- says what it did and redraws.
         if type(value) == "string" and value:sub(1, 5) == "keys." then
             if not keys then return false end
             return keys.press(value)
+        end
+        -- The suggested game settings' button (F-14): the one press that
+        -- applies them, through Settings/GameSuggest's own guard.
+        if value == "gameSuggest.apply" then
+            local S = ns.GameSuggestSection
+            if type(S) ~= "table" or type(S.Apply) ~= "function" then return false end
+            local said = S.Apply(ctx and ctx.client)
+            draw(said or "")
+            return true, said
         end
         local client = ctx and ctx.client
         if client and type(client.combatLockdown) == "function" and client.combatLockdown() == true then
