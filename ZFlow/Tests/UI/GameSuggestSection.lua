@@ -136,4 +136,30 @@ tests["game settings section: it stands on the general topic of the settings win
     t.ok(not found, "and not on the gear topic")
 end
 
+-- Lazy's review note on F-14: the lines must leave however the window is
+-- closed, not only by its own Close button. The kit tells onClose for the
+-- frame's X and for Escape.
+tests["game settings section: the result lines leave when the player closes the window by X or Escape"] = function(t)
+    S.Clear()
+    local c = client()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    local k = ns.Kernel({}, c)
+    ns.Diag.Start(k)
+    k:Setting({ key = "look.plain", scope = "account", type = "bool", default = true,
+        label = "Plain look", group = "general.windows" })
+    local api = O.Declare(k)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon)
+    c.fire("PLAYER_LOGIN")
+    c.fire("PLAYER_ENTERING_WORLD")
+    t.eq(api.open(), true)
+    c.setCombat(false)
+    S.Apply(c)
+    t.ok(noteTexts(S.Rows(c)):find("— Done", 1, true) ~= nil, "the lines stand while the window does")
+    t.eq(c.kitClose(ns.SettingsWindow.ID), true, "the player closes the window")
+    local notes = noteTexts(S.Rows(c))
+    t.ok(notes:find("— Done", 1, true) == nil, "and the lines are gone: " .. notes)
+    S.Clear()
+end
+
 return tests

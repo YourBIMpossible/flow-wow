@@ -420,6 +420,13 @@ function O.Declare(k)
         local ok, made = pcall(ctx.client.settingsWindow, {
             id = W.ID, title = tostring(id.title) .. O.WINDOW, name = id.framePrefix .. "SettingsWindow",
             build = W.Tree, point = point, onMoved = moved,
+            -- Closed by the frame's X or Escape (not this window's own
+            -- Close button, which goes through nav): the game-settings
+            -- result lines leave here too (F-14).
+            onClose = function()
+                local S = ns.GameSuggestSection
+                if type(S) == "table" and type(S.Clear) == "function" then S.Clear() end
+            end,
             failed = function(err) k.problems:add(O.NAME, "window", err) end,
         })
         if not ok then

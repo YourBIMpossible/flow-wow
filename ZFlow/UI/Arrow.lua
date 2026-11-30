@@ -699,6 +699,8 @@ function Arrow.Start(k, diag, own)
     -- nil (none, the demo, or the words-only why line). The menu's first
     -- row (UI/ArrowMenu.lua M.StepRow, lead section 387 R3).
     local stepName = nil
+    -- stepQuest: that step's quest id, or nil (A1-44, A1-45 menu rows).
+    local stepQuest = nil
     -- heading: the place of the quest arrow's step in the last source, as
     -- { cont, map, x, y }, or nil (none, the demo, or a step with no map
     -- place). Heading() gives a copy (lead section 169 B: Nav/Legs.lua
@@ -961,9 +963,9 @@ function Arrow.Start(k, diag, own)
         if type(qs) == "table" and type(qs.family) == "string" then family = qs.family
         elseif type(qs) == "table" and type(qs.kind) == "string" then family = qs.kind
         else family = nil end
-        stepName = nil
+        stepName, stepQuest = nil, nil
         if not saying and type(guide.quest) == "table" and type(guide.quest.label) == "string" then
-            stepName = guide.quest.label
+            stepName, stepQuest = guide.quest.label, tonumber(guide.quest.quest)
         end
         return Arrow.GuideSource(client, Arrow.Saved(k), guide, playing, Arrow.Palette(k))
     end
@@ -1259,13 +1261,22 @@ function Arrow.Start(k, diag, own)
             local okTravel, st = pcall(tr.State)
             if okTravel then travel = st end
         end
+        -- A1-44, A1-45: the step's quest and its custom route line
+        -- (Nav/Focus.lua), for the menu's Custom route row.
+        local focus = {}
+        local focusMod = k.use and k.use("focus")
+        if stepQuest and type(focusMod) == "table" and type(focusMod.TitleOf) == "function" then
+            local okTitle, title = pcall(focusMod.TitleOf, stepQuest)
+            if okTitle and title ~= nil then focus = { has = true, title = title } end
+        end
         local waypoint = false
         if W and W.Get(k.store:get(W.SCOPE, W.PATH)) then waypoint = true end
         if not waypoint and N.WaypointStep and N.WaypointStep(client) then waypoint = true end
         return { stacked = saved.mode ~= "separate", hidden = saved.hidden, text = saved.text,
                  styles = Arrow.Styles(style()), canShapes = canShapes(), feedback = feedback,
-                 party = party, step = { name = stepName, from = from, open = drawer ~= nil },
-                 nearest = nearest, waypoint = waypoint, professions = professions,
+                 party = party, step = { name = stepName, from = from, open = drawer ~= nil,
+                     quest = stepQuest },
+                 focus = focus, nearest = nearest, waypoint = waypoint, professions = professions,
                  travel = travel, mapToggles = mapRows() }
     end
     -- The tooltip's lines for one arrow, or nil when none is on the screen.
@@ -1501,6 +1512,11 @@ function Arrow.Start(k, diag, own)
             local ok, err = pcall(k.settings.set, k.settings,
                 N.ProfFeed and N.ProfFeed.SETTING or "nav.professions", action.professions)
             if not ok then k.problems:add("arrow", "professions", err) end
+        elseif action.focus then
+            -- A1-44, A1-45: the Custom route rows (Nav/Focus.lua).
+            local fns = { add = "Add", from = "RemoveFrom", line = "RemoveLine" }
+            run("the custom route", using("focus", fns[action.focus]), action.quest)
+            relayout()
         elseif action.walk ~= nil then
             -- Parity B-30: Walk there instead (Nav/Travel.lua).
             run("walking", using("travel", "Walk"))

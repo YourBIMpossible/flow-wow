@@ -33,6 +33,7 @@ local function read(s)
         buttons = type(s.buttons) == "table" and s.buttons or {},
         windows = type(s.windows) == "table" and s.windows or {},
         travel = type(s.travel) == "table" and s.travel or {},
+        focus = type(s.focus) == "table" and s.focus or {},
         mapToggles = type(s.mapToggles) == "table" and s.mapToggles or {},
     }
 end
@@ -185,6 +186,59 @@ end
 -- while the arrow has a details window to open; s.nearest = { [kind] =
 -- true } for the kinds with a place already seen; s.waypoint true while a
 -- waypoint of the player's own is set.
+-- Parity rows A1-44 and A1-45 (lead section 965): the custom route rows of
+-- the step (Nav/Focus.lua), one level down so the step level stays within
+-- Topics.MENU_MAX. s.step.quest: the step's quest id, or nil (a step with
+-- no quest has no row). s.focus = { has = true while that quest is on a
+-- custom route line, title = the line's title }. Add shows while it is on
+-- no line, the two Remove rows while it is on one. The words are ours and
+-- promise no routing: the route does not follow the custom route yet
+-- (lead section 963), so Flow's "Go here next" is not said.
+M.FOCUS = "step.focus"
+M.FOCUS_ADD = "step.focus.add"
+M.FOCUS_FROM = "step.focus.from"
+M.FOCUS_LINE = "step.focus.line"
+M.FOCUS_TEXT = "Custom route"
+M.FOCUS_ADD_TEXT = "Add this step's quest line to your list"
+M.FOCUS_FROM_TEXT = "Remove this step and what follows it"
+M.FOCUS_LINE_TEXT = "Remove its whole quest line: %s"
+M.FOCUS_UNNAMED = "this line"
+
+local function questOf(step) return tonumber(step.quest) end
+
+-- The custom route row with its level, or nil for a step with no quest.
+function M.FocusRow(state)
+    local s = read(state)
+    if not questOf(s.step) then return nil end
+    local rows
+    if s.focus.has == true then
+        local title = M.FOCUS_UNNAMED
+        if type(s.focus.title) == "string" and s.focus.title ~= "" then title = s.focus.title end
+        rows = {
+            { key = M.FOCUS_FROM, text = M.FOCUS_FROM_TEXT },
+            { key = M.FOCUS_LINE, text = M.FOCUS_LINE_TEXT:format(title) },
+        }
+    else
+        rows = { { key = M.FOCUS_ADD, text = M.FOCUS_ADD_TEXT } }
+    end
+    return { key = M.FOCUS, text = M.FOCUS_TEXT, children = rows }
+end
+
+M.FOCUS_HOW = { [M.FOCUS_ADD] = "add", [M.FOCUS_FROM] = "from", [M.FOCUS_LINE] = "line" }
+
+-- What a custom route row asks: { open } for the row itself, { focus =
+-- "add" | "from" | "line", quest } for one of its rows, or nil when the
+-- row is not offered now.
+local function focusAction(key, s)
+    local row = M.FocusRow(s)
+    if not row then return nil end
+    if key == M.FOCUS then return { open = key } end
+    for _, child in ipairs(row.children) do
+        if child.key == key then return { focus = M.FOCUS_HOW[key], quest = questOf(s.step) } end
+    end
+    return nil
+end
+
 function M.StepRow(state)
     local s = read(state)
     local nearest = {}
@@ -212,6 +266,8 @@ function M.StepRow(state)
     -- (Nav/Travel.lua api.walk); nothing is cast, used or moved. Last in
     -- the level, and only while there is something to walk past.
     local walk = M.WalkRow(s.travel)
+    local focus = M.FocusRow(s)
+    if focus then rows[#rows + 1] = focus end
     local out = { key = M.STEP, text = text, children = rows }
     if walk then rows[#rows + 1] = walk end
     return out
@@ -511,6 +567,8 @@ function M.Action(key, state)
     if type(key) ~= "string" then return nil end
     local s = read(state)
     if key == M.BACK then return { open = false } end
+    -- A1-44, A1-45: the custom route rows.
+    if key == M.FOCUS or M.FOCUS_HOW[key] then return focusAction(key, s) end
     -- Lead section 387, R3: the route rows.
     if key == M.STEP or key == M.NEAREST or key == M.OPEN or key == M.HIDE or key == M.WAYPOINT
         or key:match("^nearest%.") then
