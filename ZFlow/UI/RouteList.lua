@@ -30,12 +30,11 @@
 -- read through Questie's own QueryQuestSingle(id, "triggerEnd" |
 -- "suggestedGroup"). The tags are TL.Needs', applied by TL.Rows through
 -- the needOf this window hands it. As Flow Modules/Quests/QuestNeeds.lua
--- Q.ApplyNeed (tag after the name). Flow's hand-written escort note
--- (Q.EscortNote) is not carried: no cited Forever source backs it (lead
--- section 620, 611/619). Flow's per-quest table (where / note / tool /
--- item, questNeed 98430) is not carried: a table of quest IDs waits for
--- a ruling. "group of N" is Questie's suggested group, which Flow did
--- not show.
+-- Q.ApplyNeed (tag after the name). Lead section 967: Flow's escort
+-- note (Q.EscortNote, naming the giver from Questie's startedBy) and its
+-- per-quest table (where / note, TL.QUEST_NEEDS) are carried; both
+-- notes lead the row's line. Flow's tool / item holds are not.
+-- "group of N" is Questie's suggested group, which Flow did not show.
 -- A2-22: while the world map is open the same window docks beside the
 -- map instead (upstream Flow's RouterDock rule): outside the map's right
 -- edge when the screen has room, inside that edge when it does not, and
@@ -233,17 +232,29 @@ function RL.Declare(k, diag)
         return true
     end
 
-    -- Questie's own fields for a quest, through its loader; nil without it.
+    -- Questie's own fields for a quest, through its loader, and its
+    -- giver's name (startedBy's first NPC); the per-quest table answers
+    -- even without Questie.
     local function needOf(quest)
-        local db = ask(client(), "questieModule", "QuestieDB")
-        if type(db) ~= "table" or type(db.QueryQuestSingle) ~= "function" then return nil end
-        local raw = {}
-        for _, field in ipairs({ "triggerEnd", "suggestedGroup" }) do
-            local ok, v = pcall(db.QueryQuestSingle, quest, field)
-            if ok then raw[field] = v end
-        end
         local tl = TL()
-        return tl and tl.Needs(raw)
+        if not tl then return nil end
+        local db = ask(client(), "questieModule", "QuestieDB")
+        local raw = {}
+        local giver
+        if type(db) == "table" and type(db.QueryQuestSingle) == "function" then
+            for _, field in ipairs({ "triggerEnd", "suggestedGroup", "startedBy" }) do
+                local ok, v = pcall(db.QueryQuestSingle, quest, field)
+                if ok then raw[field] = v end
+            end
+            local by = raw.startedBy
+            local npc
+            if type(by) == "table" and type(by[1]) == "table" then npc = by[1][1] end
+            if npc ~= nil and type(db.QueryNPCSingle) == "function" then
+                local ok, name = pcall(db.QueryNPCSingle, npc, "name")
+                if ok then giver = name end
+            end
+        end
+        return tl.Needs(raw, quest, giver)
     end
 
     -- Slice 5: the route settings the list reads — how many stops to

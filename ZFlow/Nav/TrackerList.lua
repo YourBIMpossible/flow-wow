@@ -51,6 +51,21 @@ TL.FOR_QUEST = "For the quest %s"
 TL.ESCORT = "escort"
 TL.GROUP = "group of %d"
 TL.TAGS = "%s (%s)"
+-- Flow Q.EscortNote's words (Modules/Quests/QuestNeeds.lua): an escort
+-- giver may be away walking another player out.
+TL.ESCORT_NOTE = "Escort quest: if another player is escorting %s, they're away for a few minutes. "
+    .. "Wait by their spot, or come back later."
+TL.THE_GIVER = "the giver"
+-- Flow's per-quest needs (ns:Register("questNeed", id, ...)): where the
+-- giver is when it is a trek, shown after the step's name, and a note
+-- that leads its line. Flow's tool / item holds are not carried here.
+TL.QUEST_NEEDS = {
+    -- The Longwalkers (Mulgore): an escort from the back of the gnoll cave.
+    [98430] = {
+        where = "deep in Palemane Rock",
+        note = "Perith Stormhoof is at the back of Palemane Rock, a gnoll cave: expect to fight your way in.",
+    },
+}
 -- The held and left-off steps' part headings, the same in both windows.
 TL.WAITING_HEAD = "Waiting"
 TL.LEFT_HEAD = "Not on the route"
@@ -143,27 +158,42 @@ local function words(s)
     return label, detail, icon
 end
 
-function TL.Needs(raw)
-    if type(raw) ~= "table" then return nil end
-    local tags = {}
+-- tags, note for a quest: raw is Questie's fields (triggerEnd,
+-- suggestedGroup), quest its ID (for TL.QUEST_NEEDS), giver its giver's
+-- name. As Flow Q.ApplyNeed: tags escort, then where; notes the table's
+-- note, then the escort note. nil when nothing is known.
+function TL.Needs(raw, quest, giver)
+    if type(raw) ~= "table" then raw = {} end
+    local need
+    if quest ~= nil then need = TL.QUEST_NEEDS[quest] end
+    local tags, notes = {}, {}
     local te = raw.triggerEnd
-    local text = type(te) == "table" and te[1]
-    if type(text) == "string" and text:lower():find("escort", 1, true) then
-        tags[#tags + 1] = TL.ESCORT
-    end
+    local text
+    if type(te) == "table" then text = te[1] end
+    local escort = type(text) == "string" and text:lower():find("escort", 1, true) ~= nil
+    if escort then tags[#tags + 1] = TL.ESCORT end
+    if need and isText(need.where) then tags[#tags + 1] = need.where end
     local g = raw.suggestedGroup
     if type(g) == "number" and g == g and g >= 2 and g < 100 then
         tags[#tags + 1] = TL.GROUP:format(math.floor(g))
     end
-    if #tags == 0 then return nil end
-    return tags, nil
+    if need and isText(need.note) then notes[#notes + 1] = need.note end
+    if escort then
+        local who = TL.THE_GIVER
+        if isText(giver) then who = giver end
+        notes[#notes + 1] = TL.ESCORT_NOTE:format(who)
+    end
+    if #tags == 0 and #notes == 0 then return nil end
+    local note
+    if #notes > 0 then note = table.concat(notes, " ") end
+    return tags, note
 end
 
 local function withNeeds(row, quest, needOf)
     if type(needOf) ~= "function" or quest == nil then return row end
     local ok, tags, note = pcall(needOf, quest)
-    if not ok or type(tags) ~= "table" or #tags == 0 then return row end
-    row.text = TL.TAGS:format(row.text, table.concat(tags, ", "))
+    if not ok or type(tags) ~= "table" then return row end
+    if #tags > 0 then row.text = TL.TAGS:format(row.text, table.concat(tags, ", ")) end
     if isText(note) then row.sub = row.sub and (note .. " " .. row.sub) or note end
     return row
 end
