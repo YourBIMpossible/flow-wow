@@ -18,6 +18,14 @@ local _, ns = ...
 -- Database/QuestieDB.lua:1533, a class bitmask, bit n - 1 for class n) names
 -- only the player's class is a pick-up even outside the level window, once
 -- its required level is reached; it is always kept and marked classQuest.
+-- A2-04 (lead section 967 item 4), as Flow's Goals.lua :603-628: a class
+-- quest whose giver is in another zone is not dropped: Read puts it in
+-- opts.elsewhere (with the giver's map) for the route to list off the way.
+-- Its label names the spell its chain leads to when that is known from
+-- real data: the account's learned class quests (opts.classSpells, from
+-- Spells/ClassQuests.lua: { [quest id] = { title, spell } }, the quest that
+-- taught a spell as the game showed it), reached through Questie's
+-- nextQuestInChain. Not reached: no spell is named.
 --
 -- Pure:
 --   P.IsClassQuest(q, me) -> true when q is for me.classId alone
@@ -30,6 +38,12 @@ local _, ns = ...
 --     q.zoneOrSort: Questie's zone or sort; a battleground quest
 --     (Nav/BattlegroundQuests.lua, A2-06) is passed over unless
 --     ctx.battlegrounds is true.
+--   P.LeadsTo(id, nextOf, learned[, max]) -> the spell name, or nil: id
+--     and the quests after it (nextOf(id), at most P.CHAIN_MAX) until one
+--     is in learned with a spell
+--   P.ClassLabel(name, who, spell) -> the class quest's label
+--   P.GiverMap(zones, spawns, areaMap) -> the map of the giver's lowest
+--     area that has one, or nil
 --   P.Nearest(list, here, max) -> every classQuest item on here.map first,
 --     then the max nearest of the rest
 --   P.NextSteps(route, pickups, here, max) -> the pick-ups whose quest is
@@ -51,6 +65,8 @@ P.MAX = 8        -- pick-ups offered at most
 P.BELOW = 5      -- quests up to 5 levels below the player count
 P.LABEL = "Pick up: %s (%s)"
 P.CLASS_LABEL = "Pick up your class quest: %s (%s)"
+P.CLASS_SPELL_LABEL = "Pick up your class quest: %s (%s), it leads to %s"
+P.CHAIN_MAX = 10
 P.GIVER = "quest giver"
 P.SKIPPED = "skipped: more than " .. N.DETOUR .. " yd off the way"
 P.WHY_NO_QUESTIE = "No quests to pick up added: Questie is not loaded."
@@ -126,6 +142,27 @@ function P.Candidate(q, ctx)
         if not any then return false, "an earlier quest first" end
     end
     return true
+end
+
+function P.LeadsTo(id, nextOf, learned, max)
+    if type(learned) ~= "table" or type(nextOf) ~= "function" then return nil end
+    local seen = {}
+    local cur = id
+    for _ = 1, (tonumber(max) or P.CHAIN_MAX) + 1 do
+        if cur == nil or seen[cur] then return nil end
+        seen[cur] = true
+        local e = learned[cur]
+        if type(e) == "table" and type(e.spell) == "string" and e.spell ~= "" then return e.spell end
+        local ok, n = pcall(nextOf, cur)
+        if not ok or type(n) ~= "number" or n <= 0 then return nil end
+        cur = n
+    end
+    return nil
+end
+
+function P.ClassLabel(name, who, spell)
+    if type(spell) == "string" and spell ~= "" then return P.CLASS_SPELL_LABEL:format(name, who, spell) end
+    return P.CLASS_LABEL:format(name, who)
 end
 
 function P.Nearest(items, here, max)
@@ -282,6 +319,25 @@ local function giverPoint(zones, spawns, here, areaMap)
     return best
 end
 
+function P.GiverMap(zones, spawns, areaMap)
+    if type(zones) ~= "table" or type(spawns) ~= "table" then return nil end
+    local areas = {}
+    for area in pairs(spawns) do
+        if type(area) == "number" then areas[#areas + 1] = area end
+    end
+    table.sort(areas)
+    for _, area in ipairs(areas) do
+        local m = nil
+        if type(areaMap) == "table" then m = areaMap[area] end
+        if m == nil then
+            m = mapOf(zones, area) or false
+            if type(areaMap) == "table" then areaMap[area] = m end
+        end
+        if m then return m end
+    end
+    return nil
+end
+
 -- log: { [id] = true } of the quests in the player's log.
 function P.Read(client, here, log, opts)
     local low = type(opts) == "table" and opts.low == true
@@ -329,7 +385,12 @@ function P.Read(client, here, log, opts)
                     npcs[giver] = npc
                 end
                 local place = npc and giverPoint(zones, npc.spawns, here, areaMap)
-                if place then
+                local away = nil
+                if npc and not place and type(opts) == "table" and type(opts.elsewhere) == "table"
+                    and P.IsClassQuest({ requiredClasses = qt.requiredClasses }, ctx.me) then
+                    away = P.GiverMap(zones, npc.spawns, areaMap)
+                end
+                if place or away then
                     local q = { Id = id, name = qt.name, level = qt.level, requiredLevel = qt.requiredLevel,
                         preQuestSingle = qt.preQuestSingle, preQuestGroup = qt.preQuestGroup,
                         exclusiveTo = qt.exclusiveTo, requiredRaces = qt.requiredRaces,
@@ -337,15 +398,26 @@ function P.Read(client, here, log, opts)
                         requiredMaxRep = qt.requiredMaxRep, requiredSkill = qt.requiredSkill,
                         requiredSpell = qt.requiredSpell, elite = eliteTag(db, id), zoneOrSort = qt.zoneOrSort,
                         giverFaction = type(npc.friendlyToFaction) == "string" and npc.friendlyToFaction or nil }
-                    if type(qt.name) == "string" and P.Candidate(q, ctx) then
+                    local isClass = P.IsClassQuest(q, ctx.me)
+                    if type(qt.name) == "string" and (place or isClass) and P.Candidate(q, ctx) then
                         local who = type(npc.name) == "string" and npc.name ~= "" and npc.name or P.GIVER
                         local item = { kind = "pickup", quest = id, label = P.LABEL:format(qt.name, who),
                                        place = place }
-                        if P.IsClassQuest(q, ctx.me) then
+                        if isClass then
                             item.classQuest = true
-                            item.label = P.CLASS_LABEL:format(qt.name, who)
+                            local learned = nil
+                            if type(opts) == "table" then learned = opts.classSpells end
+                            local spell = P.LeadsTo(id, function(q2) return quick(db, q2, "nextQuestInChain") end, learned)
+                            item.label = P.ClassLabel(qt.name, who, spell)
+                            item.leadsTo = spell
                         end
-                        found[#found + 1] = item
+                        if place then
+                            found[#found + 1] = item
+                        else
+                            -- A2-04: its giver is in another zone.
+                            item.map = away
+                            opts.elsewhere[#opts.elsewhere + 1] = item
+                        end
                     end
                 end
             end
