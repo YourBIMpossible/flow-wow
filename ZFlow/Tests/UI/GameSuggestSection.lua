@@ -1,0 +1,138 @@
+local _, ns = ...
+
+-- The "Suggested game settings" section in the settings window
+-- (F-14's drawing; the design Muse drafted 2026-11-25 and the
+-- lead cleared to build 2026-11-29): on the General and
+-- Appearance topic, after its own groups — one row per entry of
+-- Settings/GameSuggest's LIST with the why on the row, the
+-- suggested value and the value now, "Already matches" in words
+-- where it matches; one "Use these suggestions" button, the only
+-- thing that applies; one result line per setting after a press.
+-- Red before the code: no such section exists.
+
+local S = ns.GameSuggestSection
+local GS = ns.Settings.GameSuggest
+local O = ns.SettingsOptions
+local P = ns.SettingsPage
+local tests = {}
+
+local function client()
+    return ns.make.fakeClient()
+end
+
+local function infoRows(rows)
+    local out = {}
+    for _, r in ipairs(rows) do
+        if r.kind == "info" then out[#out + 1] = r end
+    end
+    return out
+end
+
+local function noteTexts(rows)
+    local out = {}
+    for _, r in ipairs(rows) do
+        if r.kind == "note" and r.text then out[#out + 1] = r.text end
+    end
+    return table.concat(out, " | ")
+end
+
+tests["game settings section: one row per suggestion, all of it on the row"] = function(t)
+    local c = client()
+    c.putGameSetting("autoLootDefault", "1")       -- already matches
+    c.putGameSetting("instantQuestText", "0")      -- differs
+    local rows = S.Rows(c)
+    t.eq(rows[1].kind, "section", "the section heading stands first")
+    t.eq(rows[1].text, "Suggested game settings", "the heading's words")
+    t.eq(rows[2].text, "Game settings that help while levelling.", "the sub-line in plain words")
+    local infos = infoRows(rows)
+    t.eq(#infos, #GS.LIST, "one row per entry of the list")
+    t.eq(infos[1].label, "autoLootDefault", "the first row is the list's first entry")
+    t.eq(infos[1].desc, GS.LIST[1].why, "the why stands on the row, not behind a hover")
+    t.ok(infos[1].shown:find("Suggests: 1", 1, true) ~= nil, "the suggested value shows: " .. tostring(infos[1].shown))
+    t.ok(infos[1].shown:find("Yours now: 1", 1, true) ~= nil, "the value now shows")
+    t.ok(infos[1].shown:find("Already matches", 1, true) ~= nil, "a match is said in words, never colour alone")
+    t.ok(infos[3].shown:find("Yours now: 0", 1, true) ~= nil, "a differing value shows as it is")
+    t.ok(infos[3].shown:find("Already matches", 1, true) == nil, "a differing value claims no match")
+    t.ok(infos[2].shown:find("Yours now: not known", 1, true) ~= nil, "an unread value says not known")
+    t.ok(infos[2].shown:find("Already matches", 1, true) == nil, "an unknown value claims no match either way")
+end
+
+tests["game settings section: the button, greyed in a fight"] = function(t)
+    local c = client()
+    local rows = S.Rows(c)
+    local last = rows[#rows]
+    t.eq(last.kind, "actions", "the button stands under the rows")
+    t.eq(last.actions[1].key, "gameSuggest.apply", "the button's action")
+    t.eq(last.actions[1].label, "Use these suggestions", "the button's words")
+    t.eq(last.actions[1].enabled, true, "out of a fight it can be pressed")
+    c.setCombat(true)
+    rows = S.Rows(c)
+    t.eq(rows[#rows].actions[1].enabled, false, "in a fight it is greyed")
+    c.setCombat(false)
+end
+
+tests["game settings section: pressing applies once and the result lines stand"] = function(t)
+    S.Clear()
+    local c = client()
+    c.setCombat(false)
+    local said = S.Apply(c)
+    t.eq(#c.gameSettingWrites, #GS.LIST, "one write per setting, from the press and nothing else")
+    t.eq(c.gameSettingWrites[1][1], "autoLootDefault", "in the list's order")
+    local notes = noteTexts(S.Rows(c))
+    t.ok(notes:find("autoLootDefault — Done", 1, true) ~= nil, "an applied line stands: " .. notes)
+    t.ok(notes:find("cameraDistanceMaxZoomFactor — Done", 1, true) ~= nil, "every setting gets its line")
+    local infos = infoRows(S.Rows(c))
+    t.ok(infos[1].shown:find("Already matches", 1, true) ~= nil, "the rows refresh: what was set now matches")
+    S.Clear()
+    notes = noteTexts(S.Rows(c))
+    t.ok(notes:find("— Done", 1, true) == nil, "cleared results leave no lines")
+end
+
+tests["game settings section: what cannot be set says so; a fight refuses and writes nothing"] = function(t)
+    S.Clear()
+    local bare = { gameSetting = function(name) return nil end, inCombat = function() return false end }
+    S.Apply(bare)
+    local notes = noteTexts(S.Rows(bare))
+    t.ok(notes:find("autoLootDefault — Can't be set from here", 1, true) ~= nil,
+        "a setting the game gives no way to change says so: " .. notes)
+    S.Clear()
+    local c = client()
+    c.setCombat(true)
+    local said = S.Apply(c)
+    t.eq(said, "Settings can't change in combat.", "a press in a fight says why, in Flow's words")
+    t.eq(#c.gameSettingWrites, 0, "and writes nothing")
+    notes = noteTexts(S.Rows(c))
+    t.ok(notes:find("Settings can't change in combat.", 1, true) ~= nil, "the refusal stands under the button")
+    c.setCombat(false)
+    S.Clear()
+end
+
+tests["game settings section: it stands on the general topic of the settings window, and only there"] = function(t)
+    local c = client()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    local k = ns.Kernel({}, c)
+    ns.Diag.Start(k)
+    k:Setting({ key = "gear.tip", scope = "account", type = "bool", default = true,
+        label = "Gear verdict", group = "gear" })
+    k:Setting({ key = "look.plain", scope = "account", type = "bool", default = true,
+        label = "Plain look", group = "general.windows" })
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon)
+    c.fire("PLAYER_LOGIN")
+    c.fire("PLAYER_ENTERING_WORLD")
+    local rows = O.Rows(k)
+    local found = false
+    for _, r in ipairs(rows) do
+        if r.kind == "section" and r.text == "Suggested game settings" then found = true end
+    end
+    t.ok(found, "the section stands on the first (general) topic")
+    P.Goto(k, "gear")
+    rows = O.Rows(k)
+    found = false
+    for _, r in ipairs(rows) do
+        if r.kind == "section" and r.text == "Suggested game settings" then found = true end
+    end
+    t.ok(not found, "and not on the gear topic")
+end
+
+return tests

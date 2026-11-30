@@ -242,7 +242,9 @@ return {
         t.eq(c.optionsNav("topic", "general"), true)
         local actions
         for _, r in ipairs(c.optionsRows()) do
-            if r.kind == "actions" then actions = r.actions end
+            -- The page's own buttons; the game-settings section (F-14)
+            -- stands under General too, with an actions row of its own.
+            if r.kind == "actions" and r.actions and r.actions[1] and r.actions[1].key == "suggest" then actions = r.actions end
         end
         t.ok(type(actions) == "table" and #actions == 2, "two buttons under the General topic")
         if type(actions) ~= "table" then return end
