@@ -21,7 +21,9 @@ local _, ns = ...
 --
 -- Pure:
 --   P.IsClassQuest(q, me) -> true when q is for me.classId alone
---   P.Candidate(q, ctx) -> true | false, why
+--   P.Candidate(q, ctx) -> true | false, why[, waits]
+--     waits is true when the quest is held by an "after X" need
+--     (Nav/StepNeeds.lua) and nothing else refused it first (A2-17)
 --     q in the shape S.State takes; ctx = { level, log = { [id] = true },
 --     done(id) -> true | false | nil (not known), me (S.Eligible),
 --     grouped (true | false | nil), holdOn (false: the hold is off),
@@ -39,7 +41,10 @@ local _, ns = ...
 --     each { kind = "next", quest, label, why = P.OFF_ROUTE, place }.
 --     route: the shape TripRoute's View/Current give ({ stops = { { quest } } })
 --     or nil; pickups: what P.Read gives.
--- Client reads: P.Read(client, here, log) -> list or nil, why.
+-- Client reads: P.Read(client, here, log) -> list or nil, why[, waiting]
+--   waiting (A2-17, lead section 967): the pick-ups on this map held by an
+--   "after X" need, nearest first, at most P.MAX; each is a pick-up item
+--   with held = the need's words. They are not offered as stops.
 -- Not tested in game.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
@@ -112,7 +117,7 @@ function P.Candidate(q, ctx)
     local needs = N.StepNeeds
     if needs and type(needs.Why) == "function" then
         local okWhy, need = pcall(needs.Why, q, ctx)
-        if okWhy and type(need) == "table" and type(need.text) == "string" then return false, need.text end
+        if okWhy and type(need) == "table" and type(need.text) == "string" then return false, need.text, true end
     end
     for _, id in ipairs(list(q.preQuestGroup)) do
         if done(id) == false then return false, "an earlier quest first" end
@@ -308,6 +313,7 @@ function P.Read(client, here, log, opts)
         battlegrounds = P.BattlegroundsOn(opts),
     }
     local found, areaMap, npcs = {}, {}, {}
+    local waiting = {}
     for id in pairs(db.QuestPointers) do
         local reach = false
         if type(id) == "number" and not ctx.log[id] then
@@ -337,7 +343,16 @@ function P.Read(client, here, log, opts)
                         requiredMaxRep = qt.requiredMaxRep, requiredSkill = qt.requiredSkill,
                         requiredSpell = qt.requiredSpell, elite = eliteTag(db, id), zoneOrSort = qt.zoneOrSort,
                         giverFaction = type(npc.friendlyToFaction) == "string" and npc.friendlyToFaction or nil }
-                    if type(qt.name) == "string" and P.Candidate(q, ctx) then
+                    local takes, why, waits = false, nil, nil
+                    if type(qt.name) == "string" then takes, why, waits = P.Candidate(q, ctx) end
+                    if takes ~= true and waits == true then
+                        -- A2-17: held by an earlier quest or a spell; kept with its reason.
+                        local who = P.GIVER
+                        if type(npc.name) == "string" and npc.name ~= "" then who = npc.name end
+                        waiting[#waiting + 1] = { kind = "pickup", quest = id, label = P.LABEL:format(qt.name, who),
+                                                  place = place, held = why }
+                    end
+                    if takes == true then
                         local who = type(npc.name) == "string" and npc.name ~= "" and npc.name or P.GIVER
                         local item = { kind = "pickup", quest = id, label = P.LABEL:format(qt.name, who),
                                        place = place }
@@ -351,5 +366,5 @@ function P.Read(client, here, log, opts)
             end
         end
     end
-    return P.Nearest(found, here, P.MAX)
+    return P.Nearest(found, here, P.MAX), nil, P.Nearest(waiting, here, P.MAX)
 end
