@@ -273,6 +273,18 @@ function F.Declare(k, diag)
         return nil
     end
 
+    -- DISPATCH 969 (Zen's CHANGES-2): a change to the list plans the route
+    -- again at once (Nav/TripRoute.lua Replan: the current quest route,
+    -- the player's or one planned by itself, stays what it was).
+    local function replan()
+        local use = k.use
+        if ctx and ctx.use then use = ctx.use end
+        if type(use) ~= "function" then return end
+        local okUse, route = pcall(use, "tripRoute")
+        if not okUse or type(route) ~= "table" or type(route.Replan) ~= "function" then return end
+        pcall(route.Replan)
+    end
+
     function api.Add(id)
         id = tonumber(id)
         if not id or lineOf(id) then return nil end
@@ -282,6 +294,7 @@ function F.Declare(k, diag)
         line.title = titleOf(line)
         mine[#mine + 1] = line
         tell(F.ADDED:format(line.title))
+        replan()
         return line.title
     end
 
@@ -297,6 +310,7 @@ function F.Declare(k, diag)
         else
             mine[i].stop = id
         end
+        replan()
         return true
     end
 
@@ -306,6 +320,7 @@ function F.Declare(k, diag)
         local i = lineOf(id)
         if not i then return false end
         table.remove(saved(), i)
+        replan()
         return true
     end
 
@@ -316,6 +331,7 @@ function F.Declare(k, diag)
         if not mine or #mine == 0 then return false end
         for i = #mine, 1, -1 do mine[i] = nil end
         tell(F.CLEARED)
+        replan()
         return true
     end
 
@@ -390,6 +406,7 @@ function F.Declare(k, diag)
             end
         end
         if any and #mine == 0 then tell(F.FINISHED) end
+        if any then replan() end
     end
 
     if diag and type(diag.commands) == "table" then
