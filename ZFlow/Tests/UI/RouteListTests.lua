@@ -357,11 +357,9 @@ end
 -- quest's fields and its giver's name; the open list shows the tags on
 -- the row and the notes in its line under it.
 tests["route list needs: the open window shows the escort and table notes from Questie"] = function(t)
-    local h = start({ view = function()
-        return { kind = "quests", stops = {
-            { quest = 98430, kind = "pickup", label = "The Longwalkers", detail = "Pick up from Perith Stormhoof",
-              place = { map = 1, x = 0.5, y = 0.6 } } } }
-    end })
+    local h = start({ view = { kind = "quests", stops = {
+        { quest = 98430, kind = "pickup", label = "The Longwalkers", detail = "Pick up from Perith Stormhoof",
+          place = { map = 1, x = 0.5, y = 0.6 } } } } })
     h.c.setQuestieModule("QuestieDB", {
         QueryQuestSingle = function(id, field)
             if id ~= 98430 then return nil end
