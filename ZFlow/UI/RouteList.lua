@@ -42,10 +42,8 @@
 -- left of the map's own quest panel when that panel is open. The map
 -- takes precedence over the quest-log dock; when it closes the list
 -- returns to the quest log, or hides. The spot is RL.Spot, pure. The map
--- read is client.worldMapFrame (a CLIENT NEED, the lead's patch: { shown,
--- right, top, height, panel = { shown, left, top, height } or nil });
--- until it lands, the ask finds nothing and the quest-log dock is the
--- only one, exactly as before.
+-- read is client.worldMapFrame (Core/Client.lua: { shown, right, top,
+-- height, panel = { shown, left, top, height } or nil }).
 --   RL.Children(rows, more, nLeft, counts, plan, how, onRow, onSkip)
 --                          -> the window's parts (pure)
 --   RL.Spot(mapRight, screenRight, need, questPanelOpen)
