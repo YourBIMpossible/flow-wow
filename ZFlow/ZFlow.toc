@@ -337,6 +337,7 @@ Gear\BagBadge.lua
 Nav\FollowAdvice.lua
 UI\RouteArea.lua
 UI\ProfessionDot.lua
+UI\NearbyClouds.lua
 UI\MapRouteLines.lua
 Nav\MapToggles.lua
 UI\KeyBindingNames.lua
