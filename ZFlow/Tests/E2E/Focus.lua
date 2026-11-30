@@ -84,7 +84,7 @@ tests["focus e2e: adding a quest says its line; a quest already in a line adds n
     if not focus then return end
     c.printed = {}
     t.eq(focus.Add(801), "Lone Errand")
-    t.eq(said(c), { "Custom route: Lone Errand. Its steps are your route now." })
+    t.eq(said(c), { "Custom route: Lone Errand added to your list. The route does not follow these lines yet." })
     t.eq(focus.Add(801), nil)
     t.eq(focus.Add("not a quest"), nil, "no quest number adds nothing")
 end
@@ -107,7 +107,7 @@ tests["focus e2e: a line whose quests are all done leaves with a chat line"] = f
     c.printed = {}
     c.setQuestDone(801, true)
     c.advance(3, 6)
-    t.eq(said(c), { "Custom route: Lone Errand is done.", "Custom route finished: back to your usual route." })
+    t.eq(said(c), { "Custom route: Lone Errand is done.", "Custom route: every line is done; the list is empty." })
 end
 
 tests["focus e2e: a line needing a quest the data lacks says it is blocked"] = function(t)

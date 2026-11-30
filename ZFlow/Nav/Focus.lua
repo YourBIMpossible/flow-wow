@@ -10,7 +10,9 @@ local _, ns = ...
 --          first quest: the line goes); RemoveLine(quest): the whole line.
 --   A1-47  a line whose quests are all done (none in the log, each done)
 --          leaves with "Custom route: <title> is done."; the last one to
---          leave adds "Custom route finished: back to your usual route."
+--          leave adds "Custom route: every line is done; the list is empty."
+--          The route does not follow these lines yet (T.Plan does not
+--          read them), so no line says it does (Zen CHANGES-1).
 --   A1-48  `<slash> focus` lists the lines, with where a cut line ends and
 --          what blocks it; `<slash> focus clear` clears.
 -- A1-46's bar under the tracker reads Active() and Titles() and calls
@@ -46,15 +48,15 @@ N.Focus = F
 
 F.NAME = "focus"
 F.WORD = "focus"
-F.HELP = "your custom route: the quest lines you picked; focus clear clears it"
+F.HELP = "the quest lines you picked (the route does not follow them yet); focus clear empties the list"
 F.PATH = "state.nav.focus"
 F.MAX_BACK = 12              -- Flow: F.MAX_BACK
 F.MAX_AFTER = 20             -- Flow: F.MAX_AFTER
 F.EVERY = 2                  -- seconds between looks for done lines (Flow's ticker)
 
-F.ADDED = "Custom route: %s. Its steps are your route now."
+F.ADDED = "Custom route: %s added to your list. The route does not follow these lines yet."
 F.DONE = "Custom route: %s is done."
-F.FINISHED = "Custom route finished: back to your usual route."
+F.FINISHED = "Custom route: every line is done; the list is empty."
 F.HEADER = "custom route lines: %d"
 F.LINE = "  %d. %s: quests %s%s"
 F.ENDS = " (ends before %s)"

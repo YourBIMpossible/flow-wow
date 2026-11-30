@@ -502,10 +502,6 @@ function T.HubFirst(stops, here, size, radius, free)
     return ordered
 end
 
--- FLOW-PARITY A1-29: sort by XP. The XP is the player's own Questie's
--- (QuestXP:GetQuestLogRewardXP(questId), Questie 12.12.0
--- Database/QuestXP/QuestieXP.lua:93, read through client.questieModule;
--- no XP data ships here). 0, nil or a read that raises is not known.
 -- FLOW-PARITY A1-26: the kinds of stop the route takes (Flow's
 -- "/flow nav include"; Nav/RouteKinds.lua over the account's saved kinds,
 -- where Import/FromFlow.lua puts Flow's nav.kinds). T.Plan leaves out the
@@ -563,6 +559,10 @@ local function ofKinds(stops, kinds, pickup)
     return out
 end
 
+-- FLOW-PARITY A1-29: sort by XP. The XP is the player's own Questie's
+-- (QuestXP:GetQuestLogRewardXP(questId), Questie 12.12.0
+-- Database/QuestXP/QuestieXP.lua:93, read through client.questieModule;
+-- no XP data ships here). 0, nil or a read that raises is not known.
 T.SORT_PATH = "settings.nav.routeSort"   -- account
 T.SORT_SAID = {
     xp = "Route: the quests worth the most XP first (from Questie); the rest by distance after them.",
