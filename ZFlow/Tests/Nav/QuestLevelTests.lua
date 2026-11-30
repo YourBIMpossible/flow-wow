@@ -33,17 +33,21 @@ tests["quest level C-13: shown unless the game's Show quest levels says off"] = 
     t.eq(Q().Shown(nil), true, "not known: shown")
 end
 
+-- C-13 CHANGES-1 (Plexy, lead section 969 item 4): the tracker draws a row
+-- by its label (RouteTracker labelOf), so the tag is kept as row.levelTag
+-- and drawn after the name. Fails before: it went into row.text, which the
+-- tracker never draws.
 tests["quest level C-13: tracker rows of a quest get the tag; others and merged turn-ins do not"] = function(t)
     if type(Q()) ~= "table" then return t.ok(false, "no QuestLevel") end
     local rows = {
-        { text = "Kill Boars", quest = 10 },
-        { text = "Sell junk" },
-        { text = "Hand in 3 quests", quest = 11, merged = 3 },
+        { label = "Kill Boars", quest = 10 },
+        { label = "Sell junk" },
+        { label = "Hand in 3 quests", quest = 11, merged = 3 },
     }
     Q().TagRows(rows, function(id) if id == 10 then return " [7]" end return "" end)
-    t.eq(rows[1].text, "Kill Boars [7]")
-    t.eq(rows[2].text, "Sell junk")
-    t.eq(rows[3].text, "Hand in 3 quests")
+    t.eq(rows[1].levelTag, " [7]")
+    t.eq(rows[2].levelTag, nil)
+    t.eq(rows[3].levelTag, nil)
     t.eq(Q().TagRows(nil, nil), nil)
 end
 
@@ -78,7 +82,18 @@ tests["quest level C-13: the tracker's rows carry the tag"] = function(t)
     local rows = RT.Rows(view, nil, nil, nil, function(id) if id == 10 then return " [16]" end return "" end)
     t.ok(type(rows) == "table" and type(rows[1]) == "table", "a row")
     if type(rows) ~= "table" or type(rows[1]) ~= "table" then return end
-    t.ok(tostring(rows[1].text):find(" [16]", 1, true) ~= nil, tostring(rows[1].text))
+    -- What the tracker draws: the lines RT.Children makes.
+    local found = nil
+    local function walk(parts)
+        for _, p in ipairs(type(parts) == "table" and parts or {}) do
+            if type(p) == "table" then
+                if type(p.text) == "string" and p.text:find("Boars [16]", 1, true) then found = p.text end
+                walk(p.children)
+            end
+        end
+    end
+    walk(RT.Children(rows))
+    t.ok(found ~= nil, "a drawn line says the level after the name")
 end
 
 return tests
