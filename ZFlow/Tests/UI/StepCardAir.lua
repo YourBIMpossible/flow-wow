@@ -1,9 +1,9 @@
 -- Parity row A1-10, the missing part (DISPATCH 967 item 2): the details
--- drawer's air route line, as Flow's showPanel (Modules/Nav/Nav.lua:4184-
--- 4185): "Quicker by air: fly from <from> to <to>." under the title, only
--- when the flights module's way to the step is a flight (Nav/Flights.lua:
--- Pick gives one only when walking to the board point, flying and walking
--- on beats walking straight there). Nav/StepDetail.lua SD.Rows says it
+-- drawer's air route line, after Flow's showPanel (Modules/Nav/Nav.lua:
+-- 4184-4185), in our own words (SD.AIR, Zen CHANGES-2 §757), under the
+-- title, only when the flights module's way to the step is a flight AND
+-- that flight's time is the player's own (Pick's measured, Zen CHANGES-2:
+-- an estimated time makes no claim). Nav/StepDetail.lua SD.Rows says it
 -- from opts.air; UI/StepCard.lua's drawer reads the flights module.
 -- Whole add-on kernel on a fake client; made-up stops and flight points.
 -- Not tested in game.
@@ -91,7 +91,7 @@ tests["drawer air: the step data says the air route line from opts.air"] = funct
     for _, r in ipairs(rows) do
         if r.kind == "air" then air = r end
     end
-    t.eq(air and air.text, "Quicker by air: fly from Stormwind to Sentinel Hill.")
+    t.eq(air and air.text, ns.Nav.StepDetail.AIR:format("Stormwind", "Sentinel Hill"))
     t.eq(rows[1].kind, "title")
     t.eq(rows[2].kind, "air", "under the title, before the rest (Flow's order)")
     local none = SD.Rows({ stops = { step() } }, { air = { from = "Stormwind" } })
@@ -101,17 +101,17 @@ end
 tests["drawer air: the drawer shows it when the way to the step is a flight"] = function(t)
     local cur = step()
     local view = { stops = { cur, step({ label = "Next", quest = 102 }) } }
-    local c, api = boot(view, { way = FLIGHT, last = { from = "Stormwind", to = "Sentinel Hill" } })
+    local c, api = boot(view, { way = FLIGHT, last = { from = "Stormwind", to = "Sentinel Hill", measured = true } })
     local tree = keepTree(c)
     t.eq(api.Toggle(cur, { index = 1 }), true)
     local air = partOf(tree(), "dair")
-    t.eq(air and air.text, "Quicker by air: fly from Stormwind to Sentinel Hill.")
+    t.eq(air and air.text, ns.Nav.StepDetail.AIR:format("Stormwind", "Sentinel Hill"))
 end
 
 tests["drawer air: no flight, or no flights module: no air line"] = function(t)
     local cur = step()
     local view = { stops = { cur, step({ label = "Next", quest = 102 }) } }
-    local c, api = boot(view, { way = nil, last = { from = "Stormwind", to = "Sentinel Hill" } })
+    local c, api = boot(view, { way = nil, last = { from = "Stormwind", to = "Sentinel Hill", measured = true } })
     local tree = keepTree(c)
     api.Toggle(cur, { index = 1 })
     t.eq(partOf(tree(), "dair"), nil, "walking is quicker: no line, even with an old Last")
@@ -120,6 +120,35 @@ tests["drawer air: no flight, or no flights module: no air line"] = function(t)
     api2.Toggle(cur, { index = 1 })
     t.eq(partOf(tree2(), "dair"), nil, "no flights module")
     t.ok(partOf(tree2(), "then") ~= nil, "the rest of the drawer is still there")
+end
+
+-- Zen CHANGES-2 (§970): our own words, and no claim on an estimated time.
+tests["drawer air: the words are our own, not Flow's"] = function(t)
+    local AIR = ns.Nav.StepDetail.AIR
+    t.eq(AIR, "By air is faster, by your own flight time: %s to %s.")
+    t.eq(AIR:find("Quicker by air", 1, true), nil)
+end
+
+tests["drawer air: a flight whose time is estimated says nothing"] = function(t)
+    local cur = step()
+    local view = { stops = { cur, step({ label = "Next", quest = 102 }) } }
+    local c, api = boot(view, { way = FLIGHT, last = { from = "Stormwind", to = "Sentinel Hill" } })
+    local tree = keepTree(c)
+    api.Toggle(cur, { index = 1 })
+    t.eq(partOf(tree(), "dair"), nil, "no measured time: no air line")
+end
+
+tests["drawer air: Pick says when the flight time was the player's own"] = function(t)
+    local F = ns.Nav.Flights
+    local nodes = { A = { cont = 0, wx = 0, wy = 0 }, B = { cont = 0, wx = 5000, wy = 0 } }
+    local home = { cont = 0, ox = -100, oy = -100, ex = 100, ey = -100, sx = -100, sy = 100 }
+    local me, there = { cont = 0, wx = 10, wy = 0 }, { cont = 0, wx = 5000, wy = 10 }
+    local own = F.Pick(nodes, me, there, home, function() return 60 end)
+    t.ok(type(own) == "table", "a flight is picked")
+    if type(own) == "table" then t.eq(own.measured, true, "your own time") end
+    local guess = F.Pick(nodes, me, there, home, function() return nil end)
+    t.ok(type(guess) == "table", "a flight is picked on an estimate too")
+    if type(guess) == "table" then t.eq(guess.measured, nil, "an estimate is not measured") end
 end
 
 return tests
