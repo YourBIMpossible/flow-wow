@@ -216,4 +216,42 @@ tests["route pickups A2-17: the reason names the earlier quest or the spell"] = 
     t.eq((P.Candidate(q({ requiredSpell = 5487 }), ctx({ spellKnown = function() return true end }))), true)
 end
 
+-- A2-17 carry (lead section 967 item 1): a pick-up held by an "after X"
+-- need is not dropped. Candidate says so (its third value), Read keeps it
+-- as a waiting step, TripRoute's View lists it as a held step with that
+-- reason, and the tracker's held row says it. Fails before: the quest was
+-- dropped at Read and the reason thrown away.
+tests["route pickups A2-17: an after-X hold is marked as waiting; other refusals are not"] = function(t)
+    local P = N.RoutePickups
+    local names = { [600] = "Old Letters" }
+    local ok, words, waits = P.Candidate(q({ preQuestGroup = { 600 } }), ctx({
+        done = function(id) if id == 600 then return false end return nil end,
+        questName = function(id) return names[id] end }))
+    t.eq({ ok, words, waits }, { false, N.StepNeeds.AFTER:format("Old Letters"), true })
+    local _, _, notWaiting = P.Candidate(q(), ctx({ log = { [700] = true } }))
+    t.eq(notWaiting, nil, "in the log: dropped, not waiting")
+end
+
+tests["trip route A2-17: waiting pick-ups are held steps in the view, with their reason"] = function(t)
+    local T = N.TripRoute
+    t.eq(type(T.WaitingStops), "function")
+    if type(T.WaitingStops) ~= "function" then return end
+    local place = { map = MAP, x = 0.5, y = 0.4 }
+    local out = T.WaitingStops({
+        { kind = "pickup", quest = 701, label = "Pick up: New Pages (Bo)", place = place,
+          held = N.StepNeeds.AFTER:format("Old Letters") },
+        { kind = "pickup", quest = 702, label = "No reason", place = place },
+        "junk",
+    })
+    t.eq(#out, 1, "only entries with a quest and a reason")
+    t.eq(out[1].held, N.StepNeeds.AFTER:format("Old Letters"))
+    t.eq(out[1].kind, "pickup")
+    t.ok(out[1].place ~= place, "a copy")
+    local TL = N.TrackerList
+    local rows = TL.Rows({ stops = out, left = {} }, nil, 5)
+    t.ok(type(rows) == "table" and type(rows[1]) == "table", "a tracker row")
+    if type(rows) ~= "table" or type(rows[1]) ~= "table" then return end
+    t.eq(rows[1].held, N.StepNeeds.AFTER:format("Old Letters"), "the held row says why")
+end
+
 return tests
