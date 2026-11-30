@@ -2770,8 +2770,23 @@ function ns.make.client(env)
             method(f, "SetHeight", size)
         end
         method(f, "EnableMouse", false)
+        -- E-63 (Muse's nearby design): a soft spec is a cloud, a filled
+        -- disc with no edge, ring or dots, at the spec's alpha (default
+        -- 1), drawn under the route line, every pin and marker: its
+        -- frame sits at the minimap's own level and its texture on the
+        -- BACKGROUND layer. A first guess: not seen in game.
+        local soft = spec.soft == true
+        local fillAlpha = 1
+        if soft then
+            local a = tonumber(spec.alpha)
+            if a ~= nil and a == a then fillAlpha = math.max(0, math.min(1, a)) end
+            local okLevel, level = method(map, "GetFrameLevel")
+            if okLevel and type(level) == "number" then method(f, "SetFrameLevel", level) end
+        end
+        local layer = "OVERLAY"
+        if soft then layer = "BACKGROUND" end
         local tex
-        local okTex, made = method(f, "CreateTexture", nil, "OVERLAY")
+        local okTex, made = method(f, "CreateTexture", nil, layer)
         if okTex and made ~= nil then tex = made end
         local disc = false
         if tex then
@@ -2791,9 +2806,9 @@ function ns.make.client(env)
             lastR, lastG, lastB = r, g, b
             if not tex then return end
             if disc then
-                method(tex, "SetVertexColor", r, g, b, 1)
-            elseif not method(tex, "SetColorTexture", r, g, b, 1) then
-                method(tex, "SetTexture", r, g, b, 1)
+                method(tex, "SetVertexColor", r, g, b, fillAlpha)
+            elseif not method(tex, "SetColorTexture", r, g, b, fillAlpha) then
+                method(tex, "SetTexture", r, g, b, fillAlpha)
             end
         end
         tint(colourOf(spec.r, spec.g, spec.b))
@@ -2817,6 +2832,7 @@ function ns.make.client(env)
         function h.colour(r, g, b) tint(colourOf(r, g, b)) end
         function h.hollow(on)
             local want = on == true
+            if soft then return end
             if want == isHollow or not tex or ringPath == nil then return end
             if want then
                 if not method(tex, "SetTexture", ringPath) then return end

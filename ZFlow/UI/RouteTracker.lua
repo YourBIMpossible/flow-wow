@@ -61,6 +61,7 @@ RT.PIN_KIND = "new"
 RT.PIN_ROLE = "route"
 RT.ITEM_NOTE = "Use this for the quest: it is in your bags"
 RT.ITEM_PLAIN = "The quest's own item"
+RT.GATHER_NOTE = "Spots you have recorded — a node may not be there right now."
 
 local function whole(v) return type(v) == "number" and v >= 0 and v == math.floor(v) and v < math.huge end
 
@@ -123,7 +124,25 @@ local function labelOf(r)
     return label
 end
 
-function RT.Children(rows, item, more, plan, onRow)
+-- The gather line under the route rows (E-64): NN.Line's own text,
+-- in the tracker's plain colour (no tone, never purple — purple is
+-- a destination, and this line is information). Its hover lists
+-- every kind and count, past the line's cap of three, and says the
+-- spots are recorded ones. Nil when nothing is near.
+function RT.GatherLine(counts)
+    local NN = ns.Nav and ns.Nav.NearbyNodes
+    if not NN or type(NN.Line) ~= "function" then return nil end
+    local text = NN.Line(counts)
+    if text == nil then return nil end
+    local tip = {}
+    for _, e in ipairs(counts) do
+        tip[#tip + 1] = tostring(e.name) .. " x" .. tostring(e.count)
+    end
+    tip[#tip + 1] = RT.GATHER_NOTE
+    return { kind = "line", key = "gather", text = text, tooltip = table.concat(tip, "\n") }
+end
+
+function RT.Children(rows, item, more, plan, onRow, counts)
     local icons = {}
     if ns.Kit and ns.Kit.look and type(ns.Kit.look.icon) == "table" then icons = ns.Kit.look.icon end
     local kids = { { kind = "header", key = "header", title = RT.HEADER } }
@@ -170,6 +189,8 @@ function RT.Children(rows, item, more, plan, onRow)
     if whole(more) and more > 0 then
         kids[#kids + 1] = { kind = "line", key = "more", text = RT.MORE:format(more) }
     end
+    local gather = RT.GatherLine(counts)
+    if gather then kids[#kids + 1] = gather end
     kids[#kids + 1] = { kind = "footer", key = "footer", text = "",
         buttons = { { kind = "button", key = "skip", text = RT.SKIP, onClick = function() end } } }
     return kids
@@ -277,16 +298,38 @@ function RT.Declare(k, diag)
         end
         return api.Show(row)
     end
+    -- The gather counts for the line under the rows (E-64): the
+    -- recorded spots near you and near your next step, for the
+    -- professions you have. Nothing when the source is not there.
+    local function gatherCounts(cur, here)
+        local NN = ns.Nav and ns.Nav.NearbyNodes
+        if not NN or type(NN.Count) ~= "function" then return nil end
+        if type(here) ~= "table" or here.x == nil or type(here.size) ~= "table" then return nil end
+        local src = k.use and k.use("gatherMateSource")
+        if not (src and type(src.Nodes) == "function") then return nil end
+        local ok, nodes = pcall(src.Nodes)
+        if not ok or type(nodes) ~= "table" then return nil end
+        local profs = ask(client(), "professions")
+        local centres = { { x = here.x, y = here.y } }
+        local s = nil
+        if type(cur) == "table" and type(cur.stops) == "table" then s = cur.stops[1] end
+        if type(s) == "table" and type(s.place) == "table" and s.place.map == here.map then
+            centres[#centres + 1] = { x = s.place.x, y = s.place.y }
+        end
+        return NN.Count(nodes, centres, NN.RADIUS, here.size, profs)
+    end
+
     local function tree(cur)
         local TL = ns.Nav and ns.Nav.TrackerList
         local max
         if TL then max = TL.MaxShown(setting("nav.routeShown")) end
-        local rows, more = RT.Rows(view(), cur, hereNow(), max)
+        local here = hereNow()
+        local rows, more = RT.Rows(view(), cur, here, max)
         local item
         if rows then item = itemOf(cur) end
         local plan
         if TL then plan = TL.Plan(setting("nav.routeMode"), setting("nav.routeSort")) end
-        local kids = RT.Children(rows, item, more, plan, openRow)
+        local kids = RT.Children(rows, item, more, plan, openRow, gatherCounts(cur, here))
         local foot = kids[#kids]
         if foot.kind == "footer" then
             foot.buttons[1].onClick = function()

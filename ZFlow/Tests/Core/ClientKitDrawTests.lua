@@ -41,7 +41,13 @@ local function gameEnv(opts)
         function r:ClearAllPoints() self.points = nil end
         function r:GetPoint() return "TOPLEFT", env.UIParent, "TOPLEFT", 30, -40 end
         function r:EnableMouse(on) self.mouse = on end
-        function r:CreateTexture() return region("Texture", self) end
+        function r:CreateTexture(_, layer)
+            local tx = region("Texture", self)
+            tx.layer = layer
+            return tx
+        end
+        function r:SetFrameLevel(n) self.level = n end
+        function r:GetFrameLevel() return self.level or 5 end
         function r:CreateFontString(_, _, font)
             local fs = region("FontString", self)
             fs.font = font
@@ -213,6 +219,29 @@ tests["minimap pin: hollow swaps to the ring in the same colour and back to the 
     h.hollow(false)
     t.eq(tex.texture, "Interface\\CharacterFrame\\TempPortraitAlphaMask", "the disc again")
     t.ok(same(tex.vertex, { 1, 0, 0 }), "keeping the last colour")
+end
+
+tests["minimap pin: a soft spec is a cloud under the pins, at its alpha, never hollow"] = function(t)
+    local env = gameEnv()
+    local c = ns.make.client(env)
+    local pin = c.minimapPin({ size = 12, r = 1, g = 1, b = 1 })
+    local h = c.minimapPin({ size = 22, r = 0.76, g = 0.64, b = 0.45, soft = true, alpha = 0.22 })
+    t.ok(type(pin) == "table" and type(h) == "table", "both drawn")
+    if type(h) ~= "table" then return end
+    local texes, frames = {}, {}
+    for _, r in ipairs(env.made) do
+        if r.kind == "Texture" then texes[#texes + 1] = r elseif r.parent == env.Minimap then frames[#frames + 1] = r end
+    end
+    local plain, cloud = texes[1], texes[2]
+    t.eq(cloud.layer, "BACKGROUND", "the cloud on the bottom layer")
+    t.eq(plain.layer, "OVERLAY", "a pin stays on top")
+    t.eq(frames[2].level, env.Minimap:GetFrameLevel(), "the cloud at the minimap's own level")
+    t.eq(frames[1].level, nil, "a pin's level untouched")
+    t.eq(cloud.texture, "Interface\\CharacterFrame\\TempPortraitAlphaMask", "a filled disc")
+    t.ok(same(cloud.vertex, { 0.76, 0.64, 0.45, 0.22 }), "the spec's colour at its alpha")
+    t.ok(same(plain.vertex, { 1, 1, 1, 1 }), "a pin stays solid")
+    h.hollow(true)
+    t.eq(cloud.texture, "Interface\\CharacterFrame\\TempPortraitAlphaMask", "no ring on a cloud")
 end
 
 tests["cooldown face: a label under the face, dimmed on asking"] = function(t)
