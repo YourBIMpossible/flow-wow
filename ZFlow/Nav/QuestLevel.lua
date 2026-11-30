@@ -8,8 +8,8 @@ local _, ns = ...
 --   * the level is the player's Questie's (QuestieDB.QueryQuestSingle,
 --     "questLevel"), kept for the session once Questie gives it;
 --   * the colour is the game's own (client.questDifficultyColor(level):
---     GetQuestDifficultyColor, a CLIENT NEED stubbed in ClientFake; until the
---     client has it the tag is plain, never a colour of ours);
+--     GetQuestDifficultyColor, Core/Client.lua); when the game gives no
+--     colour the tag is plain, never a colour of ours;
 --   * shown or not is the game's setting SHOW_SETTING (client.gameSetting):
 --     hidden only when the game says "0"; not known: shown.
 -- Words only: nothing is planned, marked or changed.

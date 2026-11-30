@@ -6,7 +6,7 @@ local _, ns = ...
 -- levels setting is on, as legacy Flow's Modules/Quests/QuestLevels.lua
 -- (:49-67, the tag; it follows the game's map filter). The level is the
 -- player's Questie's; the colour is the game's (client.questDifficultyColor,
--- a CLIENT NEED stubbed in ClientFake); none is worked out here. Fails
+-- Core/Client.lua; its twin in ClientFake); none is worked out here. Fails
 -- before: there is no QuestLevel.
 
 local tests = {}
