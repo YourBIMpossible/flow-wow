@@ -93,6 +93,27 @@ local function dungeonVisitRatio(k, name)
     return nil
 end
 
+-- The run-time segment for the detail facts line (R-05): the
+-- dungeonVisit api's LastLine(name), in the data's own words,
+-- unchanged. A dungeon with no recorded run gives the api's
+-- not-known wording, and that is hidden here — the facts line
+-- shows only facts the player has. The window reads no saved
+-- data itself; this one call is the whole read.
+function M.TimeText(visit, name)
+    if type(visit) ~= "table" or type(visit.LastLine) ~= "function" then return nil end
+    if type(name) ~= "string" or name == "" then return nil end
+    local ok, line = pcall(visit.LastLine, name)
+    if not ok or type(line) ~= "string" or line == "" then return nil end
+    local V = ns.DungeonVisit
+    if V and line == V.LAST_UNKNOWN then return nil end
+    return line
+end
+
+local function dungeonTime(k, name)
+    local visit = k.use and k.use("dungeonVisit")
+    return M.TimeText(visit, name)
+end
+
 -- The badge (B-55, as Nav/DungeonBadge.lua B.Status draws it): the text is
 -- the ratio as "N.Nx", or "?" when never measured; the tone is "good", or
 -- "muted" when solo. A run never measured is never suggested, only "?".
@@ -266,7 +287,7 @@ function M.Declare(k, diag)
         out[#out + 1] = { kind = "section", key = "detail", text = d.name, big = true }
         local badge = M.Badge(dungeonVisitRatio(k, d.name), view.solo)
         out[#out + 1] = { kind = "line", key = "facts", text = S.LevelText(d) or "Level unknown",
-            sub = S.CountText(#d.ids), right = badge.text, tone = M.LineTone(badge.tone),
+            sub = join(S.CountText(#d.ids), dungeonTime(k, d.name)), right = badge.text, tone = M.LineTone(badge.tone),
             tooltip = M.BadgeTip(view.solo) }
         out[#out + 1] = { kind = "choice", key = "party", items = M.PARTY, selected = view.solo and 1 or 2,
             drop = true, onSelect = function(i)
