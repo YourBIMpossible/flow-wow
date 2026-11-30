@@ -916,6 +916,19 @@ function Arrow.Start(k, diag, own)
                 local okProf, got = pcall(profStep.Step)
                 if okProf then prof = got end
             end
+            -- A1-18 (Nav/FlightNow.lua): on a flight the quest arrow says the
+            -- flight's words, then the step; words only, nothing turns.
+            local flightNow = k.use and k.use("flightNow")
+            if type(flightNow) == "table" and type(flightNow.Now) == "function" then
+                local label = nil
+                if type(step) == "table" then label = step.label end
+                local okFly, fly = pcall(flightNow.Now, label)
+                if okFly and type(fly) == "table" then
+                    step = { still = true, lines = { fly.title, fly.sub } }
+                    from = "your flight"
+                    saying = true
+                end
+            end
             -- No quest step: the quest arrow says why (lead section 294 item 5),
             -- once the world is entered (nothing is shown under the loading
             -- screen).
