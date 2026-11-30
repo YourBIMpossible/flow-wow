@@ -104,4 +104,21 @@ tests["trip route C-12: an objective step of a held log quest is held with the h
     t.eq(T.Held({ quest = 9, objective = 1, kind = "pickup" }, rows, holdOf), nil, "only the log's own steps")
 end
 
+-- C-12 CHANGES-1 (Plexy, lead section 972): when the hard rule and the elite
+-- rule both hold a quest, it is held until the higher of the two levels, and
+-- the line says that one (Flow Goals.lua:265-270, held = max). Fails before:
+-- the elite line came first and said the lower level.
+tests["quest hold C-12: both rules hold: the higher level is said"] = function(t)
+    local H = ns.Nav.QuestHold
+    -- Elite, level 30, mobs at 20, you at 15: hard until 28, elite until 23.
+    local h, why = held({ level = 30, elite = true, mobMax = 20, myLevel = 15 })
+    t.eq({ h, why }, { true, H.WHY_HARD:format(30, 28) })
+    -- Elite, level 20, mobs at 22, you at 18: not hard (2 above you), elite until 25.
+    h, why = held({ level = 20, elite = true, mobMax = 22, myLevel = 18 })
+    t.eq({ h, why }, { true, H.WHY_ELITE:format(25) })
+    -- Both, elite the higher: level 22, mobs at 24, you at 19: hard until 20, elite until 27.
+    h, why = held({ level = 22, elite = true, mobMax = 24, myLevel = 19 })
+    t.eq({ h, why }, { true, H.WHY_ELITE:format(27) })
+end
+
 return tests
