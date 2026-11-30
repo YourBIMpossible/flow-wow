@@ -243,12 +243,18 @@ tests["dungeon entering: not said again on a reload in the same run; said again 
     t.eq(times(c2, ns.id.title .. IN_LOG), 1, "a new run says it again")
 end
 
-tests["dungeon entering: nothing with the tracker setting off, or for a dungeon with no quest for you"] = function(t)
+-- B-47 parity (lead section 967 item 1): Flow says the entry lines always
+-- (Modules/Nav/Dungeons.lua onEnter); the tracker setting governs the
+-- window only. Red on ac46138d: nothing is said with the setting off.
+tests["dungeon entering: said with the tracker setting off too"] = function(t)
     local c, addon = boot({ outside = true })
     addon.settings:set(ns.DungeonTracker.SETTING, false)
     walkIn(c)
-    t.eq(times(c, ns.id.title .. IN_LOG), 0, "switched off")
-    t.eq(times(c, PICK_UP), 0)
+    t.eq(times(c, ns.id.title .. IN_LOG), 1, "the quests in your log, tracker off")
+    t.eq(times(c, PICK_UP), 1, "the ones to pick up, tracker off")
+end
+
+tests["dungeon entering: nothing for a dungeon with no quest for you"] = function(t)
     local c2 = boot({ outside = true })
     walkIn(c2, "Somewhere Else")
     local named = 0
