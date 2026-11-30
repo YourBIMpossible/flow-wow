@@ -18,7 +18,8 @@ local _, ns = ...
 --   QuestLevel.Tag(level, colour, shown) -> " [16]" coloured, plain, or ""
 --   QuestLevel.Shown(value) -> bool             value: the game setting
 --   QuestLevel.TagRows(rows, tagOf) -> rows     tracker rows of a quest
---     (row.quest; not a merged turn-in row) get tagOf(quest) after row.text
+--     (row.quest; not a merged turn-in row) get row.levelTag = tagOf(quest);
+--     the tracker draws it after the row's name (RouteTracker labelOf)
 --   QuestLevel.TagFor(k, quest) -> tag | ""     for any caller (the arrow)
 --   QuestLevel.Declare(k) -> api, module "questLevel" providing Tag(quest)
 
@@ -57,10 +58,10 @@ function Q.TagRows(rows, tagOf)
     if type(rows) ~= "table" then return nil end
     if type(tagOf) ~= "function" then return rows end
     for _, row in ipairs(rows) do
-        if type(row) == "table" and row.quest ~= nil and type(row.text) == "string"
+        if type(row) == "table" and row.quest ~= nil
             and not (type(row.merged) == "number" and row.merged > 1) then
             local ok, tag = pcall(tagOf, row.quest)
-            if ok and type(tag) == "string" and tag ~= "" then row.text = row.text .. tag end
+            if ok and type(tag) == "string" and tag ~= "" then row.levelTag = tag end
         end
     end
     return rows

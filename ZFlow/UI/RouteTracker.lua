@@ -126,6 +126,8 @@ end
 -- carries one; the label alone otherwise.
 local function labelOf(r)
     local label = tostring(r.label)
+    -- C-13 (Nav/QuestLevel.lua): the quest's level after its name.
+    if type(r.levelTag) == "string" then label = label .. r.levelTag end
     if r.count then label = label .. " " .. tostring(r.count) end
     return label
 end
