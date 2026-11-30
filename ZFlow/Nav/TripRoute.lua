@@ -234,7 +234,6 @@ function T.Need(text, done)
     return T.NEED_MANY:format(still, name)
 end
 
--- The need line of a stop's objective in these rows, or nil.
 -- C-12 (lead section 967): whether a log quest is held now, by Nav/QuestHold.
 local function holdOf(quest)
     local H = N.QuestHold
@@ -242,6 +241,7 @@ local function holdOf(quest)
     return H.ForQuest(quest)
 end
 
+-- The need line of a stop's objective in these rows, or nil.
 local function needOf(stop, rows)
     if type(stop) ~= "table" or stop.turnIn or stop.objective == nil or stop.kind ~= nil then return nil end
     for _, row in ipairs(type(rows) == "table" and rows or {}) do

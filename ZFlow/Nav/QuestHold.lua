@@ -31,7 +31,8 @@ local _, ns = ...
 --     player's group state (client.grouped) and the setting filled in
 --   H.ForQuest(id) -> why or nil: a quest of the log held now, its facts
 --     read from the player's Questie and kept for the session once its
---     level is known
+--     level is known. Kept as read: a quest whose mobs' levels were not all
+--     known then stays on the quest-level rule for the session.
 -- Not tested in game.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
@@ -57,17 +58,20 @@ function H.Held(a)
     if not level or level <= 0 or not my then return false end
     local mobMax = int(a.mobMax)
     if mobMax and mobMax <= 0 then mobMax = nil end
+    -- As Flow (Goals.lua:265-270): each rule gives a level, and the quest is
+    -- held until the higher one; the line says that one.
+    local hardAt, eliteAt = nil, nil
+    if level - my >= H.HARD_ABOVE then
+        -- Flow: not held when every mob it needs is known and near you.
+        if not (mobMax and mobMax - my < H.HARD_ABOVE) then hardAt = level - H.HARD_ABOVE + 1 end
+    end
     if a.elite == true then
         local base = level
         if mobMax then base = mobMax end
-        local at = base + H.ELITE_SOLO_ABOVE
-        if my < at then return true, H.WHY_ELITE:format(at) end
+        if my < base + H.ELITE_SOLO_ABOVE then eliteAt = base + H.ELITE_SOLO_ABOVE end
     end
-    if level - my >= H.HARD_ABOVE then
-        -- Flow: not held when every mob it needs is known and near you.
-        if mobMax and mobMax - my < H.HARD_ABOVE then return false end
-        return true, H.WHY_HARD:format(level, level - H.HARD_ABOVE + 1)
-    end
+    if eliteAt and (not hardAt or eliteAt >= hardAt) then return true, H.WHY_ELITE:format(eliteAt) end
+    if hardAt then return true, H.WHY_HARD:format(level, hardAt) end
     return false
 end
 
