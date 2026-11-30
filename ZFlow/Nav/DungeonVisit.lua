@@ -75,6 +75,10 @@
 --                      "entering", and XP gained meanwhile goes to neither
 --                      rate. The dungeon word says it cannot tell.
 --
+--   dungeon ask        (B-51) says the line to ask your group who has the
+--                      quests of the prepared run (else the dungeon you
+--                      are in), for the player to type. Nothing is sent.
+
 -- Chat words only. LOOK ONLY: nothing is accepted, shared, targeted or
 -- clicked. No quest or dungeon table ships here: the quests are Questie's,
 -- read through Nav/DungeonRead.lua (its index is read in slices while you
@@ -152,6 +156,18 @@ V.HELP = "say the dungeon you are in: your quests for it and the bosses killed"
 V.OUTSIDE = "you are not in a dungeon. Type %s dungeons for the dungeons and their quests."
 V.CANNOT_TELL = "the game does not say right now whether you are in a dungeon. Ask again in a moment."
 V.NO_NAME = "the game does not say which dungeon this is."
+-- B-51 (Flow's D.AskText, D.ASK_MAX, D:AskParty, Modules/Nav/Dungeons.lua
+-- :1690-1732): the line to ask your group who has the run's quests. Flow
+-- sent it; Z-Flow only says it, for the player to type in chat.
+V.ASK_WORD = "ask"
+V.ASK_AGAIN = "Ask again in a moment."
+V.ASK_MAX = 250
+V.ASK_NEED = "%s quests I still need: %s. Can anyone share them?"
+V.ASK_HAVE = "%s quests I can share: %s. Say if you need one."
+V.ASK_INTRO = "to ask your group who has its quests, type this in chat (nothing is sent for you):"
+V.ASK_ALONE = "You are not in a group, so there is no one to ask yet."
+V.ASK_NOTHING = "%s: no quest of it to ask about."
+V.ASK_NONE = "no dungeon run is prepared and you are not in a dungeon. Type %s dungeons to plan one."
 V.NOT_KNOWN = "Questie has no dungeon of this name, so its quests are not known."
 V.IN_LOG_ONE = "1 of its quests in your log"
 V.IN_LOG = "%d of its quests in your log"
@@ -231,6 +247,23 @@ function V.Quests(pane, quests, log)
     table.sort(have, byName)
     table.sort(missing, byName)
     return have, missing
+end
+
+-- B-51, pure: the line to type (Flow's D.AskText): the quests you still
+-- need, else the ones you can share; nil when there are neither. Cut to
+-- max letters (V.ASK_MAX: the chat box takes 255).
+function V.AskText(name, missing, have, max)
+    max = max or V.ASK_MAX
+    local text
+    if type(missing) == "table" and #missing > 0 then
+        text = V.ASK_NEED:format(tostring(name), table.concat(missing, ", "))
+    elseif type(have) == "table" and #have > 0 then
+        text = V.ASK_HAVE:format(tostring(name), table.concat(have, ", "))
+    else
+        return nil
+    end
+    if #text > max then text = text:sub(1, max - 3) .. "..." end
+    return text
 end
 
 function V.KillLine(kills, reported, total)
@@ -717,6 +750,52 @@ function V.Declare(k, diag)
         return out
     end
 
+    -- B-51: the ask lines for the prepared run (as Flow's menu row), else
+    -- the dungeon you are in. Quests to pick up before you go are asked
+    -- for (not the ones that start inside); the ones in your log offered.
+    function api.AskLines()
+        index()
+        if not st or st.state == "noquestie" then return { ns.DungeonStates.WHY.noQuestie[1] } end
+        if st.state == "failed" then return { (st.why or R.WHY_LIST)[1] } end
+        if st.state ~= "ready" then return { R.WHY_BUILDING[1] .. " " .. V.ASK_AGAIN } end
+        local key, wing, name
+        local runs = k.use and k.use("dungeonRun")
+        if type(runs) == "table" and type(runs.State) == "function" then
+            local okS, state = pcall(runs.State)
+            if okS and type(state) == "table" and state.key ~= nil then
+                key = state.key
+                wing = state.wing
+                name = state.name
+            end
+        end
+        if key == nil and inside() == true then
+            local here = ask(client(), "instanceName")
+            local d
+            if type(here) == "string" and here ~= "" then d = R.DungeonNamed(st, here) end
+            if d then
+                key = d.key
+                wing = wingHere(d)
+                name = R.WingTitle(st, d.key, wing) or here
+            end
+        end
+        if key == nil then return nil end
+        name = tostring(name)
+        local pane = R.Pane(st, client(), key, wing)
+        local log
+        if ns.Nav and type(ns.Nav.QuestLogRows) == "function" then log = ns.Nav.QuestLogRows(client()) end
+        local have, missing = V.Quests(pane, st.quests, log)
+        local need, offer = {}, {}
+        for _, m in ipairs(missing) do
+            if not m.inside then need[#need + 1] = m.name end
+        end
+        for _, h in ipairs(have) do offer[#offer + 1] = h.name end
+        local text = V.AskText(name, need, offer)
+        if not text then return { V.ASK_NOTHING:format(name) } end
+        local out = { V.ASK_INTRO, text }
+        if ask(client(), "grouped") == false then out[#out + 1] = V.ASK_ALONE end
+        return out
+    end
+
     local function say(lines)
         local c = client()
         if type(c) ~= "table" or type(c.print) ~= "function" then return end
@@ -848,7 +927,16 @@ function V.Declare(k, diag)
     function api.Measuring() return measuring end
 
     if diag and type(diag.commands) == "table" then
-        diag.commands[V.WORD] = function()
+        diag.commands[V.WORD] = function(rest)
+            if type(rest) == "string" and rest:lower():match("^%s*(%S*)") == V.ASK_WORD then
+                local okA, asked = pcall(api.AskLines)
+                if not okA then
+                    k.problems:add(V.NAME, "ask", tostring(asked))
+                    return
+                end
+                if not asked then return say({ V.ASK_NONE:format(tostring(id.slash)) }) end
+                return say(asked)
+            end
             if measure then measure() end
             -- A run that ended since the last event is closed first.
             if ctx then pcall(entered) end
@@ -867,7 +955,7 @@ function V.Declare(k, diag)
     k:Module({
         name = V.NAME,
         needs = { "client", "store", "settings", "bus", "sched" },
-        provides = { Lines = api.Lines, LastLine = api.LastLine, RateLine = api.RateLine, Ratio = api.Ratio,
+        provides = { Lines = api.Lines, AskLines = api.AskLines, LastLine = api.LastLine, RateLine = api.RateLine, Ratio = api.Ratio,
                      Measuring = api.Measuring },
         start = function(c)
             ctx = c
