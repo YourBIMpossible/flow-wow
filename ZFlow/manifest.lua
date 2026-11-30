@@ -475,6 +475,8 @@ return {
     "UI/InventoryList.lua",
     -- FLOW-PARITY A2-14: zones with quests to take at your level, data only (after QuestRead, DungeonStates).
     "Nav/WhereNext.lua",
+    -- A2-14 (lead section 966): the where word, from whereNext's answer (after WhereNext, Diag).
+    "Nav/WhereWord.lua",
     -- FLOW-PARITY A2-24: the notice for a zone with no quests in your level range, data only (after WhereNext, ZoneLeft).
     "Nav/ZoneNotice.lua",
     "Items/BankTakeOut.lua", -- E-19: the bank take out list, data only (after HaveTip, Reservations, BankList, Banker).
