@@ -734,7 +734,7 @@ end
 
 -- lines: T.FocusLines; with lines, only their quests are planned (Flow
 -- Modules/Nav/Focus.lua F.Filter): route.custom = true. None of them here:
--- the usual route, route.waiting = true (Flow's F.idle).
+-- the usual route, route.focusWaiting = true (Flow's F.idle; route.waiting is A2-17's).
 function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines)
     here = type(here) == "table" and here or {}
     if here.map == nil then return nil, T.WHY_NO_MAP end
@@ -748,14 +748,14 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines)
     stops = ofKinds(stops, kinds, false)
     pickups = ofKinds(pickups, kinds, true)
     -- The custom route: only its lines' quests, while any can be done here.
-    local custom, waiting = nil, nil
+    local custom, focusWaiting = nil, nil
     if type(lines) == "table" and next(lines) ~= nil then
         local mine, anyStop = onLines(stops, lines)
         local minePick, anyPick = onLines(pickups, lines)
         if anyStop or anyPick then
             stops, pickups, custom = mine, minePick, true
         else
-            waiting = true
+            focusWaiting = true
         end
     end
     if #stops == 0 and #pickups == 0 then return nil, T.WHY_NONE end
@@ -823,7 +823,7 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines)
     end
     if #ordered == 0 then return nil, T.WHY_NONE end
     return { kind = "quests", stops = ordered, yards = yards, label = route.label, left = left, note = note,
-             custom = custom, waiting = waiting }
+             custom = custom, focusWaiting = focusWaiting }
 end
 
 -- Twin's plan, note 1 (lead sections 545 and 552): a town stop is done when
@@ -1013,6 +1013,9 @@ function T.Keep(route, at)
     end
     if #stops == 0 then return nil end
     local keep = { kind = route.kind, label = route.label, auto = route.auto or nil, stops = stops }
+    -- DISPATCH 969: the custom route's two facts stay with the route.
+    if route.custom == true then keep.custom = true end
+    if route.focusWaiting == true then keep.focusWaiting = true end
     if finite(at) then keep.at = at end
     return keep
 end
@@ -1035,8 +1038,11 @@ function T.Restore(kept)
     if #stops == 0 then return nil end
     local at = 1
     if finite(kept.at) and kept.at >= 1 and kept.at <= #stops then at = math.floor(kept.at) end
-    return { kind = kept.kind, label = kept.label, auto = kept.auto == true or nil, stops = stops, left = {},
-             yards = false }, at
+    local back = { kind = kept.kind, label = kept.label, stops = stops, left = {}, yards = false }
+    if kept.auto == true then back.auto = true end
+    if kept.custom == true then back.custom = true end
+    if kept.focusWaiting == true then back.focusWaiting = true end
+    return back, at
 end
 
 -- The quest log as far as the route's steps go: each quest, whether it is
@@ -1572,7 +1578,10 @@ function T.Declare(k, diag)
             end
         end
         if #stops == 0 then return nil end
-        return { kind = route.kind, label = route.label, stops = stops }
+        -- DISPATCH 969: custom = the route follows the custom route;
+        -- focusWaiting = it has nothing to do here (A1-46's fact 3).
+        return { kind = route.kind, label = route.label, stops = stops,
+                 custom = route.custom, focusWaiting = route.focusWaiting }
     end
 
     -- Look only (UI/RouteList.lua, UI/MapRoute.lua): a copy of every stop from
@@ -1594,7 +1603,8 @@ function T.Declare(k, diag)
                 left[#left + 1] = { quest = l.quest, label = l.label, detail = l.detail, why = l.why }
             end
         end
-        return { kind = route.kind, label = route.label, note = route.note, stops = stops, left = left }
+        return { kind = route.kind, label = route.label, note = route.note, stops = stops, left = left,
+                 custom = route.custom, focusWaiting = route.focusWaiting }
     end
 
     local function say(lines)
@@ -1854,7 +1864,9 @@ function T.Declare(k, diag)
         needs = { "client", "store", "settings" },
         provides = { Step = api.Step, AutoStep = api.AutoStep, Plan = api.Plan, Run = api.Run, Skip = api.Skip, Off = api.Off,
                      First = api.First,
-                     Lines = api.Lines, Current = api.Current, View = api.View },
+                     Lines = api.Lines, Current = api.Current, View = api.View,
+                     -- DISPATCH 969: a custom route change plans the route again.
+                     Replan = function() replan() end },
         ticks = { { every = T.AUTO_EVERY, when = "always", run = function()
             auto()
             keepRoute()

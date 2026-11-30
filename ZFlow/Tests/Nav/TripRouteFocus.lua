@@ -5,7 +5,9 @@ local _, ns = ...
 -- T.Plan plans only those lines' quests, plus the stops no quest claims
 -- (town stops), as Flow Modules/Nav/Focus.lua F.Filter. An empty list
 -- gives the usual route. When nothing of the lines can be done here, the
--- usual route stays and the route says it is waiting (Flow's F.idle).
+-- usual route stays and route.focusWaiting says so (Flow's F.idle;
+-- route.waiting is A2-17's waiting pick-ups, §969). Both facts are kept
+-- with the route (T.Keep, T.Restore).
 -- T.FocusLines(k) reads the list through the focus module.
 -- Made-up quests on a made-up map. Not tested in game.
 -- Red before the hook: T.Plan takes no lines and there is no T.FocusLines.
@@ -49,14 +51,27 @@ tests["route focus: lines on: only their quests, and the town stops"] = function
     local r = T().Plan(ROWS, PLACES, HERE, nil, EXTRAS, nil, nil, nil, { [1] = true, [30] = true })
     t.eq(labels(r), { "Boars", "New Errand", "Vendor" })
     t.eq(r.custom, true, "the route says it follows the custom route")
-    t.eq(r.waiting, nil)
+    t.eq(r.focusWaiting, nil)
 end
 
 tests["route focus: nothing of the lines here: the usual route, waiting"] = function(t)
     local r = T().Plan(ROWS, PLACES, HERE, nil, EXTRAS, nil, nil, nil, { [99] = true })
     t.eq(labels(r), { "Another Errand", "Boars", "New Errand", "Vendor", "Wolves" })
     t.eq(r.custom, nil)
-    t.eq(r.waiting, true)
+    t.eq(r.focusWaiting, true)
+    t.eq(r.waiting, nil, "route.waiting is A2-17's, not this flag")
+end
+
+tests["route focus: custom and focusWaiting are kept with the route"] = function(t)
+    local r = T().Plan(ROWS, PLACES, HERE, nil, nil, nil, nil, nil, { [1] = true })
+    local back = T().Restore(T().Keep(r, 1))
+    t.eq(back and back.custom, true, "custom kept")
+    local w = T().Plan(ROWS, PLACES, HERE, nil, nil, nil, nil, nil, { [99] = true })
+    local wBack = T().Restore(T().Keep(w, 1))
+    t.eq(wBack and wBack.focusWaiting, true, "focusWaiting kept")
+    local plain = T().Restore(T().Keep(T().Plan(ROWS, PLACES, HERE), 1))
+    t.eq(plain and plain.custom, nil)
+    t.eq(plain and plain.focusWaiting, nil)
 end
 
 tests["route focus: the lines are read through the focus module"] = function(t)
