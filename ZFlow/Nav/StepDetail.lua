@@ -9,7 +9,7 @@ local _, ns = ...
 -- that one is the drawer's step; with every step held, the first.
 --   SD.Rows(view[, opts]) -> rows, top to bottom, each { kind, text }:
 --     "title"     the step's title, when it differs from its label
---     "air"       "Quicker by air: fly from <from> to <to>." from opts.air
+--     "air"       SD.AIR ("By air is faster, by your own flight time: <from> to <to>.") from opts.air
 --                 ({ from, to }), A1-10 (DISPATCH 967; Flow Nav.lua:4184-4185)
 --     "blocked"   "Blocked: <why>", only when the drawer's own step is held
 --                 (Flow's g.blockedBy)
@@ -35,7 +35,8 @@ SD.LAST = 10       -- as Flow: the 2nd to the 10th step, then "..."
 SD.THEN = "Then (%d steps)"
 SD.BLOCKED = "Blocked: %s"
 SD.ALONG = "Along the way"
-SD.AIR = "Quicker by air: fly from %s to %s."
+-- Our own words (Zen CHANGES-2, §757), said only on the player's own flight time.
+SD.AIR = "By air is faster, by your own flight time: %s to %s."
 SD.MORE = "  ..."
 
 local function text(v)

@@ -206,6 +206,9 @@ function M.Declare(k, diag)
         local okLast, last = pcall(flights.Last)
         if not okLast or type(last) ~= "table" then return nil end
         if type(last.from) ~= "string" or type(last.to) ~= "string" then return nil end
+        -- Zen CHANGES-2: only on the player's own flight time; an estimate
+        -- makes no claim.
+        if last.measured ~= true then return nil end
         return { from = last.from, to = last.to }
     end
 
