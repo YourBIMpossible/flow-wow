@@ -2695,6 +2695,34 @@ function ns.make.client(env)
         return nil
     end
 
+    -- C-13 (lead section 967; Nav/QuestLevel.lua): the game's own colour
+    -- for a quest of this level against the player's, as { r, g, b }
+    -- (0..1), or nil when not known. A read only. Docs (warcraft.wiki.gg):
+    -- GetQuestDifficultyColor(level) answers a table with r, g, b and a
+    -- font. Needs game test on 16001.
+    function c.questDifficultyColor(level)
+        if type(level) ~= "number" or level ~= level then return nil end
+        if type(env.GetQuestDifficultyColor) ~= "function" then return nil end
+        local ok, v = call(env.GetQuestDifficultyColor, level)
+        if not ok or hidden(v) or type(v) ~= "table" then return nil end
+        local r, g, b = v.r, v.g, v.b
+        if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return nil end
+        return { r = r, g = g, b = b }
+    end
+
+    -- B-51 (lead section 967; Nav/DungeonVisit.lua): put words in the chat
+    -- box for the player to send or drop. Nothing is sent here, and nothing
+    -- here may call SendChatMessage. true when the game took the words,
+    -- false when the call is missing or raised. Docs (warcraft.wiki.gg):
+    -- ChatFrame_OpenChat(text) opens the chat box holding the text. Call it
+    -- only from the player's own click or word. Needs game test on 16001.
+    function c.openChat(text)
+        if type(text) ~= "string" or text == "" then return false end
+        if type(env.ChatFrame_OpenChat) ~= "function" then return false end
+        local ok = call(env.ChatFrame_OpenChat, text)
+        return ok == true
+    end
+
     -- G59 ACTS: the two writes behind the game options, called only by
     -- UI/GameOptions.lua and Settings/GameSuggest.lua on the player own choice (the settings page or the
     -- setting word). Nothing else may call them. Only the two settings the
