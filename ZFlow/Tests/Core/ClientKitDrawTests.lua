@@ -237,11 +237,11 @@ tests["minimap pin: a soft spec is a cloud under the pins, at its alpha, never h
     t.eq(plain.layer, "OVERLAY", "a pin stays on top")
     t.eq(frames[2].level, env.Minimap:GetFrameLevel(), "the cloud at the minimap's own level")
     t.eq(frames[1].level, nil, "a pin's level untouched")
-    t.eq(cloud.texture, "Interface\CharacterFrame\TempPortraitAlphaMask", "a filled disc")
+    t.eq(cloud.texture, "Interface\\CharacterFrame\\TempPortraitAlphaMask", "a filled disc")
     t.ok(same(cloud.vertex, { 0.76, 0.64, 0.45, 0.22 }), "the spec's colour at its alpha")
     t.ok(same(plain.vertex, { 1, 1, 1, 1 }), "a pin stays solid")
     h.hollow(true)
-    t.eq(cloud.texture, "Interface\CharacterFrame\TempPortraitAlphaMask", "no ring on a cloud")
+    t.eq(cloud.texture, "Interface\\CharacterFrame\\TempPortraitAlphaMask", "no ring on a cloud")
 end
 
 tests["cooldown face: a label under the face, dimmed on asking"] = function(t)
