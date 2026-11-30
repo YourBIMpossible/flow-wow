@@ -8,8 +8,8 @@ local _, ns = ...
 -- Compared with Flow Modules/Nav/Nav.lua N.Kinds, N:Includes, N.FilterKinds
 -- and N.KindsSummary: the same keys, defaults and summary words. A stop no
 -- kind claims stays on the route, as in Flow. Here only quest stops are
--- told apart (new = a pick-up); Flow's lowQuests needs the quest level and
--- is left out until the route stops carry it.
+-- told apart (new = a pick-up); a pick-up marked low (RoutePickups IsLow,
+-- A2-05, Flow's lowQuests kind) is lowQuests, off by default.
 -- Not tested in game.
 --
 -- Pure:
@@ -26,6 +26,7 @@ N.RouteKinds = RK
 RK.KINDS = {
     { key = "quests",    label = "quests",     default = true },
     { key = "newQuests", label = "new quests", default = true },
+    { key = "lowQuests", label = "low-level quests", default = false },
 }
 RK.DEFAULT = {}
 for _, k in ipairs(RK.KINDS) do RK.DEFAULT[k.key] = k.default end
@@ -56,7 +57,10 @@ end
 
 function RK.KindOf(stop)
     if type(stop) ~= "table" then return nil end
-    if stop.kind == "pickup" then return "newQuests" end
+    if stop.kind == "pickup" then
+        if stop.low == true then return "lowQuests" end
+        return "newQuests"
+    end
     if stop.quest ~= nil then return "quests" end
     return nil
 end
