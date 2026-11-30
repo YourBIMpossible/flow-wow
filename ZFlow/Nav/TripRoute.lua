@@ -685,6 +685,23 @@ function T.PartyKeep(k)
     end
 end
 
+-- A2-17 (lead section 967): copies of the waiting pick-ups (RoutePickups
+-- Read's third answer) as held steps for the View: each needs a quest, a
+-- held reason and a place (the View's readers use place.map); anything
+-- else is left out.
+function T.WaitingStops(list)
+    local out = {}
+    if type(list) ~= "table" then return out end
+    for _, w in ipairs(list) do
+        if type(w) == "table" and w.quest ~= nil and type(w.held) == "string" and w.held ~= ""
+            and type(w.place) == "table" then
+            out[#out + 1] = { quest = w.quest, kind = "pickup", label = w.label, held = w.held,
+                              place = { map = w.place.map, x = w.place.x, y = w.place.y } }
+        end
+    end
+    return out
+end
+
 function T.Plan(rows, places, here, legs, pickups, note, store, keep)
     here = type(here) == "table" and here or {}
     if here.map == nil then return nil, T.WHY_NO_MAP end
@@ -1189,14 +1206,14 @@ function T.Declare(k, diag)
             if ok and type(fn) == "function" then legs = fn end
         end
         -- TN-1: the pick-ups, read once per plan.
-        local pickups, note
+        local pickups, note, waiting
         local RP = N.RoutePickups
         if RP and pickupsOn() then
             local log = {}
             for _, row in ipairs(rows) do
                 if type(row) == "table" and row.id ~= nil then log[row.id] = true end
             end
-            pickups, note = RP.Read(c, here, log, { low = T.ModeFlags(mode()).low,
+            pickups, note, waiting = RP.Read(c, here, log, { low = T.ModeFlags(mode()).low,
                 battleground = T.ModeFlags(mode()).battleground })
         end
         -- A1-28: the steps the player hid stay off (T.Unhidden).
@@ -1232,6 +1249,9 @@ function T.Declare(k, diag)
             r.left = type(r.left) == "table" and r.left or {}
             r.left[#r.left + 1] = a
         end
+        -- A2-17 (lead section 967): pick-ups held by an "after X" need, shown
+        -- as held steps with that reason; never walked.
+        r.waiting = T.WaitingStops(waiting)
         -- A1-29: sort by XP, from the player's Questie. A1-30: else the hub
         -- tour first. Room in the quest log is not read yet (a CLIENT NEED),
         -- so every close pick-up joins the tour. A stop moved gets its
@@ -1518,6 +1538,7 @@ function T.Declare(k, diag)
                 left[#left + 1] = { quest = l.quest, label = l.label, detail = l.detail, why = l.why }
             end
         end
+        for _, w in ipairs(T.WaitingStops(route.waiting)) do stops[#stops + 1] = w end
         return { kind = route.kind, label = route.label, note = route.note, stops = stops, left = left }
     end
 
