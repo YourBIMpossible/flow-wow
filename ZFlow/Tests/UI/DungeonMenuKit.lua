@@ -55,11 +55,15 @@ local function boot(opts)
     c.setQuestieModule("QuestieDB", db); c.setQuestieModule("ZoneDB", zones)
     local k = ns.Kernel({}, c)
     ns.Diag.Start(k)
-    if opts.ratios then
-        local ratios = opts.ratios
+    if opts.ratios or opts.times then
+        local ratios = opts.ratios or {}
+        local times = opts.times or {}
         k:Module({
             name = "dungeonVisit",
-            provides = { Ratio = function(name) return ratios[name] end },
+            provides = {
+                Ratio = function(name) return ratios[name] end,
+                LastLine = function(name) return times[name] end,
+            },
             start = function() end,
         })
     end
@@ -231,6 +235,30 @@ function tests.pickingACardChangesTheDetail(t)
     t.eq(heading.text, "Shadowfang Keep", "the detail view follows the picked card")
     local words = texts(c.kitWindows()[ID])
     t.ok(words:find("Arugal Must Die", 1, true) ~= nil, "Shadowfang Keep's quest shows: " .. words)
+end
+
+function tests.detailFactsCarryTheRunTime(t)
+    local _, c, api = boot({ times = { ["The Deadmines"] = "Last run here: 12 minutes" } })
+    local drawn = keepTree(c)
+    open(c, api)
+    local card = partByKey(drawn(), "dungeon." .. DM)
+    card.onClick()
+    local facts = partByKey(drawn(), "facts")
+    t.ok(facts ~= nil, "the detail facts line stands")
+    t.ok(facts.sub ~= nil and facts.sub:find("Last run here: 12 minutes", 1, true) ~= nil,
+        "the run time stands on the facts line, in the data's words: " .. tostring(facts and facts.sub))
+end
+
+function tests.detailFactsHideAnUnknownRunTime(t)
+    local _, c, api = boot({ times = { ["The Deadmines"] = ns.DungeonVisit.LAST_UNKNOWN } })
+    local drawn = keepTree(c)
+    open(c, api)
+    local card = partByKey(drawn(), "dungeon." .. DM)
+    card.onClick()
+    local facts = partByKey(drawn(), "facts")
+    t.ok(facts ~= nil, "the detail facts line stands")
+    t.ok(facts.sub == nil or facts.sub:find("time not known", 1, true) == nil,
+        "a dungeon never run shows no timing segment: " .. tostring(facts and facts.sub))
 end
 
 return tests
