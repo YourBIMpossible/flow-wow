@@ -216,4 +216,57 @@ tests["route pickups A2-17: the reason names the earlier quest or the spell"] = 
     t.eq((P.Candidate(q({ requiredSpell = 5487 }), ctx({ spellKnown = function() return true end }))), true)
 end
 
+-- A2-04 (lead section 967 item 4), as Flow's Goals.lua :603-628: a class
+-- quest is a step to pick up in any zone, and says the spell its chain
+-- leads to. The spell is real data only: the account's learned class quests
+-- (Spells/ClassQuests.lua: the quest that taught a spell, as the game
+-- showed it) reached through Questie's nextQuestInChain. None reached: no
+-- spell is named. Fails before: no LeadsTo, no ClassLabel, no GiverMap, no
+-- T.ElsewhereLeft.
+tests["route pickups A2-04: the spell a class quest's chain leads to, from what the account learned"] = function(t)
+    local P = N.RoutePickups
+    t.eq(type(P.LeadsTo), "function")
+    if type(P.LeadsTo) ~= "function" then return end
+    local nexts = { [100] = 101, [101] = 102, [200] = 201, [201] = 200 }
+    local function nextOf(id) return nexts[id] end
+    local learned = { [102] = { title = "Heeding the Call", spell = "Bear Form" }, [300] = { spell = "Aquatic Form" } }
+    t.eq(P.LeadsTo(100, nextOf, learned), "Bear Form", "two steps on")
+    t.eq(P.LeadsTo(300, nextOf, learned), "Aquatic Form", "the quest itself")
+    t.eq(P.LeadsTo(200, nextOf, learned), nil, "a loop ends with nothing")
+    t.eq(P.LeadsTo(100, nextOf, nil), nil, "nothing learned: no spell")
+    t.eq(P.LeadsTo(100, nil, learned), nil)
+    t.eq(P.LeadsTo(102, nextOf, { [102] = { spell = "" } }), nil, "an empty name is no spell")
+end
+
+tests["route pickups A2-04: the class quest's label names the spell only when known"] = function(t)
+    local P = N.RoutePickups
+    if type(P.ClassLabel) ~= "function" then return t.ok(false, "no ClassLabel") end
+    t.eq(P.ClassLabel("Heeding the Call", "Mathrengyl", "Bear Form"),
+        P.CLASS_SPELL_LABEL:format("Heeding the Call", "Mathrengyl", "Bear Form"))
+    t.eq(P.ClassLabel("Heeding the Call", "Mathrengyl", nil), P.CLASS_LABEL:format("Heeding the Call", "Mathrengyl"))
+end
+
+tests["route pickups A2-04: a giver in another zone: the map of its lowest area"] = function(t)
+    local P = N.RoutePickups
+    if type(P.GiverMap) ~= "function" then return t.ok(false, "no GiverMap") end
+    local zones = { GetUiMapIdByAreaId = function(area) if area == 141 then return 1438 end if area == 331 then return 1440 end return nil end }
+    t.eq(P.GiverMap(zones, { [331] = { { 50, 50 } }, [141] = { { 40, 60 } } }, {}), 1438)
+    t.eq(P.GiverMap(zones, { [999] = { { 1, 1 } } }, {}), nil, "no map for its area")
+    t.eq(P.GiverMap(zones, nil, {}), nil)
+end
+
+tests["trip route A2-04: class quests elsewhere are listed off the route with their zone"] = function(t)
+    local T = N.TripRoute
+    if type(T.ElsewhereLeft) ~= "function" then return t.ok(false, "no ElsewhereLeft") end
+    local names = { [1438] = "Teldrassil" }
+    local out = T.ElsewhereLeft({
+        { kind = "pickup", quest = 5, label = "Pick up your class quest: A (B)", map = 1438 },
+        { kind = "pickup", quest = 6, label = "Pick up your class quest: C (D)", map = 9999 },
+        "junk",
+    }, function(m) return names[m] end)
+    t.eq(#out, 2)
+    t.eq(out[1], { quest = 5, label = "Pick up your class quest: A (B)", why = T.ELSEWHERE:format("Teldrassil") })
+    t.eq(out[2].why, T.ELSEWHERE_UNNAMED, "a map with no name")
+end
+
 return tests
