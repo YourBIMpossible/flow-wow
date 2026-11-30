@@ -721,11 +721,12 @@ end
 T.FOCUS_WAITING = "Custom route: nothing in it can be done from here right now, so your usual route is showing."
 T.FOCUS_CLEAR = " %s focus clear clears it."
 
--- Pure: was = waiting before; route = the route just planned (nil: none).
+-- Pure: was = waiting before; route = the route just planned (nil: none);
+-- its route.focusWaiting (route.waiting is A2-17's pick-ups, DISPATCH 969).
 -- -> the line to say or nil, and waiting now.
 function T.WaitingLine(was, route, slash)
     if type(route) ~= "table" then return nil, was end
-    local now = route.waiting == true
+    local now = route.focusWaiting == true
     if not now or was == true then return nil, now end
     local line = T.FOCUS_WAITING
     if type(slash) == "string" and slash ~= "" then line = line .. T.FOCUS_CLEAR:format(slash) end
