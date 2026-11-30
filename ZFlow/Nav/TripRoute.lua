@@ -517,9 +517,13 @@ end
 T.KINDS_PATH = "settings.nav.kinds"      -- account
 T.KINDS_SAID = "Route takes: %s."
 T.KINDS_HOW = "Change it with the route word: include quests on|off, include newquests on|off,"
-    .. " include all or include none."
-T.KINDS_BAD = "No kind called %s: quests or newquests."
-T.KIND_WORDS = { quests = "quests", newquests = "newQuests" }
+    .. " include lowquests on|off, include all or include none."
+T.KINDS_BAD = "No kind called %s: quests, newquests or lowquests."
+T.KIND_WORDS = { quests = "quests", newquests = "newQuests", lowquests = "lowQuests" }
+-- A2-05: low-level quests are one switch, the setting nav.lowQuests
+-- (Nav/LowQuests.lua): the include word writes it, and the route reads
+-- pick-ups that far below only while it is on (RoutePickups), so T.Plan
+-- keeps the low ones it is given (the read already decided).
 
 -- The saved kinds (account), or nil when none or no store.
 function T.Kinds(store)
@@ -581,6 +585,14 @@ T.SORT_NO_XP = "Questie gives no XP for these quests, so the route stays shortes
 T.SORT_KEY = "nav.routeSort"
 T.SORTS = { "distance", "xp" }
 T.SORT_LABELS = { distance = "Shortest first", xp = "Most XP first" }
+-- A2-05: Flow's lowQuests tip: while low-level quests are on the route goes
+-- by the shortest path, since XP would always leave them for last.
+T.SORT_LOW = "Low-level quests are on, so the route stays shortest first."
+function T.SortBy(sort, lowOn)
+    if lowOn == true then return "distance" end
+    return sort
+end
+
 function T.SortOf(v)
     if v == "xp" or v == T.SORT_LABELS.xp then return "xp" end
     return "distance"
@@ -769,7 +781,9 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines)
     if type(keep) == "function" then stops = keep(stops) end
     pickups = type(pickups) == "table" and pickups or {}
     -- A1-26: the kinds of stop the player left out stay off.
-    local kinds = T.Kinds(store)
+    local kinds = {}
+    for k2, v in pairs(T.Kinds(store) or {}) do kinds[k2] = v end
+    kinds.lowQuests = true
     stops = ofKinds(stops, kinds, false)
     pickups = ofKinds(pickups, kinds, true)
     -- The custom route: only its lines' quests, while any can be done here.
@@ -1363,7 +1377,11 @@ function T.Declare(k, diag)
         for _, s in ipairs(r.stops) do
             if s.quest ~= nil then s.xp = xpOf(s.quest) end
         end
-        if sortBy() == "xp" then
+        local low = T.ModeFlags(mode()).low == true
+        local LQ = N.LowQuests
+        if not low and type(LQ) == "table" and type(LQ.On) == "function" then low = LQ.On() == true end
+        if sortBy() == "xp" and low then r.note = T.SORT_LOW end
+        if T.SortBy(sortBy(), low) == "xp" then
             local nKnown
             local sizeNow
             if known then sizeNow = { w = w, h = h } end
@@ -1702,6 +1720,11 @@ function T.Declare(k, diag)
                 return
             end
             keep(T.KINDS_PATH, now)
+            -- A2-05: low-level quests are the setting nav.lowQuests.
+            local LQ = N.LowQuests
+            if type(now.lowQuests) == "boolean" and type(LQ) == "table" and ctx and type(ctx.settings) == "table" then
+                pcall(ctx.settings.set, ctx.settings, LQ.SETTING, now.lowQuests)
+            end
             say({ line })
             api.Plan()
             say(api.Lines() or { T.DONE })
