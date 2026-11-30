@@ -12,8 +12,8 @@
 --                      line for the quests in your log, one for the ones to
 --                      pick up and, with those, that one may need an
 --                      earlier quest first (R-03). Nothing is said for a dungeon with no quest
---                      for you, or with the dungeon tracker setting off
---                      (UI/DungeonTracker.lua T.SETTING). They are not said
+--                      for you. Said whatever the dungeon tracker setting, as Flow
+--                      (section 967 item 1). They are not said
 --                      again on a reload inside the same run.
 --   run timing         (B-56, section 490 item 4) each run is timed from
 --                      entering to leaving, by the client's clock. Going out
@@ -809,7 +809,6 @@ function V.Declare(k, diag)
     local pending = false
     local function sayEntered()
         if not pending or not ctx or not inside() then return end
-        if ctx.settings:get(ns.DungeonTracker.SETTING) ~= true then return end
         local name = ask(client(), "instanceName")
         if type(name) ~= "string" or name == "" then return end
         local ok, lines, sure = pcall(questLines, name)
