@@ -96,6 +96,7 @@ Diag.NAMES = {
     "C_ChatInfo.RegisterAddonMessagePrefix", "C_ChatInfo.SendAddonMessage", "SendAddonMessage",
     "hooksecurefunc", "GameTooltip", "WorldMapFrame", "Minimap", "UIParent",
     "C_Timer.NewTicker", "GetCVar", "GetLocale", "GetRealmName", "UnitName",
+    "GetQuestDifficultyColor", "ChatFrame_OpenChat",
     -- Asked after the first real-client session: that client has the
     -- namespaced calls and lacks most of the bare ones above.
     "GetNormalizedRealmName", "UnitFullName", "issecretvalue", "canaccessvalue",

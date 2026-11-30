@@ -72,7 +72,10 @@ local KIND = {
             "equipItem",
             -- G59 (lead section 226, ACTS): the game option writes, each on
             -- the player own choice only.
-            "setGameSetting", "setCombatLogFile" },
+            "setGameSetting", "setCombatLogFile",
+            -- B-51 (lead section 967): words put in the chat box on the
+            -- player own click or word; nothing is sent.
+            "openChat" },
     -- Reads a chat line handed in, not the client.
     -- lootLine (N55): the item of anyone's loot line, never the looter.
     parse = { "ownLoot", "auctionOutcome", "lootLine" },
@@ -203,6 +206,9 @@ local READS = {
     -- UI/GameOptions.lua only, on the player choice. The names they ask
     -- (C_CVar.GetCVar, GetCVar, LoggingCombat) are in Diag.NAMES.
     gameSetting = false, combatLogFile = false,
+    -- C-13 (lead section 967): read by Nav/QuestLevel.lua only. Its name
+    -- (GetQuestDifficultyColor) is in Diag.NAMES.
+    questDifficultyColor = false,
 
     -- N59 (the info bar): read by UI/InfoBar.lua only. The names they ask
     -- (UnitXP, GetWatchedFactionInfo and the rest) are in Diag.NAMES.
