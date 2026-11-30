@@ -44,6 +44,7 @@ local _, ns = ...
 -- skipped. A pick-up stop drops out once its quest is in the log. Why
 -- there are none (no Questie) is one line under the route.
 --   T.Plan(rows, places, here, legs, pickups, note, store, keep)   keep: B-42 T.PartyKeep
+--     lines: T.FocusLines(k), the custom route (DISPATCH 966)
 --     store (optional): the steps hidden there stay off (T.Unhidden, A1-28)
 --   T.Need(text, done) -> line or nil   (S43, lead section 391 item 4) how
 --     many of the thing an objective still needs, read from the quest log's
@@ -685,7 +686,38 @@ function T.PartyKeep(k)
     end
 end
 
-function T.Plan(rows, places, here, legs, pickups, note, store, keep)
+-- DISPATCH 966 item 1 (Zen's option b): the custom route's quests
+-- ({ [quest] = true }, Nav/Focus.lua Quests()) while one is on, else nil.
+function T.FocusLines(k)
+    if type(k) ~= "table" or type(k.use) ~= "function" then return nil end
+    local f = k.use("focus")
+    if type(f) ~= "table" or type(f.Active) ~= "function" or type(f.Quests) ~= "function" then return nil end
+    local okA, on = pcall(f.Active)
+    if not okA or on ~= true then return nil end
+    local okQ, quests = pcall(f.Quests)
+    if not okQ or type(quests) ~= "table" or next(quests) == nil then return nil end
+    return quests
+end
+
+-- The stops on the custom route's lines, and the stops no quest claims
+-- (town stops); any = a quest stop of the lines is among them.
+local function onLines(stops, lines)
+    local out, any = {}, false
+    for _, s in ipairs(stops) do
+        if type(s) == "table" and s.quest == nil then
+            out[#out + 1] = s
+        elseif type(s) == "table" and lines[s.quest] then
+            out[#out + 1] = s
+            any = true
+        end
+    end
+    return out, any
+end
+
+-- lines: T.FocusLines; with lines, only their quests are planned (Flow
+-- Modules/Nav/Focus.lua F.Filter): route.custom = true. None of them here:
+-- the usual route, route.waiting = true (Flow's F.idle).
+function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines)
     here = type(here) == "table" and here or {}
     if here.map == nil then return nil, T.WHY_NO_MAP end
     local stops, left = T.Stops(rows, places, here)
@@ -697,6 +729,17 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep)
     local kinds = T.Kinds(store)
     stops = ofKinds(stops, kinds, false)
     pickups = ofKinds(pickups, kinds, true)
+    -- The custom route: only its lines' quests, while any can be done here.
+    local custom, waiting = nil, nil
+    if type(lines) == "table" and next(lines) ~= nil then
+        local mine, anyStop = onLines(stops, lines)
+        local minePick, anyPick = onLines(pickups, lines)
+        if anyStop or anyPick then
+            stops, pickups, custom = mine, minePick, true
+        else
+            waiting = true
+        end
+    end
     if #stops == 0 and #pickups == 0 then return nil, T.WHY_NONE end
     local w, h, yards = scale(here)
     -- No more than the planner takes: the nearest ones, room kept for the pick-ups.
@@ -761,7 +804,8 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep)
         end
     end
     if #ordered == 0 then return nil, T.WHY_NONE end
-    return { kind = "quests", stops = ordered, yards = yards, label = route.label, left = left, note = note }
+    return { kind = "quests", stops = ordered, yards = yards, label = route.label, left = left, note = note,
+             custom = custom, waiting = waiting }
 end
 
 -- Twin's plan, note 1 (lead sections 545 and 552): a town stop is done when
@@ -1214,7 +1258,8 @@ function T.Declare(k, diag)
         -- more plan for each route word, never one a frame.
         local town, aside = townStops(c, here, nil)
         local keep = T.PartyKeep(k)
-        local r, why = T.Plan(rows, places or {}, here, legs, extrasOf(town), note, store, keep)
+        local lines = T.FocusLines(k)
+        local r, why = T.Plan(rows, places or {}, here, legs, extrasOf(town), note, store, keep, lines)
         if not r then return nil, why, note end
         -- A route planned by the player: the one planned by itself may come
         -- back once this one ends.
@@ -1225,7 +1270,7 @@ function T.Declare(k, diag)
             if type(p) == "table" and p.kind == "hearth" then hasInn = true end
         end
         if hasInn then
-            local again = T.Plan(rows, places or {}, here, legs, extrasOf(withInn), note, store, keep)
+            local again = T.Plan(rows, places or {}, here, legs, extrasOf(withInn), note, store, keep, lines)
             if again then r, aside = again, asideInn end
         end
         for _, a in ipairs(aside or {}) do
