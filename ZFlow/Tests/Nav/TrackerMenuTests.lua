@@ -56,4 +56,56 @@ tests["tracker menu: an entry the row or the route cannot do is there, not enabl
     t.eq(entry(held, "next").enabled, false, "a held stop is not put next")
     t.eq(TM().Items(nil, {}), {})
 end
+
+-- A2-19 wiring (Zen builder 1, lead section 973 item 5): the entries act
+-- through what Z-Flow has now: hide (Nav/HiddenSteps.lua), go here next
+-- (the custom route, Nav/Focus.lua Add), point (Nav/Waypoint.lua SetAt), the
+-- order (TripRoute's saved sort), open (client.openQuest, a LEAD NEED: the
+-- entry is enabled only when the client has it). Fails before: no TM.Do,
+-- TM.State or TM.LeftAction.
+tests["tracker menu A2-19: what the route can do now, row by row"] = function(t)
+    t.eq(type(TM().State), "function")
+    if type(TM().State) ~= "function" then return end
+    local focus = { Add = function() return true end }
+    local st = TM().State({ focus = focus, client = {} }, QUEST)
+    t.eq(st.canNext, true, "a custom route to add to")
+    t.eq(st.canHide, ns.Nav.HiddenSteps ~= nil and ns.Nav.HiddenSteps.KeyOf(QUEST) ~= nil, "a quest step can be hidden")
+    t.eq(st.canOpen, false, "the client cannot open the quest log at a quest")
+    t.eq(TM().State({ client = { openQuest = function() return true end } }, QUEST).canOpen, true)
+    t.eq(TM().State({}, TOWN).canHide, false, "a town stop is not a quest step")
+    t.eq(TM().State({}, QUEST).canNext, false, "no custom route module")
+end
+
+tests["tracker menu A2-19: each entry acts through its own module"] = function(t)
+    if type(TM().Do) ~= "function" then return t.ok(false, "no Do") end
+    local added, opened
+    local focus = { Add = function(id) added = id return true end }
+    local client = { openQuest = function(id) opened = id return true end }
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {})
+    local k = ns.Kernel({}, c)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon)
+    local store = k.store
+    t.eq(TM().Do({ action = "next" }, QUEST, { focus = focus }), true)
+    t.eq(added, 401)
+    t.eq(TM().Do({ action = "openQuest" }, QUEST, { client = client }), true)
+    t.eq(opened, 401)
+    t.eq(TM().Do({ action = "openQuest" }, QUEST, { client = {} }), false, "no call: nothing done")
+    t.eq(TM().Do({ action = "next" }, TOWN, { focus = focus }), false, "no quest: nothing added")
+    t.eq(TM().Do({ action = "nope" }, QUEST, {}), false)
+    if store then
+        t.eq(TM().Do({ action = "sort", key = "sort:xp" }, QUEST, { store = store }), true)
+        t.eq(store:get("account", ns.Nav.TripRoute.SORT_PATH), ns.Nav.TripRoute.SORT_LABELS.xp)
+    end
+end
+
+tests["tracker menu A2-19: a left click opens the quest when the client can, else the step as before"] = function(t)
+    if type(TM().LeftAction) ~= "function" then return t.ok(false, "no LeftAction") end
+    t.eq(TM().LeftAction(QUEST, true), "openQuest")
+    t.eq(TM().LeftAction(QUEST, false), "step", "no openQuest yet: the step card or the map, as before")
+    t.eq(TM().LeftAction(TOWN, true), "step")
+    t.eq(TM().LeftAction({ label = "x", quest = 1, held = "after Old Letters" }, true), "blocked")
+end
+
 return tests
