@@ -405,6 +405,8 @@ return {
     "Nav/StepNeeds.lua",
     "Nav/BattlegroundQuests.lua",
     "Nav/RoutePickups.lua",
+    -- A2-03 (lead section 973): the arrow's step to accept a new quest (after RoutePickups).
+    "Nav/PickupStep.lua",
     "Nav/RidingNames.lua",
     "Nav/QuestHold.lua",
     "Nav/LowQuests.lua",
