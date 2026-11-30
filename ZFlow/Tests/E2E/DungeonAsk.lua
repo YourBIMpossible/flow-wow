@@ -98,7 +98,8 @@ end
 
 tests["dungeon ask: the prepared run is asked about, even outside"] = function(t)
     local c, addon = boot({ outside = true, grouped = true })
-    typed(c, "dungeon")
+    typed(c, "dungeon ask")
+    c.advance(3, 30)
     addon.use("dungeonRun").Prepared(DM, "The Deadmines", nil, 4)
     local lines = typed(c, "dungeon ask")
     t.ok(has(lines, "  The Deadmines quests I still need: Collecting Memories. Can anyone share them?"),
@@ -107,6 +108,8 @@ end
 
 tests["dungeon ask: outside with no run prepared: says so"] = function(t)
     local c = boot({ outside = true })
+    typed(c, "dungeon ask")
+    c.advance(3, 30)
     local lines = typed(c, "dungeon ask")
     t.ok(has(lines, T .. ns.DungeonVisit.ASK_NONE:format(ns.id.slash)), "the none line: " .. table.concat(lines, " | "))
 end
