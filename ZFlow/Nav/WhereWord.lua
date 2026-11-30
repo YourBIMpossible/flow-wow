@@ -23,6 +23,10 @@ WW.ROW = "  %s: %d"
 WW.NO_NAME = "map %d"
 WW.MORE = "  (%d more zones not shown)"
 WW.DONE_UNKNOWN = "Quests you already handed in may be counted: the game does not say which."
+-- A2-14 CHANGES-1: what whereNext could not rule out (WhereNext.lua :17-21).
+WW.LOG_UNKNOWN = "Quests already in your log may be counted: the log could not be read."
+WW.RACE_UNKNOWN = "Quests for other races may be counted: the game did not say your race."
+WW.CLASS_UNKNOWN = "Quests for other classes may be counted: the game did not say your class."
 WW.NO_ZONE = "%d quests at your level have no zone, so they are not counted."
 WW.WHY = "Where to quest next: %s"
 WW.AGAIN = "Ask again in a moment."
@@ -60,6 +64,9 @@ function WW.Lines(list, why, info)
     end
     if #list > WW.SHOW then lines[#lines + 1] = WW.MORE:format(#list - WW.SHOW) end
     if info.doneKnown == false then lines[#lines + 1] = WW.DONE_UNKNOWN end
+    if info.logKnown == false then lines[#lines + 1] = WW.LOG_UNKNOWN end
+    if info.raceKnown == false then lines[#lines + 1] = WW.RACE_UNKNOWN end
+    if info.classKnown == false then lines[#lines + 1] = WW.CLASS_UNKNOWN end
     if type(info.noZone) == "number" and info.noZone > 0 then lines[#lines + 1] = WW.NO_ZONE:format(info.noZone) end
     return lines
 end
