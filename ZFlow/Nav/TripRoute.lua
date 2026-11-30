@@ -43,7 +43,8 @@ local _, ns = ...
 -- when on the way (N.RoutePlan's optional rule, TN-2), else listed as
 -- skipped. A pick-up stop drops out once its quest is in the log. Why
 -- there are none (no Questie) is one line under the route.
---   T.Plan(rows, places, here, legs, pickups, note, store, keep)   keep: B-42 T.PartyKeep
+--   T.Plan(rows, places, here, legs, pickups, note, store, keep, weigh)   keep: B-42 T.PartyKeep;
+--     weigh: A2-15/A2-16, weights for the planner (T.Weights), XP order only
 --     store (optional): the steps hidden there stay off (T.Unhidden, A1-28)
 --   T.Need(text, done) -> line or nil   (S43, lead section 391 item 4) how
 --     many of the thing an objective still needs, read from the quest log's
