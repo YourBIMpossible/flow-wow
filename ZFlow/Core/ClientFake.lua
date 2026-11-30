@@ -5828,3 +5828,18 @@ do
         return c
     end
 end
+
+-- B-51 (lead section 967): c.openChat(text) as Core/Client.lua has it. The
+-- fake keeps the words in c.chatBox; nothing is sent.
+do
+    local make = ns.make.fakeClient
+    ns.make.fakeClient = function(...)
+        local c = make(...)
+        function c.openChat(text)
+            if type(text) ~= "string" or text == "" then return false end
+            c.chatBox = text
+            return true
+        end
+        return c
+    end
+end
