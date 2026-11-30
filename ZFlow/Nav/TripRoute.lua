@@ -235,11 +235,21 @@ function T.Need(text, done)
     return T.NEED_MANY:format(still, name)
 end
 
--- C-12 (lead section 967): whether a log quest is held now, by Nav/QuestHold.
+-- Lead section 967: whether a log quest is held now, and why: a hard or
+-- elite quest (C-12, Nav/QuestHold) first, else a battleground quest while
+-- that setting is off (A2-06, Nav/BattlegroundQuests). Each guarded.
 local function holdOf(quest)
     local H = N.QuestHold
-    if type(H) ~= "table" or type(H.ForQuest) ~= "function" then return nil end
-    return H.ForQuest(quest)
+    if type(H) == "table" and type(H.ForQuest) == "function" then
+        local ok, why = pcall(H.ForQuest, quest)
+        if ok and type(why) == "string" and why ~= "" then return why end
+    end
+    local B = N.BattlegroundQuests
+    if type(B) == "table" and type(B.ForQuest) == "function" then
+        local ok, why = pcall(B.ForQuest, quest)
+        if ok and type(why) == "string" and why ~= "" then return why end
+    end
+    return nil
 end
 
 -- The need line of a stop's objective in these rows, or nil.
@@ -933,8 +943,8 @@ function T.Live(stop, rows)
     return false
 end
 
--- C-12 (lead section 967): holdOf(quest) -> words or nil, Nav/QuestHold's
--- ForQuest; an objective step of a log quest it holds is held with them.
+-- Lead section 967 (C-12, A2-06): holdOf(quest) -> words or nil; an
+-- objective step of a log quest it holds is held with them.
 function T.Held(stop, rows, holdOf)
     if type(stop) ~= "table" or stop.quest == nil or stop.kind ~= nil then return nil end
     if stop.turnIn ~= true then
