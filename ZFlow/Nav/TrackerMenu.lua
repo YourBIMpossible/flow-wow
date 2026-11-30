@@ -26,6 +26,24 @@ local _, ns = ...
 -- Flow's focus items (custom routes) and the route menu's "what it
 -- includes" are not here: the route modes are their own surface (lead
 -- section 651).
+--
+-- A2-19 wiring (Zen builder 1, lead section 973 item 5): the entries act
+-- through what Z-Flow has now. deps = { client, store, focus }:
+--   TM.State(deps, row) -> { canOpen, canNext, canHide }
+--     canOpen  the client can open the quest log at a quest
+--              (client.openQuest, a LEAD NEED in Core/Client.lua)
+--     canNext  a custom route to add the row's quest line to (Nav/Focus.lua
+--              Add: "Go here next" puts its quest line on the custom route)
+--     canHide  the row is a quest step HiddenSteps can key (Nav/HiddenSteps.lua)
+--   TM.Do(item, row, deps) -> true when done, false when not:
+--     openQuest client.openQuest(quest); point Waypoint.SetAt (your
+--     waypoint, char); next focus.Add(quest); hide HiddenSteps.Hide;
+--     sort the route's saved order (TripRoute.SORT_PATH).
+--   TM.LeftAction(row, canOpen) -> "openQuest" | "blocked" | "step": a
+--     left click opens the quest in the log when the client can, says why
+--     for a held step, else opens the step as before (the step card, else
+--     the map). The right-click menu itself is drawn by the kit (a MUSE
+--     NEED: the tracker row has no right click yet).
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 local TM = {}
@@ -67,7 +85,8 @@ function TM.Items(row, state)
     local words = TM.STEP
     if type(row.label) == "string" and row.label ~= "" then words = row.label end
     local items = { { title = true, words = words } }
-    items[#items + 1] = { key = "open", words = TM.OPEN, action = "openQuest", enabled = row.quest ~= nil }
+    items[#items + 1] = { key = "open", words = TM.OPEN, action = "openQuest",
+                          enabled = row.quest ~= nil and state.canOpen ~= false }
     items[#items + 1] = { key = "point", words = TM.POINT, action = "point", enabled = placed(row) }
     items[#items + 1] = { key = "next", words = TM.NEXT, action = "next",
                           enabled = state.canNext == true and row.held == nil and placed(row) }
@@ -79,4 +98,77 @@ function TM.Items(row, state)
                               checked = sort == using }
     end
     return items
+end
+
+function TM.State(deps, row)
+    deps = type(deps) == "table" and deps or {}
+    local st = { canOpen = false, canNext = false, canHide = false }
+    if type(deps.client) == "table" and type(deps.client.openQuest) == "function" then st.canOpen = true end
+    if type(deps.focus) == "table" and type(deps.focus.Add) == "function" then st.canNext = true end
+    local HS = N.HiddenSteps
+    if type(row) == "table" and type(HS) == "table" and type(HS.KeyOf) == "function" then
+        local ok, key = pcall(HS.KeyOf, row)
+        st.canHide = ok and key ~= nil
+    end
+    return st
+end
+
+function TM.LeftAction(row, canOpen)
+    if type(row) ~= "table" then return "step" end
+    if row.held ~= nil then return "blocked" end
+    if row.quest ~= nil and canOpen == true then return "openQuest" end
+    return "step"
+end
+
+function TM.Do(item, row, deps)
+    if type(item) ~= "table" or type(row) ~= "table" then return false end
+    deps = type(deps) == "table" and deps or {}
+    local action = item.action
+    if action == "openQuest" then
+        local c = deps.client
+        if row.quest == nil or type(c) ~= "table" or type(c.openQuest) ~= "function" then return false end
+        local ok, done = pcall(c.openQuest, row.quest)
+        return ok and done ~= false
+    end
+    if action == "next" then
+        local f = deps.focus
+        if row.quest == nil or type(f) ~= "table" or type(f.Add) ~= "function" then return false end
+        local ok, done = pcall(f.Add, row.quest)
+        return ok and done ~= false and done ~= nil
+    end
+    if action == "hide" then
+        local HS, store = N.HiddenSteps, deps.store
+        if type(HS) ~= "table" or type(HS.KeyOf) ~= "function" or type(HS.Hide) ~= "function" or store == nil then
+            return false
+        end
+        local okK, key = pcall(HS.KeyOf, row)
+        if not okK or key == nil then return false end
+        local ok, done = pcall(HS.Hide, store, key, row.label)
+        return ok and done ~= false and done ~= nil
+    end
+    if action == "point" then
+        local W, store, p = N.Waypoint, deps.store, row.place
+        if type(W) ~= "table" or type(W.SetAt) ~= "function" or type(store) ~= "table"
+            or type(store.table) ~= "function" or type(p) ~= "table" then
+            return false
+        end
+        local okS, slot = pcall(store.table, store, W.SCOPE, W.PATH)
+        if not okS or type(slot) ~= "table" then return false end
+        local label = nil
+        if type(row.label) == "string" then label = row.label end
+        local ok, wp = pcall(W.SetAt, slot, p.map, p.x, p.y, label)
+        return ok and wp ~= nil
+    end
+    if action == "sort" then
+        local T, store = N.TripRoute, deps.store
+        local sort = nil
+        if type(item.key) == "string" then sort = item.key:match("^sort:(%a+)$") end
+        if type(T) ~= "table" or type(T.SORT_LABELS) ~= "table" or type(store) ~= "table"
+            or type(store.set) ~= "function" or sort == nil or T.SORT_LABELS[sort] == nil then
+            return false
+        end
+        local ok, done = pcall(store.set, store, "account", T.SORT_PATH, T.SORT_LABELS[sort])
+        return ok and done ~= false
+    end
+    return false
 end
