@@ -252,6 +252,42 @@ tests["trip route A2-17: waiting pick-ups are held steps in the view, with their
     t.ok(type(rows) == "table" and type(rows[1]) == "table", "a tracker row")
     if type(rows) ~= "table" or type(rows[1]) ~= "table" then return end
     t.eq(rows[1].held, N.StepNeeds.AFTER:format("Old Letters"), "the held row says why")
+-- A2-05 (lead section 969 item 5), as Flow's Goals.lua :930-935 and
+-- Nav.lua:1254: a pick-up is low-level when its quest level is under yours
+-- by more than 4 (N.LOW_QUEST_BELOW 4; Z-Flow cut at 5); low pick-ups are
+-- their own route kind, off by default; while they are on the route goes
+-- shortest first. Fails before: P.BELOW 5, no IsLow, no lowQuests kind, no
+-- T.SortBy.
+tests["route pickups A2-05: low-level is more than 4 levels under you, as Flow"] = function(t)
+    local P = N.RoutePickups
+    t.eq(P.BELOW, 4)
+    t.eq(type(P.IsLow), "function")
+    if type(P.IsLow) ~= "function" then return end
+    t.eq(P.IsLow(14, 19), true, "5 under")
+    t.eq(P.IsLow(15, 19), false, "4 under")
+    t.eq(P.IsLow(nil, 19), false, "level not known")
+    t.eq(P.IsLow(0, 19), false)
+end
+
+tests["route kinds A2-05: low-level pick-ups are their own kind, off by default"] = function(t)
+    local RK = N.RouteKinds
+    t.eq(RK.KindOf({ kind = "pickup", quest = 1, low = true }), "lowQuests")
+    t.eq(RK.KindOf({ kind = "pickup", quest = 1 }), "newQuests")
+    t.eq(RK.Includes(nil, "lowQuests"), false)
+    local now = RK.Set(nil, "lowQuests", true)
+    t.eq(type(now) == "table" and now.lowQuests, true)
+    local T = N.TripRoute
+    local kinds = T.Include(nil, "lowquests", "on")
+    t.eq(type(kinds) == "table" and kinds.lowQuests, true, "the route word knows it")
+end
+
+tests["trip route A2-05: with low-level quests on the route goes shortest first"] = function(t)
+    local T = N.TripRoute
+    t.eq(type(T.SortBy), "function")
+    if type(T.SortBy) ~= "function" then return end
+    t.eq(T.SortBy("xp", false), "xp")
+    t.eq(T.SortBy("xp", true), "distance")
+    t.eq(T.SortBy("distance", true), "distance")
 end
 
 return tests
