@@ -17,10 +17,10 @@ local _, ns = ...
 -- saved setting (Questie.db.profile.trackerEnabled, line 43). This file
 -- writes nothing of Questie's: it only asks the client to hide the frame.
 --
--- ACTING is the client's, not this file's. The two calls below are a
--- CLIENT NEED: Core/Client.lua does not have them yet. While the client
--- lacks one, its row cannot be set (the settings page greys it and says
--- why), nothing is asked and nothing is said as done.
+-- ACTING is the client's, not this file's: the two calls below are
+-- Core/Client.lua's. While the client lacks one, its row cannot be set (the
+-- settings page greys it and says why), nothing is asked and nothing is
+-- said as done.
 --
 --   client.showQuestWatch(on)      -> true | false, reason
 --   client.showQuestieTracker(on)  -> true | false, reason
