@@ -157,4 +157,34 @@ tests["focus e2e: no Questie: a line is its one quest"] = function(t)
     t.eq(said(c, "focus")[2], "  1. quest 702: quests 702")
 end
 
+-- Zen CHANGES-1 (DISPATCH 963): T.Plan does not read the custom route yet,
+-- so no player line may say the route changed or follows it.
+local CLAIMS = { "your route now", "steps are your route", "back to your usual route", "your custom route" }
+
+local function claims(line)
+    local l = tostring(line):lower()
+    for _, c in ipairs(CLAIMS) do
+        if l:find(c, 1, true) then return c end
+    end
+    return nil
+end
+
+tests["focus e2e: while the route ignores the custom route, no line says the route changed"] = function(t)
+    local c, addon = boot()
+    local focus = focusOf(t, addon)
+    if not focus then return end
+    c.printed = {}
+    focus.Add(801)
+    c.setQuestDone(801, true)
+    c.advance(3, 6)
+    local got = said(c)
+    t.eq(#got, 3, "added, done, and the list empty")
+    for _, line in ipairs(got) do
+        t.eq(claims(line), nil, "no route claim in: " .. line)
+    end
+    t.ok(tostring(got[1]):find("does not follow", 1, true) ~= nil, "adding says the route does not follow it yet")
+    t.eq(claims(ns.Nav.Focus.HELP), nil, "the help claims no routing")
+    t.ok(ns.Nav.Focus.HELP:find("does not follow", 1, true) ~= nil, "the help says the route does not follow it yet")
+end
+
 return tests
