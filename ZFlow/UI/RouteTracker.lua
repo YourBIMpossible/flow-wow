@@ -311,7 +311,8 @@ function RT.Declare(k, diag)
         if not ok or type(nodes) ~= "table" then return nil end
         local profs = ask(client(), "professions")
         local centres = { { x = here.x, y = here.y } }
-        local s = type(cur) == "table" and type(cur.stops) == "table" and cur.stops[1] or nil
+        local s = nil
+        if type(cur) == "table" and type(cur.stops) == "table" then s = cur.stops[1] end
         if type(s) == "table" and type(s.place) == "table" and s.place.map == here.map then
             centres[#centres + 1] = { x = s.place.x, y = s.place.y }
         end
