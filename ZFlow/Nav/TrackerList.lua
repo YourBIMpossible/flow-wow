@@ -43,6 +43,9 @@ TL.ALL = math.huge
 TL.TOWN = { sell = true, repair = true, riding = true, hearth = true }
 TL.RUN = { giver = true, entrance = true, ready = true, run = true }
 TL.TURN_IN = "Turn in %s"
+-- A2-16 (lead section 969): a step's XP (stop.xp, the game's reward or
+-- Questie's, TripRoute) after its detail, only when known.
+TL.XP = "%d XP"
 TL.TURN_IN_MANY = "Turn in %d quests"
 TL.GIVE_TO = "Give it to %s"
 TL.GIVE_THEM_TO = "Give them to %s"
@@ -230,6 +233,14 @@ function TL.Rows(view, here, max, needOf)
         local row = { label = tostring(label), kind = TL.Kind(s), count = TL.Count(s) }
         if type(s) == "table" then
             row.detail = s.detail
+            if type(s.xp) == "number" and s.xp == s.xp and s.xp > 0 and s.xp ~= math.huge then
+                local xpText = TL.XP:format(math.floor(s.xp + 0.5))
+                if type(row.detail) == "string" and row.detail ~= "" then
+                    row.detail = row.detail .. "  " .. xpText
+                else
+                    row.detail = xpText
+                end
+            end
             row.place = s.place
             row.quest = s.quest
         end
