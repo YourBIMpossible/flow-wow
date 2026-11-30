@@ -80,4 +80,32 @@ tests["route here: the list is copies, the stops are not changed"] = function(t)
     t.eq(list[1].index, 1, "each carries its place on the route")
 end
 
+-- A2-20 wiring (lead section 969 item 5), as Flow's RouteTracker.lua :170-175
+-- and :478-499: with "here" on (off unless chosen), the tracker lists the
+-- route's steps around you (RouteHere) and its title says "N here, M steps".
+-- Fails before: RouteHere had no caller; no RT.HereView, RT.Title or setting.
+tests["route tracker A2-20: here mode lists the steps around you, the title counts them"] = function(t)
+    local RT = ns.RouteTracker
+    t.eq(type(RT.HereView), "function")
+    if type(RT.HereView) ~= "function" then return end
+    local here = { map = 1, x = 0.5, y = 0.5, size = { w = 1000, h = 1000 } }
+    local view = { stops = {
+        { quest = 1, label = "Next", place = { map = 1, x = 0.9, y = 0.9 } },
+        { quest = 2, label = "Near", place = { map = 1, x = 0.51, y = 0.5 } },
+        { quest = 3, label = "Far", place = { map = 1, x = 0.1, y = 0.1 } },
+    }, left = { { quest = 9, label = "Elsewhere", why = "x" } } }
+    local hv, nHere, total = RT.HereView(view, here)
+    t.eq(total, 3)
+    t.eq(nHere, 2, "the next step and the near one")
+    local labels = {}
+    for i, st in ipairs(hv.stops) do labels[i] = st.label end
+    t.eq(labels, { "Next", "Near" })
+    t.eq(#hv.left, 1, "what is off the route stays listed")
+    t.eq(#view.stops, 3, "the view is not changed")
+    t.eq(RT.Title("Z", 2, 3, true), "Z: " .. RT.HEADER .. "  " .. RT.HERE_COUNT:format(2, 3))
+    t.eq(RT.Title("Z", 2, 3, false), "Z: " .. RT.HEADER)
+    t.eq(RT.HERE_SETTING, "nav.trackerHere")
+    t.eq(RT.HereView(nil, here), nil)
+end
+
 return tests
