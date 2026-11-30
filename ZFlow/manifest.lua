@@ -457,6 +457,8 @@ return {
     "UI/RouteArea.lua",
     -- Slice 6: the profession step's destination dot on the minimap (after ProfStep, RouteArea).
     "UI/ProfessionDot.lua",
+    -- E-63: the nearby gather spots as soft clouds on the minimap (after NearbyNodes, RouteArea).
+    "UI/NearbyClouds.lua",
     -- F7 (lead section 447 item 6): route and waypoint lines on the world map (after RouteList, MapRoute).
     "UI/MapRouteLines.lua",
     -- B-13, B-14 (lead section 846.4): the world map menu's two switches (after MapFlights, MapRouteLines).
