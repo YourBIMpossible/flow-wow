@@ -25,6 +25,7 @@ local _, ns = ...
 --       yardsIn is yards from the player to the NEAREST spot in the group,
 --       not to its middle, as Flow H.YardsTo measures (AreaHop.lua:81-88);
 --       the arrow caller must measure it the same way.
+--   MH.Resting(workedAt, now[, rest]) -> true while a worked group rests
 --   MH.Plan(spawns, zones, here, size) -> ordered groups on here.map
 --   Module "mobHop": Plan(npcId) -> ordered groups, or nil and a reason
 ns.Nav = ns.Nav or {}
@@ -38,6 +39,8 @@ MH.GROUP = 60        -- yards: Flow AreaHop.lua:33
 MH.INSIDE = 45       -- yards: Flow AreaHop.lua:34
 MH.STAY = 20         -- seconds: Flow AreaHop.lua:37
 MH.MAX_SPOTS = 600   -- Flow AreaHop.lua:39
+MH.RANGE = 700       -- yards: groups further than this aren't offered, Flow AreaHop.lua:35
+MH.REST = 300        -- seconds a worked group is left alone, Flow AreaHop.lua:38
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -107,6 +110,13 @@ function MH.MoveOn(f)
     if finite(f.busy) and f.busy > from then from = f.busy end
     if f.now - from >= MH.STAY then return true, "idle" end
     return false
+end
+
+-- Is a worked group resting? workedAt: the time it was worked, or nil.
+-- As Flow H.Resting (AreaHop.lua:101-104).
+function MH.Resting(workedAt, now, rest)
+    if not finite(workedAt) or not finite(now) then return false end
+    return (now - workedAt) < (rest or MH.REST)
 end
 
 function MH.Plan(spawns, zones, here, size)

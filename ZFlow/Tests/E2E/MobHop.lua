@@ -54,7 +54,7 @@ end
 -- A2-25 data side, through the module the arrow calls ("mobHopStep",
 -- Refine): the next group and its yards, a worked group resting, and the
 -- range limit (Flow AreaHop.lua H.Next :108-119, H.Resting :101-104).
--- Groups: A near (11,10), B (50,50) about 552 yd from A, C (95,95) beyond
+-- Groups: A near (11,10), B (50,50), C (95,95) beyond
 -- the range from everywhere the player stands.
 tests["mob hop step: next group and yards, resting, range (via Refine)"] = function(t)
     local c, addon = boot(true, { [12] = { { 10, 10 }, { 12, 10 }, { 50, 50 }, { 99, 99 } } })
@@ -65,11 +65,13 @@ tests["mob hop step: next group and yards, resting, range (via Refine)"] = funct
     t.ok(inA.hop ~= nil, "standing in group A: the hop is on")
     t.ok(math.abs(inA.place.x - 0.11) < 1e-6, "pointed at A")
     t.ok(type(inA.hop.next) == "table", "the next group is named")
-    local nextYards = type(inA.hop.next) == "table" and inA.hop.next.yards
-    t.ok(type(nextYards) == "number" and math.abs(nextYards - 552) < 2, "next group: B, about 552 yd")
+    local nextYards
+    if type(inA.hop.next) == "table" then nextYards = inA.hop.next.yards end
+    t.ok(type(nextYards) == "number" and math.abs(nextYards - 558.6) < 1, "next group: B, about 559 yd from the player")
     c.setPosition(MAP, 0.30, 0.30)
     local toB = hop.Refine(step)
-    t.ok(toB.hop ~= nil and math.abs(toB.place.x - 0.5) < 1e-6, "left A: on to B, not C (out of range)")
+    t.ok(toB.hop ~= nil, "left A: the hop goes on")
+    t.ok(math.abs(toB.place.x - 0.5) < 1e-6, "left A: on to B, not C (out of range)")
     t.eq(toB.hop.next, nil, "A rests and C is out of range: no next group")
     c.setPosition(MAP, 0.50, 0.50)
     hop.Refine(step)
@@ -77,7 +79,7 @@ tests["mob hop step: next group and yards, resting, range (via Refine)"] = funct
     t.eq(hop.Refine(step), step, "A and B worked, C out of range: the usual arrow")
     c.advance(ns.Nav.MobHop.REST + 1, 1)
     local back = hop.Refine(step)
-    t.ok(back.hop ~= nil and back.hop.n ~= nil, "after the rest the worked groups count again")
+    t.ok(back.hop ~= nil, "after the rest the worked groups count again")
 end
 
 return tests

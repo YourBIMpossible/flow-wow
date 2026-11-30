@@ -30,7 +30,7 @@ tests["mob hop step: reaching a group starts it; staying idle there moves on"] =
     t.eq(HS().Next(s, 3, { inside = 2, now = 110 }), 2, "still working it")
     local stay = ns.Nav.MobHop.STAY
     t.eq(HS().Next(s, 3, { inside = 2, now = 100 + stay }), 1, "idle a while: on to the first group not worked")
-    t.eq(s.worked[2], true)
+    t.eq(s.worked[2], 100 + stay, "group 2 worked at that time: it rests")
 end
 
 tests["mob hop step: a fight or a loot keeps the group being worked"] = function(t)
@@ -65,6 +65,25 @@ tests["mob hop step: the step the arrow walks, pointed at the group"] = function
     t.eq(out.hop, { n = 2, of = 2, yards = 140 })
     t.eq(out.label, "Boars", "the step keeps its own words")
     t.eq(step.place, { map = 1, x = 0.1, y = 0.1 }, "the step handed in is not changed")
+end
+
+tests["mob hop step: the nearest group in range, not resting, comes next"] = function(t)
+    local s = {}
+    local MH = ns.Nav.MobHop
+    local far = MH.RANGE + 1
+    HS().Next(s, 3, { inside = 1, now = 100, yards = { 0, far, 300 } })
+    t.eq(HS().After(s, 3, { now = 100, yards = { 0, far, 300 } }), 3, "group 2 is out of range")
+    t.eq(HS().Next(s, 3, { now = 105, yards = { 50, far, 300 } }), 3)
+    t.eq(HS().Next(s, 3, { inside = 3, now = 110, yards = { 300, far, 0 } }), 3)
+    t.eq(HS().Next(s, 3, { now = 115, yards = { 300, far, 50 } }), nil, "1 and 3 rest, 2 out of range")
+    t.eq(HS().Next(s, 3, { now = 105 + MH.REST, yards = { 300, far, 50 } }), 1, "group 1 rested: it counts again")
+end
+
+tests["mob hop step: a worked group rests for REST seconds"] = function(t)
+    local MH = ns.Nav.MobHop
+    t.eq(MH.Resting(100, 100 + MH.REST - 1), true)
+    t.eq(MH.Resting(100, 100 + MH.REST), false)
+    t.eq(MH.Resting(nil, 100), false, "never worked")
 end
 
 return tests
