@@ -104,20 +104,24 @@ tests["sort by XP: a quest's XP from Questie; 0, nil or an error is not known"] 
     t.eq(T().XpOf(nil)(1), nil, "no Questie module")
 end
 
-tests["sort by XP: most XP first; quests not known keep their order after them"] = function(t)
+-- A2-16 (lead section 969): the XP order comes from the planner. Our rule,
+-- from real XP only: a quest's weight is the route's most XP over its XP,
+-- at most T.XP_MAX_W (3); XP not known weighs 1. Fails before: no T.Weights.
+tests["XP weights: most XP over its XP, capped at 3; unknown weighs 1"] = function(t)
+    t.eq(type(T().Weights), "function")
+    if type(T().Weights) ~= "function" then return end
     local stops = {
-        stop("Near, unknown", 0.5, 0.5, { quest = 9 }),
-        stop("Small", 0.6, 0.5, { quest = 1 }),
-        stop("Town stop", 0.7, 0.5, { kind = "sell" }),
-        stop("Big", 0.8, 0.5, { quest = 2 }),
-        stop("Big again", 0.9, 0.5, { quest = 2, objective = 2 }),
+        stop("Big", 0.5, 0.5, { quest = 1 }),
+        stop("Half", 0.5, 0.5, { quest = 2 }),
+        stop("Tiny", 0.5, 0.5, { quest = 3 }),
+        stop("Unknown", 0.5, 0.5, { quest = 9 }),
+        stop("Town stop", 0.5, 0.5, { kind = "sell" }),
     }
-    local out = T().SortXp(stops, function(id) return ({ [1] = 100, [2] = 900 })[id] end)
-    t.eq(out[1].label, "Big")
-    t.eq(out[2].label, "Big again", "the same quest's stops stay in their order")
-    t.eq(out[3].label, "Small")
-    t.eq(out[4].label, "Near, unknown", "not known: after the known ones, in planned order")
-    t.eq(out[5].label, "Town stop")
+    local xp = function(id) return ({ [1] = 900, [2] = 450, [3] = 100 })[id] end
+    t.eq(T().Weights(stops, xp), { 1, 2, 3, 1, 1 })
+    t.eq(T().XP_MAX_W, 3)
+    t.eq(T().Weights(stops, function() return nil end), { 1, 1, 1, 1, 1 }, "every XP unknown: all 1")
+    t.eq(T().Weights(stops, nil), { 1, 1, 1, 1, 1 })
 end
 
 tests["sort by XP: the word's choice, distance unless xp"] = function(t)
@@ -137,17 +141,18 @@ tests["near first: a stop's weight by how far it is, Flow's tuning"] = function(
     t.eq(T().NearMul(nil), 1, "not known: as it is")
 end
 
-tests["near first: by XP, a big quest far off waits behind a fair one close by"] = function(t)
+tests["near first A2-15: the near weight multiplies, only while near first is on"] = function(t)
+    if type(T().Weights) ~= "function" then return t.ok(false, "no Weights") end
     local stops = {
-        stop("Far big", 0.5, 0.5 + 2000 / 10000, { quest = 1 }),
-        stop("Near fair", 0.5, 0.5 + 100 / 10000, { quest = 2 }),
+        stop("Far", 0.5, 0.5 + 1000 / 10000, { quest = 1 }),
+        stop("Near", 0.5, 0.5 + 100 / 10000, { quest = 1 }),
     }
-    local xp = function(id) return ({ [1] = 900, [2] = 400 })[id] end
+    local xp = function() return 500 end
     local here, size = { map = 1, x = 0.5, y = 0.5 }, { w = 10000, h = 10000 }
-    local near = T().SortXp(stops, xp, here, size)
-    t.eq(near[1].label, "Near fair", "900 XP at 2000 yd counts as 300; 400 XP at 100 yd as 400")
-    local plain = T().SortXp(stops, xp)
-    t.eq(plain[1].label, "Far big", "no place known: XP alone")
+    t.eq(T().Weights(stops, xp, here, size, true), { T().NearMul(1000), 1 })
+    t.eq(T().Weights(stops, xp, here, size, false), { 1, 1 }, "near first off")
+    t.eq(T().Weights(stops, xp, nil, nil, true), { 1, 1 }, "no place known: no near weight")
+    t.eq(T().NEAR_SETTING, "nav.nearFirst")
 end
 
 -- A2-16 (lead section 660): the XP of a quest from the game's own reward
@@ -187,6 +192,21 @@ tests["route modes: the three saved places are under settings."] = function(t)
     t.eq(T().MODE_PATH, "settings." .. T().MODE_KEY, "the row's own default place")
     t.eq(T().SORT_PATH, "settings." .. T().SORT_KEY)
     t.eq(T().SHOWN_PATH, "settings." .. T().SHOWN_KEY)
+end
+
+-- A2-16 (lead section 969): a step's XP is said under it in the tracker
+-- (TrackerList's detail line) only when known. Fails before: no TL.XP.
+tests["XP line A2-16: the tracker says a step's XP only when it is known"] = function(t)
+    local TL = ns.Nav.TrackerList
+    t.eq(type(TL.XP), "string")
+    if type(TL.XP) ~= "string" then return end
+    local view = { stops = {
+        { quest = 1, objective = 1, label = "Boars", detail = "Boars: 0/4", xp = 450, place = { map = 1, x = 0.5, y = 0.5 } },
+        { quest = 2, objective = 1, label = "Wolves", detail = "Wolves: 0/4", place = { map = 1, x = 0.6, y = 0.5 } },
+    }, left = {} }
+    local rows = TL.Rows(view, nil, 5)
+    t.eq(rows[1].detail, "Boars: 0/4  " .. TL.XP:format(450))
+    t.eq(rows[2].detail, "Wolves: 0/4", "XP not known: no XP")
 end
 
 return tests
