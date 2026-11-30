@@ -245,6 +245,19 @@ tests["route kinds A2-05: low-level pick-ups are their own kind, off by default"
     t.eq(type(kinds) == "table" and kinds.lowQuests, true, "the route word knows it")
 end
 
+-- A2-05 follow-up (lead section 969): the include word's summary says
+-- low-level quests as the setting nav.lowQuests has them, not as the saved
+-- kinds last had them. Fails before: T.Include had no lowOn.
+tests["trip route A2-05: the include summary follows the low-level setting"] = function(t)
+    local T, RK = N.TripRoute, N.RouteKinds
+    local _, line = T.Include({ lowQuests = false }, "", "", true)
+    t.eq(line, T.KINDS_SAID:format(RK.Summary({ lowQuests = true })) .. " " .. T.KINDS_HOW)
+    _, line = T.Include({ lowQuests = true }, "", "", false)
+    t.eq(line, T.KINDS_SAID:format(RK.Summary({ lowQuests = false })) .. " " .. T.KINDS_HOW)
+    local now = T.Include({ lowQuests = false }, "quests", "off", true)
+    t.eq(type(now) == "table" and now.lowQuests, true, "a change keeps the setting's value")
+end
+
 tests["trip route A2-05: with low-level quests on the route goes shortest first"] = function(t)
     local T = N.TripRoute
     t.eq(type(T.SortBy), "function")
