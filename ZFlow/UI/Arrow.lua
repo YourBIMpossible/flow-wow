@@ -400,7 +400,14 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
             if type(d) == "number" then
                 local word = more[key].compass
                 if arrived then
-                    out[#out + 1] = step.corpse and Arrow.CORPSE_HERE or Arrow.HERE_TEXT
+                    -- A1-17: the step's creature on a plate in view is named.
+                    local here = Arrow.HERE_TEXT
+                    if step.corpse then
+                        here = Arrow.CORPSE_HERE
+                    elseif type(step.there) == "string" and step.there ~= "" then
+                        here = step.there
+                    end
+                    out[#out + 1] = here
                 elseif step.area == true and d < N.AREA_YARDS then
                     out[#out + 1] = Arrow.AREA_TEXT
                 else
@@ -906,6 +913,20 @@ function Arrow.Start(k, diag, own)
                         mine = false
                         from = from .. ", by way of travel"
                     end
+                end
+            end
+            -- A1-17 (Nav/PlateTarget.lua): a creature the quest step needs on
+            -- a nameplate in view is named ("There: <name>") in place of the
+            -- here line; words only, the arrow is not turned.
+            local plateTarget = k.use and k.use("plateTarget")
+            if type(step) == "table" and step.quest ~= nil and type(plateTarget) == "table"
+                and type(plateTarget.There) == "function" then
+                local okThere, there = pcall(plateTarget.There, tonumber(step.quest))
+                if okThere and type(there) == "string" then
+                    local copy = {}
+                    for key, v in pairs(step) do copy[key] = v end
+                    copy.there = there
+                    step = copy
                 end
             end
             -- The profession step (Nav/ProfStep.lua), behind its module:

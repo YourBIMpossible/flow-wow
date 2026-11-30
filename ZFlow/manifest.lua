@@ -257,6 +257,8 @@ return {
     "UI/PlateThreat.lua",
     "UI/PlateCombo.lua",
     "UI/PlateQuests.lua",
+    -- A1-17: "There: <name>" for the arrow (after the plate quest marks).
+    "Nav/PlateTarget.lua",
     "Rotation/CastEdge.lua",
     "Rotation/Audit.lua",
     "Rotation/FormSpells.lua",
