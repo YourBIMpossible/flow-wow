@@ -60,7 +60,10 @@ end
 local function savedLines(c)
     local char = c.saved(ns.id.charDB)
     local nav = char and char.state and char.state.nav
-    return nav and nav.focus or {}
+    if type(nav) == "table" and type(nav.focus) == "table" then
+        return nav.focus
+    end
+    return {}
 end
 
 tests["focus menu click e2e: Add puts the step's quest line on the custom route"] = function(t)
