@@ -50,6 +50,17 @@ RT.HELP = "open the route tracker window"
 RT.SETTING = "nav.tracker"
 RT.PATH = "layout.routeTracker"
 RT.HEADER = "Route"
+-- A2-20 (lead section 969), as Flow's RouteTracker.lua :170-175 and
+-- :478-499 ("All steps in this area", off unless chosen): with the setting
+-- on, the tracker lists the route's steps around you (Nav/RouteHere.lua
+-- RH.Stops: the next step, and any within RH.YARDS of you or of it) and its
+-- title counts them. What is left off the route stays listed. The switch on
+-- the window itself is a drawn control, Muse's; here it is the setting.
+--   RT.HereView(view, here) -> view copy with only the steps here, nHere,
+--     total; nil with no view
+--   RT.Title(name, nHere, total, on) -> the window's title
+RT.HERE_SETTING = "nav.trackerHere"
+RT.HERE_COUNT = "%d here, %d steps"
 RT.EMPTY = { "No route planned.", "Plan one with the trip or route word." }
 RT.SKIP = "Skip this stop"
 RT.MORE = "and %d more"
@@ -140,6 +151,26 @@ function RT.GatherLine(counts)
     end
     tip[#tip + 1] = RT.GATHER_NOTE
     return { kind = "line", key = "gather", text = text, tooltip = table.concat(tip, "\n") }
+end
+
+function RT.HereView(view, here)
+    if type(view) ~= "table" then return nil end
+    local RH = ns.Nav and ns.Nav.RouteHere
+    local stops = view.stops
+    if type(stops) ~= "table" then stops = {} end
+    local out = {}
+    for k2, v in pairs(view) do out[k2] = v end
+    if type(RH) ~= "table" or type(RH.Stops) ~= "function" then return out, #stops, #stops end
+    out.stops = RH.Stops(stops, here)
+    return out, #out.stops, #stops
+end
+
+function RT.Title(name, nHere, total, on)
+    local title = tostring(name) .. ": " .. RT.HEADER
+    if on == true and type(nHere) == "number" and type(total) == "number" then
+        title = title .. "  " .. RT.HERE_COUNT:format(nHere, total)
+    end
+    return title
 end
 
 function RT.Children(rows, item, more, plan, onRow, counts)
@@ -324,7 +355,12 @@ function RT.Declare(k, diag)
         local max
         if TL then max = TL.MaxShown(setting("nav.routeShown")) end
         local here = hereNow()
-        local rows, more = RT.Rows(view(), cur, here, max)
+        -- A2-20: only the steps around you, while the setting is on.
+        local v = view()
+        local hereOn = setting(RT.HERE_SETTING) == true
+        local nHere, total
+        if hereOn and v then v, nHere, total = RT.HereView(v, here) end
+        local rows, more = RT.Rows(v, cur, here, max)
         local item
         if rows then item = itemOf(cur) end
         local plan
@@ -339,7 +375,7 @@ function RT.Declare(k, diag)
             end
         end
         local id = k.id or ns.id
-        return ns.Kit.Window({ id = RT.ID, title = id.title .. ": " .. RT.HEADER, children = kids })
+        return ns.Kit.Window({ id = RT.ID, title = RT.Title(id.title, nHere, total, hereOn), children = kids })
     end
 
     local function clearPin()
@@ -459,6 +495,12 @@ function RT.Declare(k, diag)
         label = "Show the route tracker window", group = "travel.route",
         help = "Shows the next stops of the route the arrow walks, with distances, while a route is planned.",
         synonyms = { "route", "tracker", "trip", "window", "stops" } })
+
+    k:Setting({ key = RT.HERE_SETTING, scope = "account", type = "bool", default = false,
+        label = "Route tracker: only the steps around you", group = "travel.route",
+        help = "The tracker lists the next step and every step of the route within 150 yards of you or of it,"
+            .. " and counts them in its title. Off: the next steps, as many as you chose.",
+        synonyms = { "route", "tracker", "here", "area", "near", "steps" } })
 
     k:Module({
         name = RT.NAME,
