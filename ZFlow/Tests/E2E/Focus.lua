@@ -84,7 +84,8 @@ tests["focus e2e: adding a quest says its line; a quest already in a line adds n
     if not focus then return end
     c.printed = {}
     t.eq(focus.Add(801), "Lone Errand")
-    t.eq(said(c), { "Custom route: Lone Errand added to your list. The route does not follow these lines yet." })
+    t.eq(said(c), { "Custom route: Lone Errand added. Routes now take only your custom lines' quests,"
+        .. " and your usual route when none can be done here." })
     t.eq(focus.Add(801), nil)
     t.eq(focus.Add("not a quest"), nil, "no quest number adds nothing")
 end
@@ -107,7 +108,7 @@ tests["focus e2e: a line whose quests are all done leaves with a chat line"] = f
     c.printed = {}
     c.setQuestDone(801, true)
     c.advance(3, 6)
-    t.eq(said(c), { "Custom route: Lone Errand is done.", "Custom route: every line is done; the list is empty." })
+    t.eq(said(c), { "Custom route: Lone Errand is done.", "Custom route finished: back to your usual route." })
 end
 
 tests["focus e2e: a line needing a quest the data lacks says it is blocked"] = function(t)
@@ -157,19 +158,10 @@ tests["focus e2e: no Questie: a line is its one quest"] = function(t)
     t.eq(said(c, "focus")[2], "  1. quest 702: quests 702")
 end
 
--- Zen CHANGES-1 (DISPATCH 963): T.Plan does not read the custom route yet,
--- so no player line may say the route changed or follows it.
-local CLAIMS = { "your route now", "steps are your route", "back to your usual route", "your custom route" }
-
-local function claims(line)
-    local l = tostring(line):lower()
-    for _, c in ipairs(CLAIMS) do
-        if l:find(c, 1, true) then return c end
-    end
-    return nil
-end
-
-tests["focus e2e: while the route ignores the custom route, no line says the route changed"] = function(t)
+-- DISPATCH 966 item 1: T.Plan now follows the custom route (Nav/TripRoute.lua
+-- T.FocusLines), so the lines say so, and say what happens when none of
+-- the lines can be done here (the opposite of Zen's CHANGES-1 test).
+tests["focus e2e: with the route following the custom route, the lines say so"] = function(t)
     local c, addon = boot()
     local focus = focusOf(t, addon)
     if not focus then return end
@@ -178,13 +170,12 @@ tests["focus e2e: while the route ignores the custom route, no line says the rou
     c.setQuestDone(801, true)
     c.advance(3, 6)
     local got = said(c)
-    t.eq(#got, 3, "added, done, and the list empty")
-    for _, line in ipairs(got) do
-        t.eq(claims(line), nil, "no route claim in: " .. line)
-    end
-    t.ok(tostring(got[1]):find("does not follow", 1, true) ~= nil, "adding says the route does not follow it yet")
-    t.eq(claims(ns.Nav.Focus.HELP), nil, "the help claims no routing")
-    t.ok(ns.Nav.Focus.HELP:find("does not follow", 1, true) ~= nil, "the help says the route does not follow it yet")
+    t.eq(#got, 3, "added, done, and finished")
+    t.ok(tostring(got[1]):find("Routes now take only your custom lines", 1, true) ~= nil, "adding says the route follows")
+    t.eq(got[3], "Custom route finished: back to your usual route.")
+    t.ok(ns.Nav.Focus.HELP:find("routes take only these quest lines", 1, true) ~= nil, "the help says the route follows")
+    t.eq(ns.Nav.Focus.HELP:find("does not follow", 1, true), nil, "no line says it does not")
+    t.eq(tostring(got[1]):find("does not follow", 1, true), nil)
 end
 
 return tests
