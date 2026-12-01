@@ -18,7 +18,10 @@
 -- Nav/QuestItems.lua) gets that item under the current step: its real icon,
 -- its name in its rarity colour, how many are in the bags, and RT.ITEM_NOTE.
 -- The line only names the item: it is no button and uses nothing. The
--- player uses it from the bags.
+-- player uses it from the bags. A2-18 l3 (lead section 1010): every row
+-- whose quest has such an item carries it (row.item, read again at each
+-- refresh, so its count is never stale) and gets the same line under it;
+-- a row with no item has no item field and no line.
 --
 -- LOOK ONLY: nothing is moved, targeted, cast, clicked or sent. The skip
 -- button skips the route's stop (Nav/TripRoute.lua Skip), nothing else.
@@ -36,7 +39,8 @@
 --     item  the current stop's quest item, or nil:
 --           { id, name, count, quality, icon }; any may be absent, but not
 --           both id and name
---   RT.ItemLine(item) -> that item as one item line, or nil
+--   RT.ItemLine(item[, key]) -> that item as one item line, or nil
+--     key: the part's key, "questItem" when not given
 --   RT.Declare(k, diag) -> api   api.Open(), api.Close(), api.Shown(),
 --                                api.Refresh()
 -- Not tested in game.
@@ -48,7 +52,7 @@ ns.RouteTracker = RT
 RT.NAME = "routeTracker"
 RT.ID = "routeTracker"
 RT.WORD = "tracker"
-RT.HELP = "open the route tracker window"
+RT.HELP = "open the route tracker window; tracker here: only the steps around you; tracker next: the next steps"
 RT.SETTING = "nav.tracker"
 RT.PATH = "layout.routeTracker"
 RT.HEADER = "Route"
@@ -62,10 +66,42 @@ RT.HEADER = "Route"
 --     total; nil with no view
 --   RT.Source(view, current) -> what the tracker lists: the view when it
 --     has steps, else the walked route (lead section 762)
---   RT.Title(name, nHere, total, on) -> the window's title; the count only
---     while on and the route has steps (total > 0)
+--   RT.Title(name, nHere, total, on[, nBlocked[, busy]]) -> the window's
+--     title; the here count only while on and the route has steps
+--     (total > 0); A2-18 (lead section 1010, as Flow's RouteTracker.lua
+--     :450-460): the steps on hold (held, or not placeable: TL.Rows) only
+--     when above 0; busy (the route module's Busy(), while the route is
+--     being worked out) replaces both counts with RT.BUSY
 RT.HERE_SETTING = "nav.trackerHere"
-RT.HERE_COUNT = "%d here, %d steps"
+-- A2-20 (lead section 1007; Flow RouteTracker.lua :626-627, :500-504): the
+-- word "tracker here" / "tracker next" switches the mode (RT.HereWord:
+-- true, false, or nil for anything else, which opens the window as
+-- before), and here mode lists up to RT.HERE_ROWS steps whatever the
+-- steps-shown setting says (RT.Cap(hereOn, routeShown)). The lines are
+-- said under the add-on's own title, in our own words.
+RT.HERE_ROWS = 10
+RT.HERE_ON = "Tracker: only the steps around you."
+RT.HERE_OFF = "Tracker: the next steps."
+RT.HERE_NOT_SAVED = "That choice couldn't be saved; the tracker stays as it was."
+
+function RT.HereWord(rest)
+    local word = tostring(rest or ""):lower():match("^%s*(%S*)")
+    if word == "here" then return true end
+    if word == "next" then return false end
+    return nil
+end
+
+function RT.Cap(hereOn, routeShown)
+    if hereOn == true then return RT.HERE_ROWS end
+    local TL = ns.Nav and ns.Nav.TrackerList
+    if TL and type(TL.MaxShown) == "function" then return TL.MaxShown(routeShown) end
+    return nil
+end
+-- In our own words (Plexy, lead section 1009); Flow's title said "%d here,
+-- %d steps" (RouteTracker.lua:479).
+RT.HERE_COUNT = "%d around you of %d steps"
+RT.BLOCKED = "%d on hold"
+RT.BUSY = "working out the route..."
 RT.EMPTY = { "No route planned.", "Plan one with the trip or route word." }
 RT.SKIP = "Skip this stop"
 RT.MORE = "and %d more"
@@ -83,12 +119,13 @@ local function whole(v) return type(v) == "number" and v >= 0 and v == math.floo
 
 -- A value the kit would turn down is left out, so the line never costs
 -- the window.
-function RT.ItemLine(item)
+function RT.ItemLine(item, key)
     if type(item) ~= "table" then return nil end
     local name = item.name
     if type(name) ~= "string" or name == "" or name:find("[%c|]") then name = nil end
     if name == nil and item.id == nil then return nil end
-    local line = { kind = "itemLine", key = "questItem", name = name or RT.ITEM_PLAIN, note = RT.ITEM_NOTE }
+    if type(key) ~= "string" then key = "questItem" end
+    local line = { kind = "itemLine", key = key, name = name or RT.ITEM_PLAIN, note = RT.ITEM_NOTE }
     if whole(item.quality) and item.quality <= 5 then line.quality = item.quality end
     if whole(item.count) and item.count > 0 then line.count = item.count end
     if type(item.id) == "number" then line.item = item.id end
@@ -99,11 +136,11 @@ end
 function RT.Rows(view, current, here, max, tagOf)
     local TL = ns.Nav and ns.Nav.TrackerList
     if type(TL) ~= "table" then return nil end
-    local rows, more = TL.Rows(RT.Source(view, current), here, max or RT.MAX)
+    local rows, more, nLeft, counts = TL.Rows(RT.Source(view, current), here, max or RT.MAX)
     -- C-13 (lead section 966): the quest's level beside its name.
     local QL = ns.Nav and ns.Nav.QuestLevel
     if rows and type(QL) == "table" then QL.TagRows(rows, tagOf) end
-    return rows, more
+    return rows, more, nLeft, counts
 end
 
 -- Lead section 762: what the tracker lists: the view whenever it has stops
@@ -181,11 +218,15 @@ function RT.HereView(view, here)
     return out, #out.stops, #stops
 end
 
-function RT.Title(name, nHere, total, on)
+function RT.Title(name, nHere, total, on, nBlocked, busy)
     local title = tostring(name) .. ": " .. RT.HEADER
+    if busy == true then return title .. "  " .. RT.BUSY end
     -- As Flow (RouteTracker.lua :478-479): only when the route has steps.
     if on == true and type(nHere) == "number" and type(total) == "number" and total > 0 then
         title = title .. "  " .. RT.HERE_COUNT:format(nHere, total)
+    end
+    if whole(nBlocked) and nBlocked > 0 then
+        title = title .. "  " .. RT.BLOCKED:format(nBlocked)
     end
     return title
 end
@@ -203,6 +244,10 @@ function RT.Children(rows, item, more, plan, onRow, counts)
         kids[#kids + 1] = { kind = "line", key = "plan", text = plan }
     end
     local now = currentIndex(rows)
+    -- Lead ruling (A2-18 l3): a quest's item line once, under its first
+    -- row; the current row's line is that one line for the current quest.
+    local shown = {}
+    if now and rows[now].quest ~= nil then shown[rows[now].quest] = true end
     local held, leftN = 0, 0
     for i, r in ipairs(rows) do
         local line
@@ -232,7 +277,12 @@ function RT.Children(rows, item, more, plan, onRow, counts)
             line.onClick = function() onRow(r) end
         end
         kids[#kids + 1] = line
-        if i == now then kids[#kids + 1] = RT.ItemLine(item) end
+        if i == now then
+            kids[#kids + 1] = RT.ItemLine(item)
+        elseif r.item ~= nil and not (r.quest ~= nil and shown[r.quest]) then
+            kids[#kids + 1] = RT.ItemLine(r.item, "questItem" .. i)
+            if r.quest ~= nil then shown[r.quest] = true end
+        end
     end
     if whole(more) and more > 0 then
         kids[#kids + 1] = { kind = "line", key = "more", text = RT.MORE:format(more) }
@@ -290,17 +340,39 @@ function RT.Declare(k, diag)
 
     -- The current stop's quest item (Nav/QuestItems.lua), with what the
     -- client says of it; nil when the stop has no quest or no item to use.
-    local function itemOf(cur)
-        local s = type(cur) == "table" and type(cur.stops) == "table" and cur.stops[1] or nil
-        if type(s) ~= "table" or s.quest == nil then return nil end
+    local function itemFor(quest)
+        if quest == nil then return nil end
         local qi = k.use and k.use("questItems")
         if not (qi and type(qi.For) == "function") then return nil end
-        local ok, item = pcall(qi.For, s.quest)
+        local ok, item = pcall(qi.For, quest)
         if not ok or type(item) ~= "table" then return nil end
         local info = ask(client(), "itemInfo", item.id)
         info = type(info) == "table" and info or {}
         return { id = item.id, name = item.name, count = item.count, quality = info.quality,
             icon = ask(client(), "itemTexture", item.id) }
+    end
+
+    local function itemOf(cur)
+        local s = nil
+        if type(cur) == "table" and type(cur.stops) == "table" then s = cur.stops[1] end
+        if type(s) ~= "table" then return nil end
+        return itemFor(s.quest)
+    end
+
+    -- A2-18 l3: each row's quest item, read now (one read per quest).
+    local function rowItems(rows)
+        local seen = {}
+        for _, r in ipairs(rows) do
+            if r.quest ~= nil then
+                local got = seen[r.quest]
+                if got == nil then
+                    got = itemFor(r.quest)
+                    if got == nil then got = false end
+                    seen[r.quest] = got
+                end
+                if got then r.item = got end
+            end
+        end
     end
 
     local function view()
@@ -369,12 +441,12 @@ function RT.Declare(k, diag)
 
     local function tree(cur)
         local TL = ns.Nav and ns.Nav.TrackerList
-        local max
-        if TL then max = TL.MaxShown(setting("nav.routeShown")) end
         local here = hereNow()
-        -- A2-20: only the steps around you, while the setting is on.
+        -- A2-20: only the steps around you, while the setting is on; then
+        -- up to RT.HERE_ROWS of them (RT.Cap).
         local v = view()
         local hereOn = setting(RT.HERE_SETTING) == true
+        local max = RT.Cap(hereOn, setting("nav.routeShown"))
         local nHere, total
         if hereOn then
             -- What the tracker lists (RT.Source), filtered to the steps here.
@@ -384,9 +456,22 @@ function RT.Declare(k, diag)
         local QL = ns.Nav and ns.Nav.QuestLevel
         local tagOf = nil
         if type(QL) == "table" then tagOf = function(quest) return QL.TagFor(k, quest) end end
-        local rows, more = RT.Rows(v, cur, here, max, tagOf)
+        local rows, more, nLeft, counts = RT.Rows(v, cur, here, max, tagOf)
+        -- A2-18: the steps on hold, all of them, capped or not.
+        local nBlocked = 0
+        if whole(nLeft) then nBlocked = nLeft end
+        if type(counts) == "table" and whole(counts.waiting) then nBlocked = nBlocked + counts.waiting end
+        local busy = false
+        local r = route()
+        if r and type(r.Busy) == "function" then
+            local okB, b = pcall(r.Busy)
+            busy = okB and b == true
+        end
         local item
-        if rows then item = itemOf(cur) end
+        if rows then
+            item = itemOf(cur)
+            rowItems(rows)
+        end
         local plan
         if TL then plan = TL.Plan(setting("nav.routeMode"), setting("nav.routeSort")) end
         local kids = RT.Children(rows, item, more, plan, openRow, gatherCounts(cur, here))
@@ -399,7 +484,7 @@ function RT.Declare(k, diag)
             end
         end
         local id = k.id or ns.id
-        return ns.Kit.Window({ id = RT.ID, title = RT.Title(id.title, nHere, total, hereOn), children = kids })
+        return ns.Kit.Window({ id = RT.ID, title = RT.Title(id.title, nHere, total, hereOn, nBlocked, busy), children = kids })
     end
 
     local function clearPin()
@@ -504,12 +589,28 @@ function RT.Declare(k, diag)
     end
 
     if diag and type(diag.commands) == "table" then
-        diag.commands[RT.WORD] = function()
-            -- Lead section 375: nothing planned says so in one line.
+        diag.commands[RT.WORD] = function(rest)
             local c = client()
-            if current() == nil and type(c) == "table" and type(c.print) == "function" then
-                c.print((k.id or ns.id).title .. ": " .. RT.EMPTY[1])
+            local function say(text)
+                if type(c) == "table" and type(c.print) == "function" then
+                    c.print((k.id or ns.id).title .. ": " .. text)
+                end
             end
+            -- A2-20: tracker here / tracker next switch the mode first.
+            local on = RT.HereWord(rest)
+            if on ~= nil then
+                local s = ctx and ctx.settings
+                local okSet, done = false, false
+                if type(s) == "table" and type(s.set) == "function" then okSet, done = pcall(s.set, s, RT.HERE_SETTING, on) end
+                if not okSet or done == false then
+                    say(RT.HERE_NOT_SAVED)
+                    return
+                end
+                if on then say(RT.HERE_ON) else say(RT.HERE_OFF) end
+                api.Refresh()
+            end
+            -- Lead section 375: nothing planned says so in one line.
+            if current() == nil then say(RT.EMPTY[1]) end
             api.Open()
         end
         if type(diag.help) == "table" then diag.help[RT.WORD] = RT.HELP end
@@ -522,8 +623,10 @@ function RT.Declare(k, diag)
 
     k:Setting({ key = RT.HERE_SETTING, scope = "account", type = "bool", default = false,
         label = "Route tracker: only the steps around you", group = "travel.route",
-        help = "The tracker lists the next step and every step of the route within 150 yards of you or of it,"
-            .. " and counts them in its title. Off: the next steps, as many as you chose.",
+        -- Plexy's CHANGES-1 (lead section 1012): the words say the cap
+        -- (RT.HERE_ROWS) and the distance (RouteHere RH.YARDS).
+        help = "The tracker lists up to ten steps of the route within 150 yards of you or of the next step,"
+            .. " the next step first, and counts them in its title. Off: the next steps, as many as you chose.",
         synonyms = { "route", "tracker", "here", "area", "near", "steps" } })
 
     k:Module({

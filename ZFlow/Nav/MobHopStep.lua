@@ -17,12 +17,11 @@ local _, ns = ...
 -- A worked group rests MobHop.lua MH.REST seconds, then counts again, and a
 -- group further than MH.RANGE yards is not offered; the next group is the
 -- nearest such one (Flow H.Resting :101-104, H.Next :108-119). Without
--- yards the chain order is kept. The arrow's line "Next group: N yd"
+-- yards the chain order is kept. The arrow's line "More N yd away"
 -- (Flow H.Text :142) is the lead's: the step carries
 -- hop = { n, of, yards, next = { n, yards } or nil } for it.
 --
 -- Pure:
---   HS.NpcOf(quest, i) -> the mob id of a kill objective, or nil
 --   HS.Next(state, count, f) -> the group to point at (1..count), or nil
 --     state: kept between calls ({} to start); f = { inside = the group the
 --     player stands in or nil, now, busy (last fight or loot), done,
@@ -48,10 +47,16 @@ local _, ns = ...
 -- the time does not count as standing in a group (Flow H.Tick :190-196).
 -- The player's own waypoint and follow come before the quest step in the
 -- arrow's chain (UI/Arrow.lua :793-802, :908), so the hook never runs then.
---   HS.SourcesOf(quest, i[, db]) -> { npcs, objects } of objective i, or nil
+--   HS.SourcesOf(quest, i[, db]) -> { npcs, objects[, coords] } of
+--       objective i, or nil: Nav/QuestRead.lua N.ObjectiveSources
 --   HS.Open(rows, current) -> { { quest, objective, key, title } }
 --   HS.Halted(client) -> "taxi", "dead" or nil
 --   HS.Remap(state, oldIds, newIds) -> state with its groups by new index
+--   HS.YardsTo(group, here, size) -> yards to the group's nearest spot (its
+--       middle when it has none), as MobHop.lua's header and Flow H.YardsTo
+--       :80-88 measure; Zen's note (f), lead section 1012
+--   HS.Inside(groups, here, size, yards) -> the nearest group on here.map
+--       within MH.INSIDE of a spot, or nil; fills yards[i] for each group
 -- A2-25 part (c): setting HS.SETTING (bool, account), on as made (Flow's
 -- default); off, Refine returns the step itself. "<slash> hop on|off"
 -- switches it and says the state; the words are ours (section 757).
@@ -72,46 +77,16 @@ local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
-local function ids(list)
-    local out = {}
-    if type(list) == "table" then
-        for _, id in ipairs(list) do if type(id) == "number" then out[#out + 1] = id end end
-    end
-    return out
-end
-
-local function itemDrops(db, id)
-    if type(db) ~= "table" then return nil end
-    if type(db.QueryItemSingle) == "function" then
-        local okN, npcs = pcall(db.QueryItemSingle, id, "npcDrops")
-        local okO, objects = pcall(db.QueryItemSingle, id, "objectDrops")
-        return ids(okN and npcs or nil), ids(okO and objects or nil)
-    end
-    if type(db.GetItem) == "function" then
-        local ok, item = pcall(db.GetItem, id)
-        if not ok or type(item) ~= "table" then return nil end
-        return ids(item.npcDrops), ids(item.objectDrops)
-    end
-    return nil
-end
-
 function HS.SourcesOf(quest, i, db)
     if type(quest) ~= "table" or type(quest.ObjectiveData) ~= "table" or type(i) ~= "number" then return nil end
-    local o = quest.ObjectiveData[i]
-    if type(o) ~= "table" or type(o.Id) ~= "number" then return nil end
-    if o.Type == "monster" then return { npcs = { o.Id }, objects = {} } end
-    if o.Type == "object" then return { npcs = {}, objects = { o.Id } } end
-    if o.Type == "item" then
-        local npcs, objects = itemDrops(db, o.Id)
-        if npcs == nil or (#npcs == 0 and #objects == 0) then return nil end
-        return { npcs = npcs, objects = objects }
-    end
-    return nil
+    if type(N.ObjectiveSources) ~= "function" then return nil end
+    return N.ObjectiveSources(db, quest.ObjectiveData[i])
 end
 
 function HS.Open(rows, current)
     local out, seen = {}, {}
-    local cap = (N.MobHop and N.MobHop.AHEAD) or 12
+    local cap = 12
+    if N.MobHop and N.MobHop.AHEAD then cap = N.MobHop.AHEAD end
     local function add(quest, i, title)
         local key = tostring(quest) .. ":" .. tostring(i)
         if seen[key] or #out >= cap then return end
@@ -122,7 +97,7 @@ function HS.Open(rows, current)
         if type(o) == "table" and type(o.text) == "string" and o.text ~= "" then return o.text end
         return row.title
     end
-    rows = type(rows) == "table" and rows or {}
+    if type(rows) ~= "table" then rows = {} end
     if type(current) == "table" and current.quest ~= nil and type(current.objective) == "number" then
         local title
         for _, row in ipairs(rows) do
@@ -142,6 +117,40 @@ function HS.Open(rows, current)
     return out
 end
 
+function HS.YardsTo(g, here, size)
+    if type(g) ~= "table" or type(here) ~= "table" or type(size) ~= "table" then return nil end
+    local function to(x, y)
+        if type(x) ~= "number" or type(y) ~= "number" then return nil end
+        local dx, dy = (x - here.x) * size.w, (y - here.y) * size.h
+        return math.sqrt(dx * dx + dy * dy)
+    end
+    local best
+    if type(g.spots) == "table" then
+        for _, sp in ipairs(g.spots) do
+            local d
+            if type(sp) == "table" then d = to(sp.x, sp.y) end
+            if d and (best == nil or d < best) then best = d end
+        end
+    end
+    if best == nil then best = to(g.x, g.y) end
+    return best
+end
+
+function HS.Inside(groups, here, size, yards)
+    local MH = N.MobHop
+    local inside, near
+    if type(groups) ~= "table" then groups = {} end
+    for i, g in ipairs(groups) do
+        local d = HS.YardsTo(g, here, size)
+        if type(yards) == "table" then yards[i] = d end
+        if d and MH and type(here) == "table" and g.map == here.map and d <= MH.INSIDE
+            and (near == nil or d < near) then
+            inside, near = i, d
+        end
+    end
+    return inside
+end
+
 function HS.Halted(client)
     if type(client) ~= "table" then return nil end
     local function yes(name)
@@ -157,18 +166,23 @@ end
 function HS.Remap(state, oldIds, newIds)
     if type(state) ~= "table" then return state end
     local at = {}
-    for j, id in ipairs(type(newIds) == "table" and newIds or {}) do at[id] = j end
-    local old = type(oldIds) == "table" and oldIds or {}
+    if type(newIds) == "table" then
+        for j, id in ipairs(newIds) do at[id] = j end
+    end
+    local old = {}
+    if type(oldIds) == "table" then old = oldIds end
     if type(state.worked) == "table" then
         local worked = {}
         for i, t in pairs(state.worked) do
-            local j = old[i] ~= nil and at[old[i]] or nil
+            local j
+            if old[i] ~= nil then j = at[old[i]] end
             if j then worked[j] = t end
         end
         state.worked = worked
     end
     if state.at ~= nil then
-        local j = old[state.at] ~= nil and at[old[state.at]] or nil
+        local j
+        if old[state.at] ~= nil then j = at[old[state.at]] end
         if j then
             state.at = j
         else
@@ -176,13 +190,6 @@ function HS.Remap(state, oldIds, newIds)
         end
     end
     return state
-end
-
-function HS.NpcOf(quest, i)
-    if type(quest) ~= "table" or type(quest.ObjectiveData) ~= "table" or type(i) ~= "number" then return nil end
-    local o = quest.ObjectiveData[i]
-    if type(o) ~= "table" or o.Type ~= "monster" or type(o.Id) ~= "number" then return nil end
-    return o.Id
 end
 
 -- The nearest group not resting, within range, and not `skip`; without
@@ -277,10 +284,13 @@ end
 
 function HS.Declare(k, diag)
     local api = {}
-    local ctx, key, groups, state, busy
+    local ctx, groups, state, busy
     local cancels = {}
 
-    local function client() return ctx and ctx.client or k.client end
+    local function client()
+        if ctx and ctx.client then return ctx.client end
+        return k.client
+    end
 
     -- The groups of the step's objective and of the other open objectives,
     -- planned again when those change or MobHop.lua MH.REFRESH seconds pass.
@@ -295,7 +305,9 @@ function HS.Declare(k, diag)
             return HS.SourcesOf(quest, i, db)
         end
         if not sources(step.quest, step.objective) then return nil end
-        local open = HS.Open(N.QuestLogRows and N.QuestLogRows(c) or {}, step)
+        local rows = {}
+        if N.QuestLogRows then rows = N.QuestLogRows(c) end
+        local open = HS.Open(rows, step)
         local sets, keys = {}, {}
         for _, o in ipairs(open) do
             local src = sources(o.quest, o.objective)
@@ -345,13 +357,8 @@ function HS.Declare(k, diag)
         if type(size) ~= "table" or not finite(size.w) or not finite(size.h) then
             return step
         end
-        local inside, yardsTo = nil, {}
-        local MH = N.MobHop
-        for i, g in ipairs(list) do
-            local dx, dy = (g.x - here.x) * size.w, (g.y - here.y) * size.h
-            yardsTo[i] = math.sqrt(dx * dx + dy * dy)
-            if inside == nil and g.map == here.map and MH and yardsTo[i] <= MH.INSIDE then inside = i end
-        end
+        local yardsTo = {}
+        local inside = HS.Inside(list, here, size, yardsTo)
         local f = { inside = inside, now = ask(c, "now"), busy = busy, done = step.done, yards = yardsTo }
         local n = HS.Next(state, #list, f)
         if not n then return step end
@@ -387,7 +394,7 @@ function HS.Declare(k, diag)
         end,
         stop = function()
             for _, cancel in ipairs(cancels) do pcall(cancel) end
-            cancels, ctx, key, groups, state, busy = {}, nil, nil, nil, nil, nil
+            cancels, ctx, groups, state, busy = {}, nil, nil, nil, nil
             sig, plannedAt, groupIds = nil, nil, nil
         end,
     })

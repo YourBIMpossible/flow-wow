@@ -103,3 +103,34 @@ function N.MinimapPin(target, here, mini)
     end
     return { x = x, y = y, edge = edge, distance = distance }
 end
+
+-- Lead DISPATCH section 1010 M1: the pin's look as data, as Flow's
+-- (Modules/Nav/MinimapPin.lua :17-39). In view the pin is a ring of small
+-- marks round the place, the middle left clear for the game's own marks;
+-- at the rim it is the solid dot. The ring is turned half a step (22.5
+-- degrees for eight marks) so no mark sits straight above or below the
+-- place, where the game draws its up and down arrows. Pure.
+--   N.MinimapPinLook(edge) -> "dot" at the rim, else "ring"
+--   N.MinimapRingPoints(n, radius, turn) -> { { x, y }, ... }
+--     n marks, radius minimap units from the place, turn a share of one
+--     step (default N.MINIMAP_RING_TURN); offsets from the place
+N.MINIMAP_RING_DOTS = 8
+N.MINIMAP_RING_RADIUS = 11
+N.MINIMAP_RING_TURN = 0.5
+
+function N.MinimapPinLook(edge)
+    if edge == true then return "dot" end
+    return "ring"
+end
+
+function N.MinimapRingPoints(n, radius, turn)
+    local out = {}
+    if type(n) ~= "number" or n < 1 or not finite(radius) then return out end
+    local t = N.MINIMAP_RING_TURN
+    if finite(turn) then t = turn end
+    for i = 1, math.floor(n) do
+        local a = (i - 1 + t) * 2 * math.pi / n
+        out[i] = { x = math.cos(a) * radius, y = math.sin(a) * radius }
+    end
+    return out
+end

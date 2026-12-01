@@ -110,7 +110,7 @@ end
 
 -- A2-20 follow-up (Twin, lead section 978): as Flow's RouteTracker.lua
 -- :478-479, the here count is in the title only when the route has steps;
--- none says no count, never "0 here, 0 steps". Fails before: it did.
+-- none says no count, never "0 around you of 0 steps". Fails before: it did.
 tests["route tracker A2-20: no steps, no count in the title"] = function(t)
     local RT = ns.RouteTracker
     t.eq(RT.Title("Z", 0, 0, true), "Z: " .. RT.HEADER, "no steps: no count")
@@ -183,6 +183,16 @@ tests["route tracker A2-20: one choice of what the tracker lists (section 762)"]
     t.eq(RT.Source(held, cur), held, "a view with steps that cannot be placed")
     t.eq(RT.Source(nil, cur), cur)
     t.eq(RT.Source(nil, nil), nil)
+end
+
+-- Plexy (lead section 1009, section 757): the here count is in our own
+-- words, not Flow's ("%d here, %d steps", Flow RouteTracker.lua:479).
+-- Fails before: the constant was Flow's words.
+tests["route tracker A2-20: the here count is in our own words"] = function(t)
+    local RT = ns.RouteTracker
+    t.eq(RT.HERE_COUNT, "%d around you of %d steps")
+    t.eq(RT.HERE_COUNT:format(2, 5), "2 around you of 5 steps")
+    t.ok(not RT.Title("Z", 2, 5, true):find("here, ", 1, true), "not Flow's words in the title")
 end
 
 return tests

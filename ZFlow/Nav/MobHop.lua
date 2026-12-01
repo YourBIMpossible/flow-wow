@@ -41,6 +41,8 @@ local _, ns = ...
 --   Module "mobHop": Plan(npcId) -> ordered groups, or nil and a reason
 --     PlanSets(sets) -> ordered groups with .key, .title and .id, or nil
 --       and a reason; sets = { { key, title, src = { npcs, objects } } }
+--   MH.SpawnsFor(db, src) -> { [area] = { { x, y } } }: the Questie spawns of
+--       src.npcs and src.objects, plus src.coords (an objective's own places)
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 
@@ -172,8 +174,7 @@ local function ask(client, name, ...)
     return v
 end
 
--- Questie spawns of npcs and objects, as one { [area] = { { x, y } } }.
-local function spawnsFor(db, src)
+function MH.SpawnsFor(db, src)
     local out = {}
     local function add(fn, id)
         if type(fn) ~= "function" then return end
@@ -187,10 +188,15 @@ local function spawnsFor(db, src)
             end
         end
     end
-    if type(src) == "table" then
-        for _, id in ipairs(type(src.npcs) == "table" and src.npcs or {}) do add(db.QueryNPCSingle, id) end
-        for _, id in ipairs(type(src.objects) == "table" and src.objects or {}) do add(db.QueryObjectSingle, id) end
+    if type(src) ~= "table" then return out end
+    local function each(list, fn)
+        if type(list) ~= "table" or type(db) ~= "table" then return end
+        for _, id in ipairs(list) do add(db[fn], id) end
     end
+    each(src.npcs, "QueryNPCSingle")
+    each(src.objects, "QueryObjectSingle")
+    -- The objective's own places (an "event" objective's Coordinates).
+    if type(src.coords) == "table" then add(function() return src.coords end) end
     return out
 end
 
@@ -199,7 +205,8 @@ function MH.Declare(k)
     local ctx
 
     function api.Plan(npcId)
-        local c = ctx and ctx.client or k.client
+        local c = k.client
+        if ctx and ctx.client then c = ctx.client end
         local db = ask(c, "questieModule", "QuestieDB")
         if type(db) ~= "table" or type(db.QueryNPCSingle) ~= "function" then return nil, "no questie" end
         local okS, spawns = pcall(db.QueryNPCSingle, npcId, "spawns")
@@ -215,7 +222,8 @@ function MH.Declare(k)
 
     function api.PlanSets(sets)
         if type(sets) ~= "table" or type(N.ProfSpotsOf) ~= "function" then return nil, "no plan" end
-        local c = ctx and ctx.client or k.client
+        local c = k.client
+        if ctx and ctx.client then c = ctx.client end
         local db = ask(c, "questieModule", "QuestieDB")
         if type(db) ~= "table" then return nil, "no questie" end
         local here = ask(c, "position")
@@ -226,7 +234,7 @@ function MH.Declare(k)
         local spotSets = {}
         for _, set in ipairs(sets) do
             if type(set) == "table" then
-                local spots = N.ProfSpotsOf(zones, spawnsFor(db, set.src), MH.MAX_SPOTS, here.map)
+                local spots = N.ProfSpotsOf(zones, MH.SpawnsFor(db, set.src), MH.MAX_SPOTS, here.map)
                 spotSets[#spotSets + 1] = { key = set.key, title = set.title, spots = spots }
             end
         end

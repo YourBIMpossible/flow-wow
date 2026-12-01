@@ -1095,19 +1095,33 @@ end
 -- stops, D:Prepare does not list them. Each is a stop the player already
 -- saw; the player does each, nothing trains, sells, repairs or banks for
 -- them.
---   R.Ready(train, repair, bank, repairLow) -> steps, left
---     train, repair: steps as classTrainerStep / repairStep give them, or nil
---     bank: an Errand place { kind = "banker", name, map, x, y } or nil
+--   R.Ready{ train, weaponMaster, profTrainer, repair, sell, bank,
+--            repairLow } -> steps, left   (B-52, lead section 1013)
+--     train, weaponMaster, repair: steps as classTrainerStep,
+--       weaponMasterStep and repairStep give them, or nil
+--     profTrainer: TripRoute's town part { prof, label, place | elsewhere }
+--     sell: the vendor { name, map, x, y } when the bags are near full
+--       (T.SELL_NEAR) and the vendor is on your map, or nil; with a repair
+--       placed the stop is "Sell and repair", alone it is "Sell"
+--     bank: the bank put-away step (Items/BankPutAway.lua, only when
+--       something is worth a stop), or nil
 --     repairLow: true when the gear is low (repairStep has lines to say)
 --     left (lead section 493): words-only rows { label, why } for the
---     route's left list: training is due but no class trainer's place is
---     known, or the gear is low but no repair place is known. They have no
---     place, so the arrow never points at them.
+--     route's left list: training due with no trainer's place known, or the
+--     gear low with no repair place known. They have no place, so the arrow
+--     never points at them.
+--   R.ReadyFor(k) -> steps, left   the same, read from the modules (one
+--     rule for the dungeon window and the dungeon menu).
 R.READY = "Get ready: %s"
 R.READY_TRAIN = "Train"
+R.READY_WEAPON = "Weapon training"
+R.READY_PROF = "Profession training"
 R.READY_REPAIR = "Sell and repair"
+R.READY_SELL = "Sell"
 R.READY_BANK = "Bank"
 R.READY_NO_TRAINER = "no class trainer's place is known on this map"
+R.READY_NO_WEAPON = "no weapon master's place is known yet"
+R.READY_NO_PROF = "no trainer's place is known for that profession"
 R.READY_NO_REPAIR = "no repair vendor seen on this map yet"
 
 local function readyStep(what, src, place)
@@ -1120,26 +1134,106 @@ local function readyStep(what, src, place)
              place = { map = place.map, x = place.x, y = place.y } }
 end
 
-function R.Ready(train, repair, bank, repairLow)
+function R.Ready(o)
     local out, left = {}, {}
+    if type(o) ~= "table" then return out, left end
     local function add(s) if s then out[#out + 1] = s end end
-    if type(train) == "table" then
-        local s = readyStep(R.READY_TRAIN, train, train.place)
+    -- A training step, or a words-only row when it has no place.
+    local function training(what, src, place, why)
+        if type(src) ~= "table" then return end
+        local s = readyStep(what, src, place)
         add(s)
-        if not s then left[#left + 1] = { label = R.READY:format(R.READY_TRAIN), why = R.READY_NO_TRAINER } end
+        if not s then left[#left + 1] = { label = R.READY:format(what), why = why } end
     end
+    local train = o.train
+    if type(train) == "table" then training(R.READY_TRAIN, train, train.place, R.READY_NO_TRAINER) end
+    local wm = o.weaponMaster
+    if type(wm) == "table" then training(R.READY_WEAPON, wm, wm.place, R.READY_NO_WEAPON) end
+    local pt = o.profTrainer
+    if type(pt) == "table" then
+        -- The profession's own words: the step's label on another map ends
+        -- in its own map mark (A2-09, Twin).
+        local words = nil
+        if type(pt.prof) == "string" and pt.prof ~= "" then
+            words = pt.prof .. " trainer"
+        elseif type(pt.label) == "string" and pt.elsewhere == nil then
+            words = pt.label
+        end
+        local place = pt.place
+        if place == nil then place = pt.elsewhere end
+        training(R.READY_PROF, { label = words }, place, R.READY_NO_PROF)
+    end
+    local repair = o.repair
     local fix
     if type(repair) == "table" then fix = readyStep(R.READY_REPAIR, repair, repair.place) end
     add(fix)
-    if not fix and (repairLow == true or type(repair) == "table") then
+    if not fix and type(o.sell) == "table" then
+        local name
+        if type(o.sell.name) == "string" and o.sell.name ~= "" then name = o.sell.name end
+        add(readyStep(R.READY_SELL, { label = name }, o.sell))
+    end
+    if not fix and (o.repairLow == true or type(repair) == "table") then
         left[#left + 1] = { label = R.READY:format(R.READY_REPAIR), why = R.READY_NO_REPAIR }
     end
-    if type(bank) == "table" then
-        local name
-        if type(bank.name) == "string" and bank.name ~= "" then name = bank.name end
-        add(readyStep(R.READY_BANK, { label = name }, bank))
-    end
+    local bank = o.bank
+    if type(bank) == "table" then add(readyStep(R.READY_BANK, bank, bank.place)) end
     return out, left
+end
+
+-- B-52: the get-ready parts read from the modules on kernel k, as
+-- TripRoute's town stops read them (tripRoute.TownParts), plus the class
+-- trainer step and the bank put-away step. A module not loaded or a read
+-- that raises gives no part. Look only.
+function R.ReadyFor(k)
+    local function use(name)
+        if type(k) ~= "table" or type(k.use) ~= "function" then return nil end
+        local ok, m = pcall(k.use, name)
+        if ok and type(m) == "table" then return m end
+        return nil
+    end
+    local function stepOf(name)
+        local m = use(name)
+        if not m or type(m.Step) ~= "function" then return nil end
+        local ok, v = pcall(m.Step)
+        if ok then return v end
+        return nil
+    end
+    local T = ns.Nav and ns.Nav.TripRoute
+    local parts = {}
+    local trip = nil
+    if T then trip = use(T.NAME) end
+    if trip and type(trip.TownParts) == "function" then
+        local ok, v = pcall(trip.TownParts)
+        if ok and type(v) == "table" then parts = v end
+    end
+    -- The gear is low when the repair step has lines to say. With the
+    -- repair step switched off (nav.repairStep) nothing is said of repairs
+    -- (Plexy, lead section 504 CHANGES-1): its Lines do not look at it.
+    local wanted = true
+    if type(k.settings) == "table" and type(k.settings.get) == "function" and ns.RepairStep then
+        local ok, v = pcall(k.settings.get, k.settings, ns.RepairStep.SETTING)
+        if ok and v == false then wanted = false end
+    end
+    local low = false
+    local repairs = use("repairStep")
+    if wanted and repairs and type(repairs.Lines) == "function" then
+        local ok, lines = pcall(repairs.Lines)
+        low = ok and type(lines) == "table" and #lines > 0
+    end
+    local repair = nil
+    if wanted then repair = parts.repair end
+    -- Selling: bags near full and a vendor seen on your map.
+    local sell = nil
+    local v = parts.vendor
+    if T and type(parts.free) == "number" and parts.free <= T.SELL_NEAR and type(v) == "table"
+        and v.map ~= nil and v.map == parts.map then
+        sell = v
+    end
+    local bankName = "bankPutAway"
+    if ns.BankPutAway and ns.BankPutAway.NAME then bankName = ns.BankPutAway.NAME end
+    return R.Ready({ train = stepOf("classTrainerStep"), weaponMaster = parts.weaponMaster,
+        profTrainer = parts.profTrainer, repair = repair, sell = sell, bank = stepOf(bankName),
+        repairLow = low })
 end
 
 -- FLOW-PARITY B-49 (legacy Flow's D.Find): the dungeon a typed name means.

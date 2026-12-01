@@ -57,7 +57,7 @@ local KIND = {
              -- S20: the per-role badges on the merchant's item buttons.
              "markMerchantSpecs",
              -- Slice 6: the thin-line border on the minimap (UI/MinimapBezel.lua).
-             "minimapBezel" },
+             "minimapBezel", "minimapStrip" },
     tool = { "raw", "peek", "typeOf", "globalNames", "apiPresent", "saved", "savedExists", "savedMadeHere", "slash",
              "slashTaken", "unslash" },
     -- Hands back or runs a sound restart: never asked by the capture.

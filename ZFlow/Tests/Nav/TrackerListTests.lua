@@ -21,6 +21,8 @@ tests["tracker list: what each step is"] = function(t)
     t.eq(TL().Kind({ kind = "repair" }), "town")
     -- A2-07 (lead section 1000): the weapon master is a town stop too.
     t.eq(TL().Kind({ kind = "weaponMaster" }), "town")
+    -- A2-09 (lead section 1003): and the profession trainer.
+    t.eq(TL().Kind({ kind = "profTrainer" }), "town")
     t.eq(TL().Kind({ kind = "entrance" }), "run")
     t.eq(TL().Kind(nil), nil)
 end

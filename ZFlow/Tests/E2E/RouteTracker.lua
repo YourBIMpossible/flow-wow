@@ -138,7 +138,96 @@ tests["route tracker e2e: here mode lists the steps around you and counts them i
     t.eq(part(c, "current") and part(c, "current").text, "Inn: Inna", "the next step is here")
     t.eq(part(c, "next1"), nil, "the vendor 300 yd off is not listed")
     t.eq(window(c) and window(c).title,
-        ns.RouteTracker.Title(ns.id.title, 1, 2, true), "the title counts: 1 here, 2 steps")
+        ns.RouteTracker.Title(ns.id.title, 1, 2, true), "the title counts: 1 around you of 2 steps")
+end
+
+-- A2-20 (lead section 1007; Flow RouteTracker.lua :626-627 the word,
+-- :500-504 up to ROWS in here mode): "tracker here" and "tracker next"
+-- switch the mode and say so in one line (our own words, under the
+-- add-on's own title); here mode lists up to RT.HERE_ROWS steps whatever
+-- the steps-shown setting says. A refused save says so and changes
+-- nothing. Fails before: the word only opened the window, and here mode
+-- was cut to the steps-shown count.
+local function said(c, text)
+    for _, line in ipairs(c.printed or {}) do
+        if tostring(line):find(text, 1, true) then return line end
+    end
+    return nil
+end
+
+tests["route tracker A2-20: the pure parts, the word and the cap"] = function(t)
+    local RT = ns.RouteTracker
+    if type(RT.HereWord) ~= "function" or type(RT.Cap) ~= "function" then
+        return t.ok(false, "no RT.HereWord or RT.Cap")
+    end
+    t.eq(RT.HereWord("here"), true)
+    t.eq(RT.HereWord("  NEXT "), false)
+    t.eq(RT.HereWord(""), nil)
+    t.eq(RT.HereWord(nil), nil)
+    t.eq(RT.HereWord("open"), nil)
+    t.eq(RT.HERE_ROWS, 10)
+    t.eq(RT.Cap(true, "2"), 10, "here: up to ten, whatever is chosen")
+    t.eq(RT.Cap(false, "2"), ns.Nav.TrackerList.MaxShown("2"), "next: as chosen")
+end
+
+tests["route tracker A2-20 e2e: tracker here and tracker next switch the mode and say so"] = function(t)
+    local RT = ns.RouteTracker
+    if type(RT.HERE_ON) ~= "string" then return t.ok(false, "no RT.HERE_ON") end
+    local c, addon = boot()
+    addon.store:set("char", ns.Nav.SERVICES, {
+        ["svc:1"] = { name = "Cora", map = MAP, x = 0.52, y = 0.5, kinds = { vendor = true } },
+        ["svc:2"] = { name = "Inna", map = MAP, x = 0.5, y = 0.6, kinds = { innkeeper = true } },
+    })
+    -- Steps shown takes "5" and up, so two stops can't show a cap here;
+    -- the cap is pinned by RT.Cap above. This checks the mode, the said
+    -- lines and the title.
+    plan(c)
+    t.ok(part(c, "next1") ~= nil, "next mode: both steps")
+    c.printed = {}
+    slash(c, "tracker here")
+    t.eq(addon.settings:get(RT.HERE_SETTING), true)
+    t.ok(said(c, ns.id.title .. ": " .. RT.HERE_ON) ~= nil, "said under our own title")
+    t.eq(said(c, "Flow Tracker"), nil, "never Flow's name")
+    t.ok(part(c, "next1") ~= nil, "here: both near steps, whatever steps-shown says")
+    t.eq(window(c) and window(c).title, RT.Title(ns.id.title, 2, 2, true))
+    c.printed = {}
+    slash(c, "tracker next")
+    t.eq(addon.settings:get(RT.HERE_SETTING), false)
+    t.ok(said(c, ns.id.title .. ": " .. RT.HERE_OFF) ~= nil)
+    t.ok(part(c, "next1") ~= nil, "next mode again: both steps")
+    t.eq(window(c) and window(c).title, RT.Title(ns.id.title, nil, nil, false), "the count leaves the title")
+end
+
+tests["route tracker A2-20 e2e: a refused save says so and keeps the mode"] = function(t)
+    local RT = ns.RouteTracker
+    if type(RT.HERE_NOT_SAVED) ~= "string" then return t.ok(false, "no RT.HERE_NOT_SAVED") end
+    local c, addon = boot()
+    local real = addon.settings.set
+    addon.settings.set = function(self, key, value)
+        if key == RT.HERE_SETTING then return false, "made-up refusal" end
+        return real(self, key, value)
+    end
+    c.printed = {}
+    slash(c, "tracker here")
+    addon.settings.set = real
+    t.ok(said(c, ns.id.title .. ": " .. RT.HERE_NOT_SAVED) ~= nil, "said")
+    t.eq(said(c, RT.HERE_ON), nil, "not that it switched")
+    t.eq(addon.settings:get(RT.HERE_SETTING), false, "unchanged")
+end
+
+-- Plexy's CHANGES-1 (lead section 1012): the setting's help says what here
+-- mode lists now: up to RT.HERE_ROWS steps of the route within RH.YARDS
+-- yards. Fails before: the help did not say "up to ten".
+tests["route tracker A2-20: the here setting's help says up to ten steps within 150 yards"] = function(t)
+    local _, addon = boot()
+    local row = addon.settings:row(ns.RouteTracker.HERE_SETTING)
+    t.ok(row ~= nil, "the row")
+    if not row then return end
+    local help = tostring(row.help)
+    t.ok(help:find("up to ten steps", 1, true) ~= nil, "up to ten: " .. help)
+    t.ok(help:find("within 150 yards", 1, true) ~= nil, "within 150 yards: " .. help)
+    t.eq(ns.RouteTracker.HERE_ROWS, 10, "the words match the cap")
+    t.eq(ns.Nav.RouteHere.YARDS, 150, "and the distance")
 end
 
 return tests

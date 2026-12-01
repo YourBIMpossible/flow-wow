@@ -38,6 +38,8 @@ Arrow.UNKNOWN_TURN = "direction unknown"
 -- Where the arrow's step came from, when it is a quest to take (A2-03).
 -- Said by "arrow why" only (quest step from ...); not drawn on the arrow.
 Arrow.PICKUP_FROM = "a new quest you can take"
+-- Where the auction stop comes from (C-11). Said by "arrow why" only.
+Arrow.AUCTION_FROM = "a quest item to buy"
 -- Where the arrow's words came from while on a flight (A1-18). Said by
 -- "arrow why" only.
 Arrow.FLIGHT_FROM = "the flight you are on"
@@ -354,7 +356,7 @@ end
 -- hops between groups (Nav/MobHopStep.lua sets step.hop.next). Whole yards,
 -- rounded down. Returns a copy with nextGroup; with no next group or no
 -- distance for it, the step handed in.
-Arrow.NEXT_GROUP = "Next group: %d yd"
+Arrow.NEXT_GROUP = "More %d yd away"
 function Arrow.NextGroup(step)
     if type(step) ~= "table" or type(step.hop) ~= "table" then return step end
     local nextHop = step.hop.next
@@ -364,6 +366,21 @@ function Arrow.NextGroup(step)
     local out = {}
     for key, v in pairs(step) do out[key] = v end
     out.nextGroup = Arrow.NEXT_GROUP:format(math.floor(yards))
+    return out
+end
+
+-- C-13: the quest's level tag for the arrow's label line, as the tracker's
+-- rows have it (Nav/QuestLevel.lua). tagOf(quest id) -> the tag or "". Returns
+-- a copy with levelTag; with no quest id, no tag, a raise, or a step that
+-- says lines of its own, the step handed in.
+function Arrow.LevelTagged(step, tagOf)
+    if type(step) ~= "table" or type(tagOf) ~= "function" then return step end
+    if type(step.quest) ~= "number" or type(step.lines) == "table" then return step end
+    local ok, tag = pcall(tagOf, step.quest)
+    if not ok or type(tag) ~= "string" or tag == "" then return step end
+    local out = {}
+    for key, v in pairs(step) do out[key] = v end
+    out.levelTag = tag
     return out
 end
 
@@ -410,7 +427,15 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
             if step.use ~= nil then out[#out + 1] = tostring(step.use) end
         else
             local label = more[key].label or step.label
-            if label ~= nil then out[#out + 1] = tostring(label) end
+            if label ~= nil then
+                local text = tostring(label)
+                -- C-13: the quest's level after its name (Arrow.LevelTagged);
+                -- not after a travel leg's label, which is not the quest's name.
+                if label == step.label and type(step.levelTag) == "string" then
+                    text = text .. step.levelTag
+                end
+                out[#out + 1] = text
+            end
             -- A step may say one more line of its own under its label (S43).
             if step.detail ~= nil then out[#out + 1] = tostring(step.detail) end
             -- A2-25: the next mob group's distance (Arrow.NextGroup).
@@ -895,6 +920,17 @@ function Arrow.Start(k, diag, own)
                     from = "a class trainer stop"
                 end
             end
+            -- Then the auctioneer to buy a quest item at (C-11,
+            -- Nav/AuctionBuyStep.lua): after the trainer stops, before a
+            -- flight path to learn. Look only: it points, it buys nothing.
+            local auctionBuy = k.use and k.use("auctionBuyStep")
+            if step == nil and auctionBuy and type(auctionBuy.Step) == "function" then
+                local ok, ab = pcall(auctionBuy.Step)
+                if ok and type(ab) == "table" and type(ab.place) == "table" then
+                    step = ab
+                    from = Arrow.AUCTION_FROM
+                end
+            end
             -- Then a flight path to learn (S30, Nav/FlightStep.lua), only while
             -- its master is a short detour away. Look only: it points.
             local flightStep = k.use and k.use("flightStep")
@@ -977,8 +1013,9 @@ function Arrow.Start(k, diag, own)
             -- On a flight (A1-18, Nav/FlightNow.lua): the quest arrow says the
             -- flight's words in place of its step, and the step it would
             -- point to is said next. Words only: no arrow, nothing clicked.
-            -- The player's pick on the flight map is not read, so no line
-            -- names where the flight lands as a fact.
+            -- Where the flight lands is named as a fact only from the
+            -- player's own pick on the flight map, read fresh by
+            -- Nav/FlightNow.lua; without it the route's flight is advice.
             local flightNow = k.use and k.use("flightNow")
             if entered and Arrow.QuestArrowOn(k) and flightNow and type(flightNow.Now) == "function" then
                 local nextText = nil
@@ -1029,6 +1066,18 @@ function Arrow.Start(k, diag, own)
                     copy.quest = worded
                     guide = copy
                 end
+            end
+        end
+        -- C-13: the quest's level after the step's name; never on the why line.
+        local QL = ns.Nav and ns.Nav.QuestLevel
+        if not saying and type(guide.quest) == "table" and type(QL) == "table"
+            and type(QL.TagFor) == "function" then
+            local tagged = Arrow.LevelTagged(guide.quest, function(quest) return QL.TagFor(k, quest) end)
+            if tagged ~= guide.quest then
+                local copy = {}
+                for key, v in pairs(guide) do copy[key] = v end
+                copy.quest = tagged
+                guide = copy
             end
         end
         heading = placeOf(guide.quest)

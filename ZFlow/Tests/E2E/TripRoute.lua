@@ -352,16 +352,17 @@ end
 -- Twin, lead section 545: the town stops row gates the town stops (sell,
 -- repair, riding trainer, set hearthstone); its label and help name them
 -- all. Red on 3e9e8b77: the label names two. A2-07 (lead section 1000): the
--- weapon master is a town stop too, so the row names five.
+-- weapon master is a town stop too, so the row names five. A2-09 (lead
+-- section 1003): and the profession trainer, six.
 tests["trip route: the town stops row names every stop it switches"] = function(t)
     local _, addon = boot()
     local row = addon.settings:row(ns.Nav.TripRoute.TOWN_SETTING)
     t.ok(row ~= nil, "a settings row")
     if not row then return end
-    t.eq(row.label, "Add town stops: selling, repair, riding trainer, weapon master and hearthstone")
+    t.eq(row.label, "Add town stops: selling, repair, riding and profession trainers, weapon master, hearthstone")
     local help = tostring(row.help)
     for _, word in ipairs({ "bags fill", "repair vendor", "riding trainer", "weapon master", "hearthstone",
-                            "nothing is done for you" }) do
+                            "trainer of a profession", "nothing is done for you" }) do
         t.ok(help:find(word, 1, true) ~= nil, "the help says: " .. word)
     end
     local has = {}
@@ -557,6 +558,107 @@ tests["trip route A2-07: a weapon master not visited says the step's own caution
         place = { map = MAP, x = 0.5, y = 0.4 } } })
     t.eq(seen[1].detail, T.WEAPON_DETAIL:format("Swords"), "seen: what they teach")
     t.eq(seen[1].unvisited, nil)
+end
+
+-- FLOW-PARITY A2-09 (lead section 1003; Flow Goals.lua:684 navGoal
+-- "errands", route kind "professions"): the trainer of a profession at its
+-- cap (or whose next rank the trainer showed is ready) is a town stop of
+-- the planned route when it is on this map: Z-Flow's own trainer step
+-- (Nav/ProfStep.lua N.ProfStepFrom: a trainer seen for that profession, of
+-- your faction). On another map: a line under the route. Trainer steps
+-- only: gathering, crafting and recipe steps stay on the profession arrow;
+-- a profession you do not have is not added. No price: none is read.
+-- Fails before: TripRoute had no profession trainer stop.
+local MINER = { learned = { places = { npcs = {
+    ["Test Miner"] = { trains = { Mining = true }, factions = { Alliance = true }, map = MAP, x = 0.52, y = 0.5 } } } } }
+local CAPPED = { learned = { facts = { profSkill = { Mining = { skill = 75, max = 75 } } } } }
+
+tests["trip route A2-09: the trainer of a profession at its cap, seen on this map, is a stop"] = function(t)
+    local T = ns.Nav.TripRoute
+    if type(T.PROF_DETAIL) ~= "string" then return t.ok(false, "no T.PROF_DETAIL") end
+    local c = boot({ account = MINER, char = CAPPED })
+    c.slashes[ns.id.slash]("route"); c.advance(1, 5)
+    t.ok(said(c, "Mining trainer - " .. T.PROF_DETAIL:format("Mining")) ~= nil, "the trainer is a stop")
+end
+
+tests["trip route A2-09: not at the cap, no profession trainer stop"] = function(t)
+    local c = boot({ account = MINER, char = { learned = { facts = { profSkill = { Mining = { skill = 40, max = 75 } } } } } })
+    c.slashes[ns.id.slash]("route"); c.advance(1, 5)
+    t.eq(said(c, "Mining trainer"), nil)
+end
+
+tests["trip route A2-09: the profession trainer by hand: here, elsewhere; done when no longer due"] = function(t)
+    local T = ns.Nav.TripRoute
+    if type(T.PROF_DETAIL) ~= "string" then return t.ok(false, "no T.PROF_DETAIL") end
+    local here = T.Town({ map = MAP, profTrainer = { label = "Mining trainer", prof = "Mining",
+        place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(here[1], { kind = "profTrainer", label = "Mining trainer", detail = T.PROF_DETAIL:format("Mining"),
+        must = true, place = { map = MAP, x = 0.5, y = 0.4 } })
+    local none, aside = T.Town({ map = MAP, profTrainer = { label = "Mining trainer", prof = "Mining",
+        still = true, elsewhere = { map = MAP + 1, x = 0.5, y = 0.4 } } })
+    t.eq(#none, 0, "another map: no stop")
+    t.eq(aside[1], { label = "Mining trainer", why = T.PROF_OTHER })
+    local plain = T.Town({ map = MAP, profTrainer = { place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(plain[1].label, "Profession trainer")
+    t.eq(plain[1].detail, T.PROF_DETAIL_PLAIN)
+    t.eq(T.TOWN_KINDS.profTrainer, true)
+    t.eq(T.TownDone({ kind = "profTrainer" }, { profTrainer = true }), false, "still due")
+    t.eq(T.TownDone({ kind = "profTrainer" }, { profTrainer = false }), true, "trained")
+    t.eq(T.TownDone({ kind = "profTrainer" }, {}), nil, "not known")
+end
+
+-- Twin's CHANGES (lead section 1007): the profession trainer saved on
+-- another map is said once as being elsewhere: "Mining trainer - on
+-- another map", not with the step's own " - other map" mark as well.
+-- Fails before: the line read "Mining trainer -- other map - on another map".
+tests["trip route A2-09: a profession trainer on another map is said once, plainly"] = function(t)
+    local T = ns.Nav.TripRoute
+    if type(T.PROF_OTHER) ~= "string" then return t.ok(false, "no T.PROF_OTHER") end
+    local far = { learned = { places = { npcs = {
+        ["Test Miner"] = { trains = { Mining = true }, factions = { Alliance = true }, map = MAP + 1, x = 0.5, y = 0.5 } } } } }
+    local c = boot({ account = far, char = CAPPED })
+    c.slashes[ns.id.slash]("route"); c.advance(1, 5)
+    t.ok(said(c, "Mining trainer - " .. T.PROF_OTHER) ~= nil, "said once, plainly")
+    t.eq(said(c, "other map - "), nil, "not the step's own mark as well")
+    t.eq(said(c, ". Mining trainer"), nil, "no numbered stop for it")
+end
+
+-- Rank price (lead section 1011): the profession trainer stop says the
+-- price read at the trainer, and carries it (goal.cost), only when one was
+-- read for this cap. Fails before: no price on the stop.
+tests["trip route rank price: the profession trainer stop says the price read for this cap"] = function(t)
+    local T = ns.Nav.TripRoute
+    if type(T.PROF_DETAIL_COST) ~= "string" then return t.ok(false, "no T.PROF_DETAIL_COST") end
+    local char = { learned = { facts = { profSkill = { Mining = { skill = 75, max = 75 } },
+        tierSeen = { Mining = { cap = 75, skill = 50, cost = 500 } } } } }
+    local c = boot({ account = MINER, char = char })
+    c.slashes[ns.id.slash]("route"); c.advance(1, 5)
+    local price = ns.Prices.Coin(500)
+    t.ok(said(c, "Mining trainer - " .. T.PROF_DETAIL_COST:format("Mining", price)) ~= nil, "the price is said")
+    local stops = T.Town({ map = MAP, profTrainer = { prof = "Mining", cost = 500, place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(stops[1].cost, 500, "and carried")
+    local plain = T.Town({ map = MAP, profTrainer = { prof = "Mining", place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(plain[1].cost, nil, "none read: none carried")
+    t.eq(plain[1].detail, T.PROF_DETAIL:format("Mining"))
+end
+
+-- Lazy's nits (lead section 1015): the price read is exact, so the line
+-- says it without "about"; a price of 0 is not said; with no profession
+-- named the price is still said. Fails before: "about", "0c", and the
+-- price dropped with no profession.
+tests["trip route rank price: exact, never 0, and said with no profession named"] = function(t)
+    local T = ns.Nav.TripRoute
+    if type(T.PROF_DETAIL_PLAIN_COST) ~= "string" then return t.ok(false, "no T.PROF_DETAIL_PLAIN_COST") end
+    local here = { map = MAP, x = 0.5, y = 0.4 }
+    local price = ns.Prices.Coin(500)
+    local named = T.Town({ map = MAP, profTrainer = { prof = "Mining", cost = 500, place = here } })
+    t.eq(named[1].detail, T.PROF_DETAIL_COST:format("Mining", price))
+    t.ok(not named[1].detail:find("about", 1, true), "exact: no about")
+    local free = T.Town({ map = MAP, profTrainer = { prof = "Mining", cost = 0, place = here } })
+    t.eq(free[1].detail, T.PROF_DETAIL:format("Mining"), "0: no price said")
+    t.ok(not free[1].detail:find("0c", 1, true))
+    local plain = T.Town({ map = MAP, profTrainer = { cost = 500, place = here } })
+    t.eq(plain[1].detail, T.PROF_DETAIL_PLAIN_COST:format(price), "no profession named: the price still said")
 end
 
 return tests
