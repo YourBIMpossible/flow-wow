@@ -149,7 +149,12 @@ tests["near first A2-15: the near weight multiplies, only while near first is on
     }
     local xp = function() return 500 end
     local here, size = { map = 1, x = 0.5, y = 0.5 }, { w = 10000, h = 10000 }
-    t.eq(T().Weights(stops, xp, here, size, true), { T().NearMul(1000), 1 })
+    -- Lead section 987: the yards are worked out from shares, so not exact:
+    -- each weight within a small tolerance.
+    local ws = T().Weights(stops, xp, here, size, true)
+    t.eq(#ws, 2)
+    t.ok(math.abs((ws[1] or 0) - T().NearMul(1000)) < 1e-6, "far: the near weight, got " .. tostring(ws[1]))
+    t.ok(math.abs((ws[2] or 0) - 1) < 1e-6, "near: 1, got " .. tostring(ws[2]))
     t.eq(T().Weights(stops, xp, here, size, false), { 1, 1 }, "near first off")
     t.eq(T().Weights(stops, xp, nil, nil, true), { 1, 1 }, "no place known: no near weight")
     t.eq(T().NEAR_SETTING, "nav.nearFirst")
