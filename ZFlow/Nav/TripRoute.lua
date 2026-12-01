@@ -578,7 +578,7 @@ T.SORT_SAID = {
     distance = "Route: shortest walk first.",
 }
 T.SORT_HOW = "Pick one with the route word: sort xp or sort distance."
-T.SORT_NO_XP = "Questie gives no XP for these quests, so the route stays shortest first."
+T.SORT_NO_XP = "No XP is known for these quests (from the game or Questie), so the route stays shortest first."
 T.SORT_KEY = "nav.routeSort"
 T.SORTS = { "distance", "xp" }
 T.SORT_LABELS = { distance = "Shortest first", xp = "Most XP first" }
@@ -657,6 +657,12 @@ function T.Weights(stops, xpOf, here, size, nearOn)
         end
         xs[i] = xp
         if xp and (most == nil or xp > most) then most = xp end
+    end
+    -- A2-15 CHANGES-1: no XP known for any stop: no weights at all, the
+    -- shortest walk (what T.SORT_NO_XP says), near first on or off.
+    if most == nil then
+        for i = 1, #stops do out[i] = 1 end
+        return out
     end
     local measure = nearOn == true and type(here) == "table" and finite(here.x) and finite(here.y)
         and type(size) == "table" and finite(size.w) and finite(size.h)
