@@ -281,6 +281,9 @@ function MRL.Declare(k)
     local api = {}
     local ctx, handle
     local drawn, lastSig = false, nil
+    -- B-20: the place of a step pointed at in a list (Nav/RouteHover.lua
+    -- H.EVENT), or nil. When it is a row's, that step is drawn alone.
+    local pointed = nil
 
     local function on()
         local RL = ns.RouteList
@@ -323,6 +326,20 @@ function MRL.Declare(k)
         local v = view()
         local rows = nil
         if v and TL then rows = TL.Rows(v, nil, TL.ALL) end
+        -- B-20 (Flow MapOverlay.lua:767-781, SoloStops): a step pointed at
+        -- in a list is drawn alone, you to it and its X; no other leg.
+        local H = ns.Nav and ns.Nav.RouteHover
+        if pointed and rows and H then
+            local places = {}
+            for i, r in ipairs(rows) do places[i] = { place = type(r) == "table" and r.place or nil } end
+            local at = H.SoloAt(places, pointed)
+            if at then
+                local only = {}
+                for key, val in pairs(rows[at]) do only[key] = val end
+                if only.n == nil then only.n = 1 end
+                rows = { only }
+            end
+        end
         local function cornersOf(m) return ask(c, "mapCorners", m) end
         local pos = ask(c, "position")
         local lines = MRL.Lines(rows, map, pos, ask(c, "waypoint"), cornersOf)
@@ -399,8 +416,15 @@ function MRL.Declare(k)
         name = MRL.NAME,
         needs = { "client", "settings" },
         ticks = { { every = MRL.EVERY, when = "always", run = function() api.Refresh() end } },
+        events = {
+            -- B-20: a list row pointed at, or left (Nav/RouteHover.lua).
+            [(ns.Nav and ns.Nav.RouteHover and ns.Nav.RouteHover.EVENT) or "ROUTE_HOVER"] = function(_, place)
+                pointed = place
+                api.Refresh()
+            end,
+        },
         start = function(c) ctx = c end,
-        stop = function() clear() end,
+        stop = function() clear() pointed = nil end,
     })
     return api
 end
