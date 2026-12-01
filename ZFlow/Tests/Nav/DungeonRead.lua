@@ -28,6 +28,17 @@ local function questie(over)
     }
     -- over.more (lead section 305): quests filed by where their objectives
     -- are, a giver at the entrance and a giver inside. Zone 40 is outside.
+    -- over.long (B-53): a Deadmines quest behind a four-quest lead-in.
+    if over.long then
+        quests[301] = { Id = 301, name = "Long Road 1", level = 15, requiredLevel = 10, zoneOrSort = 12,
+            Starts = { NPC = { 501 } } }
+        for i = 2, 4 do
+            quests[300 + i] = { Id = 300 + i, name = "Long Road " .. i, level = 15, requiredLevel = 10,
+                zoneOrSort = 12, Starts = { NPC = { 501 } }, preQuestSingle = { 299 + i } }
+        end
+        quests[305] = { Id = 305, name = "Long Road End", level = 18, requiredLevel = 14, zoneOrSort = DM,
+            Starts = { NPC = { 501 } }, preQuestSingle = { 304 } }
+    end
     if over.more then
         quests[105] = { Id = 105, name = "Oh Brother", level = 20, requiredLevel = 15, zoneOrSort = 40,
             Starts = { NPC = { 502 } }, objectives = { { { 601 } } } }
@@ -91,7 +102,9 @@ local function client(opts)
     -- Every quest of the made-up Questie read as not handed in, unless
     -- opts.doneUnknown (Twin review, F2).
     if not opts.doneUnknown then
-        for _, id in ipairs({ 101, 102, 103, 105, 106, 107, 108, 201, 999 }) do c.setQuestDone(id, false) end
+        for _, id in ipairs({ 101, 102, 103, 105, 106, 107, 108, 201, 999, 301, 302, 303, 304, 305 }) do
+            c.setQuestDone(id, false)
+        end
     end
     return c
 end
@@ -608,6 +621,22 @@ tests["dungeon read R-02: your quest log not read: the pane says so instead of g
     t.eq(#R.WHY_NO_LOG, 2)
     c.setQuestLog({})
     t.eq(R.Pane(st, c, DM).why ~= R.WHY_NO_LOG, true, "read, even empty: no wait")
+end
+
+-- B-53 (lead section 1029): R.SetLong names the dungeons with longer
+-- lead-ins chosen; R.Pane then lets a lead-in of up to S.LONG_STEPS quests
+-- through. Fails before: there was no R.SetLong; the quest stayed "later".
+tests["dungeon read B-53: longer lead-ins move a four-quest lead-in from later to pick up"] = function(t)
+    if type(R.SetLong) ~= "function" then return t.ok(false, "no R.SetLong") end
+    local c = client({ long = true })
+    local st = indexed(c)
+    t.eq(groupOf(R.Pane(st, c, DM), "Long Road End"), "later", "four quests first: too long")
+    R.SetLong({ [DM] = true })
+    t.eq(groupOf(R.Pane(st, c, DM), "Long Road End"), "pickup", "chosen: planned")
+    t.eq(R.LongOn(DM), true)
+    t.eq(R.LongOn(SFK), false)
+    R.SetLong({})
+    t.eq(groupOf(R.Pane(st, c, DM), "Long Road End"), "later", "cleared again")
 end
 
 return tests
