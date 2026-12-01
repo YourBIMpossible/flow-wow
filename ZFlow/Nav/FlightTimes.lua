@@ -25,6 +25,15 @@ local _, ns = ...
 --   T.Lines(times)       -> the word's lines, by path name; {} with none
 --                           (no time is shown for a path never flown)
 -- Module "flightTimes" provides Known() (a copy of the saved times, or nil).
+--
+-- A1-32 (lead section 1091; Flow Modules/Nav/Nav.lua b657e6e5:2836-2852
+-- N.Landed): a kept landing also learns how fast flights go, written to
+-- account Flights.RATE_PATH (read by Nav/Flights.lua and Nav/TaxiMark.lua
+-- for paths never flown).
+--   T.Rate(a, b, elapsed, old) -> rate   a, b: the two points { cont, wx,
+--     wy }; the straight line over (elapsed - Flights.OVERHEAD), kept only
+--     between RATE_MIN and RATE_MAX yards a second, smoothed RATE_OLD old
+--     and the rest new; anything not kept gives old back. Pure.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 local T = {}
@@ -36,6 +45,9 @@ T.MIN = 5           -- seconds: shorter is not a flight (Flow: elapsed > 5)
 T.MAX = 1200        -- seconds: longer is dropped (Flow: TAXI_MAX)
 T.NEAR = 80         -- yards from a saved point that count as at it
 T.SHOWN = 8         -- times listed at most
+T.RATE_MIN = 5      -- yards a second: slower is not kept (Flow: rate > 5)
+T.RATE_MAX = 100    -- yards a second: faster is not kept (Flow: rate < 100)
+T.RATE_OLD = 0.7    -- the old rate's share when smoothing (Flow: 0.7 / 0.3)
 
 T.HEADER = "Flight times you have flown:"
 T.LINE = "  %s to %s: %d s (your last flight)"
@@ -60,9 +72,23 @@ function T.Nearest(nodes, at)
     return best
 end
 
+function T.Rate(a, b, elapsed, old)
+    local F = N.Flights
+    local overhead = 10
+    if type(F) == "table" and finite(F.OVERHEAD) then overhead = F.OVERHEAD end
+    if type(a) ~= "table" or type(b) ~= "table" or a.cont == nil or a.cont ~= b.cont then return old end
+    if not (finite(a.wx) and finite(a.wy) and finite(b.wx) and finite(b.wy)) then return old end
+    if not finite(elapsed) or elapsed <= overhead then return old end
+    local rate = math.sqrt((a.wx - b.wx) ^ 2 + (a.wy - b.wy) ^ 2) / (elapsed - overhead)
+    if not (rate > T.RATE_MIN and rate < T.RATE_MAX) then return old end
+    if finite(old) and old > 0 then return old * T.RATE_OLD + rate * (1 - T.RATE_OLD) end
+    return rate
+end
+
 function T.Lines(times)
     local rows = {}
-    for key, s in pairs(type(times) == "table" and times or {}) do
+    if type(times) ~= "table" then times = {} end
+    for key, s in pairs(times) do
         local from, to
         if type(key) == "string" then from, to = key:match("^(.+)>(.+)$") end
         if from and finite(s) and s > 0 then rows[#rows + 1] = { from = from, to = to, s = s } end
@@ -97,18 +123,46 @@ function T.Declare(k)
         return nil
     end
 
-    local function at()
+    local function nodes()
         local F = N.Flights
-        local ok, flights = pcall(ctx.use, F and F.NAME or "flights")
+        local name = "flights"
+        if F then name = F.NAME end
+        local ok, flights = pcall(ctx.use, name)
         if not ok or type(flights) ~= "table" or type(flights.Nodes) ~= "function" then return nil end
-        local fine, nodes = pcall(flights.Nodes)
-        if not fine then return nil end
-        return T.Nearest(nodes, ask("worldPosition"))
+        local fine, got = pcall(flights.Nodes)
+        if not fine or type(got) ~= "table" then return nil end
+        return got
+    end
+
+    local function at()
+        local got = nodes()
+        if not got then return nil end
+        return T.Nearest(got, ask("worldPosition"))
+    end
+
+    -- A1-32: the rate learned from a kept landing (Flow's N.Landed).
+    local function learnRate(from, to, seconds)
+        local got = nodes()
+        if not got then return end
+        local F = N.Flights
+        local path = "learned.flights.rate"
+        if F and F.RATE_PATH then path = F.RATE_PATH end
+        local okR, old = pcall(ctx.store.get, ctx.store, "account", path)
+        if not okR then old = nil end
+        local rate = T.Rate(got[from], got[to], seconds, old)
+        if rate == nil or rate == old then return end
+        local okSet, done, why = pcall(ctx.store.set, ctx.store, "account", path, rate)
+        if not okSet then
+            k.problems:add(T.NAME, "rate", tostring(done))
+        elseif done == false then
+            k.problems:add(T.NAME, "rate", tostring(why))
+        end
     end
 
     local function path()
         local F = N.Flights
-        return F and F.TIMES or "learned.flights.times"
+        if F and F.TIMES then return F.TIMES end
+        return "learned.flights.times"
     end
 
     local function keep(from, to, seconds)
@@ -135,12 +189,15 @@ function T.Declare(k)
         if on == nil then return end
         if on and wasOn == false then
             local now = ask("now")
-            trip = finite(now) and { from = at(), start = now } or nil
+            trip = nil
+            if finite(now) then trip = { from = at(), start = now } end
         elseif not on and wasOn and trip then
             local now, to = ask("now"), at()
-            local seconds = finite(now) and now - trip.start or nil
+            local seconds = nil
+            if finite(now) then seconds = now - trip.start end
             if trip.from and to and to ~= trip.from and seconds and seconds > T.MIN and seconds < T.MAX then
                 keep(trip.from, to, seconds)
+                learnRate(trip.from, to, seconds)
             end
             trip = nil
         end

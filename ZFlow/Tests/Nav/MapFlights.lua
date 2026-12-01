@@ -245,4 +245,26 @@ tests["map flights: section 1003, the flight lines are our own words"] = functio
     t.eq(MF.CANT_FLY, ": not flyable until you speak to the flight master at %s")
 end
 
+-- A1-32 (lead section 1091): a pick line carries the time you flew that
+-- path (MF.Links' times, the flightTimes module's Known()), so its label
+-- says it; a path never flown still says MF.NOT_KNOWN.
+-- Fails before: nothing set line.time.
+tests["map flights A1-32: a pick line carries a flown time; a path never flown says not known"] = function(t)
+    local pins = {
+        { name = "Stonegate", cont = 0, x = 0.1, y = 0.1, kind = "known" },
+        { name = "Rivermouth", cont = 0, x = 0.9, y = 0.1, kind = "known" },
+        { name = "Hillcrest", cont = 0, x = 0.5, y = 0.9, kind = "known" },
+    }
+    local lines = MF.Links(pins, "Stonegate", { ["Stonegate>Rivermouth"] = 100 })
+    local by = {}
+    for _, l in ipairs(lines) do by[l.to] = l end
+    t.ok(by.Rivermouth ~= nil, "a line to Rivermouth")
+    if not by.Rivermouth or not by.Hillcrest then return end
+    t.eq(by.Rivermouth.time, 100)
+    t.eq(MF.LabelText(by.Rivermouth), "Rivermouth · 1m 40s")
+    t.eq(by.Hillcrest.time, nil)
+    t.eq(MF.LabelText(by.Hillcrest), "Hillcrest · " .. MF.NOT_KNOWN)
+    t.eq(#MF.Links(pins, "Stonegate"), 2, "no times given: the lines as before")
+end
+
 return tests

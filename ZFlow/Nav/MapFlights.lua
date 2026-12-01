@@ -232,7 +232,10 @@ end
 
 -- The lines from the pin picked to every other drawn pin on its continent:
 -- { from, to, can, ax, ay, bx, by } (shares of the map). pins: as drawn.
-function MF.Links(pins, pickedName)
+-- A1-32 (lead section 1091): times, { ["from>to"] = seconds } as the
+-- flightTimes module's Known() gives, sets line.time for a path flown, so
+-- its label says it (MF.LabelText); a path never flown has none.
+function MF.Links(pins, pickedName, times)
     local out = {}
     if type(pins) ~= "table" or pickedName == nil then return out end
     local a
@@ -242,8 +245,13 @@ function MF.Links(pins, pickedName)
     if not a then return out end
     for _, b in ipairs(pins) do
         if b.name ~= a.name and b.cont == a.cont then
-            out[#out + 1] = { from = a.name, to = b.name, can = MF.CanFly(a, b),
-                              ax = a.x, ay = a.y, bx = b.x, by = b.y }
+            local line = { from = a.name, to = b.name, can = MF.CanFly(a, b),
+                           ax = a.x, ay = a.y, bx = b.x, by = b.y }
+            if type(times) == "table" then
+                local s = times[a.name .. ">" .. b.name]
+                if finite(s) and s > 0 then line.time = s end
+            end
+            out[#out + 1] = line
         end
     end
     return out
@@ -539,7 +547,14 @@ function MF.Declare(k)
             pin.title, pin.tip = MF.PinTip(pin, picked, nil, nil, MF.WaypointOn(wp, pin, { map = map, x = pin.x, y = pin.y }))
             if picked == pin then pin.picked = true end
         end
-        local lines = MF.Links(out, sel.from)
+        -- A1-32: the times you flew, for the pick lines' labels.
+        local flown = nil
+        local ft = k.use and k.use("flightTimes")
+        if type(ft) == "table" and type(ft.Known) == "function" then
+            local okK, got = pcall(ft.Known)
+            if okK and type(got) == "table" then flown = got end
+        end
+        local lines = MF.Links(out, sel.from, flown)
         if not picked and air and at[air.from] and at[air.to] then
             local a, b = at[air.from], at[air.to]
             lines[1] = { from = air.from, to = air.to, ax = a.x, ay = a.y, bx = b.x, by = b.y }
