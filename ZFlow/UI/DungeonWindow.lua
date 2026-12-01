@@ -48,6 +48,8 @@ W.MENU_CANCELLED = "this run is cancelled; nothing is prepared now."
 W.MENU_LEFT = "off this run's route; it stays prepared."
 W.MENU_BACK = "back on this run's route."
 W.MENU_NOT_READY = "the dungeon quests are not read yet."
+W.MENU_NOT_PREPARED = "this run is not the prepared one; nothing changed."
+W.MENU_NO_ENTRANCE = "no entrance is known for this run."
 -- FLOW-PARITY B-49 (lead section 496 item 2): the word with a dungeon's name
 -- plans that run from chat, by the code of the Plan the run button, and
 -- says the planned stops.
@@ -590,13 +592,19 @@ function W.Declare(k, diag)
         elseif action == "entrance" then
             local was = view.said
             showOnMap(d)
-            line = name .. ": " .. tostring(view.said)
+            if type(view.said) == "string" and view.said ~= "" then
+                line = name .. ": " .. view.said
+            else
+                line = name .. ": " .. W.MENU_NO_ENTRANCE
+            end
             view.said = was
         elseif type(runs) ~= "table" or type(runs.Act) ~= "function" then
             line = W.MENU_NOT_READY
         elseif action == "cancel" and isPrepared then
             runs.Act("cancel")
             line = name .. ": " .. W.MENU_CANCELLED
+        elseif action == "cancel" then
+            line = name .. ": " .. W.MENU_NOT_PREPARED
         elseif action == "only" then
             if saved.only == true then
                 runs.Act("leave")
