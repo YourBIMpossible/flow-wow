@@ -244,6 +244,10 @@ function RT.Children(rows, item, more, plan, onRow, counts)
         kids[#kids + 1] = { kind = "line", key = "plan", text = plan }
     end
     local now = currentIndex(rows)
+    -- Lead ruling (A2-18 l3): a quest's item line once, under its first
+    -- row; the current row's line is that one line for the current quest.
+    local shown = {}
+    if now and rows[now].quest ~= nil then shown[rows[now].quest] = true end
     local held, leftN = 0, 0
     for i, r in ipairs(rows) do
         local line
@@ -275,8 +279,9 @@ function RT.Children(rows, item, more, plan, onRow, counts)
         kids[#kids + 1] = line
         if i == now then
             kids[#kids + 1] = RT.ItemLine(item)
-        elseif r.item ~= nil then
+        elseif r.item ~= nil and not (r.quest ~= nil and shown[r.quest]) then
             kids[#kids + 1] = RT.ItemLine(r.item, "questItem" .. i)
+            if r.quest ~= nil then shown[r.quest] = true end
         end
     end
     if whole(more) and more > 0 then
