@@ -202,4 +202,61 @@ tests["mob hop: spawns of npcs, objects and an objective's own places, as one"] 
     t.eq(MH.SpawnsFor(db, nil), {})
 end
 
+-- The minimap area outline's feed (lead DISPATCH, the area OUTLINE): the
+-- arrow's objective's spawns on the player's map, never routeArea's.
+local AREA_MAP = 1436
+local function areaDb()
+    return {
+        GetQuest = function(id)
+            if id == 401 then return { ObjectiveData = { { Type = "monster", Id = 9101 } } } end
+            return nil
+        end,
+        QueryNPCSingle = function(id)
+            if id == 9101 then return { [12] = { { 40, 40 }, { 42, 41 } }, [14] = { { 10, 10 } } } end
+            return nil
+        end,
+    }
+end
+local areaZones = { GetUiMapIdByAreaId = function(area)
+    if area == 12 then return AREA_MAP end
+    if area == 14 then return 1437 end
+    return nil
+end }
+
+tests["mob hop step: a kill objective's spawns are the area's places, this map only"] = function(t)
+    local quest = areaDb().GetQuest(401)
+    local pts = HS().AreaPoints(areaDb(), areaZones, quest, 1, AREA_MAP)
+    t.eq(pts, { { map = AREA_MAP, x = 0.4, y = 0.4 }, { map = AREA_MAP, x = 0.42, y = 0.41 } })
+    t.eq(#HS().AreaPoints(areaDb(), areaZones, quest, 1, AREA_MAP, 1), 1, "capped")
+    t.eq(HS().AreaPoints(areaDb(), areaZones, quest, 1, 999), nil, "none on this map")
+    t.eq(HS().AreaPoints(areaDb(), areaZones, nil, 1, AREA_MAP), nil)
+end
+
+tests["mob hop step: the module's Area follows the arrow's quest step, never routeArea"] = function(t)
+    local k, asked = { uses = {} }, {}
+    function k.Module(_, m) k.module = m end
+    function k.use(name) asked[name] = true return nil end
+    local api = HS().Declare(k, nil)
+    local c = {
+        questieModule = function(name)
+            if name == "QuestieDB" then return areaDb() end
+            if name == "ZoneDB" then return areaZones end
+            return nil
+        end,
+        position = function() return { map = AREA_MAP, x = 0.5, y = 0.5 } end,
+        mapSize = function() return { w = 1000, h = 1000 } end,
+    }
+    local s = { get = function() return false end }
+    k.module.start({ client = c, settings = s })
+    local place = { map = AREA_MAP, x = 0.41, y = 0.4 }
+    t.eq(api.Area(place), nil, "no quest step seen yet")
+    api.Refine({ quest = 401, objective = 1, place = place })
+    local pts = api.Area({ cont = 1, map = AREA_MAP, x = 0.41, y = 0.4 })
+    t.eq(#(pts or {}), 2, "the objective's spawns on this map")
+    t.eq(api.Area({ map = AREA_MAP, x = 0.9, y = 0.9 }), nil, "the arrow points elsewhere: none")
+    api.Refine({ label = "not a quest", place = place })
+    t.eq(api.Area(place), nil, "a step that is no objective: none")
+    t.eq(asked.routeArea, nil, "routeArea is never read")
+end
+
 return tests
