@@ -225,6 +225,11 @@ Diag.NAMES = {
     -- D-07 (Core/Client.lua mainHand): the main hand's picture and quality.
     -- First guesses, never asked of 16001.
     "GetInventoryItemTexture", "GetInventoryItemQuality",
+    -- D-06 (Core/Client.lua glowSpellButton): the action bar buttons and
+    -- the stance bar's. First guesses, never asked of 16001.
+    "ActionButton1", "ActionButton1.action", "MultiBarBottomLeftButton1", "MultiBarBottomRightButton1",
+    "MultiBarRightButton1", "MultiBarLeftButton1", "MultiBar5Button1", "MultiBar6Button1", "MultiBar7Button1",
+    "StanceButton1", "ShapeshiftButton1", "HasAction", "GetActionInfo",
     -- SD-1 (N2, N20; P-KEYS slice D): the corpse you target and the
     -- profession window's tools (Core/Client.lua targetCorpse; the tools
     -- name GetTradeSkillTools is listed above, N24). First guesses, never asked of 16001; saved here so

@@ -15751,6 +15751,169 @@ function ns.make.client(env)
         return out
     end
 
+    -- D-06 (FLOW-PARITY D-06): a glow on the action bar buttons that hold
+    -- one spell, so the player sees which button the suggestion is. Flow
+    -- b657e6e5 Modules/Rotation/Display.lua: the bar names :17-21, the glow
+    -- frame :279-298 (a plain frame of ours, a child of the button, 3 px
+    -- past its edges, 10 levels above it, a 3 px border, alpha going 1 to
+    -- 0.35 and back in 0.45 s), the button search :301-336 (buttons 1 to 12
+    -- of each bar, shown, the slot from the button's action field or its
+    -- action attribute, HasAction, GetActionInfo "spell"; the stance bar's
+    -- StanceButton<i> or ShapeshiftButton<i>), cleared :381-387.
+    --   c.glowSpellButton(spell[, colour]) -> how many buttons glow now, or
+    --     nil when none does (no such button shown, the spell not known, no
+    --     bar call, or the glow could not be made). spell: a spell name, or
+    --     a spell id. colour: { r, g, b } (0..1); left out: gold.
+    --   c.glowSpellButton(nil) -> true: every glow of ours is put away.
+    -- One spell glows at a time: a call puts the glows before it away.
+    -- It only looks. Nothing is clicked, no button's action, attribute,
+    -- place or look is written; the button is only read (IsVisible, its
+    -- action, GetFrameStrata, GetFrameLevel). The glow is a frame of ours
+    -- that takes no clicks. A glow frame is made only out of combat, as
+    -- Flow's ("build now, out of combat", :322; its scan runs out of combat
+    -- only, :970, :979): in combat a button that has none yet does not
+    -- glow, and one made before is shown and hidden as usual. Not knowing
+    -- (c.inCombat() nil) counts as in combat.
+    -- First guesses, not seen in game on 16001: the button names, the
+    -- action field, and the animation calls. The names are in Diag.NAMES.
+    -- In a do block: make.client is near Lua 5.1's 200 locals.
+    do
+        local GLOW_BARS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
+                            "MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button",
+                            "MultiBar6Button", "MultiBar7Button" }
+        local GLOW_OUT, GLOW_EDGE = 3, 3
+        local glows = {}    -- button -> { frame, edges, anim }, or false
+        local glowing = {}  -- the glows shown now
+        local function glowEdge(frame, p1, p2, wide)
+            local okT, t = method(frame, "CreateTexture", nil, "OVERLAY")
+            if not okT or type(t) ~= "table" then return nil end
+            method(t, "SetColorTexture", 1, 1, 1, 1)
+            method(t, "SetPoint", p1, frame, p1, 0, 0)
+            method(t, "SetPoint", p2, frame, p2, 0, 0)
+            if wide then method(t, "SetHeight", GLOW_EDGE) else method(t, "SetWidth", GLOW_EDGE) end
+            return t
+        end
+        local function glowOf(button, build)
+            local known = glows[button]
+            if known == false then return nil end
+            if known ~= nil then return known end
+            if not build then return nil end   -- not kept: made later, out of combat
+            local okF, frame = call(env.CreateFrame, "Frame", nil, button)
+            if not okF or type(frame) ~= "table" then
+                glows[button] = false
+                return nil
+            end
+            method(frame, "SetPoint", "TOPLEFT", button, "TOPLEFT", -GLOW_OUT, GLOW_OUT)
+            method(frame, "SetPoint", "BOTTOMRIGHT", button, "BOTTOMRIGHT", GLOW_OUT, -GLOW_OUT)
+            local okS, strata = method(button, "GetFrameStrata")
+            if okS and type(strata) == "string" then method(frame, "SetFrameStrata", strata) end
+            local okL, level = method(button, "GetFrameLevel")
+            if okL and type(level) == "number" then method(frame, "SetFrameLevel", level + 10) end
+            method(frame, "EnableMouse", false)
+            local g = { frame = frame, edges = {} }
+            for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                                 { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+                local t = glowEdge(frame, e[1], e[2], e[3])
+                if t == nil then
+                    method(frame, "Hide")
+                    glows[button] = false
+                    return nil
+                end
+                g.edges[#g.edges + 1] = t
+            end
+            local okA, group = method(frame, "CreateAnimationGroup")
+            if okA and type(group) == "table" then
+                method(group, "SetLooping", "BOUNCE")
+                local okFade, fade = method(group, "CreateAnimation", "Alpha")
+                if okFade and type(fade) == "table" then
+                    method(fade, "SetFromAlpha", 1)
+                    method(fade, "SetToAlpha", 0.35)
+                    method(fade, "SetDuration", 0.45)
+                    g.anim = group
+                end
+            end
+            method(frame, "Hide")
+            glows[button] = g
+            return g
+        end
+        local function glowClear()
+            for g in pairs(glowing) do
+                if g.anim ~= nil then method(g.anim, "Stop") end
+                method(g.frame, "Hide")
+            end
+            glowing = {}
+        end
+        -- The spell name on one bar button, or nil: read only.
+        local function glowButtonSpell(button)
+            local okV, shown = method(button, "IsVisible")
+            if not okV or hidden(shown) or not shown then return nil end
+            local okA, slot = pcall(function() return button.action end)
+            if not okA or slot == nil then
+                okA, slot = method(button, "GetAttribute", "action")
+            end
+            if not okA or hidden(slot) or type(slot) ~= "number" then return nil end
+            local okHas, has = call(env.HasAction, slot)
+            if not okHas or hidden(has) or not has then return nil end
+            local ok, kind, id = call(env.GetActionInfo, slot)
+            if not ok or hidden(kind) or hidden(id) or kind ~= "spell" or type(id) ~= "number" then return nil end
+            return (spellName(id))
+        end
+        local function glowButtons(spell)
+            local out = {}
+            for _, prefix in ipairs(GLOW_BARS) do
+                for i = 1, 12 do
+                    local okB, button = pcall(function() return env[prefix .. i] end)
+                    if okB and type(button) == "table" and glowButtonSpell(button) == spell then
+                        out[#out + 1] = button
+                    end
+                end
+            end
+            local okN, n = call(env.GetNumShapeshiftForms)
+            if okN and not hidden(n) and type(n) == "number" then
+                for i = 1, n do
+                    local ok, _, _, _, id = call(env.GetShapeshiftFormInfo, i)
+                    if ok and not hidden(id) and type(id) == "number" and spellName(id) == spell then
+                        for _, name in ipairs({ "StanceButton" .. i, "ShapeshiftButton" .. i }) do
+                            local okB, button = pcall(function() return env[name] end)
+                            if okB and type(button) == "table" then
+                                local okV, shown = method(button, "IsVisible")
+                                if okV and not hidden(shown) and shown then out[#out + 1] = button end
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+            return out
+        end
+        function c.glowSpellButton(spell, colour)
+            glowClear()
+            if spell == nil then return true end
+            if type(spell) == "number" and not hidden(spell) then spell = (spellName(spell)) end
+            if type(spell) ~= "string" or spell == "" then return nil end
+            if type(env.HasAction) ~= "function" or type(env.GetActionInfo) ~= "function" then return nil end
+            local r, g, b = 1, 0.82, 0
+            if type(colour) == "table" and type(colour[1]) == "number" and type(colour[2]) == "number"
+                and type(colour[3]) == "number" then
+                r, g, b = colour[1], colour[2], colour[3]
+            end
+            local build = c.inCombat() == false
+            local n = 0
+            for _, button in ipairs(glowButtons(spell)) do
+                local glow = glowOf(button, build)
+                if glow ~= nil then
+                    for _, t in ipairs(glow.edges) do method(t, "SetVertexColor", r, g, b, 1) end
+                    method(glow.frame, "Show")
+                    if glow.anim ~= nil then method(glow.anim, "Play") end
+                    glowing[glow] = true
+                    n = n + 1
+                end
+            end
+            if n == 0 then return nil end
+            return n
+        end
+    end
+
     -- C-62 (UI/TalentsWindow.lua): the talents the player has,
     -- { [talent name] = rank }, from the classic tab calls
     -- GetNumTalentTabs(), GetNumTalents(tab) and GetTalentInfo(tab, i) ->

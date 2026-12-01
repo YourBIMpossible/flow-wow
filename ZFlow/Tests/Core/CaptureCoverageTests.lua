@@ -47,6 +47,9 @@ local KIND = {
              "playAlert",
              -- G14: the mark on the best quest reward choice (Gear/RewardMark.lua).
              "markRewardChoice", "markRewardBadges",
+             -- D-06: the glow on the action bar buttons that hold one spell
+             -- (our own frame on the button; changes nothing in the game).
+             "glowSpellButton",
              -- G14 bag badge: the role letters on bag upgrades (Gear/BagBadge.lua).
              "markBagSlots",
              -- S21: the Need or Greed value on a loot roll's item (Gear/RollHint.lua).

@@ -6286,3 +6286,39 @@ do
         return c
     end
 end
+
+-- D-06 (the glow on the action bar buttons that hold the suggested spell):
+-- the fake twin of Core/Client.lua's
+--   c.glowSpellButton(spell[, colour]) -> how many buttons glow, or nil
+--   c.glowSpellButton(nil) -> true (cleared)
+-- The fake's bars are c.setActionSpells' map ({ [spell name] = slot }): a
+-- spell on them glows on one button (1); a spell not on them, or bars not
+-- known, is nil and nothing glows. A spell id is named by c.spellName.
+-- The fake has no combat rule: the real call makes no new glow in combat.
+--   c.glowedSpell() -> { spell = name, colour = { r, g, b } or nil } for
+--     the glow shown now, or nil.
+do
+    local make = ns.make.fakeClient
+    ns.make.fakeClient = function(...)
+        local c = make(...)
+        local glowed = nil
+        function c.glowSpellButton(spell, colour)
+            glowed = nil
+            if spell == nil then return true end
+            if type(spell) == "number" then spell = c.spellName(spell) end
+            if type(spell) ~= "string" or spell == "" then return nil end
+            local bars = c.actionSpells()
+            if type(bars) ~= "table" or bars[spell] == nil then return nil end
+            glowed = { spell = spell }
+            if type(colour) == "table" then glowed.colour = { colour[1], colour[2], colour[3] } end
+            return 1
+        end
+        function c.glowedSpell()
+            if glowed == nil then return nil end
+            local out = { spell = glowed.spell }
+            if glowed.colour ~= nil then out.colour = { glowed.colour[1], glowed.colour[2], glowed.colour[3] } end
+            return out
+        end
+        return c
+    end
+end
