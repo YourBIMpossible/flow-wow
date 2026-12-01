@@ -9,6 +9,8 @@ local _, ns = ...
 -- that one is the drawer's step; with every step held, the first.
 --   SD.Rows(view[, opts]) -> rows, top to bottom, each { kind, text }:
 --     "title"     the step's title, when it differs from its label
+--     "air"       SD.AIR ("By air is faster, by your own flight time: <from> to <to>.") from opts.air
+--                 ({ from, to }), A1-10 (DISPATCH 967; Flow Nav.lua:4184-4185)
 --     "blocked"   "Blocked: <why>", only when the drawer's own step is held
 --                 (Flow's g.blockedBy)
 --     "detail"    its detail lines, but not "Quest: ..." or "Objective:
@@ -22,7 +24,7 @@ local _, ns = ...
 --                 things to pick up as you go (Flow's N.alongGoals; Z-Flow
 --                 has no such list yet: a LEAD NEED)
 -- The left click that opens it is UI/Arrow.lua's (the lead's); the drawing
--- is the drawing lane's (a MUSE NEED). Flow's colours, its air, port, ride
+-- is the drawing lane's (a MUSE NEED). Flow's colours, its port, ride
 -- and hearth hints and its closing hint line are left to those.
 -- Not tested in game.
 ns.Nav = ns.Nav or {}
@@ -33,6 +35,8 @@ SD.LAST = 10       -- as Flow: the 2nd to the 10th step, then "..."
 SD.THEN = "Then (%d steps)"
 SD.BLOCKED = "Blocked: %s"
 SD.ALONG = "Along the way"
+-- Our own words (Zen CHANGES-2, §757), said only on the player's own flight time.
+SD.AIR = "By air is faster, by your own flight time: %s to %s."
 SD.MORE = "  ..."
 
 local function text(v)
@@ -61,6 +65,11 @@ function SD.Rows(view, opts)
     if type(s) == "table" then
         local title = text(s.title)
         if title and title ~= s.label then add("title", title) end
+        -- A1-10's air route line (Flow showPanel :4184-4185): opts.air =
+        -- { from, to }, the flight the flights module picked for the step.
+        local air = nil
+        if type(opts) == "table" and type(opts.air) == "table" then air = opts.air end
+        if air and text(air.from) and text(air.to) then add("air", SD.AIR:format(air.from, air.to)) end
         local held = s.held
         if held ~= nil and held ~= false then add("blocked", SD.BLOCKED:format(tostring(held))) end
         local d = text(s.detail)

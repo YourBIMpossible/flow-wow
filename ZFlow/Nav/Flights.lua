@@ -43,7 +43,7 @@ local _, ns = ...
 --         OVERHEAD;
 --       - nil unless walking to the board point, flying and walking on
 --         takes less than SAVES of walking straight there (at speed).
---     -> { from, to, x, y, sec, walk, run }  (x, y: the board point on
+--     -> { from, to, x, y, sec, walk, run, measured }  (x, y: the board point on
 --     `home`; run: yards from `to` to the target)
 --   line = Flights.Explain(nodes, me, there, reason)
 --     Lead section 286: what the arrow says under a far goal when Pick
@@ -172,10 +172,13 @@ function Flights.Pick(nodes, me, there, home, seconds, speed, rate)
     if not from then return nil, "no flight point known on your map" end
     if not to then return nil, "no flight point known near the target" end
     if from == to then return nil, "the same flight point" end
-    local fly
+    local fly, measured
     if type(seconds) == "function" then
         local ok, sec = pcall(seconds, from, to)
-        if ok and finite(sec) and sec > 0 then fly = sec end
+        if ok and finite(sec) and sec > 0 then
+            fly = sec
+            measured = true
+        end
     end
     if not fly then
         local a, b = nodes[from], nodes[to]
@@ -186,7 +189,9 @@ function Flights.Pick(nodes, me, there, home, seconds, speed, rate)
     local walk = dist(me.wx, me.wy, there.wx, there.wy)
     local sec = (d1 + d2) / speed + fly
     if sec >= (walk / speed) * Flights.SAVES then return nil, "walking is about as quick" end
-    return { from = from, to = to, x = bx, y = by, sec = sec, walk = walk, run = d2 }
+    -- measured (A1-10, Zen CHANGES-2): the flight time was the player's own,
+    -- not the straight-line estimate.
+    return { from = from, to = to, x = bx, y = by, sec = sec, walk = walk, run = d2, measured = measured }
 end
 
 local NO_GAIN = { ["the same flight point"] = true, ["walking is about as quick"] = true }
@@ -269,6 +274,7 @@ function Flights.Declare(k)
         if type(last) ~= "table" then return nil end
         return {
             from = last.from, to = last.to,
+            measured = last.measured == true,
             board = { map = last.board.map, x = last.board.x, y = last.board.y },
             there = { cont = last.there.cont, wx = last.there.wx, wy = last.there.wy },
             points = last.points and points(last.points) or nil,
@@ -324,6 +330,7 @@ function Flights.Declare(k)
         end
         last = {
             from = pick.from, to = pick.to,
+            measured = pick.measured == true,
             board = { map = pos.map, x = pick.x, y = pick.y },
             there = { cont = tcont, wx = tx, wy = ty },
             points = preview and points(known) or nil,

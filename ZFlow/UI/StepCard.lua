@@ -191,6 +191,27 @@ function M.Declare(k, diag)
     -- current stop, 1 = next, and no index for a held stop. Nil when
     -- the card is not showing the current step, or there is nothing
     -- more to show.
+    -- A1-10's air route line: { from, to } when the flights module's way to
+    -- the step is a flight (Flights.Pick: only when flying beats walking),
+    -- else nil. Way is what the arrow already asks for its step; its Last
+    -- is that flight's from and to.
+    local function airOf(st)
+        if type(st) ~= "table" or type(st.place) ~= "table" then return nil end
+        local flights = k.use and k.use("flights")
+        if type(flights) ~= "table" or type(flights.Way) ~= "function" or type(flights.Last) ~= "function" then
+            return nil
+        end
+        local okWay, way = pcall(flights.Way, st.place)
+        if not okWay or type(way) ~= "table" or way.kind ~= "flight" then return nil end
+        local okLast, last = pcall(flights.Last)
+        if not okLast or type(last) ~= "table" then return nil end
+        if type(last.from) ~= "string" or type(last.to) ~= "string" then return nil end
+        -- Zen CHANGES-2: only on the player's own flight time; an estimate
+        -- makes no claim.
+        if last.measured ~= true then return nil end
+        return { from = last.from, to = last.to }
+    end
+
     local function drawerRows(step)
         local sd = SD()
         if not sd then return nil end
@@ -225,7 +246,7 @@ function M.Declare(k, diag)
             end
         end
         local out, sn = {}, 0
-        for _, r in ipairs(sd.Rows(view)) do
+        for _, r in ipairs(sd.Rows(view, { air = airOf(stops[at]) })) do
             if r.kind == "stop" then
                 sn = sn + 1
                 local pair = paired[sn]
@@ -233,7 +254,7 @@ function M.Declare(k, diag)
                 if pair then row.stop, row.index = pair.stop, pair.index end
                 out[#out + 1] = row
             elseif r.kind == "blocked" or r.kind == "then" or r.kind == "more"
-                or r.kind == "along" or r.kind == "alongItem" then
+                or r.kind == "along" or r.kind == "alongItem" or r.kind == "air" then
                 out[#out + 1] = { kind = r.kind, text = r.text }
             end
         end
