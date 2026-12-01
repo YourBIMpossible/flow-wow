@@ -244,6 +244,8 @@ return {
         "UI/BankerWindow.lua",
         "UI/KitHost.lua",
         "Items/Keep.lua",
+        -- C-32 (c): the keep-gear strip's mechanics (after SellList and Keep).
+        "Gear/KeepDock.lua",
         "Items/Buyback.lua",
         "Items/RecipeBook.lua",
         -- Lead section 413: the profession window's row colours, saved for the profession plan (after RecipeBook).

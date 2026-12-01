@@ -47,6 +47,9 @@ O.DEFAULT = true
 --     chosen role always among them, and the class's roles in order; nil
 --     when the class or its pack is not known (Gear/Sets.lua then keeps
 --     every set, as before).
+--   roles, names = GearOffSpec.Roles(client, packs)  the class's roles in
+--     order and { [role] = the pack's name for it }; nil when the class or
+--     its pack is not known (C-32 (b) and (c): the keep word, the strip).
 --   lines, changed = GearOffSpec.KeepRun(k, rest)  C-32 (b) (lead section
 --     1128; Flow KeepSets.lua b657e6e5 :289-300): the keep word's role
 --     asks, or nil when rest is not one (Items/Keep.lua then reads it as
@@ -206,6 +209,18 @@ local function trimLower(text)
     return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower())
 end
 
+function O.Roles(client, packs)
+    local class = ask(client, "class")
+    local pack = nil
+    if type(packs) == "table" and class ~= nil then pack = packs[class] end
+    if type(pack) ~= "table" or type(pack.weights) ~= "table" then return nil end
+    local roles = rolesOf(pack)
+    if #roles == 0 then return nil end
+    local names = {}
+    for _, role in ipairs(roles) do names[role] = nameOf(pack, role) end
+    return roles, names
+end
+
 function O.KeepRun(k, rest)
     rest = trimLower(rest)
     local what, arg = nil, nil
@@ -213,15 +228,9 @@ function O.KeepRun(k, rest)
         what, arg = rest:match("^(.-)%s+(%S+)$")
         if what == nil or (arg ~= "on" and arg ~= "off") then return nil end
     end
-    local client, store = k.client, k.store
-    local class = ask(client, "class")
-    local pack = nil
-    if type(ns.Packs) == "table" and class ~= nil then pack = ns.Packs[class] end
-    if type(pack) ~= "table" or type(pack.weights) ~= "table" then return { O.NO_CLASS }, false end
-    local roles = rolesOf(pack)
-    if #roles == 0 then return { O.NO_CLASS }, false end
-    local names = {}
-    for _, role in ipairs(roles) do names[role] = nameOf(pack, role) end
+    local store = k.store
+    local roles, names = O.Roles(k.client, ns.Packs)
+    if roles == nil then return { O.NO_CLASS }, false end
 
     if what == nil then
         local choices = saved(store, "char", O.KEEP_FOR_PATH)
