@@ -7,9 +7,10 @@ local _, ns = ...
 -- (nav.graphs, per continent in world yards, imported by
 -- Import/FromFlow.lua into account P.IMPORT_PATH) are merged once into the
 -- continent graphs (P.FromFlow, P.Merge), each continent marked taken in
--- account P.TAKEN so a second load adds nothing; over P.THIN_AT of
--- G.MAX_NODES the graph is thinned. P.IMPORTED is said once when any came
--- in.
+-- account P.TAKEN so a second load adds nothing. P.Merge thins first and
+-- lands all or nothing, so a continent is marked taken only when every
+-- point landed (one that does not fit is tried again a later session).
+-- P.IMPORTED is said once when any came in.
 --
 -- LOOK ONLY. Nothing moves, targets or acts for the player; the arrow
 -- only points.
@@ -347,17 +348,18 @@ function P.Declare(k)
                 local into, grid, store = nil, nil, nil
                 if from then into, grid, store = graph(key, true) end
                 if into then
-                    P.Merge(into, grid, from, function(x, y) return x, y end)
-                    if #into.x >= G.MAX_NODES * P.THIN_AT then
-                        local thin, dropped = G.Thin(into)
-                        if dropped > 0 then
-                            store[key] = thin
-                            grids[key] = nil
-                        end
+                    -- P.Merge thins first and lands all or nothing (Lazy's
+                    -- CH1): taken only when every point landed.
+                    local ok, _, now = P.Merge(into, grid, from, function(x, y) return x, y end)
+                    if now ~= into then
+                        store[key] = now
+                        grids[key] = nil
                         thinned[key] = true
                     end
-                    taken[cont] = true
-                    took = true
+                    if ok then
+                        taken[cont] = true
+                        took = true
+                    end
                 end
             end
         end
