@@ -36,6 +36,8 @@ local _, ns = ...
 -- lost, paid, posts] }; paid counts the expired ones whose deposit was
 -- known; posts holds one deposit per post still out (false: not known),
 -- oldest first (Lazy's N1, lead section 1123); deposit is the last one said.
+-- The game's lines name the item, not the post: oldest first is the match (the
+-- lead's ruling, section 1125); the total lost is still a sum of the game's own deposits.
 --   Posting.Deposit(record, deposit) -> the new record, a post added
 --   Posting.List(bag, decide, seen, unsold) hands lost (and the next deposit,
 --     once something was lost) to Verdict: a "vendor" verdict leaves the list
