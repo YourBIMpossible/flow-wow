@@ -30,7 +30,7 @@ local _, ns = ...
 --   (c) M.ClassMount(pack, nameOf) -> spell id or nil: a class whose pack
 --     (ns.Packs) holds one of Nav/TravelAdvice.lua's T.MOUNT_SPELLS, by the
 --     name the client gives (nameOf(id)); its mount comes from its class:
---     M.Next gives "classMount" (M.CLASS_MOUNT) instead of "mount", and no
+--     M.Next gives "classMount" (M.CLASS_MOUNT, r3: "ask your class trainer") instead of "mount", and no
 --     buy step; with the spell known, nothing (done).
 --   (a) M.Vendor(raceId) -> { name, what } from Nav/RidingNames.lua;
 --     M.MountStep(vendor, place) -> { kind = "mount", label = M.BUY, name,
@@ -67,7 +67,7 @@ M.MOUNT = "Next: buy your first mount from a mount vendor (price not seen yet)."
 M.LEARN = "Learn riding (%s)"
 M.LEARN_UNKNOWN = "Learn riding (price not seen yet)"
 -- A2-08, our own words.
-M.CLASS_MOUNT = "Next: your mount comes from your class: learn %s from your class trainer."
+M.CLASS_MOUNT = "Next: %s comes from your class: ask your class trainer."   -- r3, Twin N1: a class quest
 M.BUY = "Buy your first mount (%s)"
 M.LISTED = "That vendor's name is from a list kept for your race, which is approximate and may be out of date."
 M.RADIUS = 10
