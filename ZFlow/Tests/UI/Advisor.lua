@@ -478,4 +478,86 @@ tests["advisor hide: no more than the cap is kept"] = function(t)
     t.eq(ids(api.List()), { "repair" }, "still shown")
 end
 
+-- Parity row C-43, the data half (lead section 715), as Flow's
+-- Modules/Advisor/Advisor.lua at d78839f7 (:153-160 the button's hover, :174-175 the count):
+-- how many prompts are open, and the hover list: the title, then each
+-- prompt numbered in shown order, at most TIP_MAX, then "and N more".
+-- The "!" button itself is the drawing lane's. Fails before: no count, no list.
+tests["advisor button data: the count and the hover list, in shown order"] = function(t)
+    local _, _, api = start({ prompts = {
+        { "repair", "Repair your gear.", 20 },
+        { "bank", "Bank your reagents.", 50 },
+    } })
+    t.eq(type(api.Count), "function")
+    t.eq(type(api.Tip), "function")
+    if type(api.Count) ~= "function" or type(api.Tip) ~= "function" then return end
+    t.eq(api.Count(), 2)
+    t.eq(api.Tip(), { TITLE, "1. Bank your reagents.", "2. Repair your gear." })
+    api.Remove("bank")
+    t.eq(api.Count(), 1, "a prompt taken back")
+end
+
+-- Lazy's CH2 (lead section 1055; Flow Advisor.lua d78839f7 :153-160):
+-- at most TIP_MAX shown rows, then "(N hidden)" for the prompts you hid
+-- that would show now; no "and N more". Fails before: "and 2 more".
+tests["advisor button data: none open, at most ten rows, and how many you hid"] = function(t)
+    t.eq(A.TipLines({}, "T"), { "T", A.NONE })
+    local list = {}
+    for i = 1, A.TIP_MAX + 2 do list[i] = { text = "p" .. i } end
+    local lines = A.TipLines(list, "T")
+    t.eq(#lines, A.TIP_MAX + 1, "the title and ten rows; the rest are not counted out")
+    t.eq(lines[2], "1. p1")
+    t.eq(lines[#lines], A.TIP_MAX .. ". p" .. A.TIP_MAX)
+    t.eq(A.TipLines(list, "T", 2)[A.TIP_MAX + 2], A.HIDDEN_COUNT:format(2), "then how many you hid")
+    t.eq(A.HIDDEN_COUNT:format(2), "(2 hidden)")
+    t.eq(A.TipLines({}, "T", 1), { "T", A.NONE, "(1 hidden)" }, "all hidden")
+    t.eq(A.TipLines(list, "T", 0)[A.TIP_MAX + 2], nil, "none hidden: no such line")
+    t.eq(A.TipLines(nil, "T"), { "T", A.NONE }, "no list")
+end
+
+-- Lazy's N1 (Flow Advisor.lua d78839f7 Adv:Refresh :174-175): the count on the button.
+-- Fails before: no CountText.
+tests["advisor button data: the count text, 99+ above 99"] = function(t)
+    if type(A.CountText) ~= "function" then return t.ok(false, "no Advisor.CountText") end
+    t.eq(A.CountText(0), "0")
+    t.eq(A.CountText(1), "1")
+    t.eq(A.CountText(99), "99")
+    t.eq(A.CountText(100), "99+")
+    t.eq(A.CountText(nil), "0")
+    local _, _, api = start({ prompts = { { "a", "One.", 1 } } })
+    t.eq(type(api.CountText), "function")
+    if type(api.CountText) == "function" then t.eq(api.CountText(), "1") end
+end
+
+tests["advisor button data: the hover says how many of the prompts that would show you hid"] = function(t)
+    local _, _, api = start({})
+    if type(api.Tip) ~= "function" or type(api.Hide) ~= "function" then return t.ok(false, "no Tip or Hide") end
+    api.Add("a", "One.", 2)
+    api.Add("b", "Two.", 1)
+    api.Hide("a")
+    t.eq(api.Tip(), { TITLE, "1. Two.", A.HIDDEN_COUNT:format(1) })
+    api.Remove("a")
+    t.eq(api.Tip(), { TITLE, "1. Two." }, "hidden but not asked for now: not counted")
+end
+
+tests["advisor button data: reached through needs"] = function(t)
+    local _, _, _, source = start({ prompts = { { "a", "One.", 1 } } })
+    t.eq(type(source.advisor.Count), "function")
+    if type(source.advisor.Count) == "function" then t.eq(source.advisor.Count(), 1) end
+end
+
+-- C-43 on C-46 (rebase onto b9f4ff5c, lead section 1054): the "!" count is
+-- what shows; a prompt you hid is not counted. Fails before: Count counted
+-- every kept prompt, hidden ones too.
+tests["advisor button data: a hidden prompt is not in the count"] = function(t)
+    local _, _, api = start({})
+    if type(api.Count) ~= "function" or type(api.Hide) ~= "function" then return t.ok(false, "no Count or Hide") end
+    api.Add("a", "One.", 2)
+    api.Add("b", "Two.", 1)
+    t.eq(api.Count(), 2)
+    api.Hide("a")
+    t.eq(api.Count(), 1, "the hidden one is left out")
+    t.eq(#api.List(), 1)
+end
+
 return tests
