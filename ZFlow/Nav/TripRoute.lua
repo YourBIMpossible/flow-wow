@@ -235,6 +235,13 @@ function T.Need(text, done)
     return T.NEED_MANY:format(still, name)
 end
 
+-- C-12 (lead section 967): whether a log quest is held now, by Nav/QuestHold.
+local function holdOf(quest)
+    local H = N.QuestHold
+    if type(H) ~= "table" or type(H.ForQuest) ~= "function" then return nil end
+    return H.ForQuest(quest)
+end
+
 -- The need line of a stop's objective in these rows, or nil.
 local function needOf(stop, rows)
     if type(stop) ~= "table" or stop.turnIn or stop.objective == nil or stop.kind ~= nil then return nil end
@@ -926,8 +933,16 @@ function T.Live(stop, rows)
     return false
 end
 
-function T.Held(stop, rows)
-    if type(stop) ~= "table" or stop.turnIn ~= true or stop.quest == nil or stop.kind ~= nil then return nil end
+-- C-12 (lead section 967): holdOf(quest) -> words or nil, Nav/QuestHold's
+-- ForQuest; an objective step of a log quest it holds is held with them.
+function T.Held(stop, rows, holdOf)
+    if type(stop) ~= "table" or stop.quest == nil or stop.kind ~= nil then return nil end
+    if stop.turnIn ~= true then
+        if type(holdOf) ~= "function" then return nil end
+        local ok, why = pcall(holdOf, stop.quest)
+        if ok and type(why) == "string" and why ~= "" then return why end
+        return nil
+    end
     for _, row in ipairs(type(rows) == "table" and rows or {}) do
         if type(row) == "table" and row.id == stop.quest then
             if row.complete ~= true then return T.HELD_NOT_COMPLETE end
@@ -1519,7 +1534,7 @@ function T.Declare(k, diag)
                     if not T.Live(s, rows) then
                         s.gone = true
                     else
-                        s.held = T.Held(s, rows)
+                        s.held = T.Held(s, rows, holdOf)
                         if not s.turnIn then s.need = needOf(s, rows) end
                     end
                 end
