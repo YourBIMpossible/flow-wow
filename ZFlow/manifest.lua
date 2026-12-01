@@ -165,6 +165,7 @@ return {
         "Nav/ProfArrowText.lua",
         "Nav/ArrowMotion.lua",
         "Nav/ArrowStyles.lua",
+        "Nav/IntroPlay.lua",
         "Nav/Guide.lua",
         "Nav/GuideRead.lua",
         "Nav/ViewState.lua",
