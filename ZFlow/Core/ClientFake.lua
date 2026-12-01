@@ -3768,7 +3768,8 @@ function ns.make.fakeClient(opts)
     --   c.setPlateCreature(unit, npcId) (nil: not known);
     --   c.setPlateCreatureFails(on): the read raises while on (lead
     --   section 236: a read that fails, then recovers).
-    -- c.plateQuestMarks[i]: .unit, .shown, .says, .rgb; one per call, as
+    -- c.plateQuestMarks[i]: .unit, .shown, .says, .rgb, .iconNow (h.icon's
+    --   number, nil when none); one per call, as
     --   plateLabels. A mark needs the plate on screen (c.addPlate).
     do
         local creatures = {}
@@ -3799,6 +3800,14 @@ function ns.make.fakeClient(opts)
             end
             function h.color(r, g, b)
                 if type(r) == "number" and type(g) == "number" and type(b) == "number" then h.rgb = { r, g, b } end
+            end
+            function h.icon(n)
+                if type(n) == "number" and n == math.floor(n) and n >= 1 and n <= 8 then
+                    h.iconNow = n
+                    return true
+                end
+                h.iconNow = nil
+                return false
             end
             c.plateQuestMarks[#c.plateQuestMarks + 1] = h
             return h
@@ -4277,6 +4286,9 @@ function ns.make.fakeClient(opts)
     --   c.kitClick(id, pathOrKey)        a button, a bind button, or a check
     --                                    box (which turns over and tells
     --                                    onToggle its new state)
+    --   c.kitHover(id, pathOrKey, on)    the pointer over a list row (true)
+    --                                    or off it (false): its onHover(on);
+    --                                    a row that is off is told too
     --   c.kitSelect(id, pathOrKey, i)    tabs, a topic list, a choice
     --   c.kitType(id, pathOrKey, text)   a header's search box, a text box
     --   c.kitChange(id, pathOrKey, v)    a number, within its min and max
@@ -4496,6 +4508,17 @@ function ns.make.fakeClient(opts)
                 return true
             end
             return false
+        end
+        function c.kitHover(id, name, on)
+            local w = kits[id]
+            if w == nil or name == nil then return false end
+            local entry = w.parts[name]
+            if entry == nil then return false end
+            local part = entry.part
+            if part.kind ~= "line" and part.kind ~= "fadedLine" then return false end
+            if type(part.onHover) ~= "function" then return false end
+            told(w, part.onHover, on and true or false)
+            return true
         end
         function c.kitSelect(id, name, i)
             local w, entry = entryOf(id, name)
