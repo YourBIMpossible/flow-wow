@@ -213,4 +213,19 @@ tests["route tracker A2-20 e2e: a refused save says so and keeps the mode"] = fu
     t.eq(addon.settings:get(RT.HERE_SETTING), false, "unchanged")
 end
 
+-- Plexy's CHANGES-1 (lead section 1012): the setting's help says what here
+-- mode lists now: up to RT.HERE_ROWS steps of the route within RH.YARDS
+-- yards. Fails before: the help did not say "up to ten".
+tests["route tracker A2-20: the here setting's help says up to ten steps within 150 yards"] = function(t)
+    local _, addon = boot()
+    local row = addon.settings:row(ns.RouteTracker.HERE_SETTING)
+    t.ok(row ~= nil, "the row")
+    if not row then return end
+    local help = tostring(row.help)
+    t.ok(help:find("up to ten steps", 1, true) ~= nil, "up to ten: " .. help)
+    t.ok(help:find("within 150 yards", 1, true) ~= nil, "within 150 yards: " .. help)
+    t.eq(ns.RouteTracker.HERE_ROWS, 10, "the words match the cap")
+    t.eq(ns.Nav.RouteHere.YARDS, 150, "and the distance")
+end
+
 return tests
