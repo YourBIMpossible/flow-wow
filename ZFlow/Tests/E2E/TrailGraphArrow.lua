@@ -122,4 +122,58 @@ tests["trail graph arrow e2e: the setting off leaves the arrow straight"] = func
     t.ok(out.trail ~= true, "off: straight")
 end
 
+-- Wraps TrailGraph's fn to count calls; returns the counter and an undo.
+local function spy(G, name)
+    local real = G[name]
+    local box = { n = 0 }
+    G[name] = function(...) box.n = box.n + 1; return real(...) end
+    return box, function() G[name] = real end
+end
+
+tests["trail graph arrow e2e: a full map is thinned once, and the walk goes on joined"] = function(t)
+    local c, addon = start()
+    local G = addon.Nav.TrailGraph
+    G.MAX_NODES = 36
+    local box, undo = spy(G, "Thin")
+    local ok, err = pcall(function()
+        walk(c, { { 500, 500 }, { 800, 500 }, { 800, 800 }, { 800, 950 } })
+        t.eq(box.n, 1, "thinned once on this map this session")
+        at(c, 500, 500)
+        local out = ask(addon, 800, 950)
+        t.ok(out.trail == true, "the points after the thinning are joined to the trail")
+    end)
+    undo()
+    if not ok then error(err, 0) end
+end
+
+tests["trail graph arrow e2e: a target with no worthwhile way is not searched again for REPLAN s"] = function(t)
+    local c, addon = start()
+    local box, undo = spy(addon.Nav.TrailGraph, "Search")
+    local ok, err = pcall(function()
+        walk(c, { { 500, 500 }, { 900, 500 }, { 900, 700 }, { 700, 700 } })
+        at(c, 500, 500)
+        box.n = 0
+        ask(addon, 700, 700)
+        ask(addon, 700, 700)
+        ask(addon, 700, 700)
+        t.eq(box.n, 1, "one search for a failed target inside REPLAN")
+        c.advance(addon.Nav.TrailGraph.REPLAN + 0.5, 2)
+        ask(addon, 700, 700)
+        t.eq(box.n, 2, "searched again after REPLAN")
+    end)
+    undo()
+    if not ok then error(err, 0) end
+end
+
+tests["trail graph arrow e2e: held targets are let go once their time is up"] = function(t)
+    local c, addon = start()
+    walk(c, { { 500, 500 }, { 900, 500 }, { 900, 700 }, { 700, 700 } })
+    at(c, 500, 500)
+    for i = 1, 5 do ask(addon, 700 + i, 700) end
+    t.ok(addon.trailPaths.held() >= 1, "failed targets are held")
+    c.advance(addon.Nav.TrailGraph.HEADING_OFF + 1, 2)
+    ask(addon, 650, 650)
+    t.ok(addon.trailPaths.held() <= 1, "expired holds are dropped (" .. tostring(addon.trailPaths.held()) .. ")")
+end
+
 return tests

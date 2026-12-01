@@ -185,6 +185,9 @@ tests["trail graph: worth it at 1.5x outdoors and 20x inside"] = function(t)
     t.eq(TG.WorthIt(1900, 100, true), true)
     t.eq(TG.WorthIt(2100, 100, true), false)
     t.eq(TG.WorthIt(nil, 100, false), false)
+    -- Flow Nav.lua :3609 uses <: a trail exactly at the limit is not worth it.
+    t.eq(TG.WorthIt(150, 100, false), false)
+    t.eq(TG.WorthIt(2000, 100, true), false)
 end
 
 tests["trail graph: heading ok within 60 degrees, or with the lead within 8 yd"] = function(t)
