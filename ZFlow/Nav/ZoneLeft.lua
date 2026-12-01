@@ -331,7 +331,9 @@ function Z.Declare(k, diag)
         local list = leftOn(was.map)
         local line = Z.Notice(list, name)
         if line then tell(line) end
-        local work = held and held.map == was.map and held.work or Z.Work(workSteps(), was.map)
+        local work
+        if held and held.map == was.map then work = held.work end
+        if not work then work = Z.Work(workSteps(), was.map) end
         held = nil
         -- B-33: said already before leaving this map: not again.
         if saidMap ~= was.map then
