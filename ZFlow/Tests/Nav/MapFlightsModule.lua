@@ -41,6 +41,11 @@ local function start(opts)
         Last = function() return state.last end,
         Nodes = function() return state.nodes or nil end,
     } })
+    if opts.unlearned ~= nil then
+        k:Module({ name = "flightUnknown", provides = {
+            List = function() return opts.unlearned, opts.why end,
+        } })
+    end
     MF.Declare(k)
     k:Boot()
     c.fire("ADDON_LOADED", ns.id.addon)
@@ -175,7 +180,7 @@ tests["mapFlights module: each pin carries its words for the tooltip"] = functio
     local p = pinNamed(c.mapPinSets[1], "Home Post")
     t.eq(p and p.title, "Home Post")
     local tip = p and p.tip or {}
-    t.eq(tip[1], "You have this flight path: you can fly here.")
+    t.eq(tip[1], MF.TIP_HAVE)
     t.eq(tip[#tip - 1], MF.TIP_PICK, "what a click does")
     t.eq(tip[#tip], MF.TIP_POINT, "what a right click does (B-12)")
 end
@@ -297,6 +302,35 @@ tests["mapFlights module: the mouse on the line makes it bold with its label"] =
     c.advance(2, 8)
     t.eq(h.lines[1].width, MF.LINE_THIN, "thin again off the line")
     t.eq(h.lines[1].label, nil)
+end
+
+-- B-08 (lead section 985): flight masters you have not learned (the
+-- flightUnknown module's List) are drawn as "new" pins, a plain grey dot.
+local function unlearned()
+    return { { name = "New Master", map = 1411, x = 0.8, y = 0.4, cont = 1, wx = 800, wy = 200 } }
+end
+
+tests["mapFlights module: B-08 a flight master not learned yet is drawn as a new pin"] = function(t)
+    local _, c = start({ on = true, unlearned = unlearned() })
+    c.setWorldMap(1411)
+    c.advance(2, 8)
+    local h = c.mapPinSets[1]
+    t.eq(names(h), "New Master:new:nil, Home Post:have:nil")
+    local pin = pinNamed(h, "New Master")
+    t.eq(pin.title, "New Master", "the tooltip names the master")
+    t.eq(pin.tip[1], MF.TIP_NEW, "and says it is not learned")
+end
+
+tests["mapFlights module: B-08 a reason in place of a list draws no new pins"] = function(t)
+    local _, c = start({ on = true, unlearned = false, why = "no Questie" })
+    c.setWorldMap(1411)
+    c.advance(2, 8)
+    t.eq(names(c.mapPinSets[1]), "Home Post:have:nil")
+end
+
+tests["mapFlights module: B-08 the one setting's words cover the grey dots"] = function(t)
+    t.ok(MF.WHEN:find("not learned yet", 1, true), "WHEN names them")
+    t.ok(MF.ROW_HELP:find(MF.WHEN, 1, true), "the row help carries WHEN")
 end
 
 return tests

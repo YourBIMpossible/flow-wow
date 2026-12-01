@@ -149,13 +149,18 @@ function MF.Pins(known, masters, learned, onRoute, air, same)
     return out
 end
 
+-- The two pin sentences, our own words (B-08 delta, section 994).
+MF.TIP_HAVE = "Flight path learned: you can take a flight from here."
+MF.TIP_NEW = "Flight path not learned. Speak to this flight master once (it costs nothing) "
+    .. "and later journeys through here get shorter."
+
 -- A pin's words. stepText: your next step; airText: how long it takes by
 -- air, door to door ("4 min"; nil: not known, and then none is claimed).
 function MF.TipLines(pin, stepText, airText)
     local lines = {}
     if pin.kind == "have" then
         if pin.npc then lines[#lines + 1] = "Flight master: " .. pin.npc end
-        lines[#lines + 1] = "You have this flight path: you can fly here."
+        lines[#lines + 1] = MF.TIP_HAVE
         if pin.role == "from" then
             local line = "Fly from here: your next step is quicker by air"
             if airText then line = line .. ", " .. airText .. " in all" end
@@ -167,8 +172,7 @@ function MF.TipLines(pin, stepText, airText)
         end
         return pin.name, lines
     end
-    lines[#lines + 1] = "Flight master. You don't have this flight path yet: talk to them once (it's free), "
-        .. "and later trips through here are shorter."
+    lines[#lines + 1] = MF.TIP_NEW
     if pin.onRoute then lines[#lines + 1] = "It's a step on your route (Flight paths to learn)." end
     return pin.name, lines
 end
@@ -371,9 +375,9 @@ end
 --     roles of the flight the arrow is on (Nav/TaxiMark.lua's StepFlight).
 --     The pins on the shown map's continent and inside it (client.mapCorners
 --     and Nav/Flights.lua's ToShare) are drawn, with one line from "from"
---     to "to" when both are on it. No masters list is read yet (no Z-Flow
---     source of flight masters you have not learned), so there are no
---     "new" pins. The map closed or the setting off: cleared.
+--     to "to" when both are on it. B-08 (lead section 985): the flight
+--     masters you have not learned (k.use("flightUnknown").List()) are
+--     the masters list, drawn as "new" pins (a plain grey dot). The map closed or the setting off: cleared.
 --     api.draw() -> pins, lines as drawn, or nil
 --   B-10 + B-11 (lead sections 780, 783), as Flow's flight-master pins
 --   (Modules/Nav/MapFlights.lua: OnEnter :327-349, OnClick :352-361,
@@ -404,7 +408,8 @@ MF.EVERY = 0.5          -- seconds between looks
 MF.ROW_LABEL = "Show my flight paths on the world map"
 -- When it appears, in one line (lead section 296): its settings row and the
 -- buttons word say it, so a player who sees nothing can find out why.
-MF.WHEN = "Off by default; when on, shows on the world map for the flight paths you have learned."
+MF.WHEN = "Off by default; when on, shows on the world map the flight paths you have learned, "
+    .. "and grey dots for flight masters you have not learned yet."
 MF.ROW_HELP = "Pins on the world map for the flight paths you have, and a line for the flight your next step takes. "
     .. MF.WHEN
 
@@ -498,7 +503,15 @@ function MF.Declare(k)
         local known, flight = points()
         local air = flight and { from = flight.from, to = flight.to } or nil
         local out, at = {}, {}
-        for _, p in ipairs(MF.Pins(known or {}, {}, nil, nil, air)) do
+        -- B-08 (lead section 985): flight masters not learned yet, from
+        -- Nav/FlightUnknown.lua (a list, or nil and a reason: none drawn).
+        local masters = {}
+        local unknown = k.use and k.use("flightUnknown")
+        if type(unknown) == "table" and type(unknown.List) == "function" then
+            local okL, list = pcall(unknown.List)
+            if okL and type(list) == "table" then masters = list end
+        end
+        for _, p in ipairs(MF.Pins(known or {}, masters, nil, nil, air)) do
             if p.cont == corners.cont then
                 local x, y = Flights.ToShare(corners, p.wx, p.wy)
                 if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
