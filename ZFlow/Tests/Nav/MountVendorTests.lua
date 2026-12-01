@@ -136,4 +136,92 @@ tests["mount vendor A2-08 r3: the class mount line says to ask your class traine
         { "Next: Summon Warhorse comes from your class: ask your class trainer." })
 end
 
+-- FLOW-PARITY A2-08 (b) (lead sections 1128, 1144, 1148; Flow b657e6e5
+-- Modules/Nav/Mounts.lua :107-138): the first-mount line says the lowest
+-- price the named mount vendor's own window showed: the items
+-- Items/VendorWares.lua saw at that vendor (VendorWares.ByVendor) priced by
+-- the price book's "vendor" kind (Items/PriceObserve.lua). Nothing seen: the
+-- line as before. That such a vendor lists only mounts is a first guess
+-- about this client; the mount word (one in-game read) prints the vendor's
+-- seen items and prices, so it can be checked at once. Made-up items.
+-- Red before: there was no ByVendor, MountPrice, MOUNT_PRICE or mount word.
+local function priced(value)
+    return { value = value, basis = "observed", source = "merchant window", seenAt = 1 }
+end
+
+local WARES = {
+    [2411] = { ["Katie Hunter"] = { map = 1429, x = 0.84, y = 0.65 } },
+    [2414] = { ["Katie Hunter"] = { map = 1429, x = 0.84, y = 0.65 }, ["Other Vendor"] = { map = 1, x = 0.1, y = 0.1 } },
+    [5656] = { ["Other Vendor"] = { map = 1, x = 0.1, y = 0.1 } },
+    [9999] = { ["Katie Hunter"] = { map = 1429, x = 0.84, y = 0.65 } },
+}
+local BOOK = { vendor = { [2411] = priced(100000), [2414] = priced(80000), [5656] = priced(1) } }
+
+tests["mount A2-08 (b): the vendor's seen items, and the lowest price among them"] = function(t)
+    local VW = ns.VendorWares
+    if type(VW.ByVendor) ~= "function" or type(M().MountPrice) ~= "function" then
+        return t.ok(false, "no VendorWares.ByVendor or MountMilestone.MountPrice")
+    end
+    t.eq(VW.ByVendor(WARES, "Katie Hunter"), { 2411, 2414, 9999 }, "the items her window showed")
+    t.eq(VW.ByVendor(WARES, "Nobody"), {})
+    t.eq(VW.ByVendor(nil, "Katie Hunter"), {})
+    t.eq(M().MountPrice(WARES, BOOK, "Katie Hunter"), 80000, "the lowest of her priced items; another vendor's not counted")
+    t.eq(M().MountPrice(WARES, {}, "Katie Hunter"), nil, "no price seen: nil")
+    t.eq(M().MountPrice(WARES, BOOK, nil), nil)
+end
+
+tests["mount A2-08 (b): the mount line says the price when seen, as before when not"] = function(t)
+    if type(M().MOUNT_PRICE) ~= "string" then return t.ok(false, "no MountMilestone.MOUNT_PRICE") end
+    t.eq(M().Lines("mount", nil, nil, nil, 80000, "Katie Hunter"),
+        { M().MOUNT_PRICE:format("Katie Hunter", ns.Prices.Coin(80000)) })
+    t.eq(M().Lines("mount", nil, nil, nil, nil, "Katie Hunter"), { M().MOUNT }, "not seen: as before")
+    t.ok(not M().MOUNT_PRICE:find("Flow", 1, true), "our own words")
+end
+
+-- The module on a kernel with saved wares and prices, and the word.
+local function bootPrice(wares, book)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, { learned = { prices = book } })
+    c.setSaved(ns.id.charDB, { learned = { vendorWares = wares } })
+    c.setClass("WARRIOR"); c.setRaceId(1); c.setFaction("Alliance"); c.setLevel(41)
+    c.setPosition(1429, 0.5, 0.5)
+    c.setSkillRanks({ ["Horse Riding"] = { rank = 75, max = 75 } })
+    c.setItemInfo({ [2411] = { name = "Test Pinto Bridle" }, [2414] = { name = "Test Brown Horse Bridle" } })
+    local k = ns.Kernel({}, c)
+    local diag = ns.Diag.Start(k)
+    k:Module({ name = "advisor", provides = { Add = function() end, Remove = function() end, List = function() return {} end } })
+    k:Module({ name = "ridingStep", provides = { Step = function() return nil end } })
+    local api = M().Declare(k, diag)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    return api, c, diag
+end
+
+tests["mount A2-08 (b) e2e: a Human after riding is told the lowest price Katie's window showed"] = function(t)
+    if type(M().MOUNT_PRICE) ~= "string" then return t.ok(false, "no MountMilestone.MOUNT_PRICE") end
+    local api = bootPrice(WARES, BOOK)
+    t.eq(api.lines(), { M().MOUNT_PRICE:format("Katie Hunter", ns.Prices.Coin(80000)) })
+    local none = bootPrice({}, {})
+    t.eq(none.lines(), { M().MOUNT }, "her window never seen: as before")
+end
+
+tests["mount A2-08 (b): the mount word prints the vendor's seen items and prices (the in-game read)"] = function(t)
+    if type(M().WORD) ~= "string" then return t.ok(false, "no MountMilestone.WORD") end
+    local _, c, diag = bootPrice(WARES, BOOK)
+    local from = #c.printed
+    diag.commands[M().WORD]("")
+    local said = {}
+    for i = from + 1, #c.printed do said[#said + 1] = ns.ItemPresent.Plain(tostring(c.printed[i])) end
+    local all = table.concat(said, " | ")
+    t.ok(all:find("Katie Hunter", 1, true) ~= nil, "names the vendor: " .. all)
+    t.ok(all:find("Test Pinto Bridle: " .. ns.Prices.Coin(100000), 1, true) ~= nil, "an item and its price: " .. all)
+    t.ok(all:find("Test Brown Horse Bridle: " .. ns.Prices.Coin(80000), 1, true) ~= nil, "the other")
+    t.ok(all:find(M().NO_PRICE, 1, true) ~= nil, "an item seen with no price says so: " .. all)
+    local _, c2, diag2 = bootPrice({}, {})
+    local from2 = #c2.printed
+    diag2.commands[M().WORD]("")
+    t.ok(tostring(c2.printed[from2 + 2] or c2.printed[from2 + 1]):find(M().NOT_SEEN, 1, true) ~= nil,
+        "her window never seen: says so")
+end
+
 return tests
