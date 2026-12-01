@@ -6322,3 +6322,49 @@ do
         return c
     end
 end
+
+-- A2-04 (class quests, the "not offered" read): the fake twin of
+-- Core/Client.lua's c.offeredQuests(window).
+--   c.setOfferedQuests(window, row): what that window ("gossip",
+--     "greeting", "detail") answers; row is the real read's shape,
+--     { ids = { [id] = true }, titles = { [title] = true }, count = n,
+--       active = n or nil }; a left-out ids, titles or count is filled in
+--     (count: the larger of the ids and the titles). row nil: not known.
+--   c.offeredQuests(window) -> a copy of that row, or nil (nil until set).
+do
+    local make = ns.make.fakeClient
+    ns.make.fakeClient = function(...)
+        local c = make(...)
+        local offered = {}
+        local function copySet(set)
+            local out, n = {}, 0
+            if type(set) == "table" then
+                for k, v in pairs(set) do
+                    if v then
+                        out[k] = true
+                        n = n + 1
+                    end
+                end
+            end
+            return out, n
+        end
+        function c.setOfferedQuests(window, row)
+            if type(window) ~= "string" then return end
+            if type(row) ~= "table" then
+                offered[window] = nil
+                return
+            end
+            local ids, nIds = copySet(row.ids)
+            local titles, nTitles = copySet(row.titles)
+            local count = row.count
+            if type(count) ~= "number" then count = math.max(nIds, nTitles) end
+            offered[window] = { ids = ids, titles = titles, count = count, active = row.active }
+        end
+        function c.offeredQuests(window)
+            local row = offered[window]
+            if row == nil then return nil end
+            return { ids = (copySet(row.ids)), titles = (copySet(row.titles)), count = row.count, active = row.active }
+        end
+        return c
+    end
+end

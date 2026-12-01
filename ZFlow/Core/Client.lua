@@ -15914,6 +15914,81 @@ function ns.make.client(env)
         end
     end
 
+    -- A2-04 (FLOW-PARITY A2-04): the quests the open quest-giver window
+    -- offers, so a class-quest step can say "this one is not offered to
+    -- you". Flow b657e6e5 Modules/Quests/QuestData.lua:447-471 (Q.OfferedNow)
+    -- reads it per window, and so does this; the older gossip call is at
+    -- Modules/Quests/AutoTurnIn.lua:125-127.
+    --   c.offeredQuests(window) -> { ids = { [quest id] = true },
+    --       titles = { [title] = true }, count = n, active = n or nil }
+    --     or nil (not that window, the call missing, failed or hidden).
+    --   window: which window the game opened, as the caller's event said:
+    --     "gossip" (GOSSIP_SHOW): C_GossipInfo.GetAvailableQuests() rows
+    --       (.questID, .title); active from GetActiveQuests().
+    --     "greeting" (QUEST_GREETING): GetNumAvailableQuests(),
+    --       GetAvailableTitle(i): titles only; active GetNumActiveQuests().
+    --     "detail" (QUEST_DETAIL): the one quest shown, GetQuestID() and
+    --       GetTitleText(); active is nil.
+    --   count: the quests on offer (0: none on offer). active: the quests
+    --   to hand in listed beside them, nil when that could not be read.
+    -- Flow answers nothing when the window lists no quest at all (:470):
+    -- here that is count 0 with active 0 or nil, for the caller to judge.
+    -- A read only: nothing is picked, taken or closed.
+    -- First guesses, never asked of 16001: every call here and the row
+    -- fields. The names are in Diag.NAMES.
+    do
+        local function offerCount(fn)
+            local ok, n = call(fn)
+            if not ok or hidden(n) or type(n) ~= "number" then return nil end
+            return n
+        end
+        local function offerAdd(out, id, title)
+            local any = false
+            if id ~= nil and not hidden(id) and type(id) == "number" and id ~= 0 then
+                out.ids[id] = true
+                any = true
+            end
+            if title ~= nil and not hidden(title) and type(title) == "string" and title ~= "" then
+                out.titles[title] = true
+                any = true
+            end
+            if any then out.count = out.count + 1 end
+        end
+        function c.offeredQuests(window)
+            local out = { ids = {}, titles = {}, count = 0 }
+            if window == "gossip" then
+                local g = env.C_GossipInfo
+                if type(g) ~= "table" then return nil end
+                local ok, list = call(g.GetAvailableQuests)
+                if not ok or hidden(list) or type(list) ~= "table" then return nil end
+                for _, row in ipairs(list) do
+                    if type(row) == "table" then offerAdd(out, row.questID, row.title) end
+                end
+                local okA, active = call(g.GetActiveQuests)
+                if okA and not hidden(active) and type(active) == "table" then out.active = #active end
+                return out
+            elseif window == "greeting" then
+                local n = offerCount(env.GetNumAvailableQuests)
+                if n == nil or type(env.GetAvailableTitle) ~= "function" then return nil end
+                for i = 1, n do
+                    local ok, title = call(env.GetAvailableTitle, i)
+                    if ok then offerAdd(out, nil, title) end
+                end
+                out.active = offerCount(env.GetNumActiveQuests)
+                return out
+            elseif window == "detail" then
+                local okI, id = call(env.GetQuestID)
+                local okT, title = call(env.GetTitleText)
+                if not okI and not okT then return nil end
+                if not okI then id = nil end
+                if not okT then title = nil end
+                offerAdd(out, id, title)
+                return out
+            end
+            return nil
+        end
+    end
+
     -- C-62 (UI/TalentsWindow.lua): the talents the player has,
     -- { [talent name] = rank }, from the classic tab calls
     -- GetNumTalentTabs(), GetNumTalents(tab) and GetTalentInfo(tab, i) ->

@@ -230,6 +230,10 @@ Diag.NAMES = {
     "ActionButton1", "ActionButton1.action", "MultiBarBottomLeftButton1", "MultiBarBottomRightButton1",
     "MultiBarRightButton1", "MultiBarLeftButton1", "MultiBar5Button1", "MultiBar6Button1", "MultiBar7Button1",
     "StanceButton1", "ShapeshiftButton1", "HasAction", "GetActionInfo",
+    -- A2-04 (Core/Client.lua offeredQuests): the quests the open quest-giver
+    -- window offers. First guesses, never asked of 16001.
+    "C_GossipInfo.GetAvailableQuests", "C_GossipInfo.GetActiveQuests", "GetNumAvailableQuests",
+    "GetAvailableTitle", "GetNumActiveQuests", "GetQuestID", "GetTitleText",
     -- SD-1 (N2, N20; P-KEYS slice D): the corpse you target and the
     -- profession window's tools (Core/Client.lua targetCorpse; the tools
     -- name GetTradeSkillTools is listed above, N24). First guesses, never asked of 16001; saved here so
