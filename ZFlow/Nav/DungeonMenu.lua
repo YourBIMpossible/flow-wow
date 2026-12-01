@@ -34,6 +34,8 @@ DM.ONLY = "Route: only this run (its quest givers, then the entrance)"
 DM.PREPARE = "Prepare this run"
 DM.CANCEL = "Cancel this run"
 DM.ENTRANCE = "Straight to the entrance"
+-- B-53 (lead section 1029): our own words for Flow's "Include long lead-ins".
+DM.LONG = "Plan longer lead-ins too"
 
 local function count(g)
     if type(g) == "table" and type(g.rows) == "table" then return #g.rows end
@@ -104,5 +106,8 @@ function DM.RunItems(run, s)
         items[#items + 1] = { text = DM.PREPARE, action = "prepare" }
     end
     items[#items + 1] = { text = DM.ENTRANCE, action = "entrance", disabled = s.entrance ~= true }
+    -- B-53 (lead section 1029): longer lead-ins for this dungeon (the row's
+    -- action goes through the arrow menu, a LEAD NEED; the word works now).
+    items[#items + 1] = { text = DM.LONG, action = "long", checked = s.long == true }
     return items
 end

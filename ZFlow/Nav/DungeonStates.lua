@@ -42,6 +42,9 @@ ns.DungeonStates = S
 
 S.LEVEL_ABOVE = 2   -- lead-in quests up to 2 levels above you count
 S.MAX_STEPS = 3     -- lead-in quests allowed before "too long"
+-- B-53 (lead section 1029; Flow Dungeons.lua D.LONG_STEPS, :34): with
+-- longer lead-ins chosen for a dungeon (ctx.maxSteps), this many.
+S.LONG_STEPS = 6
 S.DEPTH = 8         -- a chain deeper than this is too long
 S.CHAIN_MAX = 30    -- the most quests the chain line walks either way
 

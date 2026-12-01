@@ -56,13 +56,29 @@ tests["dungeon menu: a run's menu: only this run, prepare or cancel, straight to
     local run = { key = 3, name = "Test Mines", counts = { on = 1, missing = 2, inside = 0, total = 3 } }
     local items = DM().RunItems(run, { entrance = true })
     t.eq(items[1], { title = true, text = "Test Mines" })
-    t.eq(actions(items), "only,prepare,entrance")
+    t.eq(actions(items), "only,prepare,entrance,long")
     local prepared = DM().RunItems(run, { prepared = true, only = true })
-    t.eq(actions(prepared), "only,cancel,entrance")
+    t.eq(actions(prepared), "only,cancel,entrance,long")
     for _, it in ipairs(prepared) do
         if it.action == "only" then t.eq(it.checked, true) end
         if it.action == "entrance" then t.eq(it.disabled, true, "no entrance known") end
     end
+end
+
+-- B-53 (lead section 1029): the run's menu has a row for longer lead-ins,
+-- checked while chosen, in our own words.
+tests["dungeon menu B-53: the longer lead-ins row"] = function(t)
+    local run = { key = 3, name = "Test Mines", counts = { on = 1, missing = 2, inside = 0, total = 3 } }
+    local function longRow(items)
+        for _, it in ipairs(items) do if it.action == "long" then return it end end
+        return nil
+    end
+    local off = longRow(DM().RunItems(run, {}))
+    t.ok(off ~= nil, "the row")
+    if not off then return end
+    t.eq(off.text, DM().LONG)
+    t.eq(off.checked, false)
+    t.eq(longRow(DM().RunItems(run, { long = true })).checked, true)
 end
 
 return tests
