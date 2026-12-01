@@ -105,7 +105,9 @@ local function readEntry(e)
         if not whole(item, 1) or not whole(n, 1) then return nil end
         mats[item] = n
     end
-    return { id = whole(e.id, 1) and e.id or nil, makes = e.makes, yield = e.yield, mats = mats }
+    local id = nil
+    if whole(e.id, 1) then id = e.id end
+    return { id = id, makes = e.makes, yield = e.yield, mats = mats }
 end
 
 -- One read of the client; nil when it has no such read. An error is not
