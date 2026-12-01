@@ -369,6 +369,21 @@ function Arrow.NextGroup(step)
     return out
 end
 
+-- C-13: the quest's level tag for the arrow's label line, as the tracker's
+-- rows have it (Nav/QuestLevel.lua). tagOf(quest id) -> the tag or "". Returns
+-- a copy with levelTag; with no quest id, no tag, a raise, or a step that
+-- says lines of its own, the step handed in.
+function Arrow.LevelTagged(step, tagOf)
+    if type(step) ~= "table" or type(tagOf) ~= "function" then return step end
+    if type(step.quest) ~= "number" or type(step.lines) == "table" then return step end
+    local ok, tag = pcall(tagOf, step.quest)
+    if not ok or type(tag) ~= "string" or tag == "" then return step end
+    local out = {}
+    for key, v in pairs(step) do out[key] = v end
+    out.levelTag = tag
+    return out
+end
+
 function Arrow.GuideSource(client, layout, guide, intro, palette)
     local N = ns.Nav
     local w, h = client.screen()
@@ -412,7 +427,15 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
             if step.use ~= nil then out[#out + 1] = tostring(step.use) end
         else
             local label = more[key].label or step.label
-            if label ~= nil then out[#out + 1] = tostring(label) end
+            if label ~= nil then
+                local text = tostring(label)
+                -- C-13: the quest's level after its name (Arrow.LevelTagged);
+                -- not after a travel leg's label, which is not the quest's name.
+                if label == step.label and type(step.levelTag) == "string" then
+                    text = text .. step.levelTag
+                end
+                out[#out + 1] = text
+            end
             -- A step may say one more line of its own under its label (S43).
             if step.detail ~= nil then out[#out + 1] = tostring(step.detail) end
             -- A2-25: the next mob group's distance (Arrow.NextGroup).
@@ -1043,6 +1066,18 @@ function Arrow.Start(k, diag, own)
                     copy.quest = worded
                     guide = copy
                 end
+            end
+        end
+        -- C-13: the quest's level after the step's name; never on the why line.
+        local QL = ns.Nav and ns.Nav.QuestLevel
+        if not saying and type(guide.quest) == "table" and type(QL) == "table"
+            and type(QL.TagFor) == "function" then
+            local tagged = Arrow.LevelTagged(guide.quest, function(quest) return QL.TagFor(k, quest) end)
+            if tagged ~= guide.quest then
+                local copy = {}
+                for key, v in pairs(guide) do copy[key] = v end
+                copy.quest = tagged
+                guide = copy
             end
         end
         heading = placeOf(guide.quest)
