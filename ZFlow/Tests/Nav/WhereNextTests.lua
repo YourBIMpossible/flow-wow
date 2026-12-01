@@ -531,13 +531,19 @@ local function start(list, opts)
     return k, c, count
 end
 
-tests["whereNext module: started; it reads nothing until asked"] = function(t)
+-- A2-14 item 4 changed this: it used to read nothing until asked; now it
+-- reads ahead once from login, and then nothing more at the same level.
+tests["whereNext module: started; it reads ahead once, then nothing more at the same level"] = function(t)
     local W = X()
     local k, c, count = start(quests())
     t.eq(W.NAME, "whereNext")
     t.eq((k:ModuleState(W.NAME)), "started")
     c.advance(5, 50)
-    t.eq(count.reads, 0)
+    t.eq(count.reads, 14, "one pass, read ahead")
+    c.advance(5, 50)
+    t.eq(count.reads, 14, "no second pass")
+    local _, why = k.use(W.NAME).Zones()
+    t.eq(why, nil, "the first ask has the list")
     t.eq(k.problems:count(), 0)
 end
 
