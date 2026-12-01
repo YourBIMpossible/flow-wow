@@ -80,8 +80,10 @@ P.NO_OFFER = "No party route to take."
 P.TAKEN = "Following the route from %s: %s"
 -- FLOW-PARITY B-36: the offer carries two chat links, the player clicks one;
 -- nothing is taken until then. Kind "addon:<addon>:party", rest take|keep.
-P.FOLLOW = "Follow party route"
-P.KEEP = "Keep my route"
+-- The two labels are our own words (B-36 (a), lead section 1101, section
+-- 757), not Flow's buttons (Modules/Nav/Party.lua b657e6e5:390, :393).
+P.FOLLOW = "Take their route"
+P.KEEP = "Stay on mine"
 P.KEPT = "Keeping your own route; the route from %s is not taken."
 function P.Kind(addon) return "addon:" .. tostring(addon) .. ":party" end
 function P.Choices(addon)
