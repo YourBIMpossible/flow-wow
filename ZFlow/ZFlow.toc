@@ -362,5 +362,6 @@ UI\InventoryList.lua
 Nav\WhereNext.lua
 Nav\WhereWord.lua
 Nav\ZoneNotice.lua
+Nav\ZoneNoticeWords.lua
 Items\BankTakeOut.lua
 Items\BankPutAway.lua
