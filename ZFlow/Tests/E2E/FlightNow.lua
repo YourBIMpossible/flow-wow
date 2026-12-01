@@ -4,10 +4,11 @@ local _, ns = ...
 -- arrow's words say "In the air" (lead section 989: our own words), and
 -- what the route advised from the
 -- flight point left: where that flight goes and the time it took last
--- (Nav/FlightTimes.lua). The player picks the destination on the flight map
--- and the add-on has no read of that pick, so the advised flight is said as
--- advice and never as "Flying to <place>"; a time never learned stays
--- unknown. On the whole add-on with a fake client; made-up places and
+-- (Nav/FlightTimes.lua). The player picks the destination on the flight
+-- map: with a fresh pick read (client.taxiPicked) that pick is said, with
+-- the time that path took last; else the route's flight is said as advice
+-- and never as "Flying to <place>". A time never learned stays unknown. On
+-- the whole add-on with a fake client; made-up places and
 -- names. Not tested in game.
 -- Fails before: the advised destination was said as a fact ("Flying to
 -- Rivermouth", "landing in ~1m 00s") though the player may have picked

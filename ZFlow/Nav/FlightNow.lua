@@ -147,12 +147,12 @@ function FN.Declare(k)
     local function tick()
         -- Asked on the ground too: the first ask puts the read in place,
         -- which must be before the click.
-        local pick = ask("taxiPicked")
+        ask("taxiPicked")
         local on = ask("onTaxi")
         if on == nil then return end
         if on and wasOn == false then
             local from = here()
-            pick = picked(from)
+            local pick = picked(from)
             trip = { from = from, advised = advised(from), picked = pick }
         elseif not on then
             trip = nil
