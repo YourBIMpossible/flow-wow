@@ -5543,6 +5543,35 @@ function ns.make.client(env)
         return out
     end
 
+    -- FLOW-PARITY C-32 (c), lead section 1135: where the bag window is,
+    -- for the keep strip under it. { frame = name, l, r, b, t,
+    -- moneyBottom = the money line's bottom edge or nil, bankerTabTop =
+    -- nil (no tab of ours hangs from the bags yet) }; nil when no bag
+    -- window shows. The combined bags first, then the backpack: the frames
+    -- the bag marks read. Only reads. First guess, not seen in game on
+    -- 16001.
+    function c.bagAnchor()
+        for _, name in ipairs({ "ContainerFrameCombinedBags", "ContainerFrame1" }) do
+            local rect = c.frameRect(name)
+            if rect ~= nil then
+                local out = { frame = name, l = rect.l, r = rect.r, b = rect.b, t = rect.t }
+                local f = guideFrame(name)
+                local okM, money = pcall(function() return f.MoneyFrame end)
+                if okM and type(money) == "table" then
+                    local okV, shown = method(money, "IsVisible")
+                    local s = nil
+                    if okV and shown == true then s = guideScale(money) end
+                    if s then
+                        local okB, v = method(money, "GetBottom")
+                        if okB and not hidden(v) and type(v) == "number" and v == v then out.moneyBottom = v * s end
+                    end
+                end
+                return out
+            end
+        end
+        return nil
+    end
+
     -- Told when the player moves our named frame: its own StartMoving and
     -- StopMovingOrSizing are hooked (after them), so the handle that moves
     -- it is not changed. onMove(rect) every frame while it moves. onDrop(rect)
