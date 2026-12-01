@@ -182,4 +182,33 @@ tests["mob hop step: the group stood in is the nearest within INSIDE of a spot"]
     t.eq(HS().Inside({ { map = 1, x = 0.60, y = 0.50 } }, here, size, {}), nil, "middle 100 yd, no spots")
 end
 
+-- Lead section 1016 N1: one objective Type switch, Nav/QuestRead.lua's
+-- N.ObjectiveSources, read by the arrow's places and the hop alike; an
+-- event objective's own Coordinates are a place to hop between.
+tests["mob hop step: an event objective hops between its own places"] = function(t)
+    local where = { [12] = { { 40, 50 }, { 42, 51 } } }
+    local quest = { ObjectiveData = { { Type = "event", Id = 1, Coordinates = where }, { Type = "event", Id = 2 } } }
+    t.eq(HS().SourcesOf(quest, 1), { npcs = {}, objects = {}, coords = where })
+    t.eq(HS().SourcesOf(quest, 2), nil, "an event with no places: no groups")
+end
+
+tests["mob hop step: the objective switch is QuestRead's"] = function(t)
+    t.eq(type(ns.Nav.ObjectiveSources), "function")
+    t.eq(ns.Nav.ObjectiveSources(nil, { Type = "monster", Id = 5 }), { npcs = { 5 }, objects = {} })
+    t.eq(ns.Nav.ObjectiveSources(nil, { Type = "item", Id = 77 }), nil, "no Questie, no drops")
+    t.eq(ns.Nav.ObjectiveSources(nil, "x"), nil)
+end
+
+tests["mob hop: spawns of npcs, objects and an objective's own places, as one"] = function(t)
+    local MH = ns.Nav.MobHop
+    local db = {
+        QueryNPCSingle = function(id) if id == 5 then return { [12] = { { 1, 2 } } } end end,
+        QueryObjectSingle = function(id) if id == 6 then return { [12] = { { 3, 4 } }, [14] = { { 5, 6 } } } end end,
+    }
+    local got = MH.SpawnsFor(db, { npcs = { 5 }, objects = { 6 }, coords = { [12] = { { 7, 8 } } } })
+    t.eq(#got[12], 3)
+    t.eq(got[14], { { 5, 6 } })
+    t.eq(MH.SpawnsFor(db, nil), {})
+end
+
 return tests
