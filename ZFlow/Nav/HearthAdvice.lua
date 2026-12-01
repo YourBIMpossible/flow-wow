@@ -361,9 +361,13 @@ function H.Declare(k, diag)
             local ok, fn = pcall(L.Planner, target.map)
             if ok and type(fn) == "function" then legs = fn end
         end
-        local line = H.Hearth({ bind = bind, cooldown = ask(client, "hearthCooldown"), here = ask(client, "position"),
+        local line, why = H.Hearth({ bind = bind, cooldown = ask(client, "hearthCooldown"), here = ask(client, "position"),
                                 target = target, size = ask(client, "mapSize", target.map), legs = legs,
                                 corners = function(map) return ask(client, "mapCorners", map) end })
+        -- Twin's review, N2: the "set a home" line is the advisor's, not a
+        -- line for every far step (Flow b657e6e5 Nav.lua:4103-4106 shows the
+        -- hearth only when it is the quicker way).
+        if why == "no home" then return nil end
         return line
     end
 

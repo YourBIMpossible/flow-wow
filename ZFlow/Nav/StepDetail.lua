@@ -82,12 +82,6 @@ function SD.Rows(view, opts)
             local quicker = text(air.quicker)
             if quicker then add("quicker", quicker) end
         end
-        -- A1-10 (b): the travel and hearthstone hints, as given.
-        if type(opts) == "table" and type(opts.hints) == "table" then
-            for _, h in ipairs(opts.hints) do
-                if text(h) then add("hint", h) end
-            end
-        end
         local held = s.held
         if held ~= nil and held ~= false then add("blocked", SD.BLOCKED:format(tostring(held))) end
         local d = text(s.detail)
@@ -95,6 +89,13 @@ function SD.Rows(view, opts)
         if type(s.details) == "table" then
             for _, l in ipairs(s.details) do
                 if text(l) and shown(l) then add("detail", l) end
+            end
+        end
+        -- A1-10 (b): the travel and hearthstone hints, as given, after the
+        -- details (Flow b657e6e5 Nav.lua:4097-4107; Twin's review, N1).
+        if type(opts) == "table" and type(opts.hints) == "table" then
+            for _, h in ipairs(opts.hints) do
+                if text(h) then add("hint", h) end
             end
         end
     end
