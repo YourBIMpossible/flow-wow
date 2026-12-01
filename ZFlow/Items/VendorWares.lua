@@ -25,6 +25,8 @@ local _, ns = ...
 --   VendorWares.Of(wares, item, here) -> { npc, map, x, y, seen } or nil
 --     the vendor to send the player to: the nearest on the map the player
 --     is on, else the one seen last. here = { map, x, y } or nil.
+--   VendorWares.ByVendor(wares, npc) -> { itemKey, ... }   pure: the items
+--     that vendor's window showed, by key (A2-08 (b), lead section 1148)
 --   VendorWares.Declare(k) -> api;  api.last() the last report
 --   ns.use(VendorWares.NAME) -> { Last = api.last }
 --
@@ -171,6 +173,19 @@ function VendorWares.Of(wares, item, here)
         end
     end
     return best
+end
+
+function VendorWares.ByVendor(wares, npc)
+    local out = {}
+    if type(wares) ~= "table" or not text(npc) then return out end
+    for item, vendors in pairs(wares) do
+        if type(vendors) == "table" and type(vendors[npc]) == "table" then out[#out + 1] = item end
+    end
+    table.sort(out, function(a, b)
+        if type(a) == "number" and type(b) == "number" then return a < b end
+        return tostring(a) < tostring(b)
+    end)
+    return out
 end
 
 -- Declares the module on kernel k. Usable at once: before the first
