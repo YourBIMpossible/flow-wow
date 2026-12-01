@@ -250,7 +250,7 @@ tests["dungeon ready: due with no place known gives words-only rows, pure"] = fu
     t.eq(#steps, 0, "no place: no step for the arrow")
     t.eq(left, { { label = "Get ready: Train", why = R.READY_NO_TRAINER },
                  { label = "Get ready: Weapon training", why = R.READY_NO_WEAPON },
-                 { label = "Get ready: Profession training", why = R.READY_NO_PROF },
+                 { label = "Get ready: Profession training", why = R.READY_NO_PROF_FOR:format("Mining") },
                  { label = "Get ready: Sell and repair", why = R.READY_NO_REPAIR } })
     local steps2, left2 = R.Ready({ train = { label = "Class trainer: Ander", place = { map = MAP, x = 0.1, y = 0.2 } },
         repair = { label = "Repair: Smith", place = { map = MAP, x = 0.3, y = 0.4 } }, repairLow = true })
@@ -258,6 +258,10 @@ tests["dungeon ready: due with no place known gives words-only rows, pure"] = fu
     t.eq(left2, {}, "a place known: a step, no words-only row")
     local _, left3 = R.Ready({ repairLow = false })
     t.eq(left3, {}, "nothing due: nothing said")
+    -- Twin's nit (lead section 1018): the row names the profession; with
+    -- none known, the plain words.
+    local _, left4 = R.Ready({ profTrainer = { label = "Some trainer" } })
+    t.eq(left4, { { label = "Get ready: Profession training", why = R.READY_NO_PROF } })
 end
 
 -- Red on bc68d9fa: the left list has no such row (leftRow is nil).

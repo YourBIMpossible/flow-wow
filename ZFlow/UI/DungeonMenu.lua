@@ -192,14 +192,13 @@ function M.Declare(k, diag)
         view.said = wp and ("Waypoint set: " .. tostring(Wp.Text(wp)) .. ".") or (tostring(reason) .. ".")
     end
 
-    -- FLOW-PARITY B-52 (lead section 471, from lane B's route-b 464899f6):
-    -- "Get ready on the way". The steps to put before a run, read when the
-    -- button is pressed: training due (Nav/ClassTrainerStep.lua), a repair
-    -- while the gear is low (Nav/RepairStep.lua), and the nearest bank the
-    -- player has seen on this map (Nav/Errand.lua). A module that is not
-    -- loaded or a read that raises gives no step. Look only.
-    -- B-52 (lead section 1013): DungeonRead R.ReadyFor, the same rule as
-    -- the dungeon window.
+    -- FLOW-PARITY B-52 (lead sections 471, 1013): "Get ready on the way".
+    -- The steps to put before a run, read when the button is pressed,
+    -- through DungeonRead R.ReadyFor (the same rule as the dungeon window
+    -- and the route's town stops): class, weapon and profession training
+    -- due, selling and repairs, and the bank only when something is worth
+    -- banking (Items/BankPutAway.lua). A module that is not loaded or a
+    -- read that raises gives no step. Look only.
     local function readySteps()
         if type(R.ReadyFor) ~= "function" then return {} end
         local ok, steps = pcall(R.ReadyFor, k)

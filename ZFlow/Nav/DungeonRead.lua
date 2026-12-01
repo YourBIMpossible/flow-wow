@@ -1122,6 +1122,8 @@ R.READY_BANK = "Bank"
 R.READY_NO_TRAINER = "no class trainer's place is known on this map"
 R.READY_NO_WEAPON = "no weapon master's place is known yet"
 R.READY_NO_PROF = "no trainer's place is known for that profession"
+-- Twin's nit (lead section 1018): the left row names the profession.
+R.READY_NO_PROF_FOR = "no %s trainer's place is known yet"
 R.READY_NO_REPAIR = "no repair vendor seen on this map yet"
 
 local function readyStep(what, src, place)
@@ -1161,7 +1163,9 @@ function R.Ready(o)
         end
         local place = pt.place
         if place == nil then place = pt.elsewhere end
-        training(R.READY_PROF, { label = words }, place, R.READY_NO_PROF)
+        local why = R.READY_NO_PROF
+        if type(pt.prof) == "string" and pt.prof ~= "" then why = R.READY_NO_PROF_FOR:format(pt.prof) end
+        training(R.READY_PROF, { label = words }, place, why)
     end
     local repair = o.repair
     local fix
