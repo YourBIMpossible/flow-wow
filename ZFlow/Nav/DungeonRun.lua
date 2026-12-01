@@ -23,6 +23,10 @@ ns.DungeonRun = DR
 DR.NAME = "dungeonRun"
 DR.PATH = "nav.dungeonRun"
 DR.PREP_PATH = "nav.dungeonPrep"
+-- B-53 (lead section 1029): the dungeons with longer lead-ins chosen,
+-- { [key] = true }, for this character, where the Flow import puts Flow's
+-- nav.dungeonLong (Import/FromFlow.lua).
+DR.LONG_PATH = "settings.nav.dungeonLong"
 
 local function copy(t)
     local out = {}
@@ -123,6 +127,48 @@ function DR.Declare(k)
 
     function api.State() return load() end
 
+    -- B-53: the saved set, a copy; {} when none or not read.
+    local function longSet()
+        local s = store()
+        local out = {}
+        if type(s) ~= "table" or type(s.get) ~= "function" then return out end
+        local ok, v = pcall(s.get, s, "char", DR.LONG_PATH)
+        if ok and type(v) == "table" then
+            for key, on in pairs(v) do
+                if on == true then out[key] = true end
+            end
+        end
+        return out
+    end
+
+    function api.LongOn(key)
+        return key ~= nil and longSet()[key] == true
+    end
+
+    -- B-53: longer lead-ins on or off for a dungeon. Saved first; true when
+    -- the store took it. DungeonRead then counts them, and a prepared run
+    -- of that dungeon is planned again (only while it is the route).
+    function api.SetLong(key, on)
+        if key == nil then return false end
+        local s = store()
+        if type(s) ~= "table" or type(s.set) ~= "function" then return false end
+        local set = longSet()
+        if on then set[key] = true else set[key] = nil end
+        local okSet, done = pcall(s.set, s, "char", DR.LONG_PATH, set)
+        if not okSet or done ~= true then return false end
+        local R = ns.DungeonRead
+        if type(R) == "table" and type(R.SetLong) == "function" then R.SetLong(set) end
+        local state = load()
+        if state and state.key == key and state.only == true and planner then
+            local ok, total = pcall(planner, state.key, state.wing, state.prep ~= false)
+            if ok and type(total) == "number" then
+                state.total = total
+                save(state)
+            end
+        end
+        return true
+    end
+
     function api.Act(action)
         local state, effect = DR.Act(load(), action)
         if effect == "off" then
@@ -176,8 +222,14 @@ function DR.Declare(k)
         name = DR.NAME,
         needs = { "store" },
         provides = { Prepared = api.Prepared, SetPlanner = api.SetPlanner, SetCounter = api.SetCounter, Act = api.Act, Line = api.Line,
-                     Items = api.Items, PrepOn = api.PrepOn, State = api.State },
-        start = function(c) ctx = c end,
+                     Items = api.Items, PrepOn = api.PrepOn, State = api.State,
+                     LongOn = api.LongOn, SetLong = api.SetLong },
+        start = function(c)
+            ctx = c
+            -- B-53: the character's choice, read back at start.
+            local R = ns.DungeonRead
+            if type(R) == "table" and type(R.SetLong) == "function" then R.SetLong(longSet()) end
+        end,
         stop = function() ctx = nil end,
     })
     return api
