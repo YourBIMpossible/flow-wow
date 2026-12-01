@@ -160,12 +160,12 @@ tests["gear sets: the set word lists your sets and the imported ones, or says ho
         bag = { { item = LINK.cloak, count = 1 }, { item = LINK.helm, count = 1 } } })
     t.eq(say(c, "set"), {
         "You have no saved sets. Say " .. ns.id.slash .. " set save <name> to save what you wear as one.",
-        "Imported from " .. ns.id.predecessor .. " (not used to keep items): heal (2 pieces)",
+        "Imported sets (not used to keep items): heal (2 pieces)",
     })
     say(c, "set save tank")
     t.eq(say(c, "set"), {
         "Your sets: tank (3 pieces)",
-        "Imported from " .. ns.id.predecessor .. " (not used to keep items): heal (2 pieces)",
+        "Imported sets (not used to keep items): heal (2 pieces)",
     })
     -- The imported set is shown only: its helm is still offered (it is
     -- account wide, so it may be another character's).
