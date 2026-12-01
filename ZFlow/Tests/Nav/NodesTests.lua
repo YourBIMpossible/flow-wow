@@ -226,6 +226,11 @@ end
 -- Parity row A1-21 (b): `nodes go` takes nodeRest's Next(), so a node that
 -- rests (just looted, or found empty) is passed over for the next one.
 -- Fails before: go took Nodes' plain nearest, the resting Peacebloom.
+local KEPT = { nodes = { [MAP] = {
+    { x = 0.5, y = 0.5, id = 1618, name = "Peacebloom", prof = "Herbalism", n = 1, at = 1 },
+    { x = 0.6, y = 0.5, id = 1617, name = "Silverleaf", prof = "Herbalism", n = 1, at = 1 },
+} } }
+
 local function goHeading(c, a)
     c.slashes[ns.id.slash]("nodes go")
     c.advance(A.RELAYOUT * 2, 2)
@@ -235,18 +240,17 @@ end
 
 tests["nodes go skips a resting node"] = function(t)
     if not has(t) then return end
-    local _, c, a = start({ rest = true })
-    gather(c, 0.6, 0.5, LEAF, "GameObject-0-1-2-3-1617-0000")
-    gather(c, 0.5, 0.5, HERB)
+    local _, c, a = start({ rest = true, learned = KEPT })
+    c.setPosition(MAP, 0.505, 0.5)
+    c.advance(1, 1)
+    c.fire("LOOT_OPENED")
     c.setPosition(MAP, 0.52, 0.5)
     t.eq(goHeading(c, a), { MAP, 0.6, 0.5 }, "the looted Peacebloom rests: on to Silverleaf")
 end
 
 tests["nodes go with no rest module takes the nearest"] = function(t)
     if not has(t) then return end
-    local _, c, a = start()
-    gather(c, 0.6, 0.5, LEAF, "GameObject-0-1-2-3-1617-0000")
-    gather(c, 0.5, 0.5, HERB)
+    local _, c, a = start({ learned = KEPT })
     c.setPosition(MAP, 0.52, 0.5)
     t.eq(goHeading(c, a), { MAP, 0.5, 0.5 })
 end
