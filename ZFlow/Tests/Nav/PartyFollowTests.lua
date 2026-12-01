@@ -240,4 +240,38 @@ tests["party follow: nothing is kept alone, in a raid or with the setting off"] 
     t.eq(ko.use(PF().NAME).Where("Bob"), nil, "setting off")
 end
 
+-- A1-49 (lead sections 1065, 1066): while a shared spot is fresh, the follow
+-- word's "not known" line is not said; once it is stale the line is said,
+-- once for that stretch, and a fresh spot ends the stretch. A guard: it holds
+-- at 251eb222 (Nav/Follow.lua Step, unknownSaid).
+local function notKnown(c)
+    local n = 0
+    for _, line in ipairs(c.printed) do
+        if type(line) == "string" and line:find("is not known", 1, true) then n = n + 1 end
+    end
+    return n
+end
+
+tests["party follow: the not-known line is not said while a shared spot is fresh"] = function(t)
+    local k, c = start("Ann", { on = true, follow = true })
+    local follow = k.use("follow")
+    t.ok(follow and follow.Pick("party1"), "Bob picked")
+    if not follow then return end
+    c.addonDeliver(PF().Prefix(), PF().EncodeSpot(OTHER, 0.3, 0.4, ns.id.commVersion), "PARTY", "Bob")
+    c.printed = {}
+    for _ = 1, 3 do
+        local step = follow.Step()
+        t.eq(step and step.place and step.place.map, OTHER, "points at the shared spot")
+    end
+    t.eq(notKnown(c), 0, "not said while the spot is fresh")
+    c.advance(PF().STALE + 1)
+    t.eq(follow.Step(), nil, "a stale spot is not used")
+    t.eq(follow.Step(), nil)
+    t.eq(notKnown(c), 1, "said once when it went stale")
+    c.addonDeliver(PF().Prefix(), PF().EncodeSpot(OTHER, 0.5, 0.5, ns.id.commVersion), "PARTY", "Bob")
+    local again = follow.Step()
+    t.eq(again and again.place and again.place.map, OTHER, "a fresh spot is used again")
+    t.eq(notKnown(c), 1, "not said again while fresh")
+end
+
 return tests
