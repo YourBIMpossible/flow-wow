@@ -642,4 +642,23 @@ tests["trip route rank price: the profession trainer stop says the price read fo
     t.eq(plain[1].detail, T.PROF_DETAIL:format("Mining"))
 end
 
+-- Lazy's nits (lead section 1015): the price read is exact, so the line
+-- says it without "about"; a price of 0 is not said; with no profession
+-- named the price is still said. Fails before: "about", "0c", and the
+-- price dropped with no profession.
+tests["trip route rank price: exact, never 0, and said with no profession named"] = function(t)
+    local T = ns.Nav.TripRoute
+    if type(T.PROF_DETAIL_PLAIN_COST) ~= "string" then return t.ok(false, "no T.PROF_DETAIL_PLAIN_COST") end
+    local here = { map = MAP, x = 0.5, y = 0.4 }
+    local price = ns.Prices.Coin(500)
+    local named = T.Town({ map = MAP, profTrainer = { prof = "Mining", cost = 500, place = here } })
+    t.eq(named[1].detail, T.PROF_DETAIL_COST:format("Mining", price))
+    t.ok(not named[1].detail:find("about", 1, true), "exact: no about")
+    local free = T.Town({ map = MAP, profTrainer = { prof = "Mining", cost = 0, place = here } })
+    t.eq(free[1].detail, T.PROF_DETAIL:format("Mining"), "0: no price said")
+    t.ok(not free[1].detail:find("0c", 1, true))
+    local plain = T.Town({ map = MAP, profTrainer = { cost = 500, place = here } })
+    t.eq(plain[1].detail, T.PROF_DETAIL_PLAIN_COST:format(price), "no profession named: the price still said")
+end
+
 return tests
