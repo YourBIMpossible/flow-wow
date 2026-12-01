@@ -16,7 +16,10 @@ local _, ns = ...
 --   spellStep   from N.TravelSpellStep (a "learn" step is not an icon)
 --   hearthStep  from N.HearthStep
 --   skipped     true when the player chose to walk to this step
---   action = { kind = "spell", spell, text } or { kind = "hearth", text, saves }
+--   action = { kind = "spell", spell, text, id } or { kind = "hearth", text, saves }
+--   id (B-28): the spell's id when the step has a number for it, for its
+--   picture; nil otherwise. N.HEARTH_ITEM is the hearthstone's item id,
+--   for the stone's picture (Flow b657e6e5 Modules/Nav/TravelIcon.lua).
 --   The hearthstone shows only when its saving is a known number above 0
 --   (legacy Flow's H:Saves check; review d46a60a): a "bind place unknown"
 --   step, or one on another map with no saves, is no icon.
@@ -26,11 +29,15 @@ local _, ns = ...
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 
+N.HEARTH_ITEM = 6948
+
 function N.TravelAction(spellStep, hearthStep, skipped)
     if skipped then return nil end
     if type(spellStep) == "table" and type(spellStep.spell) == "string" and not spellStep.learn
         and type(spellStep.label) == "string" then
-        return { kind = "spell", spell = spellStep.spell, text = spellStep.label }
+        local id = nil
+        if type(spellStep.spellId) == "number" then id = spellStep.spellId end
+        return { kind = "spell", spell = spellStep.spell, text = spellStep.label, id = id }
     end
     local saves = type(hearthStep) == "table" and hearthStep.saves or nil
     if type(hearthStep) == "table" and type(hearthStep.label) == "string"

@@ -29,7 +29,8 @@ end
 T["known: a step in the spell's zone from elsewhere is one cast away"] = function(t)
     local step, why = N.TravelSpellStep(N.TRAVEL_SPELLS, STEP, HERE, "DRUID", function() return true end, NAMED)
     t.eq(why, nil)
-    t.eq(step, { label = "Cast Teleport: Moonglade", text = true, spell = "Teleport: Moonglade" })
+    t.eq(step, { label = "Cast Teleport: Moonglade", text = true, spell = "Teleport: Moonglade",
+        spellId = 18960 })
 end
 
 -- Fails before: detail = "your class trainer, from level 10" and no hint.

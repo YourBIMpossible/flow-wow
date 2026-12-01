@@ -98,6 +98,28 @@ tests["travel icon: walk drops the cast for this step; said again brings it back
     t.eq(lines(c)[1], CAST)
 end
 
+-- FLOW-PARITY B-28 (Flow b657e6e5 Modules/Nav/TravelIcon.lua): the
+-- spell's own picture stands in the arrow's place while the cast is the
+-- step, and the arrow's own art is not drawn under it.
+tests["travel icon: the spell's picture takes the arrow's place; walking takes it down"] = function(t)
+    local c = boot({ known = true })
+    c.setSpellTexture(SPELL_ID, 136222)
+    c.advance(10, 40)
+    local a = c.arrows[1]
+    t.eq(a.pictureIs, 136222)
+    t.eq(a.drawn and a.drawn.body, 0, "no arrow art under the picture")
+    c.slashes[ns.id.slash](Travel.WORD)
+    c.advance(10, 40)
+    t.eq(a.pictureIs, nil, "walking: the arrow again")
+end
+
+tests["travel icon: a spell the client gives no picture for keeps the arrow"] = function(t)
+    local c = boot({ known = true })
+    local a = c.arrows[1]
+    t.eq(lines(c)[1], CAST)
+    t.eq(a.pictureIs, nil)
+end
+
 tests["travel icon: a spell still to learn is no action"] = function(t)
     local c = boot({ known = false })
     t.eq(lines(c)[1], "Wolves")
