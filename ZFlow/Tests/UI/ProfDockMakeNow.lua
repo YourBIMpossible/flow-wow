@@ -12,7 +12,7 @@ local tests = {}
 local function D() return ns.ProfDock end
 
 local NAMES = { [2] = "Test Bar", [51] = "Test Nail" }
-local BOOK = { ["Test Nail"] = { profession = "Blacksmithing", makes = 51, mats = { [2] = 1 } } }
+local BOOK = { ["Test Nail"] = { profession = "Blacksmithing", makes = 51, yield = 1, mats = { [2] = 1 } } }
 local function input()
     return { prof = "Blacksmithing", skill = 50, max = 75, book = BOOK, bags = { [2] = 3 }, bank = {},
         name = function(item) return NAMES[item] end }
@@ -93,6 +93,24 @@ tests["prof dock E-53: the done line only when the plan has nothing to make"] = 
     t.eq(D().DoneFor(D().Next({}, "no reading", nil, i), i, "Boars"), nil, "the skill not read: the reason only")
     t.eq(D().DoneFor(D().Next({ { kind = "craft", recipe = "Test Nail", count = 1 } }, nil, nil, i), i, "Boars"), nil,
         "something to make: no done line")
+end
+
+-- Twin's N1 on 2b25e110 (lead section 1118): the line counts what is made;
+-- with the recipe's yield read, crafts times yield; with it not read, "some",
+-- never a number guessed from 1.
+-- Fails before: an unread yield was taken as 1 and a number was said.
+tests["prof dock E-53 r2: a yield not read says some, never a number"] = function(t)
+    if type(D().MakeNow) ~= "function" then return t.ok(false, "no ProfDock.MakeNow") end
+    local step = { kind = "craft", recipe = "Test Nail", item = 51, count = 5 }
+    local two = input()
+    two.book = { ["Test Nail"] = { profession = "Blacksmithing", makes = 51, yield = 2, mats = { [2] = 1 } } }
+    t.eq(D().MakeNow(step, two), 6, "3 crafts of 2 each")
+    local unread = input()
+    unread.book = { ["Test Nail"] = { profession = "Blacksmithing", makes = 51, mats = { [2] = 1 } } }
+    t.eq(D().MakeNow(step, unread), "some", "the yield not read")
+    unread.bags = {}
+    t.eq(D().MakeNow(step, unread), 0, "none is none, whatever the yield")
+    t.eq(D().MakeNowLine("some"), "Your bags make some of these now")
 end
 
 return tests
