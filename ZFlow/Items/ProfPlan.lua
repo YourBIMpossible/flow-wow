@@ -1009,8 +1009,15 @@ function P.Input(client, store, prof, nodeSource)
             return call(get(ns.VendorWares, "Of"), { [item] = near }, item, pos)
         end,
         tradeVendor = function()
-            return P.TradeVendor(saved(store, "char", get(ns.ServiceSeen, "PLACES") or "learned.places.services"),
-                pos, contOf)
+            -- A2-27: this character's places and the account's of its faction.
+            local places
+            local SS = ns.ServiceSeen
+            if type(SS) == "table" and type(SS.Places) == "function" then
+                places = SS.Places(store, ask(client, "faction"))
+            else
+                places = saved(store, "char", "learned.places.services")
+            end
+            return P.TradeVendor(places, pos, contOf)
         end,
         skill = get(r, "skill"),
         max = get(r, "max"),
