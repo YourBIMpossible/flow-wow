@@ -28,7 +28,7 @@ local _, ns = ...
 -- The advisor prompt (E-48; UI/Advisor.lua: Add(id, text, priority),
 -- Remove(id)): one line for each skill book in the bags, the item's name
 -- and then the tooltip's own words (SkillBoosters.Advice), e.g.
--- "Angler's Notes: Use it now: Fishing is 70, the best moment for +5".
+-- "Angler's Notes: Use it now: at Fishing 70 every one of its +5 points counts".
 -- WORDS ONLY: the advisor's prompt has nothing to press, and nothing here
 -- uses the item. Skills, bags or the item's name not read: no line.
 -- Looked at again when the bags change and every SkillBoosters.EVERY
@@ -236,7 +236,7 @@ function SB.Declare(k)
     local refresh, clear
     k:Module({
         name = SB.NAME,
-        needs = { "client", "bus", "advisor" },
+        needs = { "client", "bus" },
         ticks = { { every = SB.EVERY, when = "outOfCombat", run = function() if refresh then refresh() end end } },
         start = function(c)
             local client = c.client
@@ -257,18 +257,27 @@ function SB.Declare(k)
             end
 
             -- E-48: the advisor prompts. Words only; the advisor's Add takes
-            -- an id, a text and a priority, nothing that acts.
-            local advisor = c.use("advisor")
-            if type(advisor) ~= "table" or type(advisor.Add) ~= "function"
-                or type(advisor.Remove) ~= "function" then return end
-            -- Today's advisor (lead section 1084): asked under pcall, as
-            -- Items/Repair.lua does, so one that raises costs nothing. All
-            -- books share one hide key (Advisor.KeyOf: items.skillBook.#).
+            -- an id, a text and a priority, nothing that acts. Twin's CH3
+            -- (lead section 1091): the advisor is looked up each time under
+            -- pcall and never needed, as Items/Repair.lua :221-232 does;
+            -- without one, or one that raises, the tooltip line still works.
+            -- All books share one hide key (Advisor.KeyOf: items.skillBook.#).
+            local function advisor()
+                if type(c.use) ~= "function" then return nil end
+                local ok, a = pcall(c.use, "advisor")
+                if ok and type(a) == "table" then return a end
+                return nil
+            end
             local function add(id, text)
-                local ok, done = pcall(advisor.Add, id, text, SB.PRIORITY)
+                local a = advisor()
+                if not a or type(a.Add) ~= "function" then return false end
+                local ok, done = pcall(a.Add, id, text, SB.PRIORITY)
                 return ok and done == true
             end
-            local function remove(id) pcall(advisor.Remove, id) end
+            local function remove(id)
+                local a = advisor()
+                if a and type(a.Remove) == "function" then pcall(a.Remove, id) end
+            end
             local shown = {}   -- prompt id -> the text now in the advisor
             local read = {}    -- item ID -> its booster, or false: no booster
             -- Keeps a settled answer, so a bag change does not read every
