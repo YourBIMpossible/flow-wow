@@ -551,8 +551,10 @@ end
 -- thing it needs, from the player's own loot record, through
 -- Nav/DropLines.lua. Without that file, or with nothing recorded, the step is
 -- as before. book: the character's learned.drops; nameOf(item key) -> the
--- item's plain name. Answers the step, or a copy with the lines added.
-function Arrow.DropWords(step, book, nameOf)
+-- item's plain name. levelOf: Arrow.DropLevels' reader, or nil (then no
+-- creature's level is said). Answers the step, or a copy with the lines
+-- added.
+function Arrow.DropWords(step, book, nameOf, levelOf)
     local DL = ns.Nav and ns.Nav.DropLines
     if type(DL) ~= "table" or type(DL.Rows) ~= "function" or type(DL.Lines) ~= "function" then return step end
     if type(step) ~= "table" or step.quest == nil or step.still ~= true or step.place ~= nil then return step end
@@ -560,7 +562,8 @@ function Arrow.DropWords(step, book, nameOf)
     -- The objective names the thing: "Stringy Wolf Meat: 0/6".
     local item = step.detail:match("^%s*(.-)%s*:%s*%d+%s*/%s*%d+%s*$")
     if item == nil or item == "" then return step end
-    local ok, lines = pcall(function() return DL.Lines(DL.Rows(book, item, nameOf)) end)
+    if type(levelOf) ~= "function" then levelOf = nil end
+    local ok, lines = pcall(function() return DL.Lines(DL.Rows(book, item, nameOf), levelOf) end)
     if not ok or type(lines) ~= "table" or #lines == 0 then return step end
     local copy = {}
     for key, v in pairs(step) do copy[key] = v end
@@ -568,6 +571,21 @@ function Arrow.DropWords(step, book, nameOf)
     for i = 1, #step.lines do copy.lines[i] = step.lines[i] end
     for i = 1, #lines do copy.lines[#copy.lines + 1] = tostring(lines[i]) end
     return copy
+end
+
+-- The creature level reader for the drop lines (parity row A2-12, option
+-- (a)): levelOf(npc id) -> min, max | nil, from the player's own Questie
+-- through Nav/MobLevel.lua. nil without that file, without Questie, or when
+-- either fails: then the lines name the creature without a level.
+function Arrow.DropLevels(client)
+    local ML = ns.Nav and ns.Nav.MobLevel
+    if type(ML) ~= "table" or type(ML.From) ~= "function" then return nil end
+    if type(client) ~= "table" or type(client.questieModule) ~= "function" then return nil end
+    local okDb, db = pcall(client.questieModule, "QuestieDB")
+    if not okDb or db == nil then return nil end
+    local ok, levelOf = pcall(ML.From, db)
+    if not ok or type(levelOf) ~= "function" then return nil end
+    return levelOf
 end
 
 -- The why step for the quest arrow, or nil when the player chose not to see
@@ -1003,7 +1021,7 @@ function Arrow.Start(k, diag, own)
                 return ns.ItemPresent.Plain(names(key))
             end
             if okBook and type(book) == "table" then
-                local worded = Arrow.DropWords(guide.quest, book, plainName)
+                local worded = Arrow.DropWords(guide.quest, book, plainName, Arrow.DropLevels(client))
                 if worded ~= guide.quest then
                     -- A copy: the guide handed in (a preview, a test's) is not changed.
                     local copy = {}
