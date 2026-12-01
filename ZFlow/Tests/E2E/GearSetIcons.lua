@@ -408,4 +408,68 @@ tests["set icons: a click on the row with the setting off is not possible"] = fu
     t.eq(c.equipCalls, 0)
 end
 
+
+-- C-40 (FLOW-PARITY, lead sections 1144 and 1146; Flow Modules/Gear/SetIcons.lua
+-- b657e6e5:142-261): the game's own equipment sets (c.equipmentSets) on the
+-- row after your own, read only. Their click equips nothing (held).
+local GAME = {
+    { id = 1, name = "Bear", icon = 132341, worn = true, items = { [15] = CLOAK, [16] = SWORD } },
+    { id = 2, name = "Cat", worn = false, items = { [1] = HELM } },
+}
+
+local function withGame(c, list)
+    c.setEquipmentSets(list)
+    c.fire("EQUIPMENT_SETS_CHANGED")
+end
+
+-- Fails before: the row shows only your own saved sets.
+tests["set icons: the game's sets come after your own, with their edge and pieces"] = function(t)
+    local c = start({ on = true, worn = WORN })
+    say(c, "set save tank")
+    withGame(c, GAME)
+    local row = rowOf(c)
+    if not row then t.ok(false, "no set icon row") return end
+    t.eq(keys(row), { "tank", "game:Bear", "game:Cat" }, "own first, then the game's in its order")
+    local bear = iconOf(row, "game:Bear")
+    t.eq(bear.edge, true, "the game says it is worn")
+    t.eq(bear.texture, 132341, "the game's own icon")
+    t.eq(bear.tip, { "Bear", ns.GearSetIcons.GAME_SET, "Frayed Cloak", "Bent Sword", ns.GearSetIcons.GAME_CLICK })
+    local cat = iconOf(row, "game:Cat")
+    t.eq(cat.edge, false)
+    t.eq(cat.texture, ns.GearSetIcons.TEXTURE, "no icon read: the default")
+end
+
+-- Fails before: with no set of your own the row stays hidden.
+tests["set icons: game sets alone show the row"] = function(t)
+    local c = start({ on = true })
+    withGame(c, GAME)
+    local row = rowOf(c)
+    if not row then t.ok(false, "no set icon row") return end
+    t.eq(row.shown(), true)
+    t.eq(keys(row), { "game:Bear", "game:Cat" })
+end
+
+-- Fails before: a game icon is pressed as a saved set ("You have no set named").
+tests["set icons: a click on a game set equips nothing and says where to do it"] = function(t)
+    local c = start({ on = true, worn = WORN, bag = { { item = LINK.helm, count = 1 } } })
+    withGame(c, GAME)
+    local from = #c.printed
+    rowOf(c).press("game:Cat")
+    t.eq(c.equipCalls, 0, "nothing equipped")
+    t.eq(tostring(c.printed[from + 1]), ns.id.title .. ": " .. ns.GearSetIcons.GAME_CLICK)
+end
+
+tests["set icons: game sets not read: only your own, and at most twelve in all"] = function(t)
+    local c = start({ on = true, worn = WORN })
+    say(c, "set save tank")
+    withGame(c, nil)
+    t.eq(keys(rowOf(c)), { "tank" }, "not read: nothing added")
+    local many = {}
+    for i = 1, 14 do many[i] = { id = i, name = "S" .. i, items = {} } end
+    withGame(c, many)
+    local got = keys(rowOf(c))
+    t.eq(#got, ns.GearSetIcons.MAX, "capped")
+    t.eq(got[1], "tank", "your own first")
+end
+
 return tests
