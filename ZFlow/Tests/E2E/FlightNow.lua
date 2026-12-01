@@ -1,7 +1,8 @@
 local _, ns = ...
 
 -- End to end (lead section 481, parity row A1-18): while on a flight the
--- arrow's words say "On a flight", and what the route advised from the
+-- arrow's words say "In the air" (lead section 989: our own words), and
+-- what the route advised from the
 -- flight point left: where that flight goes and the time it took last
 -- (Nav/FlightTimes.lua). The player picks the destination on the flight map
 -- and the add-on has no read of that pick, so the advised flight is said as
@@ -62,8 +63,8 @@ tests["flight now e2e: the advised flight is said as advice, never as Flying to"
     local got = now(addon)
     t.ok(got ~= nil, "the flight has words")
     if not got then return end
-    t.eq(got.title, "On a flight")
-    t.eq(got.sub, ADVICE .. ", ~1m 30s if that is yours")
+    t.eq(got.title, "In the air")
+    t.eq(got.sub, ADVICE .. " (about 1m 30s last time)")
     noFact(t, got)
 end
 
@@ -76,7 +77,7 @@ tests["flight now e2e: the learned time is the whole flight, not a countdown"] =
     local later = now(addon)
     t.ok(first ~= nil and later ~= nil, "the flight has words")
     if not first or not later then return end
-    t.eq(first.sub, ADVICE .. ", ~1m 30s if that is yours")
+    t.eq(first.sub, ADVICE .. " (about 1m 30s last time)")
     t.eq(later.sub, first.sub, "the same words the whole flight")
 end
 
@@ -87,7 +88,7 @@ tests["flight now e2e: an advised path never flown says no time"] = function(t)
     local got = now(addon)
     t.ok(got ~= nil, "the flight has words")
     if not got then return end
-    t.eq(got.title, "On a flight")
+    t.eq(got.title, "In the air")
     t.eq(got.sub, ADVICE)
     noFact(t, got)
 end
@@ -96,8 +97,8 @@ tests["flight now e2e: with no advised flight it is only a flight"] = function(t
     local c, addon = boot({ ["Stonegate>Rivermouth"] = 90 })
     c.setOnTaxi(true); c.advance(10, 10)
     local got = now(addon)
-    t.eq(got and got.title, "On a flight")
-    t.eq(got and got.sub, "landing time not known yet")
+    t.eq(got and got.title, "In the air")
+    t.eq(got and got.sub, "no time known for this flight yet")
 end
 
 tests["flight now e2e: a flight advised from another point is not said"] = function(t)
@@ -106,8 +107,8 @@ tests["flight now e2e: a flight advised from another point is not said"] = funct
     if flights then flights.Last = function() return { from = "Rivermouth", to = "Stonegate" } end end
     c.setOnTaxi(true); c.advance(10, 10)
     local got = now(addon)
-    t.eq(got and got.title, "On a flight")
-    t.eq(got and got.sub, "landing time not known yet")
+    t.eq(got and got.title, "In the air")
+    t.eq(got and got.sub, "no time known for this flight yet")
 end
 
 tests["flight now e2e: on the ground, and after landing, there are no flight words"] = function(t)
@@ -122,11 +123,11 @@ end
 tests["flight now e2e: the next step is said after the advice"] = function(t)
     local FN = ns.Nav.FlightNow
     local title, sub = FN.Words("Rivermouth", 50, "Wolf Pelts")
-    t.eq(title, "On a flight")
-    t.eq(sub, ADVICE .. ", ~50s if that is yours, then: Wolf Pelts")
+    t.eq(title, "In the air")
+    t.eq(sub, ADVICE .. " (about 50s last time). Next: Wolf Pelts")
     title, sub = FN.Words(nil, nil, "Wolf Pelts")
-    t.eq(title, "On a flight")
-    t.eq(sub, "landing time not known yet, then: Wolf Pelts")
+    t.eq(title, "In the air")
+    t.eq(sub, "no time known for this flight yet. Next: Wolf Pelts")
 end
 
 tests["flight now e2e: no words can say Flying to a place"] = function(t)
@@ -139,12 +140,12 @@ tests["flight now e2e: no words can say Flying to a place"] = function(t)
     }
     for i = 1, #cases do
         local title, sub = FN.Words(cases[i][1], cases[i][2], cases[i][3])
-        t.eq(title, "On a flight", "case " .. i)
+        t.eq(title, "In the air", "case " .. i)
         t.ok(type(sub) == "string" and sub:find("Flying to", 1, true) == nil, "case " .. i)
     end
     -- A time with no advised flight is a time for nothing: not said.
     local _, bare = FN.Words(nil, 50, nil)
-    t.eq(bare, "landing time not known yet")
+    t.eq(bare, "no time known for this flight yet")
 end
 
 tests["flight now e2e: the learned time of a path, or nil"] = function(t)
