@@ -34,8 +34,8 @@ local _, ns = ...
 --     how: "all" every row; "none" no row; "suggest" the rows the
 --     suggestion would change (now differs or is not known); "default" the
 --     rows whose game default is the suggested value, a row whose default
---     is not known kept as it was and listed in unknown; "reset" the rows
---     that already match (a press then changes nothing). Anything else:
+--     is not known kept as it was and listed in unknown; "reset" none (as
+--     set now: a press then writes nothing, Lazy's N1). Anything else:
 --     was, as it was. Pure.
 --   GameSuggest.Apply(list, client, chosen): with chosen, only the rows
 --     ticked there (chosen[name] == true) are written; without, every row.
@@ -104,7 +104,7 @@ function G.Pick(rows, how, was)
             elseif how == "suggest" then
                 chosen[r.name] = r.matches ~= true
             elseif how == "reset" then
-                chosen[r.name] = r.matches == true
+                chosen[r.name] = false
             elseif how == "default" then
                 if type(r.default) == "string" then
                     chosen[r.name] = r.default == r.value

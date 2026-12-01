@@ -317,6 +317,7 @@ function O.Declare(k)
     act = function(key, value)
         -- F-12: a tick on a suggested game setting is the section's own
         -- choice for this window, not a setting: kept there, nothing saved.
+        -- Taken before the combat check on purpose: a tick writes nothing.
         if type(key) == "string" and key:sub(1, #"gameSuggest.tick.") == "gameSuggest.tick." then
             local S = ns.GameSuggestSection
             if type(S) ~= "table" or type(S.Tick) ~= "function" then return false end
