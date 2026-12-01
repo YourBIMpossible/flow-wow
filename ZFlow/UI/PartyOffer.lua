@@ -35,9 +35,13 @@ PO.HEIGHT = 110
 
 function PO.Declare(k)
     local api = {}
-    local ctx, handle
+    local ctx = nil
+    local handle = nil
 
-    local function client() return ctx and ctx.client or nil end
+    local function client()
+        if ctx then return ctx.client end
+        return nil
+    end
 
     local function problems(where, why)
         if k.problems then k.problems:add(PO.NAME, where, tostring(why)) end
