@@ -335,28 +335,31 @@ end
 tests["route list needs: an escort objective tags escort and says the giver may be away"] = function(t)
     local tags, note = TL().Needs({ triggerEnd = { "Escort Perith Stormhoof out of Palemane Rock" } }, nil, "Perith Stormhoof")
     t.eq(tags, { "escort" })
-    t.eq(note, "Escort quest: if another player is escorting Perith Stormhoof, they're away for a few minutes. "
-        .. "Wait by their spot, or come back later.", "Flow Q.EscortNote's words")
+    t.eq(note, "Escort quest: Perith Stormhoof may be out on an escort with someone else and gone for a few minutes. "
+        .. "Wait where they stand, or come back soon.", "our own words")
     local _, noGiver = TL().Needs({ triggerEnd = { "Escort the caravan" } })
-    t.ok(noGiver and noGiver:find("escorting the giver,", 1, true), "no giver known: 'the giver'")
+    t.ok(noGiver and noGiver:find("quest: the giver may be out", 1, true), "no giver known: the giver")
 end
 
 tests["route list needs: the per-quest table gives where and a note"] = function(t)
-    local tags, note = TL().Needs({}, 98430)
-    t.eq(tags, { "deep in Palemane Rock" })
-    t.eq(note, "Perith Stormhoof is at the back of Palemane Rock, a gnoll cave: expect to fight your way in.")
-    local both, notes = TL().Needs({ triggerEnd = { "Escort Perith Stormhoof out of Palemane Rock" } }, 98430,
-        "Perith Stormhoof")
-    t.eq(both, { "escort", "deep in Palemane Rock" }, "as Flow: escort, then where")
-    t.eq(notes:sub(1, #"Perith Stormhoof is at the back"), "Perith Stormhoof is at the back",
-        "the table's note first, then the escort note")
+    -- The shipped table has no sourced row; a test row shows the shape.
+    local rows = TL().QUEST_NEEDS
+    rows[1] = { where = "in the test cave", note = "A test note." }
+    local tags, note = TL().Needs({}, 1)
+    local both, notes = TL().Needs({ triggerEnd = { "Escort the caravan" } }, 1, "Test Giver")
+    rows[1] = nil
+    t.eq(tags, { "in the test cave" })
+    t.eq(note, "A test note.")
+    t.eq(both, { "escort", "in the test cave" }, "escort, then where")
+    t.eq(notes:sub(1, #"A test note."), "A test note.", "the table's note first, then the escort note")
     t.ok(notes:find("Escort quest:", 1, true))
+    t.eq(TL().QUEST_NEEDS[98430], nil, "no unsourced row ships")
 end
 
 -- End to end through the real window: Questie's QuestieDB answers the
--- quest's fields and its giver's name; the open list shows the tags on
--- the row and the notes in its line under it.
-tests["route list needs: the open window shows the escort and table notes from Questie"] = function(t)
+-- quest's fields and its giver's name; the open list shows the escort tag
+-- on the row and the escort note in its line under it.
+tests["route list needs: the open window shows the escort note from Questie"] = function(t)
     local h = start({ view = { kind = "quests", stops = {
         { quest = 98430, kind = "pickup", label = "The Longwalkers", detail = "Pick up from Perith Stormhoof",
           place = { map = 1, x = 0.5, y = 0.6 } } } } })
@@ -378,10 +381,8 @@ tests["route list needs: the open window shows the escort and table notes from Q
     for _, p in ipairs(window(h).parts or {}) do
         if p.key == "current" then line = p end
     end
-    t.eq(line and line.text, "1. The Longwalkers (escort, deep in Palemane Rock)")
-    t.ok(line and line.sub and line.sub:find("Perith Stormhoof is at the back of Palemane Rock", 1, true),
-        "the table's note")
-    t.ok(line and line.sub and line.sub:find("if another player is escorting Perith Stormhoof", 1, true),
+    t.eq(line and line.text, "1. The Longwalkers (escort)")
+    t.ok(line and line.sub and line.sub:find("Escort quest: Perith Stormhoof may be out", 1, true),
         "the escort note names the giver")
 end
 

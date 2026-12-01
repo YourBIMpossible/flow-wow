@@ -51,21 +51,15 @@ TL.FOR_QUEST = "For the quest %s"
 TL.ESCORT = "escort"
 TL.GROUP = "group of %d"
 TL.TAGS = "%s (%s)"
--- Flow Q.EscortNote's words (Modules/Quests/QuestNeeds.lua): an escort
--- giver may be away walking another player out.
-TL.ESCORT_NOTE = "Escort quest: if another player is escorting %s, they're away for a few minutes. "
-    .. "Wait by their spot, or come back later."
+-- An escort giver may be away, walking another player out.
+TL.ESCORT_NOTE = "Escort quest: %s may be out on an escort with someone else and gone for a few minutes. "
+    .. "Wait where they stand, or come back soon."
 TL.THE_GIVER = "the giver"
--- Flow's per-quest needs (ns:Register("questNeed", id, ...)): where the
--- giver is when it is a trek, shown after the step's name, and a note
--- that leads its line. Flow's tool / item holds are not carried here.
-TL.QUEST_NEEDS = {
-    -- The Longwalkers (Mulgore): an escort from the back of the gnoll cave.
-    [98430] = {
-        where = "deep in Palemane Rock",
-        note = "Perith Stormhoof is at the back of Palemane Rock, a gnoll cave: expect to fight your way in.",
-    },
-}
+-- Per-quest needs: where the giver is when it is a trek, shown after the
+-- step's name, and a note that leads its line. Each row must cite a source
+-- that is not Flow's author note (Questie data, the game API or cited
+-- research) in a comment beside it. No row has one yet, so it is empty.
+TL.QUEST_NEEDS = {}
 -- The held and left-off steps' part headings, the same in both windows.
 TL.WAITING_HEAD = "Waiting"
 TL.LEFT_HEAD = "Not on the route"
