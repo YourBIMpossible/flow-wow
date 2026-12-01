@@ -126,6 +126,32 @@ function SK.Remember(list, row, max)
     while #list > max do table.remove(list, 1) end
 end
 
+-- C-58 (Flow Modules/NewSpell.lua:545-553, NS.DirectKeys): the keys that
+-- cast a spell straight away, not from a bar. names: a list of spell
+-- names; keyFor(action) -> { key, ... } or nil, asked with the game's
+-- binding name "SPELL <name>". Returns the rows { key, name } sorted by
+-- key (then name), and how many reads answered nil (not known: never
+-- taken as no key).
+function SK.DirectKeys(names, keyFor)
+    local out, unread = {}, 0
+    if type(names) ~= "table" or type(keyFor) ~= "function" then return out, unread end
+    for _, name in ipairs(names) do
+        local keys = keyFor("SPELL " .. tostring(name))
+        if type(keys) == "table" then
+            for _, key in ipairs(keys) do
+                if type(key) == "string" and key ~= "" then out[#out + 1] = { key = key, name = name } end
+            end
+        else
+            unread = unread + 1
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.key ~= b.key then return a.key < b.key end
+        return a.name < b.name
+    end)
+    return out, unread
+end
+
 -- The module -------------------------------------------------------------
 
 local function ask(client, name, ...)
@@ -158,6 +184,32 @@ function SK.Declare(k, diag)
             choices = state.choices,
             noAttack = state.noAttack,
         }
+    end
+
+    -- C-58: the keys word's first lines (Rotation/KeyFrame.lua calls it,
+    -- then says what the rotation button holds). Reads only.
+    function api.directKeys()
+        if not client then return end
+        local book = ask(client, "spellbookIcons")
+        if type(book) ~= "table" then
+            say("the game did not list your spells.")
+            return
+        end
+        local names = {}
+        for _, row in ipairs(book) do
+            if type(row) == "table" and type(row.name) == "string" then names[#names + 1] = row.name end
+        end
+        local rows, unread = SK.DirectKeys(names, function(action) return ask(client, "bindingKeys", action) end)
+        if #rows == 0 and unread > 0 then
+            say("the game did not say which keys are bound.")
+            return
+        end
+        if #rows == 0 then
+            say("no key casts a spell directly: they all go through your bars.")
+            return
+        end
+        say("keys that cast a spell directly (not from a bar):")
+        for _, row in ipairs(rows) do client.print("  " .. row.key .. ": " .. row.name) end
     end
 
     -- Your class's rotation spells, a to z.

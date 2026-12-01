@@ -140,7 +140,7 @@ H.PAGES = {
           { word = "threat", text = "Your threat on enemy nameplates: on or off" },
           { word = "questmarks", text = "Quest marks on enemy nameplates: on or off" },
           { word = "combo", text = "Combo points on your target's nameplate: on or off" },
-          { word = "keys", text = "Show what your rotation button holds" },
+          { word = "keys", text = "Show the keys that cast a spell directly and what your rotation button holds" },
       } },
     { id = "chat", title = "Chat and sound",
       about = {

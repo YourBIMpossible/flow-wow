@@ -465,4 +465,34 @@ tests["spells list: the choices are kept in the add-on's saved settings through 
     t.eq(onKey(c2)["Judgement"], nil, "obeyed after the reload")
 end
 
+-- C-58: the keys word, through the slash, as Flow's /flow keys
+-- (Modules/NewSpell.lua:545-553): the keys that cast a spell directly come
+-- first, then what the rotation button holds (Rotation/KeyFrame.lua, the
+-- same word). Known spells from the spellbook read; keys from the binding
+-- read. Nothing is bound or changed by it.
+local function opens(t, text, want, msg)
+    t.eq(text:sub(1, #want), want, msg)
+    t.ok(text:find("your rotation button", 1, true) ~= nil, "the rotation button lines follow")
+end
+
+tests["keys word: none bound says so; bound keys listed by key; an unread binding is said"] = function(t)
+    local c = start()
+    c.setSpellbook({ { name = "Judgement", icon = 1 }, { name = "Exorcism", icon = 2 }, { name = "Holy Light", icon = 3 } })
+    c.setBindings({})
+    opens(t, slash(c, "keys"), "Z-Flow: no key casts a spell directly: they all go through your bars.\n", "none bound")
+    c.setBindings({ { "F", "SPELL Judgement" }, { "CTRL-2", "SPELL Exorcism" }, { "G", "ACTIONBUTTON1" } })
+    opens(t, slash(c, "keys"), table.concat({
+        "Z-Flow: keys that cast a spell directly (not from a bar):",
+        "  CTRL-2: Exorcism",
+        "  F: Judgement",
+        "",
+    }, "\n"), "sorted by key; a bar button's key is not a spell's")
+    c.setBindingReads(false)
+    opens(t, slash(c, "keys"), "Z-Flow: the game did not say which keys are bound.\n", "binding read nil")
+    c.setBindingReads(true)
+    c.setSpellbook(nil)
+    opens(t, slash(c, "keys"), "Z-Flow: the game did not list your spells.\n", "spellbook read nil")
+    nothingWritten(t, c)
+end
+
 return tests

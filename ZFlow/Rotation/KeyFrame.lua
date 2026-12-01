@@ -86,7 +86,7 @@ K.SETTING = "rotation.keyFrame"
 K.WORD = "keys"
 K.TEMPLATE = "SecureActionButtonTemplate"
 K.LABEL = "Keep the rotation on one button"
-K.HELP = "show what your rotation button holds; keys apply tries again what could not be set"
+K.HELP = "the keys that cast a spell directly, then what your rotation button holds; keys apply tries again what could not be set"
 K.SLOT_ORDER = { "key", "ctrl", "shift", "alt", "more" }
 -- SE6-1: the diag timing mark for a fight that started with the lock on.
 K.FIGHT_START_WAITED = "KEYS_FIGHT_START_WAITED"
@@ -493,6 +493,10 @@ function K.Declare(k, diag)
     end
 
     local function run(rest)
+        -- C-58: Flow's keys word first listed the keys that cast a spell
+        -- directly (Rotation/SpellKeys.lua says them).
+        local sk = ns.spellKeys
+        if type(sk) == "table" and type(sk.directKeys) == "function" then sk.directKeys() end
         if k.settings:get(K.SETTING) ~= true and not kf then
             say(K.Lines(nil)[1])
             return
