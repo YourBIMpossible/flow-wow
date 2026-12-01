@@ -84,8 +84,8 @@ tests["focus e2e: adding a quest says its line; a quest already in a line adds n
     if not focus then return end
     c.printed = {}
     t.eq(focus.Add(801), "Lone Errand")
-    t.eq(said(c), { "Custom route: Lone Errand added. Routes now take only your custom lines' quests,"
-        .. " and your usual route when none can be done here." })
+    t.eq(said(c), { "Custom route: Lone Errand added. Your route now follows your custom lines only,"
+        .. " and your usual route when none of them can be done here." })
     t.eq(focus.Add(801), nil)
     t.eq(focus.Add("not a quest"), nil, "no quest number adds nothing")
 end
@@ -172,7 +172,7 @@ tests["focus e2e: with the route following the custom route, the lines say so"] 
     c.advance(3, 6)
     local got = said(c)
     t.eq(#got, 3, "added, done, and finished")
-    t.ok(tostring(got[1]):find("Routes now take only your custom lines", 1, true) ~= nil, "adding says the route follows")
+    t.ok(tostring(got[1]):find("Your route now follows your custom lines only", 1, true) ~= nil, "adding says the route follows")
     t.eq(got[3], "Your custom route list is empty; the route is your usual one again.")
     t.ok(ns.Nav.Focus.HELP:find("routes take only these quest lines", 1, true) ~= nil, "the help says the route follows")
     t.eq(ns.Nav.Focus.HELP:find("does not follow", 1, true), nil, "no line says it does not")

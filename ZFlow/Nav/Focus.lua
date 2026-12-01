@@ -54,7 +54,7 @@ F.MAX_BACK = 12              -- Flow: F.MAX_BACK
 F.MAX_AFTER = 20             -- Flow: F.MAX_AFTER
 F.EVERY = 2                  -- seconds between looks for done lines (Flow's ticker)
 
-F.ADDED = "Custom route: %s added. Routes now take only your custom lines' quests, and your usual route when none can be done here."
+F.ADDED = "Custom route: %s added. Your route now follows your custom lines only, and your usual route when none of them can be done here."
 F.DONE = "Custom route: every quest of %s is handed in, so it leaves your list."
 F.FINISHED = "Your custom route list is empty; the route is your usual one again."
 F.HEADER = "custom route lines: %d"
