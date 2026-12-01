@@ -32,14 +32,18 @@ local function pointStep()
     return { kind = "quests", stops = { { label = "Boar", place = p, area = { p } } } }
 end
 
--- A kernel with the arrow and the trip route; route() gives the current step.
-local function kernel(route, settings)
+-- A kernel with the arrow and the trip route; route() gives the current
+-- step. uses, when given, replaces or adds modules (false removes one).
+local function kernel(route, settings, uses)
     local k = { uses = {}, calls = 0 }
     function k.Setting() end
     function k.Module(_, m) k.module = m end
     function k.use(name) return k.uses[name] end
     k.uses.arrow = { Heading = function() return { map = MAP, x = 0.52, y = 0.5 } end }
     k.uses.tripRoute = { Current = function() k.calls = k.calls + 1; return route() end }
+    for name, m in pairs(uses or {}) do
+        if m == false then k.uses[name] = nil else k.uses[name] = m end
+    end
     local api = Pin.Declare(k)
     local c = client()
     local s = { values = settings or {} }
@@ -50,11 +54,20 @@ local function kernel(route, settings)
     return api, s, c, k
 end
 
+local function dumpArea(a)
+    local out = {}
+    for i, p in ipairs(type(a) == "table" and (a.points or a) or {}) do
+        if type(p) == "table" then out[i] = tostring(p[1] or p.x) .. "," .. tostring(p[2] or p.y) end
+    end
+    return table.concat(out, ";")
+end
+
 local function strip(c) return (c.minimapStrips or {})[1] end
 
 tests["minimap pin area: a step with an area draws the strip"] = function(t)
-    local api, _, c = kernel(areaStep)
+    local api, _, c, k = kernel(areaStep)
     local r = api.update()
+    t.eq(k.calls, 1, "the route step was read")
     t.eq(type(r.area), "table", "the report has the area")
     local h = strip(c)
     t.ok(h ~= nil and h.shown == true, "the strip is shown")
@@ -95,6 +108,60 @@ tests["minimap pin area: the same area standing still is not drawn again"] = fun
     t.ok(h ~= nil, "a strip was made")
     if not h then return end
     t.eq(h.draws, 1, "drawn once while nothing changed")
+end
+
+-- Twin N2: the objective's area (Nav/MobHopStep.lua) wins over the route
+-- step's; the route is not read at all while it is there.
+tests["minimap pin area: the objective's area beats the route step's"] = function(t)
+    local mine = {
+        { map = MAP, x = 0.53, y = 0.50 },
+        { map = MAP, x = 0.53, y = 0.51 },
+    }
+    local hop = { Area = function() return mine end }
+    local api, _, _, k = kernel(areaStep, nil, { mobHopStep = hop })
+    local r = api.update()
+    t.eq(type(r.area), "table", "an area is reported")
+    if type(r.area) ~= "table" then return end
+    local base = api.update().area
+    local route = kernel(areaStep)
+    t.ok(base ~= nil, "drawn")
+    t.ok(dumpArea(r.area) ~= dumpArea(route.update().area), "not the route step's area")
+    t.eq(k.calls, 0, "the route step was not read")
+end
+
+-- Twin N2: the same points hand back the same list; changed points a new one.
+tests["minimap pin area: the cached list is the same table while unchanged"] = function(t)
+    local cache = {}
+    local step = areaStep()
+    local a = Pin.AreaOf(cache, step)
+    t.eq(type(a), "table", "a list")
+    t.eq(Pin.AreaOf(cache, areaStep()), a, "same points: the same table")
+    local moved = areaStep()
+    moved.stops[1].area[1] = { map = MAP, x = 0.40, y = 0.40 }
+    moved.stops[1].place = moved.stops[1].area[1]
+    local b = Pin.AreaOf(cache, moved)
+    t.ok(b ~= nil and b ~= a, "moved points: a new table")
+end
+
+-- Twin N2: with no trip route, or one that throws, the pin still shows
+-- and no area is drawn.
+tests["minimap pin area: no trip route draws no strip"] = function(t)
+    local api, _, c = kernel(areaStep, nil, { tripRoute = false })
+    local r = api.update()
+    t.eq(r.shown, true, "the pin still shows")
+    t.eq(r.area, nil, "no area")
+    local h = strip(c)
+    t.ok(h == nil or h.shown == false, "no strip on show")
+end
+
+tests["minimap pin area: a trip route that throws draws no strip"] = function(t)
+    local bad = { Current = function() error("boom") end }
+    local api, _, c = kernel(areaStep, nil, { tripRoute = bad })
+    local r = api.update()
+    t.eq(r.shown, true, "the pin still shows")
+    t.eq(r.area, nil, "no area")
+    local h = strip(c)
+    t.ok(h == nil or h.shown == false, "no strip on show")
 end
 
 return tests
