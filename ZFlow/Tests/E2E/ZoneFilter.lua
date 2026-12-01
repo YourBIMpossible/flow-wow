@@ -32,10 +32,7 @@ tests["zone filter: off, a zone not picked is left out; a stop with no zone stay
     local ordered, summary, left = ZF.Order(STOPS, { [1] = true }, false, zoneOf)
     t.eq(labels(ordered), "a,c,e")
     t.eq(left, 2)
-    local names = { "The Barrens", "Stonetalon Mountains", "Ashenvale" }
-    local function nameOf(z) return names[z] end
-    t.eq(ZF.Line(summary[1], nameOf), "The Barrens: 2 steps")
-    t.eq(ZF.Line(summary[2], nameOf), "Stonetalon Mountains: 1 step - LEFT OUT")
+    t.eq(summary[2].off, true, "zone 2 is left out")
 end
 
 tests["zone filter: on, the picked zones come first and the others after"] = function(t)
@@ -45,7 +42,12 @@ tests["zone filter: on, the picked zones come first and the others after"] = fun
     t.eq(left, 0)
     local later
     for _, z in ipairs(summary) do if z.zone == 2 then later = z end end
-    t.eq(ZF.Line(later, function() return "Ashenvale" end), "Ashenvale: 1 step - after your zones")
+    t.eq(later.later, true, "zone 2 comes after")
+end
+
+-- CH-2 (Zen review of A1-27 r1): no line maker with no caller.
+tests["zone filter: no zone line maker is kept without a caller"] = function(t)
+    t.eq(ns.Nav.ZoneFilter.Line, nil)
 end
 
 tests["zone filter: an empty pick table is not picked yet: every zone is yours"] = function(t)
@@ -63,9 +65,14 @@ local A_TEXT, B_TEXT = "Alpha Trouble", "Bravo Trouble"
 local QA = { id = 101, title = A_TEXT, objectives = { { text = "Alpha boars slain: 0/8" } } }
 local QB = { id = 102, title = B_TEXT, objectives = { { text = "Bravo wolves slain: 0/8" } } }
 
-local function boot(log)
+-- opts.questie false: Questie not loaded yet; opts.learned: the account's
+-- learned quest spots (Nav/QuestSpots.lua QS.PATH).
+local function boot(log, opts)
+    opts = opts or {}
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, { layout = { arrowIntroSeen = true, wayTips = 2 } })
+    local account = { layout = { arrowIntroSeen = true, wayTips = 2 } }
+    if opts.learned then account.learned = { places = { questSpots = opts.learned } } end
+    c.setSaved(ns.id.accountDB, account)
     c.setSaved(ns.id.charDB, {})
     c.setScreen(1024, 768)
     c.setZone(1, B); c.setFacing(0); c.setFaction("Horde")
@@ -83,8 +90,10 @@ local function boot(log)
         if id == 9002 then return { name = "Bravo Wolf", spawns = { [13] = { { 60, 50 } } } } end
         return nil
     end
-    c.setQuestieModule("QuestieDB", db)
-    c.setQuestieModule("ZoneDB", { GetUiMapIdByAreaId = function(_, area) return ({ [12] = A, [13] = B })[area] end })
+    if opts.questie ~= false then
+        c.setQuestieModule("QuestieDB", db)
+        c.setQuestieModule("ZoneDB", { GetUiMapIdByAreaId = function(_, area) return ({ [12] = A, [13] = B })[area] end })
+    end
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
@@ -160,6 +169,8 @@ tests["zone filter: the zones-first row is an account switch, off by default"] =
     t.eq(found.type, want.type)
     t.eq(found.default, want.default)
     t.eq(found.group, want.group)
+    t.eq(found.label, "Picked zones lead the quest arrow", "our own words (lead section 757)")
+    t.ok(tostring(found.help):find("Flow", 1, true) == nil, "no Flow in the help")
 end
 
 tests["zone filter e2e: the route zones words set the setting and say so"] = function(t)
@@ -167,12 +178,87 @@ tests["zone filter e2e: the route zones words set the setting and say so"] = fun
     t.eq(addon.settings:get("nav.zonesFirst"), false, "off by default, as Flow")
     slash(c, "route zones first on")
     t.eq(addon.settings:get("nav.zonesFirst"), true)
-    t.ok(tostring(c.printed[#c.printed]):find("Finish the selected zones first: on.", 1, true) ~= nil)
+    t.ok(tostring(c.printed[#c.printed]):find("Picked zones lead: on.", 1, true) ~= nil)
     slash(c, "route zones first off")
     t.eq(addon.settings:get("nav.zonesFirst"), false)
-    t.ok(tostring(c.printed[#c.printed]):find("Finish the selected zones first: off.", 1, true) ~= nil)
+    t.ok(tostring(c.printed[#c.printed]):find("Picked zones lead: off.", 1, true) ~= nil)
     slash(c, "route zones")
     t.ok(tostring(c.printed[#c.printed]):find("Your selected zones: Alpha Vale, Bravo Hills.", 1, true) ~= nil)
+end
+
+-- CH-4 (d): the words in mixed case.
+tests["zone filter e2e: the route zones words in mixed case"] = function(t)
+    local c, addon = boot({ QA, QB })
+    slash(c, "Route Zones First ON")
+    t.eq(addon.settings:get("nav.zonesFirst"), true)
+    slash(c, "ROUTE zones FIRST Off")
+    t.eq(addon.settings:get("nav.zonesFirst"), false)
+end
+
+-- CH-3: the first zones are seeded only from Questie's own places. With
+-- Questie not loaded yet and a learned spot for quest 101 in zone A, the
+-- places are the learned ones alone: no seed (else zone B's quest 102,
+-- known to Questie only, would be left out for good).
+tests["zone filter e2e: no seed while Questie is not ready, only learned spots"] = function(t)
+    local learned = { [101] = { [1] = { { map = A, x = 0.4, y = 0.5, n = 1 } } } }
+    local _, early = boot({ QA, QB }, { questie = false, learned = learned })
+    t.eq(early.use("zoneFilter").Selected(), nil, "not seeded from the learned spots alone")
+    local _, ready = boot({ QA, QB }, { learned = learned })
+    t.eq(ready.use("zoneFilter").Selected(), { [A] = true, [B] = true }, "Questie ready: A and B (here)")
+end
+
+-- CH-4 (a): the planned quest route (Nav/TripRoute.lua api.Plan) reads
+-- the picks. Every quest named in a plan, on it or left off it.
+local function planned(addon)
+    local r = addon.use("tripRoute").Plan()
+    local out = {}
+    if type(r) ~= "table" then return out end
+    for _, s in ipairs(type(r.stops) == "table" and r.stops or {}) do
+        if s.quest ~= nil then out[s.quest] = true end
+    end
+    for _, l in ipairs(type(r.left) == "table" and r.left or {}) do
+        if l.quest ~= nil then out[l.quest] = true end
+    end
+    return out
+end
+
+tests["zone filter e2e: the route plan leaves a zone not picked out, first off"] = function(t)
+    local c, addon = boot({ QA, QB })
+    t.ok(planned(addon)[102] == true, "nothing picked by hand: B's quest is planned")
+    pickA(c, addon, false)
+    t.ok(planned(addon)[102] == nil, "A picked, first off: B's quest is not planned")
+    c.setQuestLog({ QB }); c.fire("QUEST_LOG_UPDATE"); c.advance(5, 20)
+    t.ok(planned(addon)[102] == nil, "A done: B stays out")
+end
+
+tests["zone filter e2e: the route plan takes zone B once zone A has none left, first on"] = function(t)
+    local c, addon = boot({ QA, QB })
+    pickA(c, addon, true)
+    t.ok(planned(addon)[102] == nil, "A has a quest: B waits")
+    c.setQuestLog({ QB }); c.fire("QUEST_LOG_UPDATE"); c.advance(5, 20)
+    t.ok(planned(addon)[102] == true, "A done: B is planned")
+end
+
+-- CH-4 (b) and (c): a pick plans the route again at once; a route planned
+-- by itself with nothing left to plan goes.
+tests["zone filter e2e: a pick drops the route planned by itself when nothing is left to plan"] = function(t)
+    local _, addon = boot({ QA, QB })
+    local trip = addon.use("tripRoute")
+    t.ok(trip.View() ~= nil, "a route planned by itself, B's quest on it")
+    local mod = addon.use("zoneFilter")
+    mod.SetZoneOn(B, false); mod.SetZoneOn(A, false); mod.SetZoneOn(1999, true)
+    t.eq(trip.View(), nil, "no picked zone has a quest: the route goes, with no tick between")
+end
+
+tests["zone filter e2e: a pick and the first word redraw the arrow at once"] = function(t)
+    local c, addon = boot({ QA, QB })
+    t.ok(shows(c, B_TEXT), "every zone: B, the nearer")
+    local mod = addon.use("zoneFilter")
+    mod.SetZoneOn(B, false); mod.SetZoneOn(A, true)
+    t.ok(shows(c, A_TEXT) and not shows(c, B_TEXT), "A picked: redrawn with no tick")
+    mod.SetZoneOn(A, false); mod.SetZoneOn(1999, true)
+    slash(c, "route zones first on")
+    t.ok(shows(c, B_TEXT), "first on: the others come after, redrawn with no tick")
 end
 
 return tests
