@@ -48,7 +48,7 @@ N.Focus = F
 
 F.NAME = "focus"
 F.WORD = "focus"
-F.HELP = "your custom route: routes take only these quest lines' quests (your usual route when none can be done here); focus clear returns to your usual route"
+F.HELP = "your custom route: routes take only these quest lines' quests (your usual route when none can be done here); focus clear returns to your usual route; focus remove <n> takes line n off"
 F.PATH = "state.nav.focus"
 F.MAX_BACK = 12              -- Flow: F.MAX_BACK
 F.MAX_AFTER = 20             -- Flow: F.MAX_AFTER
@@ -63,6 +63,12 @@ F.ENDS = " (ends before %s)"
 F.BLOCKED = "     blocked: needs quest(s) %s first, which the quest data doesn't have (not routed)"
 F.CLEAR_HINT = "  %s focus clear"
 F.CLEARED = "custom route cleared"
+-- A1-45 (lead section 1059; Flow Modules/Nav/Focus.lua b657e6e5:345-350
+-- F.RemoveLine): "focus remove <n>" takes line n, as the focus word numbers
+-- them, off the list. Our own words.
+F.REMOVED = "Custom route: %s is off your list."
+F.NO_LINE = "There is no custom line %s; %s focus lists them."
+F.REMOVE_USAGE = "Say %s focus remove <number>; %s focus lists the lines."
 F.UNNAMED = "a quest line"
 F.NUMBERED = "quest %s"
 
@@ -410,10 +416,28 @@ function F.Declare(k, diag)
     end
 
     if diag and type(diag.commands) == "table" then
+        local function slashOf()
+            local id = k.id or ns.id
+            if type(id) == "table" then return tostring(id.slash) end
+            return ""
+        end
         diag.commands[F.WORD] = function(rest)
-            local first = tostring(rest or ""):lower():match("^%s*(%S*)")
+            local first, arg = tostring(rest or ""):lower():match("^%s*(%S*)%s*(%S*)")
             if first == "clear" then
                 if not api.Clear() then tell(F.CLEARED) end
+                return
+            end
+            -- A1-45: one line off, by its number in the list.
+            if first == "remove" then
+                if arg == nil or arg == "" then return tell(F.REMOVE_USAGE:format(slashOf(), slashOf())) end
+                local mine = saved()
+                local n = tonumber(arg)
+                if not mine or not n or mine[n] == nil then return tell(F.NO_LINE:format(arg, slashOf())) end
+                local title = titleOf(mine[n])
+                table.remove(mine, n)
+                tell(F.REMOVED:format(tostring(title)))
+                if #mine == 0 then tell(F.FINISHED) end
+                replan()
                 return
             end
             for _, line in ipairs(api.Lines()) do tell(line) end

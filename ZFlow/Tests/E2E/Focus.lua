@@ -204,7 +204,9 @@ tests["focus e2e A1-45: focus remove <n> takes that line off and says so"] = fun
     t.eq(focus.Quests()[801], nil, "the second line is gone")
     t.eq(focus.Quests()[702], true, "the first stays")
     local kept = addon.store:get("char", F.PATH)
-    t.eq(type(kept) == "table" and #kept, 1, "saved: one line")
+    local n = 0
+    if type(kept) == "table" then n = #kept end
+    t.eq(n, 1, "saved: one line")
     t.eq(said(c, "focus remove 1"), { F.REMOVED:format("Last Steps"), F.FINISHED }, "the last one: the list is empty")
     t.eq(focus.Active(), false)
 end
