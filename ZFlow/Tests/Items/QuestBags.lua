@@ -296,12 +296,13 @@ tests["quest bags: slots a hand-in frees are its items' read stacks"] = function
 end
 
 tests["quest bags: the frees line is ours, and none without a count"] = function(t)
-    t.eq(Q.FREES, "Handing it in frees %d bag %s.")
-    t.eq(Q.FreesLine(1), "Handing it in frees 1 bag slot.")
-    t.eq(Q.FreesLine(2), "Handing it in frees 2 bag slots.")
+    t.eq(Q.FREES, "Turn it in for %d bag %s back.")
+    t.eq(Q.FreesLine(1), "Turn it in for 1 bag slot back.")
+    t.eq(Q.FreesLine(2), "Turn it in for 2 bag slots back.")
     t.eq(Q.FreesLine(0), nil)
     t.eq(Q.FreesLine(nil), nil)
     t.eq(Q.FreesLine(0 / 0), nil)
+    t.ok(not Q.FREES:find("Handing it in", 1, true), "not Flow's sentence (QuestBags.lua:244)")
 end
 
 return tests
