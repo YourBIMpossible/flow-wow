@@ -74,7 +74,8 @@ end
 function SB.Parse(lines)
     if type(lines) ~= "table" then return nil end
     for _, l in ipairs(lines) do
-        local text = type(l) == "table" and l.left or l
+        local text = l
+        if type(l) == "table" then text = l.left end
         if type(text) == "string" then
             for _, s in ipairs(SB.SKILLS) do
                 if text:find(s, 1, true) then
