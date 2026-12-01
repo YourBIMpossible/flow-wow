@@ -102,7 +102,8 @@ local function start(opts)
     local c = ns.make.fakeClient()
     c.setSaved(ns.id.accountDB, {})
     c.setSaved(ns.id.charDB, {})
-    if opts.party then c.setParty(opts.party) else c.setParty({}) end
+    -- Twin's N1: grouped is the game's own read, client.grouped().
+    c.setGrouped(opts.party ~= nil and #opts.party > 0)
     if opts.target then c.setTargetName(opts.target) end
     if opts.reads then
         function c.damageMeter() return opts.damage end
@@ -168,6 +169,23 @@ tests["meters D-33 word: hidden values are said as the game gives them, never co
     local ok, out = pcall(said, c, "meters")
     t.eq(ok, true, "no comparison: " .. tostring(out))
     if ok then t.ok(has(out, M().HEAD_HIDDEN:format(M().THREAT)), table.concat(out, " | ")) end
+end
+
+-- Twin's CH1 (lead section 1086): a hidden name is never compared, not even
+-- with "" or nil; it is only handed to string.format. (In this Lua a table
+-- with __eq is never asked about "" or nil, so this cannot fail before the
+-- change; the change guards the real client, where a secret may answer
+-- type() with "string".)
+tests["meters D-33: a hidden name goes only to string.format"] = function(t)
+    if type(M()) ~= "table" then return t.ok(false, "no Rotation/Meters.lua") end
+    local name = secret("Bo")
+    local list = { { name = name, value = secret("9"), hidden = true }, { name = "Me", value = secret("3"), hidden = true, me = true } }
+    local ok, lines = pcall(M().Lines, M().THREAT, list, 3)
+    t.eq(ok, true, "no comparison: " .. tostring(lines))
+    if ok then
+        t.eq(lines[2], M().ROW:format(1, "Bo", M().HIDDEN, ""), "the name as the game gives it")
+        t.eq(lines[3], M().ROW:format(2, "Me", M().HIDDEN, M().YOU))
+    end
 end
 
 return tests
