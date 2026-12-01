@@ -315,6 +315,11 @@ function Gates.Declare(k)
     -- yet is tried again at a later sample; one whose corners came and
     -- still did not convert (another continent, off the map) is not tried
     -- again this session. Once no gate is waiting on corners, it stops.
+    -- A world gate's own words, the same however the store hands it out.
+    local function keyOf(g)
+        return tostring(g.a) .. ">" .. tostring(g.b) .. ":" .. tostring(g.wx) .. ":" .. tostring(g.wy)
+    end
+
     local function convert()
         if converted or not ctx then return end
         local okL, list = pcall(ctx.store.get, ctx.store, "account", Gates.PATH)
@@ -324,7 +329,7 @@ function Gates.Declare(k)
         end
         local any, waiting = false, false
         for i, g in ipairs(list) do
-            if type(g) == "table" and g.converted ~= true and g.ax == nil and g.bx == nil and not tried[g] then
+            if type(g) == "table" and g.converted ~= true and g.ax == nil and g.bx == nil and not tried[keyOf(g)] then
                 local ca, cb = ask(ctx.client, "mapCorners", g.a), ask(ctx.client, "mapCorners", g.b)
                 if type(ca) ~= "table" or type(cb) ~= "table" then
                     waiting = true
@@ -334,7 +339,7 @@ function Gates.Declare(k)
                         list[i] = new
                         any = true
                     else
-                        tried[g] = true
+                        tried[keyOf(g)] = true
                     end
                 end
             end
