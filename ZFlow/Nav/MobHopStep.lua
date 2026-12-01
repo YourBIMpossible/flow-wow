@@ -17,7 +17,7 @@ local _, ns = ...
 -- A worked group rests MobHop.lua MH.REST seconds, then counts again, and a
 -- group further than MH.RANGE yards is not offered; the next group is the
 -- nearest such one (Flow H.Resting :101-104, H.Next :108-119). Without
--- yards the chain order is kept. The arrow's line "The next pack is N yd on"
+-- yards the chain order is kept. The arrow's line "More N yd away"
 -- (Flow H.Text :142) is the lead's: the step carries
 -- hop = { n, of, yards, next = { n, yards } or nil } for it.
 --
