@@ -246,7 +246,34 @@ tests["quest bags: the list words are our own"] = function(t)
     t.eq(Q.HEADS[Q.KEEP], "Still needed (%d %s):")
     t.eq(Q.HEADS[Q.UNKNOWN], "Not known (%d %s):")
     t.eq(Q.LIST_NONE, "no quest items in your bags.")
-    t.eq(Q.HELP, "lists the quest items in your bags and what to do with each: questbags")
+    t.eq(Q.HELP, "lists the quest items in your bags and what to do with each")
+end
+
+-- C-10 slice 1 CHANGES-1 nit (a), lead section 1028: inside a group the
+-- items with most slots come first, ties in bag order (as Flow b657e6e5
+-- Modules/Quests/QuestBags.lua:174-176).
+tests["quest bags: rows in a group go most slots first, ties in bag order"] = function(t)
+    local answers = {
+        { item = GNOLL, answer = Q.HAND_IN, quest = "A" },
+        { item = "Tusk", answer = Q.HAND_IN, quest = "C" },
+        { item = WOOD, answer = Q.HAND_IN, quest = "B" },
+    }
+    local b = { { name = GNOLL, classID = 12 }, { name = "Tusk", classID = 12 },
+                { name = WOOD, classID = 12 }, { name = WOOD, classID = 12 } }
+    local rows = Q.Group(answers, b)[1].rows
+    t.eq({ rows[1].item, rows[2].item, rows[3].item }, { WOOD, GNOLL, "Tusk" })
+end
+
+-- Nit (c): the word before the module has started says so.
+tests["quest bags: the word before start says it is not ready yet"] = function(t)
+    local said = {}
+    local k = { client = { print = function(s) said[#said + 1] = s end } }
+    function k:Module() end
+    local diag = { commands = {}, help = {} }
+    Q.Declare(k, diag)
+    diag.commands[Q.WORD]("")
+    t.eq(said, { ns.id.title .. ": " .. Q.NOT_READY })
+    t.eq(Q.NOT_READY, "the quest bag list is not ready yet; try again in a moment.")
 end
 
 return tests
