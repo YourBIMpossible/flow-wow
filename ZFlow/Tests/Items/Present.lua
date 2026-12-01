@@ -10,11 +10,11 @@ local NAMES = { hide = "Hide", thread = "Thread", bar = "Bar", ore = "Ore", kit 
 
 local function recipes()
     return {
-        ["make:kit"] = { makes = "kit", mats = { hide = 2, thread = 1 } },
-        ["make:plate"] = { makes = "plate", mats = { bar = 2 } },
-        ["make:bar"] = { makes = "bar", mats = { ore = 2 } },
-        ["make:loop"] = { makes = "loop", mats = { loop = 1 } },
-        ["make:odd"] = { makes = "odd", mats = { dust = 1 } },
+        ["make:kit"] = { makes = "kit", yield = 1, mats = { hide = 2, thread = 1 } },
+        ["make:plate"] = { makes = "plate", yield = 1, mats = { bar = 2 } },
+        ["make:bar"] = { makes = "bar", yield = 1, mats = { ore = 2 } },
+        ["make:loop"] = { makes = "loop", yield = 1, mats = { loop = 1 } },
+        ["make:odd"] = { makes = "odd", yield = 1, mats = { dust = 1 } },
     }
 end
 local function sources()

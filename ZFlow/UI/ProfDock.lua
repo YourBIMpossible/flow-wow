@@ -472,15 +472,19 @@ function D.MakeNow(step, input)
     if type(H) ~= "table" or type(H.Build) ~= "function" then return nil end
     local times = 1
     if whole(step.count) then times = step.count end
-    -- Twin's N1 (lead section 1118): the yield as read, or not known. The
-    -- plan is asked for crafts (one each), so an unread yield guesses nothing.
+    -- Twin's N1 (lead section 1118) and CH1 (lead section 1124): the yield as
+    -- read, or nil all the way up. Asked for the items of `times` crafts;
+    -- with no yield read the planner takes one each as the most, so the
+    -- crafts it gives are those crafts, and the item count is "some".
     local yield = nil
     if whole(e.yield) then yield = e.yield end
     local context = {
-        recipes = { [step.recipe] = { makes = e.makes, yield = 1, mats = e.mats } },
+        recipes = { [step.recipe] = { makes = e.makes, yield = yield, mats = e.mats } },
         snapshot = { bags = input.bags, bank = input.bank, bankKnown = type(input.bank) == "table" },
     }
-    local ok, hint = pcall(H.Build, { recipe = step.recipe, count = times }, context)
+    local count = times
+    if yield ~= nil then count = times * yield end
+    local ok, hint = pcall(H.Build, { recipe = step.recipe, count = count }, context)
     if not ok or type(hint) ~= "table" or hint.ok ~= true then return nil end
     local n = hint.makeNow
     if type(n) ~= "number" or n ~= n or n < 0 or n == math.huge then return nil end

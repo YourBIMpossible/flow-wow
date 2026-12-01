@@ -16,7 +16,12 @@ local _, ns = ...
 --
 -- goal    = { recipe = recipeKey, count = how many of its product are wanted }
 -- context = {
---   recipes  = { [recipeKey] = { makes = itemKey, yield = n (1), mats = { [itemKey] = n per craft } } }
+--   recipes  = { [recipeKey] = { makes = itemKey, yield = n or nil, mats = { [itemKey] = n per craft } } }
+--              E-53 r3 (lead section 1124): a yield not read is nil, never
+--              taken as 1. Such a recipe is planned as the most it could
+--              take (one made a craft): its craft is marked yieldUnknown,
+--              with extra nil (what it makes beyond the need is not known),
+--              and plan.yieldUnknown = true.
 --   snapshot = a Resources snapshot (bags, bank, bankKnown, money)
 --   grants   = optional: what Resources.Resolve returned for OTHER claims; what
 --              they hold of an item is not counted as the player's to use here
@@ -81,12 +86,12 @@ local function sortedKeys(t)
     return keys
 end
 
--- A recipe that can be planned: a product, a yield of at least 1, and at
--- least one material with a whole, positive amount.
+-- A recipe that can be planned: a product, a yield of at least 1 or not
+-- read (nil), and at least one material with a whole, positive amount.
 local function readRecipe(r)
     if type(r) ~= "table" or r.makes == nil then return nil end
-    local yield = r.yield == nil and 1 or r.yield
-    if not isCount(yield) or yield < 1 then return nil end
+    local yield = r.yield
+    if yield ~= nil and (not isCount(yield) or yield < 1) then return nil end
     if type(r.mats) ~= "table" or next(r.mats) == nil then return nil end
     for _, n in pairs(r.mats) do
         if not isCount(n) or n <= 0 then return nil end
@@ -194,6 +199,10 @@ function ItemPlan.Build(goal, context)
         local c = craftOf[recipeKey]
         if not c then
             c = { recipe = recipeKey, makes = r.makes, times = 0, extra = 0 }
+            if r.yield == nil then
+                c.yieldUnknown, c.extra = true, nil
+                plan.yieldUnknown = true
+            end
             craftOf[recipeKey] = c
             plan.crafts[#plan.crafts + 1] = c
         end
@@ -252,13 +261,16 @@ function ItemPlan.Build(goal, context)
                 plan.problems[#plan.problems + 1] = "the recipes for " .. tostring(key) .. " go too deep to plan"
             else
                 local sub = readRecipe(recipes[recipeKey])
-                local times = math.ceil(left / sub.yield)
+                -- A yield not read: the most it could take, one made a craft.
+                local times = left
+                if sub.yield ~= nil then times = math.ceil(left / sub.yield) end
                 path[key] = true
                 craft(recipeKey, sub, times, path, depth)
                 path[key] = nil
                 source(r, "craft", left, { recipe = recipeKey, times = times })
                 -- What a craft makes beyond the need is there for a later need.
-                local extra = times * sub.yield - left
+                local extra = 0
+                if sub.yield ~= nil then extra = times * sub.yield - left end
                 if extra > 0 then
                     craftOf[recipeKey].extra = craftOf[recipeKey].extra + extra
                     if bagsKnown then bags[key] = stock(bags, snapshot.bags, key) + extra end
@@ -270,9 +282,10 @@ function ItemPlan.Build(goal, context)
     end
 
     -- The goal itself is always crafted: the player asked to make it.
-    local times = math.ceil(goal.count / top.yield)
+    local times = goal.count
+    if top.yield ~= nil then times = math.ceil(goal.count / top.yield) end
     craft(goal.recipe, top, times, { [top.makes] = true }, 0)
-    craftOf[goal.recipe].extra = times * top.yield - goal.count
+    if top.yield ~= nil then craftOf[goal.recipe].extra = times * top.yield - goal.count end
 
     -- Prices for the merchant part.
     for _, r in ipairs(plan.rows) do

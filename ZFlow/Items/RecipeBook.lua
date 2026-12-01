@@ -93,7 +93,8 @@ local function whole(n, least)
 end
 
 -- A saved or read entry as ItemPlan reads it, a copy; nil when it can't be
--- read: a product, a whole yield of at least 1 (1 when not given), and at
+-- read: a product, a whole yield of at least 1 (nil when not read: never
+-- taken as 1, E-53 r3, lead section 1124), and at
 -- least one mat, each a whole item ID with a whole count of at least 1.
 local function readEntry(e)
     if type(e) ~= "table" or not whole(e.makes, 1) or e.partial == true then return nil end
@@ -104,7 +105,9 @@ local function readEntry(e)
         if not whole(item, 1) or not whole(n, 1) then return nil end
         mats[item] = n
     end
-    return { id = whole(e.id, 1) and e.id or nil, makes = e.makes, yield = e.yield or 1, mats = mats }
+    local id = nil
+    if whole(e.id, 1) then id = e.id end
+    return { id = id, makes = e.makes, yield = e.yield, mats = mats }
 end
 
 -- One read of the client; nil when it has no such read. An error is not
@@ -145,7 +148,7 @@ local function classicEntry(e, row)
         mats[item] = n
     end
     if next(mats) == nil and not partial then return nil end
-    return { makes = e.makes, yield = e.yield or 1, mats = mats, partial = partial,
+    return { makes = e.makes, yield = e.yield, mats = mats, partial = partial,
              difficulty = named(e.difficulty) or named(row.difficulty) }
 end
 
@@ -201,7 +204,7 @@ local function signature(e)
         mats[#mats + 1] = tostring(item) .. "x" .. tostring(n)
     end
     table.sort(mats)
-    return tostring(e.makes or 0) .. "/" .. tostring(e.yield or 1) .. "/" .. table.concat(mats, ",")
+    return tostring(e.makes or 0) .. "/" .. tostring(e.yield) .. "/" .. table.concat(mats, ",")
 end
 
 -- Section 233 (GR2-3): the names to save under. Two recipes of one name are
