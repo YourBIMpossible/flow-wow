@@ -5843,3 +5843,28 @@ do
         return c
     end
 end
+
+-- C-13 (Nav/QuestLevel.lua; lead section 966 item 4): the fake twin of
+-- Core/Client.lua's c.questDifficultyColor(level) -> { r, g, b } (0..1) or
+-- nil (not known), the game's GetQuestDifficultyColor. Read only.
+--   c.setQuestDifficultyColors(map) sets it: { [level] = { r, g, b } }; a
+--     level not in the map answers nil.
+do
+    local make = ns.make.fakeClient
+    ns.make.fakeClient = function(...)
+        local c = make(...)
+        local colours = {}
+        function c.setQuestDifficultyColors(map)
+            colours = {}
+            if type(map) == "table" then
+                for level, v in pairs(map) do colours[level] = v end
+            end
+        end
+        function c.questDifficultyColor(level)
+            local v = colours[level]
+            if type(v) ~= "table" then return nil end
+            return { r = v.r, g = v.g, b = v.b }
+        end
+        return c
+    end
+end

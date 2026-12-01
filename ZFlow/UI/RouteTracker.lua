@@ -28,7 +28,9 @@
 -- walked route (Current) when there is no View (a trip, a dungeon run). The
 -- current step is the first one not held; a held one says why (RT.HELD).
 --
---   RT.Rows(view, current, here) -> rows, more | nil   (pure)
+--   RT.Rows(view, current, here[, max[, tagOf]]) -> rows, more | nil   (pure)
+--     tagOf(quest) -> text after a quest row's name: C-13's level tag
+--     (Nav/QuestLevel.lua), or absent for none
 --   RT.Children(rows[, item[, more]]) -> the window's parts (pure)
 --     more  how many steps TL.Rows left out (the "more" line)
 --     item  the current stop's quest item, or nil:
@@ -91,7 +93,7 @@ function RT.ItemLine(item)
     return line
 end
 
-function RT.Rows(view, current, here, max)
+function RT.Rows(view, current, here, max, tagOf)
     local TL = ns.Nav and ns.Nav.TrackerList
     if type(TL) ~= "table" then return nil end
     -- Lead section 762: the view whenever it has stops or steps that can't
@@ -104,7 +106,11 @@ function RT.Rows(view, current, here, max)
         if type(view.left) == "table" then n = n + #view.left end
         if n > 0 then src = view end
     end
-    return TL.Rows(src, here, max or RT.MAX)
+    local rows, more = TL.Rows(src, here, max or RT.MAX)
+    -- C-13 (lead section 966): the quest's level beside its name.
+    local QL = ns.Nav and ns.Nav.QuestLevel
+    if rows and type(QL) == "table" then QL.TagRows(rows, tagOf) end
+    return rows, more
 end
 
 -- The row that is the current step: the one TL.Rows marked; rows that
@@ -131,6 +137,8 @@ end
 -- carries one; the label alone otherwise.
 local function labelOf(r)
     local label = tostring(r.label)
+    -- C-13 (Nav/QuestLevel.lua): the quest's level after its name.
+    if type(r.levelTag) == "string" then label = label .. r.levelTag end
     if r.count then label = label .. " " .. tostring(r.count) end
     return label
 end
@@ -360,7 +368,10 @@ function RT.Declare(k, diag)
         local hereOn = setting(RT.HERE_SETTING) == true
         local nHere, total
         if hereOn and v then v, nHere, total = RT.HereView(v, here) end
-        local rows, more = RT.Rows(v, cur, here, max)
+        local QL = ns.Nav and ns.Nav.QuestLevel
+        local tagOf = nil
+        if type(QL) == "table" then tagOf = function(quest) return QL.TagFor(k, quest) end end
+        local rows, more = RT.Rows(v, cur, here, max, tagOf)
         local item
         if rows then item = itemOf(cur) end
         local plan
