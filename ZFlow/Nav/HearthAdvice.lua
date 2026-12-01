@@ -343,6 +343,30 @@ function H.Declare(k, diag)
         end
     end
 
+    -- A1-10 (b): the hearthstone line for a given place (the drawer's
+    -- step), with look's reads; said only in the drawer, so nothing here is
+    -- kept as said. nil when there is no line.
+    function api.lineFor(target)
+        if not ctx or not placed(target) then return nil end
+        local client = ctx.client
+        local name = named(ask(client, "bindLocation"))
+        local bind = { name = name }
+        local place = saved(ctx.store, "char", N.HEARTH_BIND or "learned.places.bind")
+        if name and type(place) == "table" and place.name == name then
+            bind.map, bind.x, bind.y = place.map, place.x, place.y
+        end
+        local legs
+        local L = use("legs")
+        if L and type(L.Planner) == "function" then
+            local ok, fn = pcall(L.Planner, target.map)
+            if ok and type(fn) == "function" then legs = fn end
+        end
+        local line = H.Hearth({ bind = bind, cooldown = ask(client, "hearthCooldown"), here = ask(client, "position"),
+                                target = target, size = ask(client, "mapSize", target.map), legs = legs,
+                                corners = function(map) return ask(client, "mapCorners", map) end })
+        return line
+    end
+
     local function shown()
         if not ctx then return true end
         return H.On(ctx.settings)
@@ -359,7 +383,8 @@ function H.Declare(k, diag)
             group = "travel.arrow",
             synonyms = { "hearth", "hearthstone", "inn", "home", "bind" },
         } },
-        provides = { Look = function() api.look() end, Step = function() if shown() then return step end return nil end },
+        provides = { Look = function() api.look() end, Step = function() if shown() then return step end return nil end,
+                     LineFor = function(p) return api.lineFor(p) end },
         ticks = { { every = H.EVERY, when = "always", run = function() api.look() end } },
         start = function(c) ctx = c end,
         stop = function() said, lastHome, step = {}, nil, nil end,

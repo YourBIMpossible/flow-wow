@@ -257,6 +257,29 @@ function T.Declare(k)
         return line, why
     end
 
+    -- A1-10 (b): the line for a given place (the drawer's step), with the
+    -- same reads as look; nil with the setting off or no line.
+    function api.lineFor(place)
+        if not ctx or type(place) ~= "table" then return nil end
+        if ctx.settings and ctx.settings:get(T.SETTING) == false then return nil end
+        local client = ctx.client
+        local bind
+        local name = ask(client, "bindLocation")
+        local saved = ctx.store and ctx.store:get("char", T.BIND)
+        if type(name) == "string" and name ~= "" and type(saved) == "table" and saved.name == name then
+            bind = saved
+        end
+        local line = T.Advice({
+            here = ask(client, "position"),
+            target = place,
+            cornersOf = function(map) return ask(client, "mapCorners", map) end,
+            spells = T.Spells(client, bind),
+            mount = { known = T.MountKnown(client), mounted = ask(client, "mounted"),
+                      indoors = ask(client, "indoors") },
+        })
+        return line
+    end
+
     k:Module({
         name = T.NAME,
         needs = { "client", "store", "settings", "advisor" },
@@ -268,7 +291,7 @@ function T.Declare(k)
             group = "travel.route",
             synonyms = { "teleport", "recall", "mount", "ride", "travel", "advice" },
         } },
-        provides = { Look = function() return api.look() end },
+        provides = { Look = function() return api.look() end, LineFor = function(p) return api.lineFor(p) end },
         ticks = { { every = T.EVERY, when = "always", run = function() api.look() end } },
         start = function(c) ctx = c; shown = nil end,
         stop = function() ctx = nil; shown = nil end,

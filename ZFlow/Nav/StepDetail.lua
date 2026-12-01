@@ -12,6 +12,11 @@ local _, ns = ...
 --     "air"       SD.AIR ("By air is faster, by your own flight time: <from> to <to>.") from opts.air
 --                 ({ from, to }), A1-10 (DISPATCH 967; Flow Nav.lua:4184-4185)
 --     "quicker"   opts.air.quicker after it, Flights.Compare's line (A1-19)
+--     "hint"      each of opts.hints, after the air lines: A1-10 (b), the
+--                 travel spell or mount line, then the hearthstone line, for
+--                 the drawer's step (Flow Nav.lua:4101-4108 b657e6e5; the
+--                 caller, UI/StepCard.lua, asks Nav/TravelAdvice.lua and
+--                 Nav/HearthAdvice.lua)
 --     "blocked"   "Blocked: <why>", only when the drawer's own step is held
 --                 (Flow's g.blockedBy)
 --     "detail"    its detail lines, but not "Quest: ..." or "Objective:
@@ -25,8 +30,9 @@ local _, ns = ...
 --                 things to pick up as you go (Flow's N.alongGoals; Z-Flow
 --                 has no such list yet: a LEAD NEED)
 -- The left click that opens it is UI/Arrow.lua's (the lead's); the drawing
--- is the drawing lane's (a MUSE NEED). Flow's colours, its port, ride
--- and hearth hints and its closing hint line are left to those.
+-- is the drawing lane's (a MUSE NEED). Flow's colours and its closing hint
+-- line are left to those; its ride hint is not here (Z-Flow's ride becomes
+-- the arrow's own step, Nav/Travel.lua TravelVia).
 -- Not tested in game.
 ns.Nav = ns.Nav or {}
 local SD = {}
@@ -75,6 +81,12 @@ function SD.Rows(view, opts)
             -- A1-19: air.quicker, Flights.Compare's line (measured times only).
             local quicker = text(air.quicker)
             if quicker then add("quicker", quicker) end
+        end
+        -- A1-10 (b): the travel and hearthstone hints, as given.
+        if type(opts) == "table" and type(opts.hints) == "table" then
+            for _, h in ipairs(opts.hints) do
+                if text(h) then add("hint", h) end
+            end
         end
         local held = s.held
         if held ~= nil and held ~= false then add("blocked", SD.BLOCKED:format(tostring(held))) end

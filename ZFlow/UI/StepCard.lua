@@ -216,6 +216,22 @@ function M.Declare(k, diag)
         return air
     end
 
+    -- A1-10 (b): the travel spell or mount line, then the hearthstone line,
+    -- for the step's place, from the advice modules (LineFor); none when
+    -- either gives none or is not there.
+    local function hintsOf(st)
+        local out = {}
+        if type(st) ~= "table" or type(st.place) ~= "table" then return out end
+        for _, name in ipairs({ "travelAdvice", "hearthAdvice" }) do
+            local m = k.use and k.use(name)
+            if type(m) == "table" and type(m.LineFor) == "function" then
+                local ok, line = pcall(m.LineFor, st.place)
+                if ok and type(line) == "string" and line ~= "" then out[#out + 1] = line end
+            end
+        end
+        return out
+    end
+
     local function drawerRows(step)
         local sd = SD()
         if not sd then return nil end
@@ -250,7 +266,7 @@ function M.Declare(k, diag)
             end
         end
         local out, sn = {}, 0
-        for _, r in ipairs(sd.Rows(view, { air = airOf(stops[at]) })) do
+        for _, r in ipairs(sd.Rows(view, { air = airOf(stops[at]), hints = hintsOf(stops[at]) })) do
             if r.kind == "stop" then
                 sn = sn + 1
                 local pair = paired[sn]
@@ -258,7 +274,8 @@ function M.Declare(k, diag)
                 if pair then row.stop, row.index = pair.stop, pair.index end
                 out[#out + 1] = row
             elseif r.kind == "blocked" or r.kind == "then" or r.kind == "more"
-                or r.kind == "along" or r.kind == "alongItem" or r.kind == "air" or r.kind == "quicker" then
+                or r.kind == "along" or r.kind == "alongItem" or r.kind == "air" or r.kind == "quicker"
+                or r.kind == "hint" then
                 out[#out + 1] = { kind = r.kind, text = r.text }
             end
         end
@@ -282,7 +299,7 @@ function M.Declare(k, diag)
             children[#children + 1] = { kind = "line", key = "line" .. i, text = s, wrap = true }
         end
         if drawer then
-            local sn = 0
+            local sn, hn = 0, 0
             for _, r in ipairs(drawer) do
                 if r.kind == "blocked" then
                     children[#children + 1] = { kind = "line", key = "blocked", text = r.text, tone = "warn", wrap = true }
@@ -301,6 +318,10 @@ function M.Declare(k, diag)
                         end
                     end
                     children[#children + 1] = line
+                elseif r.kind == "hint" then
+                    -- A1-10 (b): one key per hint line.
+                    hn = hn + 1
+                    children[#children + 1] = { kind = "line", key = "dhint" .. hn, text = r.text, wrap = true }
                 else
                     children[#children + 1] = { kind = "line", key = "d" .. r.kind, text = r.text }
                 end
