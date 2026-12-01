@@ -472,11 +472,14 @@ function N.CrossingLines(list, steps, unjoined, on, faction)
     table.sort(usable, byKey)
     table.sort(once, byKey)
 
-    local lines = { string.format("crossings you can use: %d%s", #usable, on == false and " (off)" or "") }
+    local off = ""
+    if on == false then off = " (off)" end
+    local lines = { string.format("crossings you can use: %d%s", #usable, off) }
     for _, cr in ipairs(usable) do
-        local line = string.format("  %s: %s%s <-> %s%s", tostring(cr.key),
-            named(cr.how) and (cr.how .. " ") or "", endName(cr.a), endName(cr.b),
-            cr.corrected and " (corrected from a trip of yours)" or "")
+        local how, fixed = "", ""
+        if named(cr.how) then how = cr.how .. " " end
+        if cr.corrected then fixed = " (corrected from a trip of yours)" end
+        local line = string.format("  %s: %s%s <-> %s%s", tostring(cr.key), how, endName(cr.a), endName(cr.b), fixed)
         -- B-03 (a): the wait you stood through on a dock, when one was kept
         -- (Nav/CrossingWords.lua keeps it on the end the trip left from).
         local said = waitOf(cr)
