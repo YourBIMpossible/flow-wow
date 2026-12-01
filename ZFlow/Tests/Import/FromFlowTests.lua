@@ -1434,4 +1434,24 @@ return {
         local result = Import.FromFlow(db, fullCharDb())
         t.eq(result.account.layout.arrowPalette, nil)
     end,
+    -- A1-24 r3 (lead section 1147): Flow's picked zones (per character,
+    -- nav.zonesOn) arrive where the zone filter reads them (Nav/ZoneFilter.lua
+    -- ZF.PATH, char "nav.zonesOn"), so an imported pick is a pick. Red before:
+    -- they went to settings.nav.zonesOn, which nothing reads.
+    ["import A1-24 r3: Flow's picked zones arrive as the zone filter's picks"] = function(t)
+        local result = Import.FromFlow({}, { data = { ["nav.zonesOn"] = { [1411] = true, [1412] = true } } })
+        local char = result.char or {}
+        t.eq(type(char.nav) == "table" and char.nav.zonesOn, { [1411] = true, [1412] = true })
+        t.ok(type(char.settings) ~= "table" or type(char.settings.nav) ~= "table" or char.settings.nav.zonesOn == nil,
+            "not under settings, where nothing reads it")
+        local ZF = ns.Nav.ZoneFilter
+        t.eq(ZF.PATH, "nav.zonesOn", "the zone filter's key")
+        local c = ns.make.fakeClient()
+        c.setSaved(ns.id.accountDB, {})
+        c.setSaved(ns.id.charDB, char)
+        local addon = ns.offline.addon(c)
+        c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+        local zf = addon.use(ZF.NAME)
+        t.eq(type(zf) == "table" and zf.Selected(), { [1411] = true, [1412] = true }, "the zone filter reads them")
+    end,
 }
