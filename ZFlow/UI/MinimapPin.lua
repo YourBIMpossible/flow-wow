@@ -340,15 +340,55 @@ function Pin.DrawArea(client, state, area)
     if type(area) ~= "table" or #area < 2 then
         if state.strip and state.stripShown then state.strip.hide() end
         state.stripShown = false
+        state.stripKey = nil
         return
     end
     local h = stripOf(client, state)
     if not h then return end
-    local points = {}
-    for i, p in ipairs(area) do points[i] = { p.x, p.y } end
+    local points, sig = {}, {}
+    for i, p in ipairs(area) do
+        points[i] = { p.x, p.y }
+        sig[i] = string.format("%.1f,%.1f", p.x, p.y)
+    end
     points[#points + 1] = { area[1].x, area[1].y }
+    -- The same outline already on show is not drawn again.
+    local key = table.concat(sig, ";")
+    if state.stripShown and state.stripKey == key then return end
     h.draw(points)
+    state.stripKey = key
     state.stripShown = true
+end
+
+-- A2-23: the current route step's area, as the place list Update takes,
+-- read through UI/RouteArea.lua's Points so the rule lives in one spot.
+-- The list is kept and handed back while its points stay the same (by a
+-- signature, as Flow does), so an unchanged area is not built again.
+function Pin.AreaOf(cache, cur)
+    local RA = ns.RouteArea
+    local points
+    if type(RA) == "table" and type(RA.Points) == "function" then
+        local ok, v = pcall(RA.Points, cur)
+        if ok then points = v end
+    end
+    if type(points) ~= "table" then
+        cache.sig, cache.area = nil, nil
+        return nil
+    end
+    local parts = {}
+    for i, p in ipairs(points) do
+        if type(p) == "table" then
+            parts[i] = tostring(p.map) .. ":" .. tostring(p.x) .. ":" .. tostring(p.y)
+        else
+            parts[i] = "?"
+        end
+    end
+    local sig = table.concat(parts, "|")
+    if sig ~= cache.sig then
+        local area = {}
+        for i, p in ipairs(points) do area[i] = p end
+        cache.sig, cache.area = sig, area
+    end
+    return cache.area
 end
 
 -- Lead DISPATCH section 1010 M3: a second target, the profession step
@@ -495,6 +535,13 @@ function Pin.Declare(k)
                 if type(rh) == "table" and type(rh.Pointed) == "function" then
                     local okH, place = pcall(rh.Pointed)
                     if okH then extra.hover = place end
+                end
+                -- A2-23: the current route step's area, for the strip.
+                local r = k.use and k.use("tripRoute")
+                if type(r) == "table" and type(r.Current) == "function" then
+                    local okR, cur = pcall(r.Current)
+                    state.areaCache = state.areaCache or {}
+                    if okR then extra.area = Pin.AreaOf(state.areaCache, cur) end
                 end
                 last = Pin.Update(client, ctx.store, state, heading, followed, shade, step, extra)
                 return last
