@@ -131,6 +131,9 @@ T.RIDING_OTHER = "not on this map: %s"
 -- and the route is only shown on the map and in the Router.
 T.WALK_SETTING = "nav.routeWalk"
 T.NOT_HERE = "not on this map"
+-- A2-04 (lead section 967): a class quest whose giver is in another zone.
+T.ELSEWHERE = "its giver is in %s"
+T.ELSEWHERE_UNNAMED = "its giver is in another zone"
 T.NO_DISTANCE = "distance not known"
 T.DONE = "Route done."
 T.CLEARED = "Route cleared."
@@ -760,6 +763,27 @@ end
 -- lines: T.FocusLines; with lines, only their quests are planned (Flow
 -- Modules/Nav/Focus.lua F.Filter): route.custom = true. None of them here:
 -- the usual route, route.focusWaiting = true (Flow's F.idle; route.waiting is A2-17's).
+-- A2-04: the class quests RoutePickups found in other zones, as entries
+-- left off the route ({ quest, label, why }), the zone named by nameOf(map)
+-- when it can. Anything without a quest is left out.
+function T.ElsewhereLeft(list, nameOf)
+    local out = {}
+    if type(list) ~= "table" then return out end
+    for _, e in ipairs(list) do
+        if type(e) == "table" and e.quest ~= nil then
+            local name = nil
+            if type(nameOf) == "function" and e.map ~= nil then
+                local ok, v = pcall(nameOf, e.map)
+                if ok and type(v) == "string" and v ~= "" then name = v end
+            end
+            local why = T.ELSEWHERE_UNNAMED
+            if name then why = T.ELSEWHERE:format(name) end
+            out[#out + 1] = { quest = e.quest, label = e.label, why = why }
+        end
+    end
+    return out
+end
+
 function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines)
     here = type(here) == "table" and here or {}
     if here.map == nil then return nil, T.WHY_NO_MAP end
@@ -1293,14 +1317,24 @@ function T.Declare(k, diag)
         end
         -- TN-1: the pick-ups, read once per plan.
         local pickups, note, waiting
+        local elsewhere = {}
         local RP = N.RoutePickups
         if RP and pickupsOn() then
             local log = {}
             for _, row in ipairs(rows) do
                 if type(row) == "table" and row.id ~= nil then log[row.id] = true end
             end
+            -- A2-04: the account's learned class quests, for "leads to <spell>".
+            local classSpells = nil
+            local CQ = ns.ClassQuests
+            local class = ask(c, "class")
+            if ctx and type(ctx.store) == "table" and type(CQ) == "table" and type(class) == "string" then
+                local okS, all = pcall(ctx.store.get, ctx.store, "account", CQ.PATH)
+                if okS and type(all) == "table" and type(all[class]) == "table" then classSpells = all[class] end
+            end
             pickups, note, waiting = RP.Read(c, here, log, { low = T.ModeFlags(mode()).low,
-                battleground = T.ModeFlags(mode()).battleground })
+                battleground = T.ModeFlags(mode()).battleground,
+                classSpells = classSpells, elsewhere = elsewhere })
         end
         -- A1-28: the steps the player hid stay off (T.Unhidden).
         local store
@@ -1350,6 +1384,10 @@ function T.Declare(k, diag)
         -- A2-17 (lead section 967): pick-ups held by an "after X" need, shown
         -- as held steps with that reason; never walked.
         r.waiting = T.WaitingStops(waiting)
+        -- A2-04: class quests in other zones, listed off the route.
+        local away = T.ElsewhereLeft(elsewhere, function(m) return ask(c, "mapName", m) end)
+        if #away > 0 and type(r.left) ~= "table" then r.left = {} end
+        for _, e in ipairs(away) do r.left[#r.left + 1] = e end
         -- A1-29: sort by XP, from the player's Questie. A1-30: else the hub
         -- tour first. Room in the quest log is not read yet (a CLIENT NEED),
         -- so every close pick-up joins the tour. A stop moved gets its
