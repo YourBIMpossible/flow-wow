@@ -73,8 +73,10 @@ local function boot(opts)
 end
 
 -- What the fake client lacks for other modules is recorded at start, with
--- or without a quest item: the tracker must add nothing to it.
-local BASE = 2
+-- or without a quest item: the tracker must add nothing to it. (One, not
+-- two, since D-08 gave the fake client its cast read: Rotation/CastEdge.lua
+-- no longer says the client has none.)
+local BASE = 1
 
 -- The tracker's parts as the kit was last given them (the fake client's
 -- window record keeps only kind, key and text; boot keeps the tree itself).
