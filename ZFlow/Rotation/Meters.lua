@@ -21,6 +21,9 @@ local _, ns = ...
 --     the current fight's damage per second, per player
 --     (C_DamageMeter.GetCombatSessionFromType(current, damage done),
 --     amount per second; me = isLocalPlayer), in the game's order
+--   (lead-meters d4c2fb96: threat lists you first, then c.party()'s order,
+--   a member not on the list left out, {} with no target; the meter is {}
+--   with no fight now.)
 --   nil: the read does not exist on this client or failed. hidden = true:
 --   value (and maybe name) is a secret the game hides in a fight; it is
 --   never compared, added or looked into here, only handed to
@@ -53,6 +56,9 @@ M.NOT_SHOWN = "The meters are for a group, or a training dummy as your target."
 -- Said in plain words, never the client function's name (lead section 1082).
 M.NO_READ = "This client gives no %s read yet, so that list cannot be said."
 M.READ_WORDS = { groupThreat = "threat", damageMeter = "damage meter" }
+-- An empty answer, said as what it is (lead section 1087).
+M.EMPTY_FOR = { groupThreat = "  no one is on your target's threat list, or you have no target.",
+    damageMeter = "  no fight on the damage meter now." }
 
 local function readable(e)
     return type(e) == "table" and e.hidden ~= true and type(e.value) == "number" and e.value == e.value
@@ -182,8 +188,14 @@ function M.Declare(k, diag)
         local out = {}
         for _, part in ipairs({ { "groupThreat", M.THREAT }, { "damageMeter", M.DPS } }) do
             local has, list = ask(part[1])
-            if not has then
+            -- nil: the read is missing or raised (the lead's shape, lead
+            -- section 1087); an empty list is a true answer: no target, or
+            -- no fight on the meter now.
+            if not has or type(list) ~= "table" then
                 out[#out + 1] = M.NO_READ:format(M.READ_WORDS[part[1]])
+            elseif #list == 0 then
+                out[#out + 1] = M.HEAD:format(part[2])
+                out[#out + 1] = M.EMPTY_FOR[part[1]]
             else
                 for _, line in ipairs(M.Lines(part[2], list, M.ROWS)) do out[#out + 1] = line end
             end
