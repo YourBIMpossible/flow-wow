@@ -615,9 +615,14 @@ function Advisor.Declare(k, diag)
             say(Advisor.USAGE)
         end
         diag.commands[Advisor.WORD] = function(rest, raw)
-            local sub = tostring(rest or ""):match("^%s*(%S*)")
+            local said = rest
+            if said == nil then said = "" end
+            local sub = tostring(said):match("^%s*(%S*)")
             if sub ~= "" then
-                local arg = tostring(raw or rest or ""):match("^%s*%S+%s*(.-)%s*$") or ""
+                local typed = raw
+                if typed == nil then typed = said end
+                local arg = tostring(typed):match("^%s*%S+%s*(.-)%s*$")
+                if arg == nil then arg = "" end
                 words(sub:lower(), arg)
                 return true
             end
