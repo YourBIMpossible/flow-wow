@@ -225,4 +225,32 @@ tests["route: no route is longer than the list in the order it was handed in"] =
     t.ok(near(sum, route.total), "the total is the legs")
 end
 
+-- A2-15 + A2-16 (lead section 969): the planner takes weights, one a place
+-- (1 or more; heavier = less worth it), and then orders by the sum of each
+-- place's walk from the start to it, divided by its weight: light places
+-- come early (our rule, after Flow's planner of distance x weight,
+-- NearFirst.lua, XpValue.lua). With no weights, or all 1, the plan is
+-- exactly as before. The legs it reports stay true yards. Fails before:
+-- weights were not taken.
+tests["route plan A2-15: no weights or all 1: the same plan as before"] = function(t)
+    local places = { at(0.9, 0.1), at(0.2, 0.2), at(0.5, 0.8), at(0.1, 0.9) }
+    local from = at(0.0, 0.0)
+    local plain = N.RoutePlan(places, MAP, SQUARE, from)
+    local none = N.RoutePlan(places, MAP, SQUARE, from, nil, nil, nil, nil)
+    local ones = N.RoutePlan(places, MAP, SQUARE, from, nil, nil, nil, { 1, 1, 1, 1 })
+    t.eq(order(none), order(plain))
+    t.eq(order(ones), order(plain))
+    t.ok(near(ones.total, plain.total))
+end
+
+tests["route plan A2-15: a heavy place is not walked to first; legs stay true yards"] = function(t)
+    -- From the corner: A is 100 yd away, B 120 yd the other way.
+    local places = { at(0.1, 0.0), at(0.0, 0.12) }
+    local from = at(0.0, 0.0)
+    t.eq(order(N.RoutePlan(places, MAP, SQUARE, from))[1], 1, "nearest first: A")
+    local r = N.RoutePlan(places, MAP, SQUARE, from, nil, nil, nil, { 3, 1 })
+    t.eq(order(r)[1], 2, "A weighs 3: B first (120 + 276 / 3 < 100 / 3 + 256)")
+    t.ok(near(r.stops[1].leg, 120), "the leg is the true yards")
+end
+
 return tests

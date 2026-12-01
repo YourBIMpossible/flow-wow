@@ -17,7 +17,8 @@ local _, ns = ...
 --                   player made (legs, below)
 -- N.ROUTE_MAX       the most places one route takes
 --
--- N.RoutePlan(places, map, size, from, legs, after) -> route, reason, ring
+-- N.RoutePlan(places, map, size, from, legs, after, optional, weights)
+--   -> route, reason, ring
 --   places  a list; each { map, x, y, ... } with x, y shares 0..1 of map.
 --           Read only: it is not changed and not copied.
 --   map     the one map the route is on
@@ -31,6 +32,13 @@ local _, ns = ...
 --           how "area" (its neighbourhood) only ever stretches the line.
 --           nil, another how, or an error: the straight line. Without
 --           legs every distance is the straight line, as before.
+--   weights optional (A2-15, A2-16; lead section 969): { [i] = w } for
+--           place i, w >= 1 (heavier = less worth it now; anything else is
+--           1). When any weight is not 1 the order minimises the sum, over
+--           the places, of the walk from the start to the place divided by
+--           its weight: light places early. Our rule, after Flow's planner
+--           (distance x weight). The legs reported stay the true yards.
+--           No weights, or all 1: the shortest-walk plan, as before.
 --   after   optional (G42): { [i] = { j, ... } }: place i comes after
 --           place j (indexes in `places`). An after naming a place not on
 --           the route is let go. The nearest-next pick and every shortening
@@ -119,6 +127,19 @@ local function length(order, pts, start, far)
     return sum
 end
 
+-- A2-15: the weighted order's cost: each place's walk from the start
+-- (start known or not, as length) divided by its weight.
+local function latency(order, pts, start, far)
+    local sum, walked, last = 0, 0, start
+    for i = 1, #order do
+        local p = pts[order[i]]
+        if last then walked = walked + far(last, p) end
+        sum = sum + walked / (p.w or 1)
+        last = p
+    end
+    return sum
+end
+
 local function clone(order)
     local out = {}
     for i = 1, #order do out[i] = order[i] end
@@ -165,7 +186,7 @@ end
 
 -- The nearest place next, of those that may go now. Ties go to the place
 -- earlier in the list.
-local function nearestFirst(pts, start, far, need)
+local function nearestFirst(pts, start, far, need, weighed)
     local n = #pts
     local used, order = {}, {}
     local last = start
@@ -182,6 +203,7 @@ local function nearestFirst(pts, start, far, need)
         for i = 1, n do
             if not used[i] and ready(i, used, need) then
                 local d = far(last, pts[i])
+                if weighed then d = d * (pts[i].w or 1) end
                 if bestD == nil or d < bestD - EPS then best, bestD = i, d end
             end
         end
@@ -192,15 +214,17 @@ end
 
 -- While it makes the whole shorter: the best single change. The first
 -- found wins a tie.
-local function shorten(order, pts, start, far, need)
+local function shorten(order, pts, start, far, need, weighed)
     local n = #order
-    local len = length(order, pts, start, far)
+    local measure = length
+    if weighed then measure = latency end
+    local len = measure(order, pts, start, far)
     for _ = 1, ROUNDS do
         local best, bestLen = nil, len
         for i = 1, n - 1 do
             for j = i + 1, n do
                 local try = turned(order, i, j)
-                local l = length(try, pts, start, far)
+                local l = measure(try, pts, start, far)
                 if l < bestLen - EPS and keeps(try, need) then best, bestLen = try, l end
             end
         end
@@ -208,7 +232,7 @@ local function shorten(order, pts, start, far, need)
             for j = 1, n do
                 if i ~= j then
                     local try = moved(order, i, j)
-                    local l = length(try, pts, start, far)
+                    local l = measure(try, pts, start, far)
                     if l < bestLen - EPS and keeps(try, need) then best, bestLen = try, l end
                 end
             end
@@ -301,7 +325,7 @@ local function cheapest(order, pts, start, far, p)
     return bestK, bestD
 end
 
-function N.RoutePlan(places, map, size, from, legs, after, optional)
+function N.RoutePlan(places, map, size, from, legs, after, optional, weights)
     if map == nil then return nil, "no map" end
     if type(size) ~= "table" or not (finite(size.w) and finite(size.h) and size.w > 0 and size.h > 0) then
         return nil, "size unknown"
@@ -353,7 +377,17 @@ function N.RoutePlan(places, map, size, from, legs, after, optional)
     local far, howOf = apart, nil
     if type(legs) == "function" then far, howOf = costs(legs) end
 
-    local order = shorten(nearestFirst(pts, start, far, need), pts, start, far, need)
+    -- A2-15: a weight a place, 1 unless given as a number above 1.
+    local weighed = false
+    for _, p in ipairs(pts) do
+        local wt = nil
+        if type(weights) == "table" then wt = weights[p.index] end
+        if type(wt) == "number" and wt == wt and wt > 1 and wt ~= math.huge then
+            p.w = wt
+            weighed = true
+        end
+    end
+    local order = shorten(nearestFirst(pts, start, far, need, weighed), pts, start, far, need, weighed)
 
     -- TN-2: each optional place at its cheapest place, when on the way.
     for _, p in ipairs(extra) do

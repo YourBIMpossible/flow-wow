@@ -415,13 +415,19 @@ tests["trip route words: steps cuts the list and says how many more; all clears 
     t.eq(said(c, "more stops."), nil, "every stop listed")
 end
 
-tests["trip route words: sort xp puts the quest worth the most XP first, from Questie"] = function(t)
-    local c, addon = boot()
-    c.setQuestieModule("QuestXP", xpModule({ [401] = 100, [402] = 900 }))
+-- A2-15 + A2-16 (lead sections 969, 981): the XP order is the planner's,
+-- weighing each quest's XP against the walk (an XP weight of at most 3, our
+-- rule). A quest worth far more no longer goes first however far it is;
+-- with about the same walk, the one worth more does. Here, from x 0.4:
+-- Herbs (900 XP) 200 yd west, Boars (100 XP) 200 yd east, Bandages (100 XP)
+-- 150 yd east: Herbs first, though Bandages is nearest.
+tests["trip route words: sort xp puts the quest worth more first when the walk is about the same"] = function(t)
+    local c, addon = boot({ x = 0.4 })
+    c.setQuestieModule("QuestXP", xpModule({ [401] = 100, [402] = 900, [403] = 100 }))
     c.slashes[ns.id.slash]("route sort xp")
     c.advance(1, 5)
     t.eq(addon.store:get("account", ns.Nav.TripRoute.SORT_PATH), "Most XP first")
-    t.eq(first(c), "Herbs", "900 XP first, though it is the farthest")
+    t.eq(first(c), "Herbs", "900 XP first, though Bandages is nearer")
     c.slashes[ns.id.slash]("route sort distance")
     c.advance(1, 5)
     t.ok(first(c) ~= "Herbs", "shortest first again: " .. tostring(first(c)))

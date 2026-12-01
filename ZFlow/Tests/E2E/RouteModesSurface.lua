@@ -17,7 +17,10 @@ local function questie()
     }
     local npcs = {
         [9101] = { name = "Boar", spawns = { [40] = { { 60, 50 } } } },
-        [9102] = { name = "Herb Thing", spawns = { [40] = { { 20, 50 } } } },
+        -- A2-15 + A2-16 (lead section 987): Herbs 120 yd west, Boars 100 yd
+        -- east, so the walks are about the same; the XP order (an XP weight
+        -- of at most 3) then puts Herbs (900 XP) first, shortest first Boars.
+        [9102] = { name = "Herb Thing", spawns = { [40] = { { 38, 50 } } } },
     }
     local db = { QuestPointers = {} }
     function db.GetQuest(id) return quests[id] end
@@ -139,7 +142,7 @@ tests["route modes surface: a menu pick saves the same setting and plans the rou
     b.click("right"); b.choose("route"); b.choose("sort:xp")
     c.advance(1, 5)
     t.eq(addon.settings:get(T().SORT_KEY), "Most XP first", "the Settings row reads the menu's pick")
-    t.eq(first(c), "Herbs", "planned again: the 900 XP quest first")
+    t.eq(first(c), "Herbs", "planned again: the 900 XP quest first, the walk about the same")
     b.click("right"); b.choose("route")
     t.eq(row(b.menuItems, "sort:xp").checked, true)
     b.choose("mode:quests")
@@ -151,7 +154,7 @@ tests["route modes surface: the Settings row, the menu and the route word share 
     c.slashes[ns.id.slash]("route")
     addon.settings:set(T().SORT_KEY, "Most XP first")
     c.advance(1, 5)
-    t.eq(first(c), "Herbs", "a Settings change plans the route again")
+    t.eq(first(c), "Herbs", "a Settings change plans the route again (900 XP, about the same walk)")
     c.slashes[ns.id.slash]("route sort distance")
     t.eq(addon.settings:get(T().SORT_KEY), "Shortest first", "the word's choice shows in Settings")
     local b = button(c)

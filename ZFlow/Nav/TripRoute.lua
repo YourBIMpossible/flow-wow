@@ -43,8 +43,9 @@ local _, ns = ...
 -- when on the way (N.RoutePlan's optional rule, TN-2), else listed as
 -- skipped. A pick-up stop drops out once its quest is in the log. Why
 -- there are none (no Questie) is one line under the route.
---   T.Plan(rows, places, here, legs, pickups, note, store, keep)   keep: B-42 T.PartyKeep
+--   T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh)   keep: B-42 T.PartyKeep
 --     lines: T.FocusLines(k), the custom route (DISPATCH 966)
+--     weigh: A2-15/A2-16, weights for the planner (T.Weights), XP order only
 --     store (optional): the steps hidden there stay off (T.Unhidden, A1-28)
 --   T.Need(text, done) -> line or nil   (S43, lead section 391 item 4) how
 --     many of the thing an objective still needs, read from the quest log's
@@ -602,11 +603,11 @@ end
 -- no XP data ships here). 0, nil or a read that raises is not known.
 T.SORT_PATH = "settings.nav.routeSort"   -- account
 T.SORT_SAID = {
-    xp = "Route: the quests worth the most XP first (from Questie); the rest by distance after them.",
+    xp = "Route: each quest's XP (from the game or Questie) weighed against the walk; with about the same walk, the one worth more comes first.",
     distance = "Route: shortest walk first.",
 }
 T.SORT_HOW = "Pick one with the route word: sort xp or sort distance."
-T.SORT_NO_XP = "Questie gives no XP for these quests, so the route stays shortest first."
+T.SORT_NO_XP = "No XP is known for these quests (from the game or Questie), so the route stays shortest first."
 T.SORT_KEY = "nav.routeSort"
 T.SORTS = { "distance", "xp" }
 T.SORT_LABELS = { distance = "Shortest first", xp = "Most XP first" }
@@ -668,32 +669,47 @@ function T.NearMul(d)
     return math.min(T.NEAR_MAX, 1 + (d - T.NEAR_YARDS) / T.NEAR_SPAN)
 end
 
--- Stops of quests worth the most XP first (a quest's stops keep their
--- planned order); stops whose XP is not known, and town stops, after them
--- in their planned order. With here and size (yards) known, a stop's XP is
--- divided by T.NearMul of its distance (A2-15).
-function T.SortXp(stops, xpOf, here, size)
-    local measure = type(here) == "table" and finite(here.x) and finite(here.y) and type(size) == "table"
-        and finite(size.w) and finite(size.h)
-    local known, unknown = {}, {}
-    for i, s in ipairs(type(stops) == "table" and stops or {}) do
-        local xp
-        if type(xpOf) == "function" and s.quest ~= nil then xp = xpOf(s.quest) end
-        if finite(xp) then
-            if measure then xp = xp / T.NearMul(yardsTo(s, here, size)) end
-            known[#known + 1] = { i = i, xp = xp, s = s }
-        else
-            unknown[#unknown + 1] = s
+-- A2-15 + A2-16 (lead section 969): the XP order and near first are the
+-- planner's (Nav/RoutePlan.lua weights), not a re-sort after it
+-- (ZFLOW-TARGET.md:118). A stop's weight, 1 or more (heavier = later):
+--   XP, our rule from real XP only (the game's reward, then Questie): the
+--     most XP of the route's quests over the quest's XP, at most XP_MAX_W.
+--     A stop whose XP is not known, or no quest, weighs 1 for XP.
+--   near first (setting NEAR_SETTING, on by default, as Flow's
+--     /flow nearfirst): times T.NearMul of its yards from you, when your
+--     place and the map's size are known.
+-- Flow's extra weight for item-drop steps (NearFirst.lua :13-15) is left
+-- out: a stop here does not carry whether its objective is a drop.
+--   T.Weights(stops, xpOf[, here, size, nearOn]) -> { w, ... } by stop
+T.XP_MAX_W = 3
+T.NEAR_SETTING = "nav.nearFirst"
+function T.Weights(stops, xpOf, here, size, nearOn)
+    local out, xs, most = {}, {}, nil
+    if type(stops) ~= "table" then return out end
+    for i, st in ipairs(stops) do
+        local xp = nil
+        if type(xpOf) == "function" and type(st) == "table" and st.quest ~= nil then
+            local ok, v = pcall(xpOf, st.quest)
+            if ok and finite(v) and v > 0 then xp = v end
         end
+        xs[i] = xp
+        if xp and (most == nil or xp > most) then most = xp end
     end
-    table.sort(known, function(a, b)
-        if a.xp ~= b.xp then return a.xp > b.xp end
-        return a.i < b.i
-    end)
-    local out = {}
-    for _, e in ipairs(known) do out[#out + 1] = e.s end
-    for _, s in ipairs(unknown) do out[#out + 1] = s end
-    return out, #known
+    -- A2-15 CHANGES-1: no XP known for any stop: no weights at all, the
+    -- shortest walk (what T.SORT_NO_XP says), near first on or off.
+    if most == nil then
+        for i = 1, #stops do out[i] = 1 end
+        return out
+    end
+    local measure = nearOn == true and type(here) == "table" and finite(here.x) and finite(here.y)
+        and type(size) == "table" and finite(size.w) and finite(size.h)
+    for i, st in ipairs(stops) do
+        local wt = 1
+        if xs[i] and most then wt = math.min(T.XP_MAX_W, most / xs[i]) end
+        if measure and type(st) == "table" then wt = wt * T.NearMul(yardsTo(st, here, size)) end
+        out[i] = wt
+    end
+    return out
 end
 
 -- FLOW-PARITY A1-29: how many steps show. The first n of the route (nil:
@@ -819,7 +835,9 @@ function T.ElsewhereLeft(list, nameOf)
     return out
 end
 
-function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines)
+-- A2-15 + A2-16: weigh(stops, here, size) -> weights by stop (T.Weights),
+-- or nil: the shortest walk.
+function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh)
     here = type(here) == "table" and here or {}
     if here.map == nil then return nil, T.WHY_NO_MAP end
     local stops, left = T.Stops(rows, places, here)
@@ -869,6 +887,12 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines)
     -- B-31: the cast stops are not planned on this map; they go in before
     -- the first leg longer than the cast (a leg not known is never short).
     local list, same, opt, cast = {}, {}, {}, {}
+    local byStop = nil
+    if type(weigh) == "function" then
+        local okW, ws = pcall(weigh, stops, here, { w = w, h = h })
+        if okW and type(ws) == "table" then byStop = ws end
+    end
+    local weights = {}
     for i, s in ipairs(stops) do
         if s.cast then
             cast[#cast + 1] = s
@@ -876,11 +900,12 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines)
             list[#list + 1] = s.place
             same[#list] = i
             if optional[i] then opt[#list] = true end
+            if byStop then weights[#list] = byStop[i] end
         end
     end
     local route, why
     if #list > 0 then
-        route, why = N.RoutePlan(list, here.map, { w = w, h = h }, here, yards and legs or nil, nil, opt)
+        route, why = N.RoutePlan(list, here.map, { w = w, h = h }, here, yards and legs or nil, nil, opt, weights)
         if not route then return nil, tostring(why) end
     else
         route = { stops = {}, left = {}, label = N.ROUTE_STRAIGHT }
@@ -1387,9 +1412,29 @@ function T.Declare(k, diag)
         -- one is chosen is the route planned again with its stop in. One
         -- more plan for each route word, never one a frame.
         local town, aside = townStops(c, here, nil)
+        -- A2-16: each quest stop's XP, the game's reward read first, then
+        -- Questie; A2-15 + A2-16: in the XP order the planner weighs by it.
+        local okMod, mod = pcall(c.questieModule, "QuestXP")
+        if not okMod then mod = nil end
+        local xpOf = T.XpFrom(function(id) return ask(c, "questRewardXp", id) end, T.XpOf(mod))
+        -- A2-05: while low-level quests are on the route stays shortest
+        -- first (T.SortBy), so the planner gets no XP weights.
+        local low = T.ModeFlags(mode()).low == true
+        local LQ = N.LowQuests
+        if not low and type(LQ) == "table" and type(LQ.On) == "function" then low = LQ.On() == true end
+        local weigh = nil
+        if T.SortBy(sortBy(), low) == "xp" then
+            local nearOn = true
+            local s0 = ctx and ctx.settings
+            if type(s0) == "table" and type(s0.get) == "function" then
+                local okN, v = pcall(s0.get, s0, T.NEAR_SETTING)
+                if okN and v == false then nearOn = false end
+            end
+            weigh = function(list, at, size) return T.Weights(list, xpOf, at, size, nearOn) end
+        end
         local keep = T.PartyKeep(k)
         local lines = T.FocusLines(k)
-        local r, why = T.Plan(rows, places or {}, here, legs, extrasOf(town), note, store, keep, lines)
+        local r, why = T.Plan(rows, places or {}, here, legs, extrasOf(town), note, store, keep, lines, weigh)
         if not r then return nil, why, note end
         -- A route planned by the player: the one planned by itself may come
         -- back once this one ends.
@@ -1400,7 +1445,7 @@ function T.Declare(k, diag)
             if type(p) == "table" and p.kind == "hearth" then hasInn = true end
         end
         if hasInn then
-            local again = T.Plan(rows, places or {}, here, legs, extrasOf(withInn), note, store, keep, lines)
+            local again = T.Plan(rows, places or {}, here, legs, extrasOf(withInn), note, store, keep, lines, weigh)
             if again then r, aside = again, asideInn end
         end
         -- A1-47: once, when the custom route has nothing to do here.
@@ -1431,22 +1476,14 @@ function T.Declare(k, diag)
         -- straight-line leg again.
         local w, h, known = scale(here)
         local moved
-        -- A2-16: each quest stop's XP, the game's reward read first, then Questie.
-        local okMod, mod = pcall(c.questieModule, "QuestXP")
-        if not okMod then mod = nil end
-        local xpOf = T.XpFrom(function(id) return ask(c, "questRewardXp", id) end, T.XpOf(mod))
+        local nKnown = 0
         for _, s in ipairs(r.stops) do
             if s.quest ~= nil then s.xp = xpOf(s.quest) end
+            if finite(s.xp) then nKnown = nKnown + 1 end
         end
-        local low = T.ModeFlags(mode()).low == true
-        local LQ = N.LowQuests
-        if not low and type(LQ) == "table" and type(LQ.On) == "function" then low = LQ.On() == true end
         if sortBy() == "xp" and low then r.note = T.SORT_LOW end
         if T.SortBy(sortBy(), low) == "xp" then
-            local nKnown
-            local sizeNow
-            if known then sizeNow = { w = w, h = h } end
-            moved, nKnown = T.SortXp(r.stops, xpOf, here, sizeNow)
+            -- The XP order is the planner's (weigh, above).
             if nKnown == 0 then r.note = T.SORT_NO_XP end
         elseif T.ModeFlags(mode()).hub and known then
             moved = T.HubFirst(r.stops, here, { w = w, h = h }, T.HUB_YARDS, nil)
@@ -1709,7 +1746,7 @@ function T.Declare(k, diag)
             local s = route.stops[i]
             if not s.gone then
                 stops[#stops + 1] = { quest = s.quest, objective = s.objective, turnIn = s.turnIn, kind = s.kind,
-                                      label = s.label, detail = s.detail, held = s.held,
+                                      label = s.label, detail = s.detail, held = s.held, xp = s.xp,
                                       place = { map = s.place.map, x = s.place.x, y = s.place.y } }
             end
         end
@@ -1964,8 +2001,14 @@ function T.Declare(k, diag)
         default = T.SORT_LABELS.distance, path = T.SORT_PATH,
         label = "Order the route by", group = "travel.route",
         help = "Shortest first: the nearest stops first, so you walk the least."
-            .. " Most XP first: the quests worth the most XP first, from Questie. The rest by distance.",
+            .. " Most XP first: each quest's XP (from the game or Questie) is weighed against the walk;"
+            .. " with about the same walk, the one worth more comes first.",
         synonyms = { "route", "order", "sort", "xp", "experience", "distance", "shortest" } })
+    k:Setting({ key = T.NEAR_SETTING, scope = "account", type = "bool", default = true,
+        label = "Near steps first", group = "travel.route",
+        help = "With Most XP first: a step more than 300 yards from you counts as worth less the further it is,"
+            .. " so the route finishes what is around you first. Shortest first is not changed.",
+        synonyms = { "near", "close", "route", "order", "xp", "far" } })
     k:Setting({ key = T.SHOWN_KEY, scope = "account", type = "choice", choices = T.SHOWN_CHOICES,
         default = T.SHOWN_ALL, path = T.SHOWN_PATH,
         label = "How many stops to show", group = "travel.route",
