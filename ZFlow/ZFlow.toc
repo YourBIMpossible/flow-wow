@@ -169,6 +169,7 @@ Nav\TaxiMark.lua
 Nav\FlightTimes.lua
 Nav\FlightWord.lua
 Nav\Flights.lua
+Nav\FlightNow.lua
 Nav\Gates.lua
 Nav\Travel.lua
 Nav\Legs.lua
@@ -316,6 +317,7 @@ Nav\PickupStep.lua
 Nav\RidingNames.lua
 Nav\QuestHold.lua
 Nav\LowQuests.lua
+Nav\TrackerMenu.lua
 Nav\RidingStep.lua
 Nav\MountMilestone.lua
 Items\ProfPlan.lua
