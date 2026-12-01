@@ -402,10 +402,13 @@ function HS.Declare(k, diag)
         diag.commands[HS.WORD] = function(rest)
             if not ctx then return end
             local word = tostring(rest or ""):lower():match("^%s*(%S*)")
-            if word == "on" or word == "off" then ctx.settings:set(HS.SETTING, word == "on") end
+            -- Guarded as the other words are (Plexy's nit, lead section 1031):
+            -- a refused write or a failing print breaks nothing.
+            if word == "on" or word == "off" then pcall(ctx.settings.set, ctx.settings, HS.SETTING, word == "on") end
             local state = "on"
-            if ctx.settings:get(HS.SETTING) == false then state = "off" end
-            ctx.client.print(ns.id.title .. ": arrow group to group: " .. state
+            local okG, v = pcall(ctx.settings.get, ctx.settings, HS.SETTING)
+            if okG and v == false then state = "off" end
+            pcall(ctx.client.print, ns.id.title .. ": arrow group to group: " .. state
                 .. " (" .. ns.id.slash .. " " .. HS.WORD .. " on|off).")
         end
         if type(diag.help) == "table" then diag.help[HS.WORD] = HS.HELP end
