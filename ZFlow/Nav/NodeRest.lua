@@ -1,31 +1,43 @@
 local _, ns = ...
--- Z-Flow: resting gather spots (parity row A1-21, lead section 481). Of the
--- nodes you gathered yourself (Nav/Nodes.lua, read, not changed):
---   looted  a loot window opened within NR.LOOT_YARDS of a kept node: that
---           node rests for NR.REST seconds (it is growing back).
---   empty   standing within NR.EMPTY_YARDS of the nearest node that is not
---           resting for NR.EMPTY_SECONDS without looting: nothing is there,
---           it rests the same.
--- Next() is the nearest kept node that is not resting. Rests are for this
--- session only, as Flow's: nothing is saved.
--- The caller: Nav/ProfStep.lua:1270-1279 (N.ProfPlace.From) asks
--- Resting(node) and passes a resting node over, so the gathering step of
--- the profession arrow points at the next one. `nodes go` (Nav/Nodes.lua
--- api.go) takes Next() too, and the plain nearest without this module.
--- Compared with Flow Modules/Nav/Nav.lua:4502-4565: SPOT_REST 240,
--- N:NearestSpot and N.ClearSpotNear (12 yd, on LOOT_OPENED) at :4502-4527;
--- N.EMPTY_YARDS, N.EMPTY_SECONDS (15, 4) at :4537; N.SpotEmpty at :4545;
--- watchSpot at :4549, which skips in combat (InCombatLockdown, :4551).
--- Flow works on Questie's spawn spots of the current step; here it is your
--- own kept nodes.
+-- Z-Flow: resting gather spots (parity row A1-21, lead section 481). Any
+-- spot rests: your own kept nodes (Nav/Nodes.lua, read, not changed), and
+-- the spots the current step points between, handed in with Watch(source,
+-- spots): Questie's spawn spots and GatherMate2's nodes of the profession
+-- step (Nav/ProfStep.lua), the area points of the quest step
+-- (Nav/QuestRead.lua).
+--   looted  a loot window opened within NR.LOOT_YARDS of the nearest spot
+--           that is not resting (kept, profession or quest): that spot
+--           rests for NR.REST seconds (it is growing back).
+--   empty   standing within NR.EMPTY_YARDS of the nearest kept or
+--           profession spot that is not resting for NR.EMPTY_SECONDS
+--           without looting, out of combat: nothing is there, it rests the
+--           same. Quest points rest on loot only, as Flow's.
+-- A spot is keyed by its map and its place rounded to a hundredth of a
+-- share (as Nav/ServiceSeen.lua keys mailboxes), no id needed, so the same
+-- place from two sources is one key. Rests are for this session only, in
+-- memory, as Flow's: nothing is saved, no setting.
+-- Callers: Nav/ProfStep.lua (PP.From's Questie spots, N.ProfNextFrom's
+-- GatherMate2 nodes, the kept nodes) asks Resting(spot) and passes a
+-- resting one over; Nav/QuestRead.lua hands Nav/QuestSource.lua's pick the
+-- same ask for quest points. `nodes go` (Nav/Nodes.lua api.go) takes Next().
+-- Compared with Flow Modules/Nav/Nav.lua (b657e6e5): SPOT_REST 240 and
+-- spotKey at :4451-4453; N:NearestSpot (skips a resting point) at
+-- :4454-4467; N.ClearSpotNear (12 yd) and its LOOT_OPENED at :4468-4477;
+-- N.EMPTY_YARDS, N.EMPTY_SECONDS (15, 4) at :4486; N.SpotEmpty at :4494;
+-- watchSpot at :4498-4515, which skips in combat (InCombatLockdown, :4500)
+-- and watches gather steps only (N.GatherSpots).
 -- LOOK ONLY: nothing is looted, cast or moved. Not tested in game.
 --
 -- Pure:
---   NR.Key(node) -> "x:y:id-or-name"
+--   NR.Key(spot, map) -> "map:x:y" (x, y in hundredths of a share); map
+--     the spot's own, else the one given; nil without a place
 --   NR.Resting(rests, key, now) -> true while it rests
 --   NR.Empty(d, since, now) -> true once the spot turned out empty
---   NR.Next(list, rests, now) -> the first { node, d } not resting, or nil
--- Module "nodeRest" provides Next(), Resting(node).
+--   NR.Next(list, rests, now, map) -> the first { node, d } not resting
+--   NR.Nearest(p, spots, size, rests, now) -> the nearest spot on p's map
+--     that is not resting, and its yards (shares times 1000 without a size)
+-- Module "nodeRest" provides Next(), Resting(spot), RestNear(p, spots),
+-- Watch(source, spots).
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 local NR = {}
@@ -39,87 +51,161 @@ NR.EMPTY_SECONDS = 4   -- Flow N.EMPTY_SECONDS
 NR.EVERY = 1
 NR.LOOK = 5            -- nodes asked of Nav/Nodes.lua per look
 NR.EVENT = "LOOT_OPENED"
+-- The step sources watched for an empty spot; quest points ("quest") rest
+-- on loot only, as Flow's watchSpot asks N.GatherSpots.
+NR.EMPTY_SOURCES = { questie = true, gatherMate = true }
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
-function NR.Key(node)
-    if type(node) ~= "table" then return nil end
-    return ("%s:%s:%s"):format(tostring(node.x), tostring(node.y), tostring(node.id or node.name))
+function NR.Key(spot, map)
+    if type(spot) ~= "table" or not finite(spot.x) or not finite(spot.y) then return nil end
+    local m = spot.map
+    if m == nil then m = map end
+    if m == nil then return nil end
+    return string.format("%s:%d:%d", tostring(m),
+        math.floor(spot.x * 100 + 0.5), math.floor(spot.y * 100 + 0.5))
 end
 
 function NR.Resting(rests, key, now)
-    local at = type(rests) == "table" and key ~= nil and rests[key] or nil
-    return finite(at) and finite(now) and now - at < NR.REST or false
+    if type(rests) ~= "table" or key == nil then return false end
+    local at = rests[key]
+    if not (finite(at) and finite(now)) then return false end
+    return now - at < NR.REST
 end
 
 function NR.Empty(d, since, now)
-    return finite(d) and d < NR.EMPTY_YARDS and finite(since) and finite(now) and now - since >= NR.EMPTY_SECONDS or false
+    if not (finite(d) and finite(since) and finite(now)) then return false end
+    return d < NR.EMPTY_YARDS and now - since >= NR.EMPTY_SECONDS
 end
 
-function NR.Next(list, rests, now)
-    for _, r in ipairs(type(list) == "table" and list or {}) do
-        if type(r) == "table" and not NR.Resting(rests, NR.Key(r.node), now) then return r end
+function NR.Next(list, rests, now, map)
+    if type(list) ~= "table" then return nil end
+    for _, r in ipairs(list) do
+        if type(r) == "table" and not NR.Resting(rests, NR.Key(r.node, map), now) then return r end
     end
     return nil
+end
+
+function NR.Nearest(p, spots, size, rests, now)
+    if type(p) ~= "table" or p.map == nil or not finite(p.x) or not finite(p.y) then return nil end
+    if type(spots) ~= "table" then return nil end
+    local w, h = 1000, 1000
+    if type(size) == "table" and finite(size.w) and finite(size.h) and size.w > 0 and size.h > 0 then
+        w, h = size.w, size.h
+    end
+    local best, bestD
+    for _, s in ipairs(spots) do
+        if type(s) == "table" and (s.map == nil or s.map == p.map) and finite(s.x) and finite(s.y)
+            and not NR.Resting(rests, NR.Key(s, p.map), now) then
+            local dx, dy = (s.x - p.x) * w, (s.y - p.y) * h
+            local d = math.sqrt(dx * dx + dy * dy)
+            if not bestD or d < bestD then best, bestD = s, d end
+        end
+    end
+    return best, bestD
 end
 
 function NR.Declare(k)
     local api = {}
     local ctx
     local rests = {}
+    local watched = {}
     local atKey, atSince
 
-    local function now()
+    local function ask(name, ...)
         local c = ctx and ctx.client
-        if type(c) ~= "table" or type(c.now) ~= "function" then return nil end
-        local ok, v = pcall(c.now)
+        if type(c) ~= "table" or type(c[name]) ~= "function" then return nil end
+        local ok, v = pcall(c[name], ...)
         if ok then return v end
+        return nil
+    end
+
+    local function now()
+        return ask("now")
+    end
+
+    local function here()
+        local p = ask("position")
+        if type(p) ~= "table" or p.map == nil or not finite(p.x) or not finite(p.y) then return nil end
+        return p
+    end
+
+    local function sizeOf(map)
+        local size = ask("mapSize", map)
+        if type(size) == "table" then return size end
         return nil
     end
 
     -- Nodes' nearest, with known distances only.
     local function nearest()
-        local ok, mod = pcall(ctx.use, N.Nodes and N.Nodes.NAME or "nodes")
+        if not ctx then return nil end
+        local name = "nodes"
+        if N.Nodes and N.Nodes.NAME then name = N.Nodes.NAME end
+        local ok, mod = pcall(ctx.use, name)
         if not ok or type(mod) ~= "table" or type(mod.Nearest) ~= "function" then return nil end
         local okN, list, known = pcall(mod.Nearest, NR.LOOK)
         if not okN or type(list) ~= "table" or not known then return nil end
         return list
     end
 
-    local function rest(node, t)
-        local key = NR.Key(node)
-        if key and finite(t) then rests[key] = t end
+    -- The kept nodes and the step's spots as one list; the quest points
+    -- only when withQuest.
+    local function candidates(withQuest)
+        local all = {}
+        local list = nearest()
+        if list then
+            for _, r in ipairs(list) do
+                if type(r) == "table" and type(r.node) == "table" then all[#all + 1] = r.node end
+            end
+        end
+        for source, spots in pairs(watched) do
+            if withQuest or NR.EMPTY_SOURCES[source] then
+                for _, s in ipairs(spots) do all[#all + 1] = s end
+            end
+        end
+        return all
+    end
+
+    -- The nearest spot that is not resting within NR.LOOT_YARDS of p rests
+    -- (Flow N.ClearSpotNear). True when one did.
+    function api.RestNear(p, spots)
+        if type(p) ~= "table" then return false end
+        local t = now()
+        if not finite(t) then return false end
+        local s, d = NR.Nearest(p, spots, sizeOf(p.map), rests, t)
+        if not (s and d < NR.LOOT_YARDS) then return false end
+        local key = NR.Key(s, p.map)
+        if key == nil then return false end
+        rests[key] = t
+        return true
     end
 
     local function looted()
-        local list, t = nearest(), now()
-        local r = list and NR.Next(list, rests, t)
-        if r and finite(r.d) and r.d < NR.LOOT_YARDS then rest(r.node, t) end
+        local p = here()
+        if p then api.RestNear(p, candidates(true)) end
         atKey, atSince = nil, nil
     end
 
     -- Is the player in combat? Only a plain yes counts.
     local function fighting()
-        local c = ctx and ctx.client
-        if type(c) ~= "table" or type(c.inCombat) ~= "function" then return false end
-        local ok, on = pcall(c.inCombat)
-        return ok and on == true
+        return ask("inCombat") == true
     end
 
     local function tick()
-        -- No watching in combat (as Flow watchSpot, Nav.lua:4551):
-        -- standing by a node in a fight says nothing about it, and the
+        -- No watching in combat (as Flow watchSpot, Nav.lua:4500):
+        -- standing by a spot in a fight says nothing about it, and the
         -- watch starts again after.
         if fighting() then atKey, atSince = nil, nil return end
-        local list, t = nearest(), now()
-        local r = list and NR.Next(list, rests, t)
-        if not (r and finite(r.d) and r.d < NR.EMPTY_YARDS) then atKey, atSince = nil, nil return end
-        local key = NR.Key(r.node)
+        local p, t = here(), now()
+        if not (p and finite(t)) then atKey, atSince = nil, nil return end
+        local s, d = NR.Nearest(p, candidates(false), sizeOf(p.map), rests, t)
+        if not (s and d < NR.EMPTY_YARDS) then atKey, atSince = nil, nil return end
+        local key = NR.Key(s, p.map)
         if atKey ~= key then atKey, atSince = key, t return end
-        if NR.Empty(r.d, atSince, t) then
-            rest(r.node, t)
+        if NR.Empty(d, atSince, t) then
+            rests[key] = t
             atKey, atSince = nil, nil
         end
     end
@@ -127,11 +213,30 @@ function NR.Declare(k)
     function api.Next()
         if not ctx then return nil end
         local list = nearest()
-        return list and NR.Next(list, rests, now()) or nil
+        if not list then return nil end
+        local p = here()
+        local map
+        if p then map = p.map end
+        return NR.Next(list, rests, now(), map)
     end
 
-    function api.Resting(node)
-        return NR.Resting(rests, NR.Key(node), now())
+    -- A spot with no map of its own is taken on the player's map (a kept node).
+    function api.Resting(spot)
+        local p = here()
+        local map
+        if p then map = p.map end
+        return NR.Resting(rests, NR.Key(spot, map), now())
+    end
+
+    -- The spots the current step of a source points between ("questie",
+    -- "gatherMate", "quest"); nil or an empty list: none.
+    function api.Watch(source, spots)
+        if type(source) ~= "string" then return end
+        if type(spots) == "table" and #spots > 0 then
+            watched[source] = spots
+        else
+            watched[source] = nil
+        end
     end
 
     k:Module({
@@ -139,14 +244,16 @@ function NR.Declare(k)
         needs = { "client", "bus" },
         provides = {
             Next = function() return api.Next() end,
-            Resting = function(node) return api.Resting(node) end,
+            Resting = function(spot) return api.Resting(spot) end,
+            RestNear = function(p, spots) return api.RestNear(p, spots) end,
+            Watch = function(source, spots) return api.Watch(source, spots) end,
         },
         ticks = { { every = NR.EVERY, when = "always", run = function() pcall(tick) end } },
         start = function(c)
             ctx = c
             c.bus:on(NR.NAME, NR.EVENT, function() pcall(looted) end)
         end,
-        stop = function() ctx = nil; rests = {}; atKey, atSince = nil, nil end,
+        stop = function() ctx = nil; rests = {}; watched = {}; atKey, atSince = nil, nil end,
     })
     return api
 end
