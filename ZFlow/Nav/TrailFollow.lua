@@ -41,8 +41,14 @@ local _, ns = ...
 -- stays as it is.
 --   P.ContKey(cont) -> key;  P.Frame(map, corners, size) -> frame | nil
 --   P.Yards(frame, sx, sy) -> x, y;  P.Share(frame, x, y) -> sx, sy
---   P.Merge(into, grid, from, convert) -> points added (convert(x, y) ->
---     x, y in into's yards, or nil to leave the point out). Pure.
+--   P.Merge(into, grid, from, convert) -> ok, added, graph (convert(x, y)
+--     -> x, y in into's yards, or nil to leave the point out). Pure.
+--     Lazy's CH1 (lead section 1091): no point is lost to the cap. When
+--     the two together would pass G.MAX_NODES * P.THIN_AT, both are thinned
+--     first (G.Thin; into's thinned copy is the graph handed back). When
+--     they still would not fit under G.MAX_NODES nothing is merged and ok
+--     is false: the caller keeps the source as it was. ok is true only
+--     when every point of the source landed.
 --
 -- Following: P.Route(step) via Route (Nav/Trails.lua asks it after its
 -- cave rule). A target on the player's map at least G.STRAIGHT yards off,
@@ -116,7 +122,14 @@ function P.Share(f, x, y)
 end
 
 function P.Merge(into, grid, from, convert)
-    if not valid(into) or not valid(from) or type(convert) ~= "function" then return 0 end
+    if not valid(into) or not valid(from) or type(convert) ~= "function" then return false, 0, into end
+    if #into.x + #from.x > G.MAX_NODES * P.THIN_AT then
+        local thin, dropped = G.Thin(into)
+        if dropped > 0 and valid(thin) then into, grid = thin, G.Index(thin) end
+        local small = G.Thin(from)
+        if valid(small) then from = small end
+    end
+    if #into.x + #from.x > G.MAX_NODES then return false, 0, into end
     local at, added = {}, 0
     for i = 1, #from.x do
         local x, y = convert(from.x[i], from.y[i])
@@ -128,6 +141,8 @@ function P.Merge(into, grid, from, convert)
                 if j then added = added + 1 end
             end
             at[i] = j
+        else
+            at[i] = false   -- no place to put it: left out, not lost to the cap
         end
     end
     for i = 1, #from.x do
@@ -142,7 +157,10 @@ function P.Merge(into, grid, from, convert)
             end
         end
     end
-    return added
+    for i = 1, #from.x do
+        if at[i] == nil then return false, added, into end
+    end
+    return true, added, into
 end
 
 function P.Declare(k)
@@ -251,12 +269,20 @@ function P.Declare(k)
             local size = ask("mapSize", map)
             local f = frameOf(map)
             if f and f.corners and sized(size) then
-                local into, grid = graph(f.key, true)
+                local into, grid, store = graph(f.key, true)
                 if into then
-                    P.Merge(into, grid, all[map], function(x, y) return P.Yards(f, x / size.w, y / size.h) end)
-                    all[map] = nil
-                    grids[map] = nil
-                    any = true
+                    local ok, _, now = P.Merge(into, grid, all[map],
+                        function(x, y) return P.Yards(f, x / size.w, y / size.h) end)
+                    if now ~= into then
+                        store[f.key] = now
+                        grids[f.key] = nil
+                    end
+                    -- Only a graph that landed whole is dropped (Lazy's CH1).
+                    if ok then
+                        all[map] = nil
+                        grids[map] = nil
+                        any = true
+                    end
                 end
             end
         end
