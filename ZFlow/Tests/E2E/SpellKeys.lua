@@ -479,10 +479,10 @@ tests["keys word: none bound says so; bound keys listed by key; an unread bindin
     local c = start()
     c.setSpellbook({ { name = "Judgement", icon = 1 }, { name = "Exorcism", icon = 2 }, { name = "Holy Light", icon = 3 } })
     c.setBindings({})
-    opens(t, slash(c, "keys"), "Z-Flow: no key casts a spell directly: they all go through your bars.\n", "none bound")
+    opens(t, slash(c, "keys"), "Z-Flow: no spell has a key of its own: every spell is cast from your bars.\n", "none bound")
     c.setBindings({ { "F", "SPELL Judgement" }, { "CTRL-2", "SPELL Exorcism" }, { "G", "ACTIONBUTTON1" } })
     opens(t, slash(c, "keys"), table.concat({
-        "Z-Flow: keys that cast a spell directly (not from a bar):",
+        "Z-Flow: spells with a key of their own (not on a bar):",
         "  CTRL-2: Exorcism",
         "  F: Judgement",
         "",

@@ -195,9 +195,14 @@ function SK.Declare(k, diag)
             say("the game did not list your spells.")
             return
         end
-        local names = {}
+        -- One line per spell name: the book lists a slot per rank (Zen's
+        -- review, N3).
+        local names, seen = {}, {}
         for _, row in ipairs(book) do
-            if type(row) == "table" and type(row.name) == "string" then names[#names + 1] = row.name end
+            if type(row) == "table" and type(row.name) == "string" and not seen[row.name] then
+                seen[row.name] = true
+                names[#names + 1] = row.name
+            end
         end
         local rows, unread = SK.DirectKeys(names, function(action) return ask(client, "bindingKeys", action) end)
         if #rows == 0 and unread > 0 then
@@ -205,10 +210,10 @@ function SK.Declare(k, diag)
             return
         end
         if #rows == 0 then
-            say("no key casts a spell directly: they all go through your bars.")
+            say("no spell has a key of its own: every spell is cast from your bars.")
             return
         end
-        say("keys that cast a spell directly (not from a bar):")
+        say("spells with a key of their own (not on a bar):")
         for _, row in ipairs(rows) do client.print("  " .. row.key .. ": " .. row.name) end
     end
 
