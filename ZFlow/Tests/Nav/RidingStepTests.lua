@@ -202,4 +202,44 @@ T["riding step A2-08: the trainer window saves the race of who opened it"] = fun
     t.eq(saved[S.NPCS].Zug.races, { [2] = true, [8] = true }, "kept, and added to")
 end
 
+-- Lazy's CHANGES (lead section 1004): another race's trainer on this map
+-- does not hide your own race's trainer on another map: yours is named
+-- (no needle: not on this map), the other is not pointed at. And the price
+-- said is the named trainer's own, never another trainer's. Fails before:
+-- the other race's trainer here won, and a price seen at any trainer was
+-- said with the name of another.
+T["riding step A2-08: your race's trainer elsewhere is named before another race's here"] = function(t)
+    local S = R()
+    if type(S) ~= "table" then return t.ok(false, "no module") end
+    local npcs = {
+        Near = { roles = { ridingTrainer = true }, map = 1453, x = 0.5, y = 0.51, races = { [8] = true } },
+        Mine = { roles = { ridingTrainer = true }, map = 1411, x = 0.3, y = 0.3, races = { [2] = true } },
+    }
+    local step = S.Of(S.Due(40, {}), HERE, npcs, nil, ME)
+    t.eq(step.name, "Mine", "your race's trainer is named")
+    t.eq(step.place, nil, "on another map: no needle")
+    t.eq(step.otherPlace, nil, "the other race's is not kept to point at")
+    S.OtherLast(step)
+    t.eq(step.place, nil, "and OtherLast does not point at it")
+    npcs.Plain = { roles = { ridingTrainer = true }, map = 1453, x = 0.6, y = 0.6 }
+    t.eq(S.Of(S.Due(40, {}), HERE, npcs, nil, ME).name, "Plain", "one with no race saved here still comes first")
+end
+
+T["riding step A2-08: the price said is the named trainer's own"] = function(t)
+    local S = R()
+    if type(S) ~= "table" then return t.ok(false, "no module") end
+    local npcs = {
+        Aaa = { roles = { ridingTrainer = true }, map = 1453, x = 0.5, y = 0.51 },
+        Bbb = { roles = { ridingTrainer = true }, map = 1411, x = 0.3, y = 0.3, ridingCosts = { [40] = 200000 } },
+    }
+    local step = S.Of(S.Due(40, {}), HERE, npcs, nil, ME)
+    t.eq(step.name, "Aaa")
+    t.eq(step.cost, nil, "Aaa's price was not seen: none said")
+    local priced = S.Of(S.Due(40, {}), HERE, { Bbb = npcs.Bbb }, nil, ME)
+    t.eq(priced.cost, 200000, "Bbb's own")
+    S.Elsewhere(priced, "Named Rider", function() return { map = 1454, x = 0.4, y = 0.4 } end)
+    t.eq(priced.name, "Named Rider")
+    t.eq(priced.cost, nil, "another trainer named: Bbb's price is not said for it")
+end
+
 return T
