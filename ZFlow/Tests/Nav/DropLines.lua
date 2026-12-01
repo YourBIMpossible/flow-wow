@@ -89,13 +89,18 @@ tests["drop lines A2-12b: DL.Rate reads Questie's rate, 0..100 only, through pca
     t.eq(DL().Rate(questie({}, true), PAW, 101), nil, "Questie raises: nothing")
     t.eq(DL().Rate(nil, PAW, 101), nil, "no Questie")
     t.eq(DL().Rate({}, PAW, 101), nil, "a Questie with no drop rates")
-    -- A Questie that wants a colon call.
-    local colon = {}
-    function colon:GetItemDroprate(item, npc)
-        if self ~= colon then error("test: wants a colon call") end
-        if item == PAW and npc == 101 then return { 3 } end
+    -- Lazy's N1 (lead section 1105): the installed Questie defines
+    -- QuestieDB.GetItemDroprate(itemId, npcId) with a dot (Database/
+    -- QuestieDB.lua:439, read on White); it is asked that way only, once.
+    local asked = 0
+    local dot = {}
+    function dot.GetItemDroprate(item, npc)
+        asked = asked + 1
+        if item == PAW and npc == 101 then return nil end
+        return { 3 }
     end
-    t.eq(DL().Rate(colon, PAW, 101), 3, "asked with a colon when a dot gives nothing")
+    t.eq(DL().Rate(dot, PAW, 101), nil, "no rate from the dot call: nothing, no second try")
+    t.eq(asked, 1, "asked once, with a dot")
     t.eq(DL().RateFrom(nil), nil)
     t.eq(DL().RateFrom({}), nil, "no GetItemDroprate: no reader")
     t.eq(type(DL().RateFrom(db)), "function")
@@ -115,10 +120,13 @@ tests["drop lines A2-12b: Questie's rate below your samples, yours once enough, 
     local none = DL().Lines(rows, nil, DL().RateFrom(questie({})))
     t.eq(none[2], "Gnoll Runt: drop chance not known yet (3 of 12 looted)", "Questie has no rate")
     t.eq(DL().UNKNOWN, ": drop chance not known yet")
+    -- Lazy's N2 (lead section 1105): a rate of exactly 0 is no rate known.
+    local zero = DL().Lines(rows, nil, DL().RateFrom(questie({ ["3001>102"] = { 0 } })))
+    t.eq(zero[2], "Gnoll Runt: drop chance not known yet (3 of 12 looted)", "0%: not known, with your counts")
     local under = DL().Lines(rows, nil, DL().RateFrom(questie({ ["3001>102"] = { 0.4 } })))
     t.eq(under[2], "Gnoll Runt" .. DL().QUESTIE_UNDER .. DL().COUNTS:format(3, 12))
     -- Never Flow's bare "<mob>: N%".
-    for _, l in ipairs({ lines[2], none[2], under[2] }) do
+    for _, l in ipairs({ lines[2], none[2], under[2], zero[2] }) do
         t.ok(not l:match("^[^:]+: %d+%%$"), "not Flow's form: " .. l)
         t.ok(not l:find("Flow", 1, true), "no line names Flow: " .. l)
     end
