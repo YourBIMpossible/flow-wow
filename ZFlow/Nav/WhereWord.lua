@@ -17,9 +17,12 @@ ns.Nav.WhereWord = WW
 WW.WORD = "where"
 WW.SHOW = 8
 WW.HELP = "say which zones on this continent have quests you can take at your level"
-WW.HEAD = "Where to quest next at level %d (quests you can take there, most first):"
-WW.HEAD_LEVEL = "Where to quest next (quests you can take there, most first):"
+-- A2-14 (lead section 992): zones with a known XP total first, most XP
+-- first; then the rest by how many quests (WhereNext X.Rank).
+WW.HEAD = "Where to quest next at level %d (quests you can take there; most XP first when known):"
+WW.HEAD_LEVEL = "Where to quest next (quests you can take there; most XP first when known):"
 WW.ROW = "  %s: %d"
+WW.ROW_XP = "  %s: %d, %d XP"
 WW.NO_NAME = "map %d"
 WW.MORE = "  (%d more zones not shown)"
 WW.DONE_UNKNOWN = "Quests you already handed in may be counted: the game does not say which."
@@ -59,7 +62,11 @@ function WW.Lines(list, why, info)
         if type(z) == "table" then
             local name = z.name
             if type(name) ~= "string" or name == "" then name = WW.NO_NAME:format(tonumber(z.map) or 0) end
-            lines[#lines + 1] = WW.ROW:format(name, tonumber(z.count) or 0)
+            if type(z.xp) == "number" and z.xp > 0 then
+                lines[#lines + 1] = WW.ROW_XP:format(name, tonumber(z.count) or 0, math.floor(z.xp + 0.5))
+            else
+                lines[#lines + 1] = WW.ROW:format(name, tonumber(z.count) or 0)
+            end
         end
     end
     if #list > WW.SHOW then lines[#lines + 1] = WW.MORE:format(#list - WW.SHOW) end

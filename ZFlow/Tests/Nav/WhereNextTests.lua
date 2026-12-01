@@ -514,6 +514,14 @@ local function start(list, opts)
         c.setQuestieModule("QuestieDB", db)
         c.setQuestieModule("ZoneDB", zones)
     end
+    if opts.questXP ~= nil then c.setQuestieModule("QuestXP", opts.questXP) end
+    if opts.whole then
+        local addon = ns.offline.addon(c)
+        c.fire("ADDON_LOADED", ns.id.addon)
+        c.fire("PLAYER_LOGIN")
+        c.fire("PLAYER_ENTERING_WORLD")
+        return addon, c, count
+    end
     local k = ns.Kernel({}, c)
     X().Declare(k)
     k:Boot()
@@ -523,13 +531,19 @@ local function start(list, opts)
     return k, c, count
 end
 
-tests["whereNext module: started; it reads nothing until asked"] = function(t)
+-- A2-14 item 4 changed this: it used to read nothing until asked; now it
+-- reads ahead once from login, and then nothing more at the same level.
+tests["whereNext module: started; it reads ahead once, then nothing more at the same level"] = function(t)
     local W = X()
     local k, c, count = start(quests())
     t.eq(W.NAME, "whereNext")
     t.eq((k:ModuleState(W.NAME)), "started")
     c.advance(5, 50)
-    t.eq(count.reads, 0)
+    t.eq(count.reads, 14, "one pass, read ahead")
+    c.advance(5, 50)
+    t.eq(count.reads, 14, "no second pass")
+    local _, why = k.use(W.NAME).Zones()
+    t.eq(why, nil, "the first ask has the list")
     t.eq(k.problems:count(), 0)
 end
 
@@ -590,6 +604,152 @@ tests["whereNext module: without Questie the answer is nil and a reason"] = func
     t.eq(why, W.WHY_NO_QUESTIE)
     c.advance(1, 10)
     t.eq(count.reads, 0)
+end
+
+-- A2-14 (lead section 992 items 1 and 4), as Flow's WhereNext.lua (most XP
+-- first, :420-437; a scan at login and level-up, :448-449).
+-- Item 1: each zone's XP total, from real XP only (the game's reward, else
+-- Questie's QuestXP, as TripRoute.XpFrom). A zone has a total only when
+-- every quest counted there has a known XP; those come first, most XP
+-- first; a zone with any quest's XP not known comes after, by quests, as
+-- before, never ranked by a guess. Fails before: no XP was read or ranked.
+tests["where next A2-14: zones with a known XP total first, most XP first; the rest by quests"] = function(t)
+    local W = X()
+    local counts = { [10] = 3, [20] = 5, [30] = 9, [40] = 2 }
+    local xp = { [10] = 300, [20] = 900, [30] = 1200, [40] = 100 }
+    local unknown = { [30] = 1 }
+    local list = W.Rank(counts, nil, xp, unknown)
+    t.eq(list, {
+        { map = 20, count = 5, xp = 900 },
+        { map = 10, count = 3, xp = 300 },
+        { map = 40, count = 2, xp = 100 },
+        { map = 30, count = 9 },
+    }, "the zone with one XP not known: after, with no total")
+    local kept = W.OnCont(list, 0, function() return 0 end)
+    t.eq(kept[1].xp, 900, "the total is kept on the continent's list")
+end
+
+tests["where next A2-14: the scan adds each zone's XP, and counts what is not known"] = function(t)
+    local W = X()
+    local db, zones = questie(quests(), npcs())
+    local c = scanCtx()
+    c.xpOf = function(id) if id == 1 then return 1000 end if id == 2 then return 500 end return nil end
+    local pass = W.ScanStart(db, c)
+    if not pass then return t.ok(false, "a pass") end
+    W.ScanStep(pass, zones, nil)
+    t.eq(pass.counts[1429], 3)
+    t.eq(pass.xp[1429], 1500, "quests 1 and 2")
+    t.eq(pass.xpUnknown[1429], 1, "quest 14 there with no XP known")
+end
+
+-- Item 4: the list is read ahead (after login, and again when the level
+-- changes), out of combat with the same cost control, so the first "where"
+-- has it. Fails before: nothing was read until the word was used.
+tests["where next A2-14: read ahead, the first ask has the list"] = function(t)
+    local W = X()
+    local db, zones = questie(quests(), npcs())
+    local st = state(db, zones)
+    local client = clientOf(st)
+    local reader = W.Reader()
+    t.eq(type(reader.ahead), "function")
+    if type(reader.ahead) ~= "function" then return end
+    reader.ahead()
+    settle(reader, client)
+    local list, why = reader.zones(client)
+    t.eq(why, nil, "no 'still reading'")
+    t.ok(type(list) == "table" and #list > 0, "the zones are there")
+    -- A new level: read ahead again on the next ticks.
+    st.level = 21
+    settle(reader, client)
+    local again, why2, info = reader.zones(client)
+    t.eq(why2, nil)
+    t.eq(info and info.level, 21, "the list is for the new level")
+    t.ok(again ~= nil)
+    -- In a fight nothing is read.
+    st.level, st.combat = 22, true
+    t.eq(reader.work(client), false, "nothing read in a fight")
+end
+
+-- Twin's CHANGES (lead section 1003), A2-14 item 4 through the module: its
+-- start and its own out-of-combat tick read the list ahead, with no word
+-- asked, and read it again after a level-up. Fails before: nothing was
+-- read until asked, so the first ask said "still reading".
+tests["whereNext module A2-14: read ahead from login by its own tick, and again after a level-up"] = function(t)
+    local W = X()
+    local k, c, count = start(quests())
+    c.advance(5, 50)
+    t.eq(count.reads, 14, "read with nobody asking")
+    local list, why, info = k.use(W.NAME).Zones()
+    t.eq(why, nil, "the first ask has the list")
+    t.ok(type(list) == "table" and #list > 0, "the zones")
+    t.eq(info and info.level, 20)
+    c.setLevel(21)
+    c.fire("PLAYER_LEVEL_UP", 21)
+    c.advance(5, 50)
+    local _, why2, info2 = k.use(W.NAME).Zones()
+    t.eq(why2, nil, "after the level-up: no 'still reading' either")
+    t.eq(info2 and info2.level, 21, "the list is for the new level")
+    t.eq(k.problems:count(), 0)
+end
+
+-- Twin's CHANGES (lead section 1003), A2-14 item 1 through the real read:
+-- the whole add-on, Questie's QuestXP (GetQuestLogRewardXP, called as a
+-- method) gives each quest 100 XP, and the where word says each zone's
+-- total. Fails before: no XP was read or said.
+local function questXP(answer)
+    local m = {}
+    function m:GetQuestLogRewardXP(id)
+        if self ~= m then error("call it as a method") end
+        return answer(id)
+    end
+    return m
+end
+
+local function whereLines(c)
+    c.printed = {}
+    c.slashes[ns.id.slash]("where")
+    local out = {}
+    for _, line in ipairs(c.printed) do out[#out + 1] = tostring(line) end
+    return table.concat(out, " / ")
+end
+
+tests["where word e2e A2-14: each zone's XP from Questie's QuestXP"] = function(t)
+    local _, c = start(quests(), { whole = true, questXP = questXP(function() return 100 end) })
+    c.advance(5, 50)
+    local all = whereLines(c)
+    t.ok(all:find("Near Wood: 3, 300 XP", 1, true) ~= nil, "the total: " .. all)
+    t.ok(all:find("West Fall: 2, 200 XP", 1, true) ~= nil, "and the next: " .. all)
+end
+
+-- Twin's CHANGES: a QuestXP that is missing, gives a string, NaN, a
+-- negative number or raises: no XP is said and the zones rank by quests,
+-- as before. A guard: before A2-14 no XP was read either.
+tests["whereNext A2-14: a QuestXP missing, a string, NaN, negative or raising gives no XP and ranks by quests"] = function(t)
+    local W = X()
+    local cases = {
+        missing = false,
+        text = questXP(function() return "100" end),
+        nan = questXP(function() return 0 / 0 end),
+        negative = questXP(function() return -5 end),
+        raises = questXP(function() error("QuestXP broke") end),
+    }
+    for name, mod in pairs(cases) do
+        local opts = {}
+        if mod then opts.questXP = mod end
+        local k, c = start(quests(), opts)
+        c.advance(5, 50)
+        local list, why = k.use(W.NAME).Zones()
+        t.eq(why, nil, name)
+        t.eq(list, { { map = 1429, name = "Near Wood", count = 3 }, { map = 1436, name = "West Fall", count = 2 } },
+            name .. ": by quests, no XP")
+        t.eq(k.problems:count(), 0, name)
+    end
+    local _, c = start(quests(), { whole = true, questXP = cases.text })
+    c.advance(5, 50)
+    local all = whereLines(c)
+    -- The heading says "most XP first when known"; a zone's XP is a number then XP.
+    t.ok(all:find("%d XP") == nil, "the where word says no zone's XP: " .. all)
+    t.ok(all:find("Near Wood: 3", 1, true) ~= nil, "the count alone: " .. all)
 end
 
 return tests

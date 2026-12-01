@@ -37,8 +37,14 @@ local _, ns = ...
 --     nil, events }. With true, why is X.DONE_UNKNOWN when done(id) gave
 --     neither true nor false.
 --   X.AreaOf(zoneOrSort, spawns) -> area or nil
---   X.Rank(counts, least) -> { { map, count } }, most quests first, then
---     the lower map; counts = { [map] = n }.
+--   X.Rank(counts, least[, xp, unknown]) -> { { map, count, xp } }:
+--     zones with a known XP total first, most XP first (A2-14, lead
+--     section 992; Flow's "most XP first"), then the rest most quests
+--     first, then the lower map. counts = { [map] = n }; xp = { [map] =
+--     the XP of its quests }; unknown = { [map] = how many of its quests
+--     have no XP known }. A zone has xp only when all its quests' XP is
+--     known: one not known and the zone is ranked by its quests, never by a
+--     guess.
 --   X.OnCont(list, cont, contOf) -> the entries (copies) whose map
 --     contOf(map) says is on cont.
 --   X.ScanStart(db, ctx) -> pass or nil; X.ScanStep(pass, zones, count) ->
@@ -175,14 +181,24 @@ function X.AreaOf(zoneOrSort, spawns)
     return best
 end
 
-function X.Rank(counts, least)
+function X.Rank(counts, least, xp, unknown)
     local out = {}
     if type(counts) ~= "table" then return out end
     least = tonumber(least) or X.LEAST
     for map, n in pairs(counts) do
-        if type(map) == "number" and finite(n) and n >= least then out[#out + 1] = { map = map, count = n } end
+        if type(map) == "number" and finite(n) and n >= least then
+            local row = { map = map, count = n }
+            local total = nil
+            if type(xp) == "table" then total = xp[map] end
+            local missing = 0
+            if type(unknown) == "table" and finite(unknown[map]) then missing = unknown[map] end
+            if finite(total) and total > 0 and missing == 0 then row.xp = total end
+            out[#out + 1] = row
+        end
     end
     table.sort(out, function(a, b)
+        if (a.xp ~= nil) ~= (b.xp ~= nil) then return a.xp ~= nil end
+        if a.xp and b.xp and a.xp ~= b.xp then return a.xp > b.xp end
         if a.count ~= b.count then return a.count > b.count end
         return a.map < b.map
     end)
@@ -193,7 +209,7 @@ function X.OnCont(list, cont, contOf)
     local out = {}
     if cont == nil or type(list) ~= "table" or type(contOf) ~= "function" then return out end
     for _, z in ipairs(list) do
-        if type(z) == "table" and contOf(z.map) == cont then out[#out + 1] = { map = z.map, count = z.count } end
+        if type(z) == "table" and contOf(z.map) == cont then out[#out + 1] = { map = z.map, count = z.count, xp = z.xp } end
     end
     return out
 end
@@ -265,6 +281,18 @@ local function look(pass, zones, id)
         return
     end
     pass.counts[map] = (pass.counts[map] or 0) + 1
+    -- A2-14: the quest's XP, real only (ctx.xpOf: the game's reward, else
+    -- Questie's QuestXP); not known is counted, never guessed.
+    local xp = nil
+    if type(ctx.xpOf) == "function" then
+        local okX, v = pcall(ctx.xpOf, id)
+        if okX and finite(v) and v > 0 then xp = v end
+    end
+    if xp then
+        pass.xp[map] = (pass.xp[map] or 0) + xp
+    else
+        pass.xpUnknown[map] = (pass.xpUnknown[map] or 0) + 1
+    end
 end
 
 function X.ScanStart(db, ctx)
@@ -278,7 +306,7 @@ function X.ScanStart(db, ctx)
     end
     table.sort(ids)
     return { db = db, ctx = ctx, ids = ids, at = 0, level = ctx.level, counts = {}, seen = 0, noZone = 0,
-             doneKnown = true, areaMap = {}, npcArea = {} }
+             doneKnown = true, areaMap = {}, npcArea = {}, xp = {}, xpUnknown = {} }
 end
 
 function X.ScanStep(pass, zones, count)
@@ -323,16 +351,29 @@ local function contextOf(client, level)
     local token = ask(client, "class")
     local ids = ns.DungeonStates and ns.DungeonStates.CLASS_ID
     if type(token) == "string" and type(ids) == "table" and type(ids[token]) == "number" then classId = ids[token] end
+    -- A2-14: a quest's XP as the route reads it (A2-16, TripRoute.XpFrom).
+    local xpOf = nil
+    local T = N.TripRoute
+    if type(T) == "table" and type(T.XpFrom) == "function" and type(T.XpOf) == "function" then
+        xpOf = T.XpFrom(function(id) return ask(client, "questRewardXp", id) end,
+            T.XpOf(ask(client, "questieModule", "QuestXP")))
+    end
     return { level = level, log = log, logKnown = logKnown,
         me = { raceId = raceId, classId = classId },
         done = function(id) return ask(client, "questDone", id) end,
-        events = X.Events(ask(client, "questieModule", "QuestieEvent")) }
+        events = X.Events(ask(client, "questieModule", "QuestieEvent")), xpOf = xpOf }
 end
 
 function X.Reader()
     local reader = {}
     local kept, pass, wanted
     local state = { tries = 0 }
+    -- A2-14 (lead section 992 item 4): read ahead, as Flow's scan at login
+    -- and at level-up (WhereNext.lua :448-449): from reader.ahead() on, the
+    -- list for the player's level now is read without being asked, on the
+    -- same out-of-combat steps; a new level is read again.
+    local ahead = false
+    function reader.ahead() ahead = true end
     local conts = {}
 
     local function contOf(client, map)
@@ -394,6 +435,13 @@ function X.Reader()
     end
 
     function reader.work(client)
+        if ahead and not pass then
+            local lv = levelOf(client)
+            if lv and (not kept or kept.level ~= lv) and wanted ~= lv then
+                wanted = lv
+                state = { tries = 0 }
+            end
+        end
         if wanted == nil or (kept and kept.level == wanted) then return false end
         if ask(client, "inCombat") == true then return false end
         if not pass then
@@ -411,7 +459,8 @@ function X.Reader()
         state.last = nowOf(client)
         if pass.seen > 0 or state.tries >= X.TRIES then
             local me = pass.ctx.me
-            kept = { level = pass.level, seen = pass.seen, ranked = X.Rank(pass.counts, X.LEAST), lists = {},
+            kept = { level = pass.level, seen = pass.seen, lists = {},
+                ranked = X.Rank(pass.counts, X.LEAST, pass.xp, pass.xpUnknown),
                 info = { level = pass.level, doneKnown = pass.doneKnown, logKnown = pass.ctx.logKnown,
                          raceKnown = me.raceId ~= nil, classKnown = me.classId ~= nil, noZone = pass.noZone } }
         end
@@ -446,7 +495,11 @@ function X.Declare(k)
                 if ctx then reader.work(ctx.client) end
             end },
         },
-        start = function(c) ctx = c end,
+        -- A2-14: read ahead from login on (and again at each new level).
+        start = function(c)
+            ctx = c
+            reader.ahead()
+        end,
         stop = function() ctx = nil end,
     })
     return api
