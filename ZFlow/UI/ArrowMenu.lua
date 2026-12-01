@@ -736,8 +736,9 @@ function M.Action(key, state)
     -- B-50: the Dungeon run level, and { run = action } for a choice it
     -- offers (Nav/DungeonRun.lua Act); its line chooses nothing.
     if key == M.RUN or key:sub(1, #M.RUN + 1) == M.RUN .. "." then
-        local route = type(state) == "table" and type(state.route) == "table" and state.route or {}
-        local row = M.RunRow(route.run)
+        local run
+        if type(state) == "table" and type(state.route) == "table" then run = state.route.run end
+        local row = M.RunRow(run)
         if not row then return nil end
         if key == M.RUN then return { open = key } end
         for _, r in ipairs(row.children) do
