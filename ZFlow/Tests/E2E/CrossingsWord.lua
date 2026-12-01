@@ -123,7 +123,7 @@ end
 tests["crossings word B-03: help lists the word"] = function(t)
     if not wordOn() then return t.ok(false, "no crossings word") end
     local c = start()
-    local lines = say(c, "help")
+    local lines = say(c, "help crossings")   -- the help is paged: ask for the word
     local found = false
     for _, l in ipairs(lines) do
         if l:find(N.Crossings.HELP, 1, true) then found = true end
