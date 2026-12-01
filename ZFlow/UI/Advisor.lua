@@ -555,7 +555,7 @@ function Advisor.Declare(k, diag)
     end
 
     -- C-43: how many prompts are open, and the hover list (TipLines).
-    function api.Count() return #entries end
+    function api.Count() return #api.List() end
     function api.Tip() return Advisor.TipLines(api.List(), Advisor.Title(k.id or ns.id)) end
 
     function api.Open()
