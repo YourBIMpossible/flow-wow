@@ -1746,6 +1746,8 @@ function T.Declare(k, diag)
             if type(dv) ~= "table" or type(dv.DungeonOf) ~= "function" then return nil end
             return dv.DungeonOf(id)
         end)
+        -- A1-27: the zones are seeded only from Questie's own places.
+        local fromQuestie = places ~= nil
         local QS = N.QuestSpots
         if QS and ctx then
             places = QS.Merge(places, QS.Places(ctx.store:get("account", QS.PATH), rows, here.map))
@@ -1759,7 +1761,7 @@ function T.Declare(k, diag)
             if type(zone) == "table" then hereZone = zone.zone end
             local zf
             if k.use then zf = k.use("zoneFilter") end
-            local mine, rest = N.ZoneRows(rows, places, hereZone, zf)
+            local mine, rest = N.ZoneRows(rows, places, hereZone, zf, fromQuestie)
             if type(mine) == "table" then
                 rows = mine
                 if #mine == 0 and rest ~= nil then rows = rest end

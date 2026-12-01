@@ -395,19 +395,20 @@ function N.QuestZone(row, places)
     return nil
 end
 
--- A1-27: N.ZoneRows(rows, places, hereZone, zones) -> mine, rest
+-- A1-27: N.ZoneRows(rows, places, hereZone, zones, fromQuestie) -> mine, rest
 --   mine: the rows in the selected zones (and those with no known zone);
 --   rest: the others when nav.zonesFirst is on, to be taken after mine;
 --   nil when left out. zones is the zone filter module (Selected, Seed,
 --   Order); without one, every row is mine. With nothing saved yet, the
 --   zone the player stands in (hereZone) and the log's quest zones are
---   seeded first (Flow N.FirstZones); no seed while either the places or
---   hereZone are not known.
-function N.ZoneRows(rows, places, hereZone, zones)
+--   seeded first (Flow N.FirstZones); no seed unless Questie's own places
+--   were read (fromQuestie true: learned spots alone are only some of the
+--   log's zones, and the seed is never redone) and hereZone is known.
+function N.ZoneRows(rows, places, hereZone, zones, fromQuestie)
     if type(rows) ~= "table" or type(zones) ~= "table" or type(zones.Order) ~= "function" then return rows, nil end
     local function zoneOfRow(row) return N.QuestZone(row, places) end
     local ZF = N.ZoneFilter
-    if places ~= nil and hereZone ~= nil and type(ZF) == "table" and type(zones.Selected) == "function"
+    if fromQuestie == true and places ~= nil and hereZone ~= nil and type(ZF) == "table" and type(zones.Selected) == "function"
         and type(zones.Seed) == "function" then
         local okS, sel = pcall(zones.Selected)
         if okS and sel == nil then
@@ -445,6 +446,8 @@ function N.QuestWatch(client, opts)
     end
     local Q = N.QuestSource
     local rows, places, map
+    -- A1-27: whether Questie's own places were read (not learned ones alone).
+    local fromQuestie = false
     local stale, waited, since = true, 0, 0
     local last = {}
 
@@ -455,7 +458,7 @@ function N.QuestWatch(client, opts)
     local function zoneSplit(hereZone)
         local okZ, zones = pcall(zonesOf)
         if not okZ then zones = nil end
-        return N.ZoneRows(rows, places, hereZone, zones)
+        return N.ZoneRows(rows, places, hereZone, zones, fromQuestie)
     end
 
     local function step()
@@ -477,6 +480,7 @@ function N.QuestWatch(client, opts)
             rows = N.QuestLogRows(client)
             places = nil
             if rows then places = N.QuestiePlaces(client, rows, map, dungeonOf) end
+            fromQuestie = places ~= nil
             local QS = N.QuestSpots
             if rows and learned and QS then
                 local okL, book = pcall(learned)

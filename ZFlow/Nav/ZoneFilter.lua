@@ -26,7 +26,6 @@ local _, ns = ...
 --     summary   { { zone, steps, off, later } }, most steps first
 --     mine      how many of ordered are in the selected zones (they lead)
 --   ZF.FirstZones(summary, here) -> { [zone] = true } or nil
---   ZF.Line(z, nameOf) -> "Ashenvale: 3 steps - after your zones"
 -- Module "zoneFilter" provides Selected(), SetZoneOn(zone, on), First(),
 -- Order(stops, zoneOf), Seed(set).
 -- Words: /zflow route zones; /zflow route zones first on|off.
@@ -41,12 +40,9 @@ ZF.SETTING = "nav.zonesFirst"
 ZF.WORD = "route"
 ZF.SUBWORD = "zones"
 -- Player-visible words.
-ZF.LINE = "%s: %d step%s%s"
-ZF.LEFT_OUT = " - LEFT OUT"
-ZF.LATER = " - after your zones"
-ZF.SAID_ON = "Finish the selected zones first: on. Quests in zones you have not selected come after them."
-ZF.SAID_OFF = "Finish the selected zones first: off. Quests in zones you have not selected are left out"
-    .. " of the quest arrow; they stay in your log."
+ZF.SAID_ON = "Picked zones lead: on. Quests outside your picked zones follow once those are done."
+ZF.SAID_OFF = "Picked zones lead: off. Quests outside your picked zones stay off the quest arrow"
+    .. " and remain in your log."
 ZF.SAID_ZONES = "Your selected zones: %s."
 ZF.SAID_NONE = "Your selected zones: none picked yet, so every zone is yours."
 ZF.HELP = "route zones: your selected zones; route zones first on|off: their quests first, or the other zones left out;"
@@ -97,16 +93,6 @@ function ZF.FirstZones(summary, here)
     if here ~= nil then out[here] = true end
     if next(out) == nil then return nil end
     return out
-end
-
-function ZF.Line(z, nameOf)
-    if type(z) ~= "table" or type(z.steps) ~= "number" then return nil end
-    local name = z.zone
-    if type(nameOf) == "function" then name = nameOf(z.zone) end
-    local plural, tail = "s", ""
-    if z.steps == 1 then plural = "" end
-    if z.off then tail = ZF.LEFT_OUT elseif z.later then tail = ZF.LATER end
-    return ZF.LINE:format(tostring(name), z.steps, plural, tail)
 end
 
 function ZF.Declare(k, diag)

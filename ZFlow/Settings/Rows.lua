@@ -42,9 +42,9 @@ R.ROWS = {
     -- Nav/ZoneFilter.lua; off by default, as Flow's.
     { key = "nav.zonesFirst", scope = "account", type = "bool", default = false, group = "travel.route",
       synonyms = { "route", "zone", "zones", "selected", "quest" },
-      label = "Finish the selected zones first",
-      help = "On: the quest arrow does your selected zones first, and the other zones' quests after them."
-          .. " Off (default): a zone you have not selected is left out of the quest arrow; its quests stay in your log." },
+      label = "Picked zones lead the quest arrow",
+      help = "On: quests in the zones you picked lead the quest arrow, and quests elsewhere follow once those are done."
+          .. " Off (default): quests outside your picked zones stay off the quest arrow and remain in your log." },
     -- Lead section 387 R3: the arrow menu's Route level switch (UI/ArrowMenu.lua).
     { key = "nav.dungeonSuggest", scope = "account", type = "bool", default = false, group = "travel.route",
       synonyms = { "dungeon", "suggest", "instance", "route" },
