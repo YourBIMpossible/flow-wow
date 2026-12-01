@@ -60,7 +60,10 @@ RT.HEADER = "Route"
 -- the window itself is a drawn control, Muse's; here it is the setting.
 --   RT.HereView(view, here) -> view copy with only the steps here, nHere,
 --     total; nil with no view
---   RT.Title(name, nHere, total, on) -> the window's title
+--   RT.Source(view, current) -> what the tracker lists: the view when it
+--     has steps, else the walked route (lead section 762)
+--   RT.Title(name, nHere, total, on) -> the window's title; the count only
+--     while on and the route has steps (total > 0)
 RT.HERE_SETTING = "nav.trackerHere"
 RT.HERE_COUNT = "%d here, %d steps"
 RT.EMPTY = { "No route planned.", "Plan one with the trip or route word." }
@@ -96,21 +99,26 @@ end
 function RT.Rows(view, current, here, max, tagOf)
     local TL = ns.Nav and ns.Nav.TrackerList
     if type(TL) ~= "table" then return nil end
-    -- Lead section 762: the view whenever it has stops or steps that can't
-    -- be placed (left); the walked route only when it has neither (Flow
-    -- listed its blocked goals with an empty plan, RouteTracker.lua:504-519).
-    local src = current
-    if type(view) == "table" then
-        local n = 0
-        if type(view.stops) == "table" then n = n + #view.stops end
-        if type(view.left) == "table" then n = n + #view.left end
-        if n > 0 then src = view end
-    end
-    local rows, more = TL.Rows(src, here, max or RT.MAX)
+    local rows, more = TL.Rows(RT.Source(view, current), here, max or RT.MAX)
     -- C-13 (lead section 966): the quest's level beside its name.
     local QL = ns.Nav and ns.Nav.QuestLevel
     if rows and type(QL) == "table" then QL.TagRows(rows, tagOf) end
     return rows, more
+end
+
+-- Lead section 762: what the tracker lists: the view whenever it has stops
+-- or steps that can't be placed (left); the walked route (a trip, a run)
+-- only when it has neither (Flow listed its blocked goals with an empty
+-- plan, RouteTracker.lua:504-519). One choice for RT.Rows and the here
+-- filter (A2-20).
+function RT.Source(view, current)
+    if type(view) == "table" then
+        local n = 0
+        if type(view.stops) == "table" then n = n + #view.stops end
+        if type(view.left) == "table" then n = n + #view.left end
+        if n > 0 then return view end
+    end
+    return current
 end
 
 -- The row that is the current step: the one TL.Rows marked; rows that
@@ -175,7 +183,8 @@ end
 
 function RT.Title(name, nHere, total, on)
     local title = tostring(name) .. ": " .. RT.HEADER
-    if on == true and type(nHere) == "number" and type(total) == "number" then
+    -- As Flow (RouteTracker.lua :478-479): only when the route has steps.
+    if on == true and type(nHere) == "number" and type(total) == "number" and total > 0 then
         title = title .. "  " .. RT.HERE_COUNT:format(nHere, total)
     end
     return title
@@ -367,7 +376,11 @@ function RT.Declare(k, diag)
         local v = view()
         local hereOn = setting(RT.HERE_SETTING) == true
         local nHere, total
-        if hereOn and v then v, nHere, total = RT.HereView(v, here) end
+        if hereOn then
+            -- What the tracker lists (RT.Source), filtered to the steps here.
+            local src = RT.Source(v, cur)
+            if type(src) == "table" then v, nHere, total = RT.HereView(src, here) end
+        end
         local QL = ns.Nav and ns.Nav.QuestLevel
         local tagOf = nil
         if type(QL) == "table" then tagOf = function(quest) return QL.TagFor(k, quest) end end

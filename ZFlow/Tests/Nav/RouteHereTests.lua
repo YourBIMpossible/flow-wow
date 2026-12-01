@@ -108,4 +108,81 @@ tests["route tracker A2-20: here mode lists the steps around you, the title coun
     t.eq(RT.HereView(nil, here), nil)
 end
 
+-- A2-20 follow-up (Twin, lead section 978): as Flow's RouteTracker.lua
+-- :478-479, the here count is in the title only when the route has steps;
+-- none says no count, never "0 here, 0 steps". Fails before: it did.
+tests["route tracker A2-20: no steps, no count in the title"] = function(t)
+    local RT = ns.RouteTracker
+    t.eq(RT.Title("Z", 0, 0, true), "Z: " .. RT.HEADER, "no steps: no count")
+    t.eq(RT.Title("Z", 0, 3, true), "Z: " .. RT.HEADER .. "  " .. RT.HERE_COUNT:format(0, 3), "steps, none here: the count")
+end
+
+-- A2-20 follow-up (Twin, lead section 983.2): with the quest route's View()
+-- empty, the tracker lists the walked route (Current: a trip or a dungeon
+-- run), and here mode filters that too: the stop over 150 yd off is
+-- dropped and the title counts it. The tracker on a kernel with a stand-in
+-- tripRoute. Fails before 9b26739b: only the view was filtered.
+local function tracker(kind)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    c.setZone(1, 1436); c.setPosition(1436, 0.5, 0.5); c.setMapSize(1436, 1000, 1000)
+    local walked = { kind = kind, stops = {
+        { label = "Near " .. kind, place = { map = 1436, x = 0.52, y = 0.5 } },
+        { label = "Far " .. kind, place = { map = 1436, x = 0.9, y = 0.5 } },
+    } }
+    local k = ns.Kernel({}, c)
+    k:Module({ name = "tripRoute", provides = {
+        View = function() return { stops = {}, left = {} } end,
+        Current = function() return walked end,
+    } })
+    ns.RouteTracker.Declare(k, nil)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN")
+    k.settings:set(ns.RouteTracker.HERE_SETTING, true)
+    c.advance(ns.RouteTracker.EVERY + 1, 5)
+    return c.kitWindows()[ns.RouteTracker.ID]
+end
+
+local function texts(w)
+    local out = {}
+    local function walk(parts)
+        if type(parts) ~= "table" then return end
+        for _, p in ipairs(parts) do
+            if type(p) == "table" then
+                if type(p.text) == "string" then out[#out + 1] = p.text end
+                walk(p.children)
+            end
+        end
+    end
+    if type(w) == "table" then walk(w.parts) end
+    return table.concat(out, " / ")
+end
+
+tests["route tracker A2-20: here mode filters a trip or a run when the view is empty"] = function(t)
+    for _, kind in ipairs({ "trip", "run" }) do
+        local w = tracker(kind)
+        t.ok(type(w) == "table", kind .. ": the window is drawn")
+        if type(w) == "table" then
+            local all = texts(w)
+            t.ok(all:find("Near " .. kind, 1, true) ~= nil, kind .. ": the near stop is listed: " .. all)
+            t.ok(all:find("Far " .. kind, 1, true) == nil, kind .. ": the far stop is dropped: " .. all)
+            t.eq(w.title, ns.RouteTracker.Title(ns.id.title, 1, 2, true), kind .. ": the title counts it")
+        end
+    end
+end
+
+tests["route tracker A2-20: one choice of what the tracker lists (section 762)"] = function(t)
+    local RT = ns.RouteTracker
+    t.eq(type(RT.Source), "function")
+    if type(RT.Source) ~= "function" then return end
+    local cur = { stops = { { label = "x" } } }
+    t.eq(RT.Source({ stops = {}, left = {} }, cur), cur, "empty view: the walked route")
+    local v = { stops = { { label = "v" } } }
+    t.eq(RT.Source(v, cur), v, "a view with stops")
+    local held = { stops = {}, left = { { label = "l" } } }
+    t.eq(RT.Source(held, cur), held, "a view with steps that cannot be placed")
+    t.eq(RT.Source(nil, cur), cur)
+    t.eq(RT.Source(nil, nil), nil)
+end
+
 return tests
