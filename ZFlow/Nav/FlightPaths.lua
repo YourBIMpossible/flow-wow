@@ -73,6 +73,9 @@ FP.NEAR = 10       -- yards from the master that count as there (as N.PROF_NEAR)
 FP.NPCS = "learned.places.npcs"
 FP.SEEN = "learned.places.services"
 FP.TALKED = "learned.flights.talked"
+-- A goal's two lines, our own words (section 999). %s: the master's name.
+FP.LEARN_WHY = "Flight path not learned. Speak to %s once (it costs nothing) and later journeys through here get shorter."
+FP.LEARN_WHEN = "On the route only while it is near the way you are heading."
 FP.NONE = "learned.flights.none"
 FP.TALK_EVENTS = { "GOSSIP_SHOW", "MERCHANT_SHOW", "QUEST_GREETING" }
 
@@ -169,11 +172,7 @@ function FP.Goals(masters, facts, here)
                 optional = (not close) or nil, weight = close and 0.8 or 1,
                 yards = far, onMap = onMap or nil,
                 text = "Learn the flight path: " .. fm.name,
-                details = {
-                    "You don't have this flight path yet. Talk to " .. fm.name
-                        .. " once: it's free, and later trips through here are shorter for it.",
-                    "Only on the route while it's close to the way you're going anyway.",
-                },
+                details = { FP.LEARN_WHY:format(fm.name), FP.LEARN_WHEN },
             }
         end
     end
