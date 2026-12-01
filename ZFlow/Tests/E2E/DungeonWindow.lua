@@ -223,7 +223,10 @@ tests["dungeon window: close, and open again from the arrow menu"] = function(t)
     t.ok(q ~= nil, "an arrow to right-click")
     if q then
         q.click("right")
-        t.eq(q.pickRow("dungeons"), true, "the menu has the row")
+        -- B-53: with Questie there the row opens its level; the window
+        -- row is the first one in it.
+        t.eq(q.enter("dungeons"), true, "the menu has the row")
+        t.eq(q.pickRow("dungeons.window"), true, "and its level the window row")
     end
     t.eq(c.kitWindows()[ID].shown, true, "open again")
 end
@@ -239,7 +242,8 @@ tests["dungeon window 319: the Z-Flow menu row opens it the first time"] = funct
     t.ok(q ~= nil, "an arrow to right-click")
     if not q then return end
     q.click("right")
-    t.eq(q.pickRow("dungeons"), true, "the menu has the Dungeon quests row")
+    t.eq(q.enter("dungeons"), true, "the menu has the Dungeon quests row")
+    t.eq(q.pickRow("dungeons.window"), true, "and its level the window row")
     c.advance(2, 20)
     local rec = c.kitWindows()[ID]
     t.eq(rec and rec.shown, true, "open from the menu")

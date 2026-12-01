@@ -56,6 +56,33 @@ function DM.Counts(pane)
     return c
 end
 
+-- B-53: the runs the arrow menu lists, from every run read: a run with no
+-- quest for you is left out (the prepared one stays), the prepared run
+-- first, then the most in your log, then the most to pick up, then the
+-- order handed in; DM.MAX_RUNS at most. A new list; `runs` is not changed.
+function DM.Pick(runs, prepared)
+    local list = {}
+    if type(runs) ~= "table" then runs = {} end
+    for i, r in ipairs(runs) do
+        if type(r) == "table" and type(r.counts) == "table" then
+            local first = prepared ~= nil and r.key == prepared
+            if first or (tonumber(r.counts.total) or 0) > 0 then
+                list[#list + 1] = { run = r, at = i, first = first,
+                    on = tonumber(r.counts.on) or 0, missing = tonumber(r.counts.missing) or 0 }
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.first ~= b.first then return a.first end
+        if a.on ~= b.on then return a.on > b.on end
+        if a.missing ~= b.missing then return a.missing > b.missing end
+        return a.at < b.at
+    end)
+    local out = {}
+    for i = 1, math.min(#list, DM.MAX_RUNS) do out[i] = list[i].run end
+    return out
+end
+
 function DM.CountText(c)
     c = type(c) == "table" and c or {}
     return string.format("%d of %d in your log", tonumber(c.on) or 0, tonumber(c.total) or 0)

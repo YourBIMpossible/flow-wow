@@ -1510,6 +1510,20 @@ function Arrow.Start(k, diag, own)
         st.buttons, st.windows = buttons, windows
         return st
     end
+    -- FLOW-PARITY B-53: the Dungeon quests level (UI/DungeonWindow.lua's
+    -- MenuState: the runs with a quest for you, read from Questie). With
+    -- none the row opens the window as before. Read only.
+    local withButtons = menuState
+    menuState = function()
+        local st = withButtons()
+        local mod
+        if k.use then mod = k.use("dungeonWindow") end
+        if type(mod) == "table" and type(mod.MenuState) == "function" then
+            local ok, d = pcall(mod.MenuState)
+            if ok and type(d) == "table" then st.dungeons = d end
+        end
+        return st
+    end
     -- The menu row with this key was clicked. A row that is not there or
     -- not offered asks for nothing.
     -- The menu is shown one level at a time (UI/ArrowMenu.lua, N57): a row
@@ -1599,6 +1613,22 @@ function Arrow.Start(k, diag, own)
         if not action then return end
         if action.open ~= nil then
             if h and type(h.menu) == "function" then showMenu(h, action.open or nil) end
+        elseif action.dungeon ~= nil then
+            -- B-53: a row of a run's level (prepare, cancel, only this run,
+            -- the entrance, longer lead-ins). The run's level stays open.
+            -- It plans or points; nothing is bought, flown, cast or used.
+            local act = using("dungeonWindow", "MenuAct")
+            if not act then
+                say("the dungeon quests are not ready.")
+            else
+                local ok, line = pcall(act, action.dungeon, action.act)
+                if not ok then
+                    k.problems:add("arrow", "dungeon menu", line)
+                elseif type(line) == "string" then
+                    say(line)
+                end
+            end
+            if h and type(h.menu) == "function" then showMenu(h, M.DUNGEONS_RUN .. tostring(action.dungeon)) end
         elseif action.settings then
             openSettings(action.settings)
         elseif action.feedback then
