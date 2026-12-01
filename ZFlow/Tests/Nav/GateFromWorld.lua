@@ -107,4 +107,20 @@ T["gate from world B-04 e2e: no corners: no error, the gate left as it was"] = f
     t.ok(type(step) ~= "table" or step.text == true, "no gate step from a guess")
 end
 
+-- Twin's N1 (lead section 1105): corners not read yet at the first sample
+-- (a map not loaded) do not end the session's try; once they come back,
+-- the gate converts. Fails before: the once-a-session mark was set before
+-- any corners were read, so the gate stayed unused all session.
+T["gate from world B-04 e2e: corners that come back later still convert the gate"] = function(t)
+    if type(N.GateFromWorld) ~= "function" then return t.ok(false, "no N.GateFromWorld") end
+    local c, addon = boot({ learned = { places = { gates = { gate() } } } }, false)
+    t.eq(c.saved(ns.id.accountDB).learned.places.gates[1], gate(), "no corners yet: unchanged")
+    c.setMapCorners(MULGORE, CM); c.setMapCorners(BLUFF, CB)
+    c.advance(1, 4)
+    local kept = c.saved(ns.id.accountDB).learned.places.gates[1]
+    t.eq(kept.converted, true, "converted once the corners came")
+    local step = addon.use("gates").Step({ map = BLUFF })
+    t.ok(type(step) == "table" and type(step.place) == "table", "a gate step with a place")
+end
+
 return T
