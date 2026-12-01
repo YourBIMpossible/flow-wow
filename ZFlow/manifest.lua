@@ -266,6 +266,8 @@ return {
     "UI/RotationIcon.lua",
     "UI/InfoBar.lua",
     "Rotation/Pulse.lua",
+    -- FLOW-PARITY D-06 (lead section 1156): the suggested spell glows on its bar button (after Pulse).
+    "Rotation/BarGlow.lua",
     "UI/PlateThreat.lua",
     "UI/PlateCombo.lua",
     "UI/PlateQuests.lua",
