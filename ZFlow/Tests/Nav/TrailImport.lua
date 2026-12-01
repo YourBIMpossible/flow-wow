@@ -109,4 +109,33 @@ tests["trail import A1-20b: no import, no change; an over-full import is thinned
     if g2 then t.ok(#g2.x < count, "thinned: " .. #g2.x .. " of " .. count) end
 end
 
+-- Lazy's CH1 on (b) (lead section 1091): an import that cannot land whole
+-- is not marked taken, so its points are not lost; the graph never passes
+-- the cap. 5000 imported points onto a continent with 3000, none joined, so
+-- thinning cannot make room. Fails before: the import was marked taken
+-- with 2000 of its points left out.
+local function loose(n, oy)
+    local g = { x = {}, y = {}, adj = {} }
+    for i = 1, n do
+        g.x[i], g.y[i], g.adj[i] = 10 + (i % 80) * 10, oy + math.floor(i / 80) * 10, {}
+    end
+    return g
+end
+
+tests["trail import A1-20b CH1: an import of 5000 onto 3000 loses no point"] = function(t)
+    if type(P().TAKEN) ~= "string" then return t.ok(false, "no TrailFollow.TAKEN") end
+    local have = loose(3000, 10)
+    have.indoor, have.t = {}, {}
+    local k, c = start({ learned = { paths = { [P().ContKey(1)] = have },
+        places = { trails = { [1] = loose(5000, 2000) } } } })
+    local g = contGraph(k)
+    t.ok(g ~= nil and #g.x <= G.MAX_NODES, "never past the cap")
+    local taken = k.store:get("account", P().TAKEN)
+    local mark = nil
+    if type(taken) == "table" then mark = taken[1] end
+    t.ok(mark ~= true, "not marked taken: it did not land whole")
+    t.eq(said(c, P().IMPORTED), 0, "and not said")
+    t.ok(type(k.store:get("account", P().IMPORT_PATH)) == "table", "the imported trails are still there for later")
+end
+
 return tests
