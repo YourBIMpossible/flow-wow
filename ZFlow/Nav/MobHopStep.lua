@@ -52,6 +52,9 @@ local _, ns = ...
 --   HS.Open(rows, current) -> { { quest, objective, key, title } }
 --   HS.Halted(client) -> "taxi", "dead" or nil
 --   HS.Remap(state, oldIds, newIds) -> state with its groups by new index
+-- A2-25 part (c): setting HS.SETTING (bool, account), on as made (Flow's
+-- default); off, Refine returns the step itself. "<slash> hop on|off"
+-- switches it and says the state; the words are ours (section 757).
 -- Not tested in game.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
@@ -60,6 +63,10 @@ N.MobHopStep = HS
 
 HS.NAME = "mobHopStep"
 HS.BUSY_EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "LOOT_OPENED" }
+HS.SETTING = "arrow.mobHop"
+HS.WORD = "hop"
+HS.LABEL = "Arrow walks you from group to group"
+HS.HELP = "the arrow walks you from group to group of a quest's mobs and things: hop on|off"
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -268,7 +275,7 @@ local function ask(client, name, ...)
     return nil
 end
 
-function HS.Declare(k)
+function HS.Declare(k, diag)
     local api = {}
     local ctx, key, groups, state, busy
     local cancels = {}
@@ -324,6 +331,7 @@ function HS.Declare(k)
         if type(step) ~= "table" or step.quest == nil or type(step.objective) ~= "number" or step.turnIn then
             return step
         end
+        if ctx and ctx.settings and ctx.settings:get(HS.SETTING) == false then return step end
         local c = client()
         if HS.Halted(c) then
             if type(state) == "table" then state.entered, state.since = false, nil end
@@ -355,7 +363,18 @@ function HS.Declare(k)
 
     k:Module({
         name = HS.NAME,
-        needs = { "client" },
+        needs = { "client", "settings" },
+        settings = { {
+            -- A new row, on as made (as Flow's): a changed behaviour,
+            -- reviewed from another lane (lead section 557).
+            key = HS.SETTING, scope = "account", type = "bool", default = true,
+            label = HS.LABEL,
+            help = "While a quest needs mobs killed or things picked up in an area, the arrow points at "
+                .. "the group you are working, then at the nearest one you have not. Off, it keeps to the "
+                .. "quest's usual spot.",
+            group = "travel.arrow",
+            synonyms = { "hop", "group", "mobs", "area", "arrow", "camp" },
+        } },
         provides = { Refine = function(step) return api.Refine(step) end },
         start = function(c)
             ctx = c
@@ -372,7 +391,19 @@ function HS.Declare(k)
             sig, plannedAt, groupIds = nil, nil, nil
         end,
     })
+    if diag and type(diag.commands) == "table" then
+        diag.commands[HS.WORD] = function(rest)
+            if not ctx then return end
+            local word = tostring(rest or ""):lower():match("^%s*(%S*)")
+            if word == "on" or word == "off" then ctx.settings:set(HS.SETTING, word == "on") end
+            local state = "on"
+            if ctx.settings:get(HS.SETTING) == false then state = "off" end
+            ctx.client.print(ns.id.title .. ": arrow group to group: " .. state
+                .. " (" .. ns.id.slash .. " " .. HS.WORD .. " on|off).")
+        end
+        if type(diag.help) == "table" then diag.help[HS.WORD] = HS.HELP end
+    end
     return api
 end
 
-ns.mobHopStep = HS.Declare(ns)
+ns.mobHopStep = HS.Declare(ns, ns.diag)
