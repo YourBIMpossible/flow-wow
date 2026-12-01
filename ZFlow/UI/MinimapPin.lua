@@ -120,6 +120,11 @@ local function hidden(state, reason)
         state.handle.hide()
     end
     state.shown = false
+    -- The profession pin and the area strip go with the main pin.
+    if state.profHandle and state.profShown then state.profHandle.hide() end
+    state.profShown = false
+    if state.strip and state.stripShown then state.strip.hide() end
+    state.stripShown = false
     return { shown = false, reason = reason }
 end
 
