@@ -356,7 +356,7 @@ function P.Declare(k)
             if taken[cont] ~= true then
                 local from = P.FromFlow(fg)
                 local key = P.ContKey(cont)
-                local into, grid, store = nil, nil, nil
+                local into, grid, store
                 if from then into, grid, store = graph(key, true) end
                 if into then
                     -- P.Merge thins first and lands all or nothing (Lazy's
