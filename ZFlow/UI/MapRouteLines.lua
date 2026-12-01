@@ -285,6 +285,8 @@ function MRL.Declare(k)
     -- B-20: the place of a step pointed at in a list (Nav/RouteHover.lua
     -- H.EVENT), or nil. When it is a row's, that step is drawn alone.
     local pointed = nil
+    local hoverEvent = "ROUTE_HOVER"
+    if ns.Nav and ns.Nav.RouteHover and ns.Nav.RouteHover.EVENT then hoverEvent = ns.Nav.RouteHover.EVENT end
 
     local function on()
         local RL = ns.RouteList
@@ -332,7 +334,11 @@ function MRL.Declare(k)
         local H = ns.Nav and ns.Nav.RouteHover
         if pointed and rows and H then
             local places = {}
-            for i, r in ipairs(rows) do places[i] = { place = type(r) == "table" and r.place or nil } end
+            for i, r in ipairs(rows) do
+                local place = nil
+                if type(r) == "table" then place = r.place end
+                places[i] = { place = place }
+            end
             local at = H.SoloAt(places, pointed)
             if at then
                 local only = {}
@@ -419,7 +425,7 @@ function MRL.Declare(k)
         ticks = { { every = MRL.EVERY, when = "always", run = function() api.Refresh() end } },
         events = {
             -- B-20: a list row pointed at, or left (Nav/RouteHover.lua).
-            [(ns.Nav and ns.Nav.RouteHover and ns.Nav.RouteHover.EVENT) or "ROUTE_HOVER"] = function(_, place)
+            [hoverEvent] = function(_, place)
                 pointed = place
                 api.Refresh()
             end,
