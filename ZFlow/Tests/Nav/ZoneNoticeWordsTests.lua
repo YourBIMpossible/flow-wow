@@ -130,7 +130,10 @@ tests["zone notice words A2-24: off as made, nothing is said, and the words say 
     local before = #c.printed
     settle(c)
     t.eq(printed(c, before), {}, "nothing said")
-    t.ok(has(said(c, "zone here"), ZW().OFF), "zone here says it is off")
+    t.ok(has(said(c, "zone here"), ZW().OFF:format(k.settings:row(Z().SETTING).label)), "zone here says it is off")
+    t.eq(ZW().OFF:format("Say when a zone has no quests in your level range"),
+        "The zone note is off; switch on \"Say when a zone has no quests in your level range\" in the settings to have it.",
+        "pinned; no player line names Flow")
     t.eq(k.use(Z().NAME).Answer(BARE), nil, "nothing kept")
     local was = st.leftSaid
     said(c, "zone")

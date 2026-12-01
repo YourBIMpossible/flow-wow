@@ -33,7 +33,8 @@ ZW.HINT = "Say %s zone here if you mean to quest here, or %s zone no; either way
 ZW.HERE_DONE = "%s: noted that you quest here. It is not brought up again."
 ZW.NO_DONE = "%s: it is not brought up again."
 ZW.NONE = "There is no zone note to answer right now."
-ZW.OFF = "The zone note is off; switch on \"%s\" in Flow Settings to have it."
+-- No player line names Flow (lead section 1076).
+ZW.OFF = "The zone note is off; switch on \"%s\" in the settings to have it."
 ZW.THIS_ZONE = "This zone"
 ZW.HELP_MORE = "; zone here or zone no answers the zone note, zone note says it again"
 
