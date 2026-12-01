@@ -58,6 +58,8 @@ RT.HEADER = "Route"
 -- the window itself is a drawn control, Muse's; here it is the setting.
 --   RT.HereView(view, here) -> view copy with only the steps here, nHere,
 --     total; nil with no view
+--   RT.Source(view, current) -> what the tracker lists: the view when it
+--     has steps, else the walked route (lead section 762)
 --   RT.Title(name, nHere, total, on) -> the window's title; the count only
 --     while on and the route has steps (total > 0)
 RT.HERE_SETTING = "nav.trackerHere"
@@ -95,17 +97,22 @@ end
 function RT.Rows(view, current, here, max)
     local TL = ns.Nav and ns.Nav.TrackerList
     if type(TL) ~= "table" then return nil end
-    -- Lead section 762: the view whenever it has stops or steps that can't
-    -- be placed (left); the walked route only when it has neither (Flow
-    -- listed its blocked goals with an empty plan, RouteTracker.lua:504-519).
-    local src = current
+    return TL.Rows(RT.Source(view, current), here, max or RT.MAX)
+end
+
+-- Lead section 762: what the tracker lists: the view whenever it has stops
+-- or steps that can't be placed (left); the walked route (a trip, a run)
+-- only when it has neither (Flow listed its blocked goals with an empty
+-- plan, RouteTracker.lua:504-519). One choice for RT.Rows and the here
+-- filter (A2-20).
+function RT.Source(view, current)
     if type(view) == "table" then
         local n = 0
         if type(view.stops) == "table" then n = n + #view.stops end
         if type(view.left) == "table" then n = n + #view.left end
-        if n > 0 then src = view end
+        if n > 0 then return view end
     end
-    return TL.Rows(src, here, max or RT.MAX)
+    return current
 end
 
 -- The row that is the current step: the one TL.Rows marked; rows that
@@ -362,15 +369,8 @@ function RT.Declare(k, diag)
         local hereOn = setting(RT.HERE_SETTING) == true
         local nHere, total
         if hereOn then
-            -- What the tracker lists: the view when it has steps (or steps
-            -- that can't be placed), else the walked route (a trip, a run).
-            local src = v
-            local n = 0
-            if type(src) == "table" then
-                if type(src.stops) == "table" then n = n + #src.stops end
-                if type(src.left) == "table" then n = n + #src.left end
-            end
-            if n == 0 then src = cur end
+            -- What the tracker lists (RT.Source), filtered to the steps here.
+            local src = RT.Source(v, cur)
             if type(src) == "table" then v, nHere, total = RT.HereView(src, here) end
         end
         local rows, more = RT.Rows(v, cur, here, max)
