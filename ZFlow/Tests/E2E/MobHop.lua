@@ -168,4 +168,39 @@ tests["mob hop step: on a taxi or dead the arrow goes the usual way"] = function
     t.ok(back.hop ~= nil and math.abs(back.place.x - 0.11) < 1e-6, "time stopped does not count as standing idle")
 end
 
+-- A2-25 part (c), lead section 1009: the setting (on as made) and the
+-- "hop on|off" word, in our own words (section 757).
+tests["mob hop step: the setting is on as made, and off the arrow goes the usual way"] = function(t)
+    local c, addon = bootMany()
+    local HSm = ns.Nav.MobHopStep
+    t.eq(addon.settings:get(HSm.SETTING), true, "on as made")
+    local hop = addon.use("mobHopStep")
+    c.setPosition(MAP, 0.11, 0.10)
+    t.ok(hop.Refine(TUSKS).hop ~= nil)
+    addon.settings:set(HSm.SETTING, false)
+    t.eq(hop.Refine(TUSKS), TUSKS, "off: no hop")
+end
+
+tests["mob hop step: the hop word switches the setting and says it"] = function(t)
+    local c, addon = bootMany()
+    local HSm = ns.Nav.MobHopStep
+    t.eq(HSm.WORD, "hop")
+    local before = #c.printed
+    c.slashes[ns.id.slash](HSm.WORD .. " off")
+    t.eq(addon.settings:get(HSm.SETTING), false, "hop off")
+    local said = table.concat(c.printed, "\n", before + 1)
+    t.ok(said:find("off", 1, true) ~= nil, "says the state: " .. said)
+    c.slashes[ns.id.slash](HSm.WORD .. " on")
+    t.eq(addon.settings:get(HSm.SETTING), true, "hop on")
+    c.slashes[ns.id.slash](HSm.WORD)
+    t.eq(addon.settings:get(HSm.SETTING), true, "the word alone only says")
+end
+
+tests["mob hop step: the setting and word are in our own words"] = function(t)
+    local HSm = ns.Nav.MobHopStep
+    t.eq(HSm.LABEL, "Arrow walks you from group to group")
+    t.eq(HSm.HELP, "the arrow walks you from group to group of a quest's mobs and things: hop on|off")
+    t.ok(not HSm.LABEL:find("Lead me", 1, true), "not Flow's label")
+end
+
 return tests
