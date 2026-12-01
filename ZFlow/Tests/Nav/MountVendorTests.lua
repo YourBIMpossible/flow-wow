@@ -224,4 +224,21 @@ tests["mount A2-08 (b): the mount word prints the vendor's seen items and prices
         "her window never seen: says so")
 end
 
+-- A2-08 (b) delta (§611): only a price the window showed counts; an
+-- estimated one is neither the line's price nor printed as one seen.
+-- Red before: MountPrice took an estimate too.
+tests["mount A2-08 (b): an estimated price is not one the window showed"] = function(t)
+    local guess = { value = 5000, basis = "estimated", source = "a guess", seenAt = 1 }
+    local book = { vendor = { [2411] = guess, [2414] = priced(80000) } }
+    t.eq(M().MountPrice(WARES, book, "Katie Hunter"), 80000, "the estimate, though lower, is not taken")
+    t.eq(M().MountPrice(WARES, { vendor = { [2411] = guess } }, "Katie Hunter"), nil, "only an estimate: no price")
+    local _, c, diag = bootPrice(WARES, { vendor = { [2411] = guess } })
+    local from = #c.printed
+    diag.commands[M().WORD]("")
+    local all = {}
+    for i = from + 1, #c.printed do all[#all + 1] = ns.ItemPresent.Plain(tostring(c.printed[i])) end
+    local text = table.concat(all, " | ")
+    t.ok(text:find("Test Pinto Bridle: " .. M().NO_PRICE, 1, true) ~= nil, "the word does not print an estimate: " .. text)
+end
+
 return tests
