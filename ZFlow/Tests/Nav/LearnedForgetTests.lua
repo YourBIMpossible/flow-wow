@@ -152,4 +152,19 @@ tests["forget: facts reset clears the first levels and keeps the trainer lines"]
     t.eq(f.spells.WARRIOR.Charge.level, 4, "trainer lines stay")
 end
 
+-- A2-27 (lead section 989): "forget" removes a place from this character and
+-- from the account's shared copy, else it would come back from there. Fails
+-- before: the shared copy was not touched.
+tests["forget A2-27: a place goes from this character and from the account's shared copy"] = function(t)
+    local c = boot({}, { learned = { places = { services = places() } } })
+    local shared = c.saved(ns.id.accountDB).learned
+    shared = shared and shared.places and shared.places.services
+    t.ok(type(shared) == "table" and shared["Creature-0-1-2-3-111-0"] ~= nil, "the login copy is there")
+    run(c, "places forget brog hamfist")
+    t.ok(said(c, "Brog Hamfist") ~= nil, "names what was removed")
+    t.eq(c.saved(ns.id.charDB).learned.places.services["Creature-0-1-2-3-111-0"], nil, "this character's")
+    t.eq(c.saved(ns.id.accountDB).learned.places.services["Creature-0-1-2-3-111-0"], nil, "the account's shared copy")
+    t.ok(c.saved(ns.id.accountDB).learned.places.services["Creature-0-1-2-3-222-0"] ~= nil, "the rest stays")
+end
+
 return tests
