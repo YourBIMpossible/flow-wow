@@ -85,7 +85,8 @@ tests["quest level C-13: the tracker's rows carry the tag"] = function(t)
     -- What the tracker draws: the lines RT.Children makes.
     local found = nil
     local function walk(parts)
-        for _, p in ipairs(type(parts) == "table" and parts or {}) do
+        if type(parts) ~= "table" then return end
+        for _, p in ipairs(parts) do
             if type(p) == "table" then
                 if type(p.text) == "string" and p.text:find("Boars [16]", 1, true) then found = p.text end
                 walk(p.children)
