@@ -182,11 +182,13 @@ tests["meters D-33 word: hidden values are said as the game gives them, never co
 end
 
 -- Twin's CH1 (lead section 1086): a hidden name is never compared, not even
--- with "" or nil; it is only handed to string.format. (In this Lua a table
--- with __eq is never asked about "" or nil, so this cannot fail before the
--- change; the change guards the real client, where a secret may answer
+-- with "" or nil; it is only handed to tostring, under pcall (Twin's CH1 on
+-- e67023f4, lead section 1095: string.format("%s") refuses a table in Lua
+-- 5.1, so every hidden name said "?"). (In this Lua a table with __eq is
+-- never asked about "" or nil, so the never-compared part cannot fail
+-- before the change; it guards the real client, where a secret may answer
 -- type() with "string".)
-tests["meters D-33: a hidden name goes only to string.format"] = function(t)
+tests["meters D-33: a hidden name goes only to tostring"] = function(t)
     if type(M()) ~= "table" then return t.ok(false, "no Rotation/Meters.lua") end
     local name = secret("Bo")
     local list = { { name = name, value = secret("9"), hidden = true }, { name = "Me", value = secret("3"), hidden = true, me = true } }
@@ -212,6 +214,16 @@ tests["meters D-33 word: no target or no fight says so, not a missing read"] = f
     t.eq(M().EMPTY_FOR.groupThreat, "  no one is on your target's threat list, or you have no target.")
     t.eq(M().EMPTY_FOR.damageMeter, "  no fight on the damage meter now.")
     t.ok(not has(out, "gives no"), "not a missing read: " .. all)
+end
+
+-- Twin's N2 (lead section 1095): a hidden name the game gives as "" is said
+-- empty, as given, not as M.UNNAMED.
+tests["meters D-33: a hidden empty name is said empty"] = function(t)
+    if type(M()) ~= "table" then return t.ok(false, "no Rotation/Meters.lua") end
+    local list = { { name = "", value = secret("9"), hidden = true } }
+    local ok, lines = pcall(M().Lines, M().THREAT, list, 3)
+    t.eq(ok, true, tostring(lines))
+    if ok then t.eq(lines[2], M().ROW:format(1, "", M().HIDDEN, "")) end
 end
 
 return tests
