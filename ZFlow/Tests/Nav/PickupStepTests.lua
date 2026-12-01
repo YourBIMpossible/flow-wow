@@ -25,7 +25,9 @@ tests["pickup step A2-03: the nearest quest to accept that is not in your log"] 
     local step = PS().Pick(LIST, here, { [12] = true })
     t.eq(step and step.quest, 11)
     t.eq(step and step.label, "Pick up: Near (Bo)")
-    t.eq(step and step.why, ns.Nav.RoutePickups.OFF_ROUTE)
+    -- Its own reason: no route need be planned for this step.
+    t.eq(step and step.why, PS().WHY)
+    t.ok(type(PS().WHY) == "string" and PS().WHY:find("route", 1, true) == nil, tostring(PS().WHY))
     t.eq(PS().Pick(LIST, here, { [10] = true, [11] = true, [12] = true }), nil, "all taken")
     t.eq(PS().Pick(nil, here, {}), nil)
     t.eq(PS().Pick(LIST, { map = 999 }, {}), nil, "none on this map")
@@ -98,6 +100,12 @@ tests["pickup step A2-03: no step while the quest log is full"] = function(t)
     local c3, _, api3 = boot({ log = log })
     c3.advance(PS().EVERY + 1, 3)
     t.ok(type(api3.Step()) == "table", "log size not known: not held back")
+end
+
+tests["pickup step A2-03: the setting's help says when no quest is pointed to"] = function(t)
+    local help = tostring(PS().HELP)
+    t.ok(help:find("quest log is full", 1, true) ~= nil, help)
+    t.ok(help:find("new quests", 1, true) ~= nil, help)
 end
 
 return tests

@@ -32,7 +32,7 @@ local function boot(opts)
     local c = ns.make.fakeClient()
     c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
     c.setClass("WARRIOR"); c.setRaceId(1); c.setFaction("Alliance"); c.setLevel(18)
-    c.setZone(1, MAP); c.setPosition(MAP, 0.5, 0.5); c.setFacing(0)
+    c.setZone(0, MAP); c.setPosition(MAP, 0.5, 0.5); c.setFacing(0)
     c.setMapSize(MAP, 1000, 1000); c.setMapCont(MAP, 0)
     local db, zones = questie()
     c.setQuestieModule("QuestieDB", db); c.setQuestieModule("ZoneDB", zones)
@@ -60,6 +60,17 @@ tests["pickup arrow: no quest step, the arrow points to a quest you can take"] =
     local c = boot()
     local w = words(c)
     t.ok(w:find("Lost Pages", 1, true) ~= nil, w)
+    -- The fixture stands on the quest's own continent: no crossing line.
+    t.ok(w:find("continent", 1, true) == nil, w)
+end
+
+-- Arrow.PICKUP_FROM is not drawn on the arrow: "arrow why" is where it is said.
+tests["pickup arrow: arrow why names the quest to take as the source"] = function(t)
+    local c = boot()
+    local n = #c.printed
+    c.slashes[ns.id.slash]("arrow why")
+    local line = tostring(c.printed[n + 1])
+    t.ok(line:find(ns.Arrow.PICKUP_FROM, 1, true) ~= nil, line)
 end
 
 tests["pickup arrow: room left in the quest log, still pointed to"] = function(t)
