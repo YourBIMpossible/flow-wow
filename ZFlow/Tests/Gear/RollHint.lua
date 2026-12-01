@@ -211,7 +211,7 @@ tests["roll hint: a roll on an upgrade shows the hint on that roll"] = function(
     local shown = c.roll(7, BETTER)
     t.eq(#shown, 1)
     t.eq(shown[1].text, "Upgrade")
-    t.eq({ shown[1].r, shown[1].g, shown[1].b }, ns.GearTooltipModule.COLOUR.good)
+    t.eq({ shown[1].r, shown[1].g, shown[1].b }, { ns.GearTooltipModule.Colour("good") })
     shown = c.roll(8, WORSE)
     t.eq(shown[1].text, "No upgrade")
     shown = c.roll(9, UNREAD)

@@ -35,11 +35,19 @@ T.HEADER = "Your buffs for them:"
 T.INDENT = "  "
 T.HEADER_COLOUR = { 1, 0.82, 0.25 }
 T.COLOUR = {
-    has = { 0.45, 1, 0.45 },
-    other = { 0.45, 1, 0.45 },
-    missing = { 1, 0.35, 0.35 },
     hidden = { 0.7, 0.7, 0.7 },
 }
+-- has and other are good, missing is bad (each line says it in words too).
+T.TONE = { has = "good", other = "good", missing = "bad" }
+
+-- F-23: a tone's r, g, b. Good and bad are the theme's (blue and orange with
+-- the colour-blind setting); the others are this file's.
+function T.Colour(tone, store)
+    local r, g, b = ns.KitTheme.Tone(T.TONE[tone], store)
+    if r then return r, g, b end
+    local c = T.COLOUR[tone] or T.COLOUR.hidden
+    return c[1], c[2], c[3]
+end
 
 -- Kinds by class, as Flow has them (Modules/Rotation/Engine.lua). A class
 -- not listed here has no kind: it is not called melee.
@@ -188,8 +196,8 @@ function T.Declare(k, packs)
                     if type(lines) ~= "table" or #lines == 0 then return end
                     add(T.HEADER, T.HEADER_COLOUR[1], T.HEADER_COLOUR[2], T.HEADER_COLOUR[3])
                     for i = 1, #lines do
-                        local colour = T.COLOUR[lines[i].tone] or T.COLOUR.hidden
-                        add(T.INDENT .. lines[i].text, colour[1], colour[2], colour[3])
+                        local r, g, b = T.Colour(lines[i].tone, ctx.store)
+                        add(T.INDENT .. lines[i].text, r, g, b)
                     end
                 end)
             end
