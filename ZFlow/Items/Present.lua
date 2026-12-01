@@ -426,6 +426,10 @@ function Present.SellLines(list, kept, names)
     return lines
 end
 
+-- E-53 r3 (lead section 1124): said once in a view whose plan has a recipe
+-- whose yield was not read.
+Present.YIELD_UNREAD = "Some counts are the most it could take: a recipe's yield is not read yet."
+
 function Present.View(plan, opts)
     opts = type(opts) == "table" and opts or {}
     local view = { ok = false, rows = {}, crafts = {}, problems = {}, lines = {} }
@@ -441,12 +445,18 @@ function Present.View(plan, opts)
         view.lines[#view.lines + 1] = row.note and (row.text .. "; " .. row.note) or row.text
     end
     for _, c in ipairs(type(plan.crafts) == "table" and plan.crafts or {}) do
-        view.crafts[#view.crafts + 1] = "Make " .. tostring(c.times) .. " x " .. Present.Name(c.makes, opts.names)
+        -- E-53 r3: a yield not read gives no figure.
+        if c.yieldUnknown then
+            view.crafts[#view.crafts + 1] = "Make some " .. Present.Name(c.makes, opts.names)
+        else
+            view.crafts[#view.crafts + 1] = "Make " .. tostring(c.times) .. " x " .. Present.Name(c.makes, opts.names)
+        end
     end
     -- One craft is the goal itself: the list is worth showing from two up.
     if #view.crafts > 1 then
         for _, text in ipairs(view.crafts) do view.lines[#view.lines + 1] = text end
     end
+    if plan.yieldUnknown then view.lines[#view.lines + 1] = Present.YIELD_UNREAD end
     view.cost = Present.Cost(plan)
     view.afford = Present.Afford(plan)
     view.ready = Present.Ready(plan)

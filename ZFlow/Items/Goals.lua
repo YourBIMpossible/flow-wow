@@ -276,7 +276,8 @@ local function craftRow(key, count, recipe, recipes, snapshot)
     end
     -- Inner crafts come first: the goal's own craft is the last of its recipe.
     for _, c in ipairs(plan.crafts or {}) do
-        if c.recipe == recipe then row.times = c.times end
+        -- E-53 r3: a yield not read gives no craft count.
+        if c.recipe == recipe and not c.yieldUnknown then row.times = c.times end
     end
     row.ready, row.missing = plan.ready, {}
     for _, pr in ipairs(plan.rows or {}) do
