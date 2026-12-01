@@ -2780,7 +2780,8 @@ function ns.make.client(env)
     --                   (A2-23): one small disc per point, each { x, y }
     --                   from the pin's own middle, in the colour given;
     --                   the pin's dot is hidden while any mark shows.
-    --                   No points (nil, or none that are two numbers)
+    --                   At most 32 marks; a point at infinity is left
+    --                   out. No points (nil, or none that are two numbers)
     --                   hides the marks and gives the dot back. Marks are
     --                   made once and kept. A first guess: not seen in
     --                   game.
@@ -2888,7 +2889,8 @@ function ns.make.client(env)
             if type(points) == "table" then
                 for _, p in ipairs(points) do
                     if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number"
-                        and p[1] == p[1] and p[2] == p[2] then
+                        and p[1] - p[1] == 0 and p[2] - p[2] == 0 then
+                        if n >= 32 then break end
                         local m = markList[n + 1]
                         if m == nil then
                             local okM, made = method(f, "CreateTexture", nil, layer)
@@ -2931,7 +2933,8 @@ function ns.make.client(env)
     --   h.draw(points) -> how many pieces are drawn: one line from each
     --            point to the next, each { x, y } in minimap units from
     --            the minimap's middle. Points that are not two numbers
-    --            are left out; under two good points nothing is drawn
+    --            or lie at infinity are left out, and 32 points at most
+    --            are joined; under two good points nothing is drawn
     --            and the strip hides.
     --   h.hide()
     -- It takes no mouse and holds no action. Lines are made once and kept.
@@ -2942,6 +2945,10 @@ function ns.make.client(env)
         if type(spec) ~= "table" then spec = {} end
         local map = env.Minimap
         if map == nil then return nil end
+        -- The minimap is a frame: where it has no CreateLine no frame has,
+        -- and none is made to find that out.
+        local okMap, mapLine = pcall(function() return map.CreateLine end)
+        if not okMap or type(mapLine) ~= "function" then return nil end
         local ok, f = call(env.CreateFrame, "Frame", spec.name, map)
         if not ok or f == nil then return nil end
         method(f, "Hide")
@@ -2965,7 +2972,8 @@ function ns.make.client(env)
             if type(points) == "table" then
                 for _, p in ipairs(points) do
                     if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number"
-                        and p[1] == p[1] and p[2] == p[2] then
+                        and p[1] - p[1] == 0 and p[2] - p[2] == 0 then
+                        if #good >= 32 then break end
                         good[#good + 1] = p
                     end
                 end

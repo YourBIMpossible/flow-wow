@@ -452,7 +452,8 @@ function ns.make.fakeClient(opts)
             if type(points) == "table" then
                 for _, p in ipairs(points) do
                     if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number"
-                        and p[1] == p[1] and p[2] == p[2] then
+                        and p[1] - p[1] == 0 and p[2] - p[2] == 0 then
+                        if #good >= 32 then break end
                         good[#good + 1] = { p[1], p[2] }
                     end
                 end
@@ -478,7 +479,8 @@ function ns.make.fakeClient(opts)
             if type(points) == "table" then
                 for _, p in ipairs(points) do
                     if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number"
-                        and p[1] == p[1] and p[2] == p[2] then
+                        and p[1] - p[1] == 0 and p[2] - p[2] == 0 then
+                        if #good >= 32 then break end
                         good[#good + 1] = { p[1], p[2] }
                     end
                 end
