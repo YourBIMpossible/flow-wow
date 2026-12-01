@@ -121,6 +121,7 @@ Classes\Shaman.lua
 Classes\Warrior.lua
 Classes\Warlock.lua
 Rotation\GroupTip.lua
+Rotation\BarAdvice.lua
 Nav\ArrowLayout.lua
 Nav\RouteColor.lua
 Nav\RoutePalette.lua
