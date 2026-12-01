@@ -447,6 +447,8 @@ return {
     "UI/DungeonTracker.lua",
     -- FLOW-PARITY B-48 (lead section 490): the dungeon you are in, in chat words (after BossKills, DungeonRead).
     "Nav/DungeonVisit.lua",
+    -- FLOW-PARITY B-50 (lead section 1091): dungeon run, the run's line and choices as words (after DungeonVisit, DungeonRun).
+    "Nav/DungeonRunWords.lua",
     -- S35 (section 395 item 3): gate words for trip legs (after Gates, Trip).
     "Nav/GateWords.lua",
     -- A2-25 (lead section 667): hop from mob group to mob group in a kill area (after ProfStep).
