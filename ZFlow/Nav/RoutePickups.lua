@@ -353,6 +353,35 @@ function P.GiverMap(zones, spawns, areaMap)
     return nil
 end
 
+-- A1-24 r2 (A2-04 (a), lead section 1136): the giver's first spawn on the
+-- first of its areas that has a map, { map, x, y } in shares, or nil; for a
+-- class quest whose giver is on another map, so the route can place it.
+function P.GiverPlace(zones, spawns, areaMap)
+    if type(zones) ~= "table" or type(spawns) ~= "table" then return nil end
+    if type(areaMap) ~= "table" then areaMap = {} end
+    local areas = {}
+    for area in pairs(spawns) do
+        if type(area) == "number" then areas[#areas + 1] = area end
+    end
+    table.sort(areas)
+    for _, area in ipairs(areas) do
+        local m = areaMap[area]
+        if m == nil then
+            m = mapOf(zones, area) or false
+            areaMap[area] = m
+        end
+        if m then
+            for _, pt in ipairs(list(spawns[area])) do
+                if type(pt) == "table" and finite(pt[1]) and finite(pt[2])
+                    and pt[1] >= 0 and pt[1] <= 100 and pt[2] >= 0 and pt[2] <= 100 then
+                    return { map = m, x = pt[1] / 100, y = pt[2] / 100 }
+                end
+            end
+        end
+    end
+    return nil
+end
+
 -- log: { [id] = true } of the quests in the player's log.
 function P.Read(client, here, log, opts)
     local low = type(opts) == "table" and opts.low == true
@@ -441,8 +470,10 @@ function P.Read(client, here, log, opts)
                         if place then
                             found[#found + 1] = item
                         else
-                            -- A2-04: its giver is in another zone.
+                            -- A2-04: its giver is in another zone. A1-24 r2:
+                            -- where, so the route can place it (awayPlace).
                             item.map = away
+                            item.awayPlace = P.GiverPlace(zones, npc.spawns, areaMap)
                             opts.elsewhere[#opts.elsewhere + 1] = item
                         end
                     end
