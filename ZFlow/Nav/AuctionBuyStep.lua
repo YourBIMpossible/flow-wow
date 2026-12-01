@@ -12,12 +12,16 @@ local _, ns = ...
 -- auctioneer, made only with a price seen there. Flow's step is optional
 -- (kept by its planner only near your way, and once you can pay); Z-Flow has
 -- no such planner, so here it stands only while an auctioneer is on the map
--- you are on, after the trainer stops and before a flight path to learn.
+-- you are on. Its can-pay gate is kept (section 993): with your money known
+-- (c.money), a buy you cannot pay for even once at the seen price is dropped.
+-- The arrow's call (after the trainer stops, before a flight path to learn)
+-- is a LEAD NEED: UI/Arrow.lua is lead-held.
 --
 -- LOOK ONLY. Nothing here buys, bids, clicks or opens anything.
 --
 -- Pure parts:
---   step = AuctionBuyStep.Of(buys, near, coin)   nil with nothing to buy or no place
+--   step = AuctionBuyStep.Of(buys, near, coin, money)   nil with nothing to buy or no place
+--     money your copper, or nil when not known (then no gate)
 --     buys  Q.AuctionBuys' list { { item, quest, left, price } }
 --     near  N.Nearest("auction", ...) { kind, name, map, x, y, cont, yards, unvisited }
 --     step  { kind, label, name, place = { cont, map, x, y }, radius, yards,
@@ -35,6 +39,9 @@ AB.NEAR_KIND = "auction"
 AB.LABEL = "Auction house"
 AB.MARK = " (Questie)"
 AB.RADIUS = 10
+AB.HELP = "Adds a step to an auctioneer when a quest needs an item you have seen at the auction house, "
+    .. "no vendor sells it, you can afford at least one, and an auctioneer you have met (or one Questie "
+    .. "lists) is on this map. It buys nothing."
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -50,8 +57,20 @@ local function labelMax()
     return 40
 end
 
-function AB.Of(buys, near, coin)
-    if type(buys) ~= "table" or #buys == 0 then return nil end
+-- The buys you can pay for at least once; all of them when money is not known.
+function AB.Affordable(buys, money)
+    if not finite(money) then return buys end
+    local out = {}
+    for _, b in ipairs(buys) do
+        if type(b) == "table" and finite(b.price) and b.price <= money then out[#out + 1] = b end
+    end
+    return out
+end
+
+function AB.Of(buys, near, coin, money)
+    if type(buys) ~= "table" then return nil end
+    buys = AB.Affordable(buys, money)
+    if #buys == 0 then return nil end
     if type(near) ~= "table" or near.kind ~= AB.NEAR_KIND or near.map == nil then return nil end
     if not (share(near.x) and share(near.y)) then return nil end
     local mark = ""
@@ -94,13 +113,17 @@ function AB.Declare(k)
         if not okN then return nil end
         local coin
         if ns.Prices then coin = ns.Prices.Coin end
-        return AB.Of(buys, near, coin)
+        local money
+        if ctx.client and type(ctx.client.money) == "function" then
+            local okM, m = pcall(ctx.client.money)
+            if okM then money = m end
+        end
+        return AB.Of(buys, near, coin, money)
     end
 
     k:Setting({ key = AB.SETTING, scope = "account", type = "bool", default = true,
         label = "Auction house step for quest items", group = "travel.route",
-        help = "When a quest needs an item you have seen for sale at the auction house, add a step to the "
-            .. "nearest auctioneer you know. It buys nothing.",
+        help = AB.HELP,
         synonyms = { "auction", "auctioneer", "buy", "quest item", "route", "step" } })
 
     k:Module({
