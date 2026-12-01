@@ -253,4 +253,10 @@ tests["flights: look only - nothing takes, selects or clicks"] = function(t)
     end
 end
 
+-- Lead section 1003 (section 757): the no-gain reason is our own words.
+tests["flights: section 1003, the no-gain reason is our own words"] = function(t)
+    t.eq(F.NO_TIME_SAVED, "flying saves no time over walking")
+    t.eq(F.Explain(known(), { cont = 1, wx = 0, wy = 0 }, { cont = 1, wx = 1, wy = 1 }, F.NO_TIME_SAVED), F.WALK)
+end
+
 return tests
