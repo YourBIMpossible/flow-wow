@@ -90,11 +90,14 @@ function DT.Declare(k)
                 local g = held(ctx)
                 if g == nil then return end
                 local read = ctx.client.itemInfo
-                local lines = DT.Lines(link, type(read) == "function" and read or nil, {
+                local context = {
                     grants = g,
                     choices = { never = ns.LootNote.Never(ctx.store) },
                     sets = ns.GearSets and ns.GearSets.Facts(ctx.store) or nil,
-                })
+                }
+                -- E-46 (lead section 1106): profession reagents are kept here too.
+                if type(ns.Materials) == "table" then ns.Materials.Apply(context, ctx.client, ctx.store, nil) end
+                local lines = DT.Lines(link, type(read) == "function" and read or nil, context)
                 for _, l in ipairs(lines or {}) do
                     local col = DT.COLOUR[l.tone] or DT.COLOUR.none
                     add(l.text, col[1], col[2], col[3])

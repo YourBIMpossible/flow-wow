@@ -60,6 +60,12 @@ local _, ns = ...
 --     the saved entries that read, as ItemPlan reads recipes; {} while the
 --     store is not open. An entry that can't be read, or has no product, or
 --     was read in part, is left out (and left saved as it is).
+--   RecipeBook.Materials(book) -> { [item key] = { { prof, what }, ... } }
+--     (FLOW-PARITY E-46, lead section 1106; Flow Modules/Items/Reagents.lua
+--     b657e6e5:1-25) pure: each saved recipe's reagents, as Disposition's
+--     context.materials takes them: the profession and the recipe's name,
+--     recipes by name; a row with no profession, no mats or no item key is
+--     left out
 --   RecipeBook.For(k, item) -> name or nil   a saved recipe that makes the
 --     item (the first by name when several do)
 --   RecipeBook.Declare(k) -> api   declares the module on kernel k
@@ -309,6 +315,30 @@ local function saved(k)
     if type(k) ~= "table" or type(k.store) ~= "table" or not k.store.opened then return nil end
     local raw = k.store:get("char", RecipeBook.PATH)
     return type(raw) == "table" and raw or nil
+end
+
+function RecipeBook.Materials(book)
+    local out = {}
+    if type(book) ~= "table" then return out end
+    local names = {}
+    for name in pairs(book) do
+        if type(name) == "string" then names[#names + 1] = name end
+    end
+    table.sort(names)
+    for _, name in ipairs(names) do
+        local e = book[name]
+        if type(e) == "table" and type(e.profession) == "string" and e.profession ~= "" and type(e.mats) == "table" then
+            for item in pairs(e.mats) do
+                local key = ns.Items.Key(item)
+                if key ~= nil then
+                    if out[key] == nil then out[key] = {} end
+                    local uses = out[key]
+                    uses[#uses + 1] = { prof = e.profession, what = name }
+                end
+            end
+        end
+    end
+    return out
 end
 
 function RecipeBook.Recipes(k)

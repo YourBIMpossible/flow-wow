@@ -290,18 +290,11 @@ function SellList.Listing(client, store, grants, r)
     context.sets = ns.GearSets and ns.GearSets.Facts(store) or nil
     -- P-INV G6: skill boosters are kept while the skill can rise.
     if type(ns.SkillBoosters) == "table" then context.boosters = ns.SkillBoosters.Facts(client, bag) end
-    -- Lead section 416 item 3: what the profession plans' steps name as a
-    -- material is kept (Disposition's professionMaterial), never sold.
-    if type(ns.ProfPlan) == "table" and type(ns.ProfPlan.Materials) == "function" then
-        local ok, mats = pcall(ns.ProfPlan.Materials, client, store)
-        if ok and type(mats) == "table" then context.materials = mats end
-    end
-    -- Lead section 418 item 4: gathered goods of a profession the player
-    -- has (by item class and subclass) are kept too.
-    if type(ns.ProfPlan) == "table" and type(ns.ProfPlan.Gathered) == "function" then
-        local ok, mats = pcall(ns.ProfPlan.Gathered, client, store, stacks, context.materials)
-        if ok and type(mats) == "table" then context.materials = mats end
-    end
+    -- Lead sections 416 item 3 and 418 item 4, and E-46 (lead section 1106):
+    -- the reagents of the recipes the player's own windows showed, what the
+    -- profession plans' steps name, and gathered goods of a profession the
+    -- player has are kept (Disposition's professionMaterial), never sold.
+    if type(ns.Materials) == "table" then ns.Materials.Apply(context, client, store, stacks) end
     -- P-SETS G13: gear better for another role of yours is kept (the
     -- setting gear.keepOffspec), an upgrade for your chosen role too.
     if type(ns.GearOffSpec) == "table" then ns.GearOffSpec.Apply(context, client, store, ns.Packs, stacks) end

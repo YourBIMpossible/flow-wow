@@ -191,7 +191,10 @@ function T.Declare(k, diag)
         local ok, yes = pcall(function()
             local item = entry(id)
             if type(item) ~= "table" then return false end
-            local decision = ns.Disposition.Decide(item, ns.BankList.Context(ctx.store, nil))
+            local context = ns.BankList.Context(ctx.store, nil)
+            -- E-46 (lead section 1106): profession reagents are kept here too.
+            if type(ns.Materials) == "table" then ns.Materials.Apply(context, ctx.client, ctx.store, nil) end
+            local decision = ns.Disposition.Decide(item, context)
             return ns.Posting.Candidate(decision, item)
         end)
         return ok and yes == true
