@@ -224,10 +224,14 @@ tests["plate quests: look only - nothing casts, clicks, targets or writes a CVar
     if type(PQ) ~= "table" then return t.ok(false, "no module") end
     local _, c, api = start()
     for _, tbl in ipairs({ PQ, api }) do
-        for name in pairs(tbl) do
+        -- Only a function can act: a number such as TARGET_ICON (C-18, the
+        -- raid icon for the mob you have targeted) is a name, not an act.
+        for name, value in pairs(tbl) do
             local n = tostring(name):lower()
-            for _, bad in ipairs({ "cast", "click", "target", "press", "secure", "cvar" }) do
-                t.ok(not n:find(bad, 1, true), "an acting name: " .. n)
+            if type(value) == "function" then
+                for _, bad in ipairs({ "cast", "click", "target", "press", "secure", "cvar" }) do
+                    t.ok(not n:find(bad, 1, true), "an acting name: " .. n)
+                end
             end
         end
     end
