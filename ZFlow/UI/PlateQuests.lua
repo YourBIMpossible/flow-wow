@@ -496,6 +496,10 @@ function PQ.Declare(k, diag)
             h = ask(client, "plateQuestMark", unit)
             if type(h) ~= "table" then return end
             marks[unit] = h
+            -- Twin's nit (lead section 1052): the game hands a plate frame
+            -- out again with its old picture, shown or hidden; a handle
+            -- taken here starts without it.
+            icon(h, nil)
         end
         h.text(label)
         h.color(PQ.COLOR[1], PQ.COLOR[2], PQ.COLOR[3])
