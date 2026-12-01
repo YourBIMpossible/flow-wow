@@ -5,9 +5,10 @@ local _, ns = ...
 -- the player saw at the auction house (logged price, no vendor price) is
 -- named by the advice (Items/QuestBags.lua); the auctionBuyStep module then
 -- gives a step at the auctioneer this character has seen
--- ("learned.places.services", kind auction). The arrow's call to it is a
--- LEAD NEED (UI/Arrow.lua is lead-held, section 993), so these tests read
--- the module's Step, not the arrow. Look only: nothing is bought or bid.
+-- ("learned.places.services", kind auction). The first tests read the
+-- module's Step; the last ones read the quest arrow, which asks for it
+-- after the trainer stops and before a flight path to learn (UI/Arrow.lua).
+-- Look only: nothing is bought or bid.
 -- Made-up realm, places and names. Not tested in game.
 --
 -- Map 1411 is 1000 x 1000 yards; the player at (0.1, 0.5), the auctioneer
@@ -107,6 +108,39 @@ tests["auction buy step: the objective done drops the step"] = function(t)
     c.fire("QUEST_LOG_UPDATE")
     c.advance(10, 40)
     t.eq(label(addon), nil, "nothing left to buy")
+end
+
+local function lines(c)
+    local a = c.arrows[1]
+    if a and type(a.lines) == "table" then return a.lines end
+    return {}
+end
+
+local function has(list, text)
+    for _, l in ipairs(list) do
+        if l == text then return true end
+    end
+    return false
+end
+
+tests["auction buy step: the quest arrow points at the auctioneer ahead of the quest"] = function(t)
+    local c = boot()
+    local AB = ns.AuctionBuyStep
+    if not AB then return t.ok(false, "no module") end
+    t.eq(c.arrows[1] and c.arrows[1].shown, true, "the quest arrow is shown")
+    t.eq(lines(c)[1], AB.LABEL .. ": " .. AUC)
+    local Q, coin = ns.QuestBags, ns.Prices.Coin
+    t.ok(has(lines(c), Q.AUCTION:format(5, "Gnoll Paw", "Gnoll Trouble", coin(140), coin(700))), "the buy words")
+end
+
+tests["auction buy step: the setting off gives the quest arrow its quest back"] = function(t)
+    local c, addon = boot()
+    local AB = ns.AuctionBuyStep
+    if not AB then return t.ok(false, "no module") end
+    t.eq(lines(c)[1], AB.LABEL .. ": " .. AUC, "on first")
+    addon.settings:set(AB.SETTING, false)
+    c.advance(10, 40)
+    t.ok(lines(c)[1] ~= AB.LABEL .. ": " .. AUC, "off: no auction stop")
 end
 
 return tests
