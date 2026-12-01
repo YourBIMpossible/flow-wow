@@ -123,4 +123,31 @@ T["gate from world B-04 e2e: corners that come back later still convert the gate
     t.ok(type(step) == "table" and type(step.place) == "table", "a gate step with a place")
 end
 
+-- Twin's CHANGES on 9240a906 (lead section 1110): a gate whose maps never
+-- give corners is not asked about for ever: after Gates.WAIT_CAP waiting
+-- passes the session stops trying. The gates module alone on a kernel, so
+-- every mapCorners call counted is its own.
+-- Fails before: each sample asked again, all session long.
+T["gate from world B-04 r3: maps that never give corners stop being asked after the cap"] = function(t)
+    if type(N.Gates.WAIT_CAP) ~= "number" then return t.ok(false, "no Gates.WAIT_CAP") end
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, { learned = { places = { gates = { gate() } } } })
+    c.setSaved(ns.id.charDB, {})
+    c.setZone(1, MULGORE); c.setPosition(MULGORE, 0.5, 0.5)
+    local asked = 0
+    c.mapCorners = function() asked = asked + 1; return nil end
+    local k = ns.Kernel({}, c)
+    N.Gates.Declare(k)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    local passes = N.Gates.WAIT_CAP + 5
+    c.advance(N.Gates.EVERY * passes, passes * 2)
+    local first = asked
+    t.ok(first > 0, "asked while waiting")
+    t.ok(first <= 2 * N.Gates.WAIT_CAP, "at most two asks a pass up to the cap: " .. first)
+    c.advance(N.Gates.EVERY * passes, passes * 2)
+    t.eq(asked, first, "no more asks after the cap")
+    t.eq(N.Gates.WAIT_CAP, 20)
+end
+
 return T
