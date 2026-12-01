@@ -167,22 +167,58 @@ local function closed(spot, keepName)
     return out
 end
 
+local function idList(v)
+    local out = {}
+    if type(v) == "number" then v = { v } end
+    if type(v) ~= "table" then return out end
+    for _, id in ipairs(v) do
+        if type(id) == "number" then out[#out + 1] = id end
+    end
+    return out
+end
+
+local function itemDrops(db, id)
+    local item = call(db, "GetItem", id)
+    if type(item) == "table" then return idList(item.npcDrops), idList(item.objectDrops) end
+    if type(db) ~= "table" or type(db.QueryItemSingle) ~= "function" then return {}, {} end
+    local npcs, objects
+    local okN, n = pcall(db.QueryItemSingle, id, "npcDrops")
+    if okN then npcs = n end
+    local okO, o = pcall(db.QueryItemSingle, id, "objectDrops")
+    if okO then objects = o end
+    return idList(npcs), idList(objects)
+end
+
+-- Lead section 1016 N1: the one switch on a Questie objective's Type,
+-- read by the arrow's places here and by Nav/MobHopStep.lua.
+--   N.ObjectiveSources(db, o) -> { npcs, objects, coords } or nil
+--     npcs, objects: Questie ids (a kill objective's mob, an object to
+--     use, an item's npcDrops and objectDrops); coords: the objective's
+--     own Coordinates (an "event" objective's places), a spawn table.
+--     nil when there is nothing at all.
+function N.ObjectiveSources(db, o)
+    if type(o) ~= "table" then return nil end
+    local out = { npcs = {}, objects = {} }
+    if o.Type == "monster" then
+        out.npcs = idList(o.Id)
+    elseif o.Type == "object" then
+        out.objects = idList(o.Id)
+    elseif o.Type == "item" and type(o.Id) == "number" then
+        out.npcs, out.objects = itemDrops(db, o.Id)
+    end
+    if type(o.Coordinates) == "table" and next(o.Coordinates) ~= nil then out.coords = o.Coordinates end
+    if #out.npcs == 0 and #out.objects == 0 and out.coords == nil then return nil end
+    return out
+end
+
 local function objectiveSpot(db, zones, o, map, areaMap)
     local spot = { points = {} }
-    if type(o) ~= "table" then return closed(spot) end
-    if o.Type == "monster" then
-        addFrom(spot, db, "GetNPC", o.Id, zones, map, areaMap)
-    elseif o.Type == "object" then
-        addFrom(spot, db, "GetObject", o.Id, zones, map, areaMap)
-    elseif o.Type == "item" then
-        local item = call(db, "GetItem", o.Id)
-        if type(item) == "table" then
-            addFrom(spot, db, "GetNPC", item.npcDrops, zones, map, areaMap)
-            addFrom(spot, db, "GetObject", item.objectDrops, zones, map, areaMap)
-        end
-    end
+    local src = N.ObjectiveSources(db, o)
+    if src == nil then return closed(spot) end
+    addFrom(spot, db, "GetNPC", src.npcs, zones, map, areaMap)
+    addFrom(spot, db, "GetObject", src.objects, zones, map, areaMap)
     -- A place the objective carries itself (an "event" objective does).
-    addSpawns(spot, o.Coordinates, zones, map, areaMap)
+    addSpawns(spot, src.coords, zones, map, areaMap)
     return closed(spot)
 end
 

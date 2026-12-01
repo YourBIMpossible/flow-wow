@@ -9,15 +9,6 @@ local tests = {}
 
 local function HS() return ns.Nav.MobHopStep end
 
-tests["mob hop step: a kill objective's mob, from Questie's objective data"] = function(t)
-    local quest = { ObjectiveData = { { Type = "monster", Id = 9101 }, { Type = "item", Id = 5 } } }
-    t.eq(HS().NpcOf(quest, 1), 9101)
-    t.eq(HS().NpcOf(quest, 2), nil, "an item to collect is not a kill target")
-    t.eq(HS().NpcOf(quest, 3), nil)
-    t.eq(HS().NpcOf(quest, nil), nil, "a turn-in has no objective")
-    t.eq(HS().NpcOf(nil, 1), nil)
-end
-
 tests["mob hop step: nothing changes until the player first reaches a group"] = function(t)
     local s = {}
     t.eq(HS().Next(s, 3, { now = 10 }), nil, "not in any group yet: the arrow leads the usual way")
