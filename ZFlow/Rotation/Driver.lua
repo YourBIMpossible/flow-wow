@@ -571,6 +571,34 @@ local function finisherOf(client, pack, counted)
     return due
 end
 
+-- FLOW-PARITY D-28: the fight type (Rotation/FightType.lua) from the
+-- client's reads. A read that is missing, raises or gives another shape is
+-- not read (nil), and the classifier then says nil where it matters.
+local function asked(client, name)
+    if type(client[name]) ~= "function" then return false, nil end
+    local ok, a, b, c = pcall(client[name])
+    if not ok then return false, nil end
+    return true, a, b, c
+end
+
+local function fightTypeOf(client)
+    if type(ns.FightType) ~= "table" then return nil end
+    local info = {}
+    local okT, target = asked(client, "target")
+    if okT and type(target) == "table" and type(target.exists) == "boolean" then info.target = target.exists end
+    local okB, boss = asked(client, "bossUnit")
+    if okB and type(boss) == "table" and type(boss.exists) == "boolean" then info.bossUnit = boss.exists end
+    local okR, rank = asked(client, "targetRank")
+    if okR and type(rank) == "string" then info.rank = rank end
+    local okL, level = asked(client, "targetLevel")
+    if okL and type(level) == "number" then info.level = level end
+    local okI, inst = asked(client, "instance")
+    if okI and type(inst) == "table" and type(inst.inside) == "boolean" then info.inside = inst.inside end
+    local okE, _, _, onYou = asked(client, "enemiesNear")
+    if okE and type(onYou) == "number" then info.onYou = onYou end
+    return ns.FightType.Classify(info)
+end
+
 function D.Read(client, pack, ids, role, extra)
     local food = type(extra) == "table" and extra.food or nil
     local heal = type(extra) == "table" and extra.heal or nil
@@ -619,6 +647,7 @@ function D.Read(client, pack, ids, role, extra)
     return function(field)
         if field == "role" then return roleIn(pack, role) end
         if field == "tree" then return treeOf(client, pack, ids) end
+        if field == "fightType" then return fightTypeOf(client) end
         -- PRIEST-3: your own debuffs by name; a read that raises is not known.
         if field == "debuffs" then
             if type(client.playerDebuffs) ~= "function" then return nil end
