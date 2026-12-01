@@ -251,6 +251,9 @@ local function start(opts)
             if cast.raise then error("boom") end
             return cast.startMs, cast.endMs, cast.channel
         end
+    else
+        -- The fake has the read since D-08; this test wants it absent.
+        c.casting = nil
     end
     local icon = {}
     if opts.glow ~= false then icon.glow = region() end

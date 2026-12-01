@@ -5579,7 +5579,7 @@ end
 -- § E-57 (Items/CraftProgress.lua; lead sections 660, 663 and 664): one
 -- CLIENT NEED, stubbed here only. Core/Client.lua does not have it yet.
 -- (client.casting, the other read E-57 uses, is Rotation/CastEdge.lua's
--- CLIENT NEED; tests set it on the fake themselves, as CastEdge's do.)
+-- CLIENT NEED; the fake has it since D-08: c.setCasting, at the file end.)
 --   c.onCraftStarted(fn) -> cancel: fn(id, count, name) when the game's own
 --     craft call is made; c.craftStarted(id, count, name) plays one.
 do
@@ -6210,6 +6210,38 @@ do
             local v = colours[level]
             if type(v) ~= "table" then return nil end
             return { r = v.r, g = v.g, b = v.b }
+        end
+        return c
+    end
+end
+
+-- D-08 (the cast edge on the rotation icon; Rotation/CastEdge.lua and
+-- Items/CraftProgress.lua read it): the fake twin of Core/Client.lua's
+--   c.casting() -> startMs, endMs, channel | nil
+-- (UnitCastingInfo, else UnitChannelInfo). Flow reads the same two calls
+-- for its cast edge (Modules/Rotation/CastEdge.lua:30-36). nil until a
+-- test sets a cast: not casting.
+--   c.setCasting(startMs, endMs, channel) sets the cast (channel true for
+--     a channel, else false); c.setCasting(nil) is not casting. A row
+--     { startMs =, endMs =, channel = } is taken as well.
+do
+    local make = ns.make.fakeClient
+    ns.make.fakeClient = function(...)
+        local c = make(...)
+        local cast = nil
+        function c.setCasting(startMs, endMs, channel)
+            if type(startMs) == "table" then
+                startMs, endMs, channel = startMs.startMs, startMs.endMs, startMs.channel
+            end
+            if type(startMs) ~= "number" or type(endMs) ~= "number" then
+                cast = nil
+                return
+            end
+            cast = { startMs = startMs, endMs = endMs, channel = channel == true }
+        end
+        function c.casting()
+            if cast == nil then return nil end
+            return cast.startMs, cast.endMs, cast.channel
         end
         return c
     end

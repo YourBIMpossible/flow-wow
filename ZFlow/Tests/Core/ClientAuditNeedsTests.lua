@@ -77,6 +77,17 @@ return {
         t.eq(ns.make.client({ UnitCastingInfo = boom }).casting(), nil)
     end,
 
+    ["fake client casting: none until set, then the real read's three answers"] = function(t)
+        local c = ns.make.fakeClient()
+        t.eq(c.casting(), nil)
+        c.setCasting(1000, 4000, false)
+        t.eq({ c.casting() }, { 1000, 4000, false })
+        c.setCasting({ startMs = 2000, endMs = 7000, channel = true })
+        t.eq({ c.casting() }, { 2000, 7000, true })
+        c.setCasting(nil)
+        t.eq(c.casting(), nil)
+    end,
+
     ["client forms: each form's index, name and whether it is on"] = function(t)
         local env = { C_Spell = spells({ [5487] = "Bear Form", [768] = "Cat Form" }) }
         env.GetNumShapeshiftForms = function() return 2 end
