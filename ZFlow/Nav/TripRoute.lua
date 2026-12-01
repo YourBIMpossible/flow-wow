@@ -1406,9 +1406,38 @@ function T.Declare(k, diag)
 
     -- A2-11: the town stops for this plan, read once. stops are the
     -- quest places (for the inn near most of them).
+    -- B-52 (lead section 1013): the steps the town stops are made from, read
+    -- once, for townStops and for the dungeon run's get-ready steps
+    -- (api.TownParts, DungeonRead R.ReadyFor), so both follow one rule.
+    --   -> { map (where you are), free (free bag slots or nil), vendor (the
+    --        nearest seen, or nil), repair, riding, weaponMaster (each
+    --        module's own Step), profTrainer (profTrainerOf) }
+    local function townParts(c)
+        local parts = { free = T.FreeSlots(ask(c, "bags")), profTrainer = profTrainerOf(c) }
+        local pos = ask(c, "position")
+        if type(pos) == "table" then parts.map = pos.map end
+        if ctx and N.Nearest then
+            local okV, v = pcall(N.Nearest, "vendor", c, ctx.store)
+            if okV then parts.vendor = v end
+        end
+        local function stepOf(name)
+            local m = k.use and k.use(name)
+            if type(m) ~= "table" or type(m.Step) ~= "function" then return nil end
+            local ok, st = pcall(m.Step)
+            if ok then return st end
+            return nil
+        end
+        parts.repair = stepOf("repairStep")
+        parts.riding = stepOf("ridingStep")
+        -- A2-07: the weapon master step's own (off with its setting, then nil).
+        parts.weaponMaster = stepOf("weaponMasterStep")
+        return parts
+    end
+
     local function townStops(c, here, stops)
         if not townOn() or not ctx then return {}, {} end
-        local vendor = N.Nearest and N.Nearest("vendor", c, ctx.store) or nil
+        local parts = townParts(c)
+        local vendor = parts.vendor
         local inn
         local H = N.HearthAdvice
         if H and type(H.Home) == "function" then
@@ -1424,28 +1453,13 @@ function T.Declare(k, diag)
                 inns = H.Inns(okS and seen or nil), size = function(map) return ask(c, "mapSize", map) end })
             if okH and why == "set home" then inn = best end
         end
-        local repair
-        local RS = k.use and k.use("repairStep")
-        if type(RS) == "table" and type(RS.Step) == "function" then
-            local okR, st = pcall(RS.Step)
-            if okR then repair = st end
-        end
-        local riding
-        local RD = k.use and k.use("ridingStep")
-        if type(RD) == "table" and type(RD.Step) == "function" then
-            local okD, st = pcall(RD.Step)
-            if okD then riding = st end
-        end
-        -- A2-07: the weapon master step's own (off with its setting, then nil).
-        local weaponMaster
-        local WMS = k.use and k.use("weaponMasterStep")
-        if type(WMS) == "table" and type(WMS.Step) == "function" then
-            local okW, st = pcall(WMS.Step)
-            if okW then weaponMaster = st end
-        end
-        return T.Town({ map = here.map, free = T.FreeSlots(ask(c, "bags")), vendor = vendor, inn = inn,
-                        repair = repair, riding = riding, weaponMaster = weaponMaster,
-                        profTrainer = profTrainerOf(c) })
+        return T.Town({ map = here.map, free = parts.free, vendor = vendor, inn = inn,
+                        repair = parts.repair, riding = parts.riding, weaponMaster = parts.weaponMaster,
+                        profTrainer = parts.profTrainer })
+    end
+
+    function api.TownParts()
+        return townParts(client())
     end
 
     local function hereNow()
@@ -2195,6 +2209,7 @@ function T.Declare(k, diag)
         name = T.NAME,
         needs = { "client", "store", "settings" },
         provides = { Step = api.Step, AutoStep = api.AutoStep, Plan = api.Plan, Run = api.Run, Skip = api.Skip, Off = api.Off,
+                     TownParts = api.TownParts,
                      First = api.First,
                      Lines = api.Lines, Current = api.Current, View = api.View,
                      -- DISPATCH 969: a custom route change plans the route again.

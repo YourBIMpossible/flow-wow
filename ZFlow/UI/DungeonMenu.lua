@@ -198,25 +198,13 @@ function M.Declare(k, diag)
     -- while the gear is low (Nav/RepairStep.lua), and the nearest bank the
     -- player has seen on this map (Nav/Errand.lua). A module that is not
     -- loaded or a read that raises gives no step. Look only.
+    -- B-52 (lead section 1013): DungeonRead R.ReadyFor, the same rule as
+    -- the dungeon window.
     local function readySteps()
-        local function stepOf(name)
-            local m = k.use and k.use(name)
-            if type(m) ~= "table" or type(m.Step) ~= "function" then return nil end
-            local ok, v = pcall(m.Step)
-            if ok then return v end
-            return nil
-        end
-        -- The errand module is ns.Errand (Nav/Errand.lua), not under ns.Nav:
-        -- asked under the wrong name the bank was never found (White, lead
-        -- section 539).
-        local E = ns.Errand
-        local bank
-        if type(E) == "table" and type(E.Find) == "function" then
-            local ok, v = pcall(E.Find, "banker", client(), k.store)
-            if ok then bank = v end
-        end
-        if type(R.Ready) ~= "function" then return {} end
-        return R.Ready(stepOf("classTrainerStep"), stepOf("repairStep"), bank)
+        if type(R.ReadyFor) ~= "function" then return {} end
+        local ok, steps = pcall(R.ReadyFor, k)
+        if not ok or type(steps) ~= "table" then return {} end
+        return steps
     end
 
     local function planRun(d)
