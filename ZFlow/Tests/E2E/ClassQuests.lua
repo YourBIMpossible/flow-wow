@@ -204,4 +204,48 @@ tests["class quests C-07: a druid at level 10 is told the open druid quest, its 
     t.eq(prompt(addon), ASK, "none open now")
 end
 
+-- "advice route"'s first producer (lead section 1048): the class quest
+-- prompt names the open quest on its advisor row, so "advice route <n>"
+-- can add it. Fails before: the row had no quest.
+tests["class quests C-07: the prompt's row names the open quest, so advice route can add it"] = function(t)
+    local M = ns.ClassQuests
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    c.setClass("DRUID"); c.setLevel(10)
+    c.setSpellId("Bear Form", BEAR); c.setSpell(BEAR, { known = false })
+    c.setQuestLog({})
+    for _, id in ipairs({ 7001, 7002, 7003 }) do c.setQuestDone(id, false) end
+    local db, zones = questie()
+    c.setQuestieModule("QuestieDB", db); c.setQuestieModule("ZoneDB", zones)
+    c.setMapName(1438, "Test Glade")
+    local addon = ns.offline.addon(c)
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    c.advance(5, 20)
+    local row, at = nil, nil
+    for i, p in ipairs(addon.advisor.List()) do
+        if p.id == M.PROMPT then row, at = p, i end
+    end
+    t.eq(row and row.quest, 7001, "the open quest")
+    if not at then return end
+    local before = #c.printed
+    c.slashes[ns.id.slash]("advice route " .. at)
+    local out = {}
+    for i = before + 1, #c.printed do out[#out + 1] = tostring(c.printed[i]) end
+    local all = table.concat(out, " | ")
+    t.ok(all:find("Custom route:", 1, true) ~= nil, "added to your custom route: " .. all)
+end
+
+tests["class quests C-07: Text gives the open quest's number beside its words, only when it names one"] = function(t)
+    local M = ns.ClassQuests
+    local spell = { name = "Bear Form", level = 10 }
+    local _, quest = M.Text(spell, {}, {}, { { id = 7001, name = "Test Bear Quest", state = "not done" } }, nil)
+    t.eq(quest, 7001)
+    local _, maybe = M.Text(spell, {}, {}, { { id = 7001, name = "Test Bear Quest", state = "not known" } }, nil)
+    t.eq(maybe, 7001, "may still be open: still that quest")
+    local _, none = M.Text(spell, {}, {}, {}, nil)
+    t.eq(none, nil, "ask your trainer: no quest")
+    local _, kept = M.Text(spell, { [9] = { title = "Q", spell = "Bear Form" } }, {}, {}, nil)
+    t.eq(kept, nil, "a kept title with no open quest: none")
+end
+
 return tests

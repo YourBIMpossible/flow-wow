@@ -129,4 +129,26 @@ tests["advice words C-46: show <key> finds a key with capitals, typed in any cas
     t.ok(has(none, A.NO_HIDDEN:format("Test.Gone")), "not hidden, said as typed: " .. table.concat(none, " | "))
 end
 
+-- Plexy's CHANGES-1 (lead section 1048): a quest already on your custom
+-- route is said to be there, with the route line's title; NO_ROUTE is only
+-- for a real failure. Fails before: the second route said NO_ROUTE.
+tests["advice words C-46: route on a quest already on your custom route says so, with its title"] = function(t)
+    local A = ns.Advisor
+    if type(A.ON_ROUTE) ~= "string" then return t.ok(false, "no Advisor.ON_ROUTE") end
+    local c, addon = boot()
+    addon.advisor.Add("test.quest", "Hand in Test Wolves.", 5, nil, 501)
+    local first = said(c, "advice route 1")
+    local title = nil
+    for _, l in ipairs(first) do
+        local got = l:match("Custom route: (.-) added%.")
+        if got then title = got end
+    end
+    t.ok(title ~= nil, "added first: " .. table.concat(first, " | "))
+    local again = said(c, "advice route 1")
+    local all = table.concat(again, " | ")
+    t.ok(has(again, A.ON_ROUTE:format(tostring(title))), "said with its title: " .. all)
+    t.ok(not has(again, A.NO_ROUTE), "not a failure: " .. all)
+    t.ok(not has(again, "Custom route:"), "not added twice: " .. all)
+end
+
 return tests
