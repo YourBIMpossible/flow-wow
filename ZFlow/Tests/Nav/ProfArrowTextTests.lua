@@ -77,4 +77,15 @@ tests["prof text: the hit sits where the text hangs, bare included"] = function(
     t.eq(hit.h, 16, "height")
 end
 
+-- A1-12 (Flow Nav.lua b657e6e5:4425-4430: the prof text's hover is the
+-- same FillTooltip): the step's quest lines (Nav/QuestTip.lua) come after
+-- the step's lines, before the hint. Fails before: state.quest is ignored.
+tests["prof text A1-12: the quest lines after the step lines, before the hint"] = function(t)
+    local out = PT().Tip({ step = STEP, quest = { "Kill Boars [16]", " ", "XP: 1,234" } }, true)
+    t.eq(out, { PT().HEADER, "Train Journeyman Skinning", "120 yards",
+                "Kill Boars [16]", " ", "XP: 1,234", PT().HINT_OPEN })
+    t.eq(PT().Tip({ step = STEP, quest = "not lines" }, true),
+         { PT().HEADER, "Train Journeyman Skinning", "120 yards", PT().HINT_OPEN }, "not a list: left out")
+end
+
 return tests
