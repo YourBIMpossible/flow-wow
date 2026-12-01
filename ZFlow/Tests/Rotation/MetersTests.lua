@@ -105,10 +105,10 @@ local function start(opts)
     -- Twin's N1: grouped is the game's own read, client.grouped().
     c.setGrouped(opts.party ~= nil and #opts.party > 0)
     if opts.target then c.setTargetName(opts.target) end
-    if opts.reads then
-        function c.damageMeter() return opts.damage end
-        function c.groupThreat() return opts.threat end
-    end
+    -- The lead's reads (lead-meters d4c2fb96): set on the fake; left unset
+    -- they answer nil, a client with no such read.
+    if opts.threat ~= nil then c.setGroupThreat(opts.threat) end
+    if opts.damage ~= nil then c.setDamageMeter(opts.damage) end
     local k = ns.Kernel({}, c)
     local d = ns.Diag.Start(k)
     if type(M()) == "table" then M().Declare(k, d) end
@@ -134,7 +134,7 @@ end
 
 tests["meters D-33 word: in a group, threat then damage per second"] = function(t)
     if type(M()) ~= "table" then return t.ok(false, "no Rotation/Meters.lua") end
-    local _, c = start({ reads = true, party = { { unit = "party1", name = "Bo" } },
+    local _, c = start({ party = { { unit = "party1", name = "Bo" } },
         threat = { { name = "Bo", value = 100 }, { name = "Me", value = 40, me = true } },
         damage = { { name = "Bo", value = 80 }, { name = "Me", value = 120, me = true } } })
     local out = said(c, "Meters")
@@ -147,13 +147,15 @@ end
 
 tests["meters D-33 word: solo says why; at a dummy it shows; no client read says what is missing"] = function(t)
     if type(M()) ~= "table" then return t.ok(false, "no Rotation/Meters.lua") end
-    local _, c = start({ reads = true, target = "Hogger",
+    local _, c = start({ target = "Hogger",
         threat = { { name = "Me", value = 100, me = true } }, damage = { { name = "Me", value = 5, me = true } } })
     t.eq(said(c, "meters"), { ns.id.title .. ": " .. M().NOT_SHOWN })
-    local _, c2 = start({ reads = true, target = "Training Dummy",
+    local _, c2 = start({ target = "Training Dummy",
         threat = { { name = "Me", value = 100, me = true } }, damage = { { name = "Me", value = 5, me = true } } })
     t.ok(has(said(c2, "METERS"), M().HEAD:format(M().DPS)), "at a dummy")
+    -- A client with no read: both left nil.
     local _, c3 = start({ party = { { unit = "party1", name = "Bo" } } })
+    c3.setGroupThreat(nil); c3.setDamageMeter(nil)
     local out = said(c3, "meters")
     t.ok(has(out, "This client gives no threat read yet, so that list cannot be said."), table.concat(out, " | "))
     t.ok(has(out, "This client gives no damage meter read yet, so that list cannot be said."),
@@ -163,12 +165,20 @@ end
 
 tests["meters D-33 word: hidden values are said as the game gives them, never compared"] = function(t)
     if type(M()) ~= "table" then return t.ok(false, "no Rotation/Meters.lua") end
-    local _, c = start({ reads = true, party = { { unit = "party1", name = "Bo" } },
-        threat = { { name = "Bo", value = secret("100"), hidden = true }, { name = "Me", value = secret("4"), hidden = true, me = true } },
-        damage = { { name = "Bo", value = secret("8"), hidden = true } } })
+    local _, c = start({ party = { { unit = "party1", name = "Bo" } } })
+    -- The fake's own secret (c.SECRET) in name and value, as the lead's read
+    -- hands it on (hidden = true).
+    c.setGroupThreat({ { name = c.SECRET, value = c.SECRET }, { name = "Me", value = c.SECRET, me = true } })
+    c.setDamageMeter({ { name = "Bo", value = c.SECRET } })
     local ok, out = pcall(said, c, "meters")
     t.eq(ok, true, "no comparison: " .. tostring(out))
-    if ok then t.ok(has(out, M().HEAD_HIDDEN:format(M().THREAT)), table.concat(out, " | ")) end
+    if ok then
+        local all = table.concat(out, " | ")
+        t.ok(has(out, M().HEAD_HIDDEN:format(M().THREAT)), all)
+        t.ok(has(out, M().ROW:format(1, tostring(c.SECRET), M().HIDDEN, "")), "a hidden name as the game gives it: " .. all)
+        t.ok(has(out, M().ROW:format(2, "Me", M().HIDDEN, M().YOU)), all)
+        t.ok(has(out, M().HEAD_HIDDEN:format(M().DPS)), all)
+    end
 end
 
 -- Twin's CH1 (lead section 1086): a hidden name is never compared, not even
@@ -186,6 +196,22 @@ tests["meters D-33: a hidden name goes only to string.format"] = function(t)
         t.eq(lines[2], M().ROW:format(1, "Bo", M().HIDDEN, ""), "the name as the game gives it")
         t.eq(lines[3], M().ROW:format(2, "Me", M().HIDDEN, M().YOU))
     end
+end
+
+-- The lead's reads (lead section 1087): an empty threat list (no target, or
+-- no one on its list) and an empty damage meter (no fight now) say so in
+-- words that are true, never that a read is missing.
+-- Fails before: an empty list said "nothing yet." for both.
+tests["meters D-33 word: no target or no fight says so, not a missing read"] = function(t)
+    if type(M()) ~= "table" then return t.ok(false, "no Rotation/Meters.lua") end
+    local _, c = start({ party = { { unit = "party1", name = "Bo" } }, threat = {}, damage = {} })
+    local out = said(c, "meters")
+    local all = table.concat(out, " | ")
+    t.ok(has(out, M().EMPTY_FOR.groupThreat), "threat: " .. all)
+    t.ok(has(out, M().EMPTY_FOR.damageMeter), "damage: " .. all)
+    t.eq(M().EMPTY_FOR.groupThreat, "  no one is on your target's threat list, or you have no target.")
+    t.eq(M().EMPTY_FOR.damageMeter, "  no fight on the damage meter now.")
+    t.ok(not has(out, "gives no"), "not a missing read: " .. all)
 end
 
 return tests
