@@ -103,7 +103,8 @@ tests["party route: the offer's two links follow the route or keep your own"] = 
     local a, b = pair()
     slash(a, "route"); slash(a, "route share")
     local kind = ns.Nav.PartyRoute.Kind(ns.id.addon)
-    t.ok(said(b, "[Follow party route]") and said(b, "[Keep my route]"), "two choices on the offer line")
+    local P = ns.Nav.PartyRoute
+    t.ok(said(b, "[" .. P.FOLLOW .. "]") and said(b, "[" .. P.KEEP .. "]"), "two choices on the offer line")
     t.eq(first(b), ns.Arrow.NO_QUEST, "nothing is taken before a click")
     t.eq(b.clickLink(kind .. ":keep"), 1)
     t.ok(said(b, "Keeping your own route; the route from Anna is not taken."))
@@ -274,6 +275,18 @@ tests["party route: the line words, pure"] = function(t)
     t.eq(P.Line(nil, nil, "/zf"), nil)
     t.eq(P.Line("Anna", nil, "/zf"), "Party route from Anna: /zf route take to follow it.")
     t.eq(P.Line("Anna", "Bert", "/zf"), "Following Bert's route: /zf route keep for your own.")
+end
+
+-- FLOW-PARITY B-36 (a), lead section 1101, section 757: the two choices are
+-- in our own words, not Flow's buttons (Modules/Nav/Party.lua b657e6e5:390
+-- "Follow party route", :393 "Keep my route").
+-- Fails before: P.FOLLOW and P.KEEP were Flow's words.
+tests["party route B-36: the two choices are our own words, not Flow's"] = function(t)
+    local P = ns.Nav.PartyRoute
+    t.ok(type(P.FOLLOW) == "string" and P.FOLLOW ~= "" and type(P.KEEP) == "string" and P.KEEP ~= "", "two labels")
+    t.ok(P.FOLLOW:lower() ~= "follow party route", "not Flow's follow button: " .. tostring(P.FOLLOW))
+    t.ok(P.KEEP:lower() ~= "keep my route", "not Flow's keep button: " .. tostring(P.KEEP))
+    t.ok(not P.FOLLOW:find("Flow", 1, true) and not P.KEEP:find("Flow", 1, true), "neither names Flow")
 end
 
 return tests

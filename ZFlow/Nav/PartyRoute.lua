@@ -80,8 +80,10 @@ P.NO_OFFER = "No party route to take."
 P.TAKEN = "Following the route from %s: %s"
 -- FLOW-PARITY B-36: the offer carries two chat links, the player clicks one;
 -- nothing is taken until then. Kind "addon:<addon>:party", rest take|keep.
-P.FOLLOW = "Follow party route"
-P.KEEP = "Keep my route"
+-- The two labels are our own words (B-36 (a), lead section 1101, section
+-- 757), not Flow's buttons (Modules/Nav/Party.lua b657e6e5:390, :393).
+P.FOLLOW = "Take their route"
+P.KEEP = "Stay on mine"
 P.KEPT = "Keeping your own route; the route from %s is not taken."
 function P.Kind(addon) return "addon:" .. tostring(addon) .. ":party" end
 function P.Choices(addon)
@@ -573,7 +575,17 @@ function P.Declare(k, diag)
         say(ok and P.ASKED or P.NOT_ASKED:format(why))
     end
 
+    -- B-36 (b): the offer window (UI/PartyOffer.lua), when it is there:
+    -- shown with the offer, closed once the offer is taken or dropped.
+    local function offerWindow(word, ...)
+        local okU, w = pcall(k.use, "partyOffer")
+        if not okU or type(w) ~= "table" or type(w[word]) ~= "function" then return end
+        local ok, err = pcall(w[word], ...)
+        if not ok then problem(err) end
+    end
+
     function api.Take()
+        offerWindow("Close")
         if not offer then return say(P.NO_OFFER) end
         local tr = k.use and k.use("tripRoute")
         if not tr then return say(P.NOT_SHARED:format(P.WHY_NO_TRIP)) end
@@ -656,6 +668,7 @@ function P.Declare(k, diag)
         if not offered[key] then
             offered[key] = true
             say(P.OFFER:format(sender, #run.steps, id().slash) .. " " .. P.Choices(id().addon))
+            offerWindow("Show", sender, #run.steps)
         end
     end
 
@@ -809,6 +822,7 @@ function P.Declare(k, diag)
     end
 
     function api.Keep()
+        offerWindow("Close")
         if following then
             local tr = k.use and k.use("tripRoute")
             if tr and type(tr.Off) == "function" then pcall(tr.Off) end

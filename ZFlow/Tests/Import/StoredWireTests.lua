@@ -237,7 +237,8 @@ return {
         -- 33 with repair.costLine (G2, the repair cost line).
         -- 34 with plateQuests.icons (C-17, the quest mob pictures).
         -- 35 with nav.gatherClouds (E-63, the gathering clouds).
-        t.eq(#model:keys(), 35, "the shipped model changed its number of rows")
+        -- 36 with party.offerWindow (B-36, the party route offer window).
+        t.eq(#model:keys(), 36, "the shipped model changed its number of rows")
         for _, key in ipairs(model:keys()) do
             t.ok(not model:explicit(out, key), key .. " counts as chosen")
             t.eq((model:get(out, key)), model:default(key), key)
