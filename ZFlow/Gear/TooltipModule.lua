@@ -85,8 +85,11 @@ M.NOTHING_WORN = "nothing worn"
 -- (opts.roleSets, Gear/Sets.lua RoleSets), said once per such role; a
 -- piece not with you or not read falls back to what you wear there.
 M.AGAINST_SET = "%s is held up to your %s set."
-M.SET_MISSING = "%s is held up to your %s set; %d of its pieces is not with you or not read,"
+-- One piece, or several (Plexy's nit, lead section 1047).
+M.SET_MISSING_ONE = "%s is held up to your %s set; one of its pieces is not with you or not read,"
     .. " so what you wear is used there."
+M.SET_MISSING = "%s is held up to your %s set; %d of its pieces are not with you or not read,"
+    .. " so what you wear is used in their slots."
 -- C-26: what a slot that was not read is held up as, and the note under
 -- scores made with weights the class pack marks FIRST_GUESS.
 M.NOT_KNOWN = "not read yet"
@@ -325,7 +328,9 @@ function M.Lines(client, packs, link, opts)
             for key, v in pairs(gear) do roleGear[key] = v end
             roleGear.worn = worn
             if #missing > 0 then
-                setNotes[#setNotes + 1] = { text = M.SET_MISSING:format(roles[i], set.name, #missing), tone = "info" }
+                local text = M.SET_MISSING:format(roles[i], set.name, #missing)
+                if #missing == 1 then text = M.SET_MISSING_ONE:format(roles[i], set.name) end
+                setNotes[#setNotes + 1] = { text = text, tone = "info" }
             else
                 setNotes[#setNotes + 1] = { text = M.AGAINST_SET:format(roles[i], set.name), tone = "info" }
             end

@@ -60,7 +60,8 @@ Sets.IMPORTED_PATH = "settings.gear.mySets"  -- account, imported from Flow
 Sets.MAX_NAME = 32
 Sets.MAX_SETS = 20
 Sets.HELP = "save what you wear as a named set (set save <name>), forget one (set forget <name>), "
-    .. "or list them; a set's pieces are never offered for sale; set fishing: what to put on to fish"
+    .. "or list them; a set's pieces are never offered for sale; set fishing: what to put on to fish;"
+    .. " set for <role> <set>: hold that role's gear up to one of your sets"
 -- C-41: our own words. Look only: nothing is put on.
 Sets.RECIPE_HEAD = "%s set (look only; nothing is put on for you):"
 Sets.NO_SKILL = "You have not learned %s yet; its trainer teaches it."
@@ -128,7 +129,8 @@ end
 
 local function usage(slash)
     local cmd = tostring(slash or "") .. " " .. Sets.WORD
-    return "Say " .. cmd .. " save <name>, " .. cmd .. " forget <name>, or " .. cmd .. " to list your sets."
+    return "Say " .. cmd .. " save <name>, " .. cmd .. " forget <name>, " .. cmd
+        .. " for <dps, heal or tank> <set>, or " .. cmd .. " to list your sets."
 end
 
 local function noSets(slash)
