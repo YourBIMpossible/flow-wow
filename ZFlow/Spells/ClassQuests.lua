@@ -46,6 +46,25 @@ local _, ns = ...
 --                               in your log, or needs level N; all done says
 --                               done. No quest kept: not known yet.
 --   M.StateLines(spells, kept, read, inLog, level)  one line per spell
+--   M.NpcId(guid)               the npc number in a creature GUID, or nil
+--   M.NotOffered(step, offered) A2-04 caller (lead section 1156; Flow
+--                               b657e6e5 Modules/Quests/QuestData.lua:417-441
+--                               Q.OfferedNow, :482-505 checkOffers): true when
+--                               client.offeredQuests' read lists quests and
+--                               the step's quest (step.id, step.name) is not
+--                               among them by number or by title; false when
+--                               it is; nil when nothing can be said (no read,
+--                               count 0: Flow concludes nothing there either,
+--                               :470; a list with only hand-ins is said
+--                               nothing about here, unlike Flow's :425).
+-- At the giver's window (GOSSIP_SHOW, QUEST_GREETING, and QUEST_DETAIL when
+-- no list of that npc came in the DIRECT seconds before, as Flow's
+-- Q.IsDirect :460-466), the prompt for the open class quest gets the
+-- NOT_OFFERED words when that npc (client.serviceNpc's GUID, else its
+-- name) is the quest's Questie giver and the quest is not offered. Kept
+-- until a later window offers it, a hand-in or a new level. A read only:
+-- nothing is picked, accepted or closed. Event names and the GUID shape are
+-- first guesses, not tested in game.
 --
 -- Saved data: account "learned.classQuests" = { [CLASS] = { [questId] =
 -- { title, spell } } }.
@@ -86,6 +105,12 @@ M.STATE_DONE = "%s: done"
 M.NEEDS_LEVEL = '%s: "%s" needs level %d'
 M.NOT_KNOWN = "%s: its quest is not known yet"
 M.UNSURE = " (not known whether you handed it in)"
+-- A2-04 caller, our own words: a hedge, the read is a first guess.
+M.NOT_OFFERED = '; this quest giver does not seem to offer "%s" right now'
+-- Seconds after an npc's list in which their quest window is one picked
+-- from it (Flow QuestData.lua:372 DIRECT_AFTER_LIST).
+M.DIRECT = 30
+M.WINDOWS = { GOSSIP_SHOW = "gossip", QUEST_GREETING = "greeting", QUEST_DETAIL = "detail" }
 -- The most quests a chain is followed back through.
 M.MAX_CHAIN = 20
 
@@ -280,6 +305,22 @@ function M.StateLines(spells, kept, read, inLog, level)
     return out
 end
 
+function M.NpcId(guid)
+    if type(guid) ~= "string" then return nil end
+    local id = guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+    if id == nil then return nil end
+    return tonumber(id)
+end
+
+function M.NotOffered(step, offered)
+    if type(step) ~= "table" or type(offered) ~= "table" then return nil end
+    if type(offered.count) ~= "number" or offered.count <= 0 then return nil end
+    local ids, titles = offered.ids, offered.titles
+    if type(ids) == "table" and step.id ~= nil and ids[step.id] then return false end
+    if type(titles) == "table" and nonEmpty(step.name) and titles[step.name] then return false end
+    return true
+end
+
 local function ask(client, read, ...)
     if type(client) ~= "table" or type(client[read]) ~= "function" then return nil end
     local ok, v = pcall(client[read], ...)
@@ -315,6 +356,9 @@ function M.Declare(k)
             -- each with the time it was seen.
             local last, gone, pending = nil, nil, nil
             local shown
+            -- A2-04 caller: the open quest the prompt names, and the quests
+            -- a giver's window did not offer ({ [id] = name }).
+            local step, notOffered, listAt = nil, {}, {}
 
             local function now() return tonumber(ask(client, "now")) or 0 end
 
@@ -357,6 +401,7 @@ function M.Declare(k)
             -- One prompt: the lowest-level class-quest spell due and not known.
             local function refresh()
                 local text, quest
+                step = nil
                 local level = ask(client, "level")
                 if ctx.settings:get(M.SETTING) ~= false and type(level) == "number" then
                     local inLog = {}
@@ -365,9 +410,17 @@ function M.Declare(k)
                     local mine = type(saved) == "table" and type(saved[class]) == "table" and saved[class] or {}
                     for _, s in ipairs(spells) do
                         if not text and level >= s.level and not known(s.name) then
-                            text, quest = M.Text(s, mine, inLog, M.Open(classRows(), level, inLog), zoneOf)
+                            local open = M.Open(classRows(), level, inLog)
+                            text, quest = M.Text(s, mine, inLog, open, zoneOf)
+                            step = nil
+                            if quest ~= nil and type(open[1]) == "table" and open[1].id == quest then
+                                step = open[1]
+                            end
                         end
                     end
+                end
+                if text and quest ~= nil and notOffered[quest] then
+                    text = text .. M.NOT_OFFERED:format(tostring(notOffered[quest]))
                 end
                 if type(advisor) ~= "table" or text == shown then return end
                 if text then advisor.Add(M.PROMPT, text, M.PRIORITY, nil, quest) else advisor.Remove(M.PROMPT) end
@@ -413,14 +466,47 @@ function M.Declare(k)
                 ctx.bus:on(M.NAME, ev, function()
                     -- C-07: a hand-in or a quest dropped changes what is open.
                     if ev == "QUEST_TURNED_IN" or ev == "QUEST_REMOVED" then questRows = nil end
+                    if ev == "QUEST_TURNED_IN" then notOffered = {} end
                     readLog()
                     refresh()
                 end)
             end
             ctx.bus:on(M.NAME, "PLAYER_LEVEL_UP", function()
                 questRows = nil
+                notOffered = {}
                 refresh()
             end)
+            local function window(ev)
+                local npc = ask(client, "serviceNpc")
+                if type(npc) ~= "table" then return end
+                local key = npc.guid or npc.name
+                if key == nil then return end
+                local at = now()
+                if ev ~= "QUEST_DETAIL" then
+                    listAt[key] = at
+                elseif listAt[key] ~= nil and at - listAt[key] < M.DIRECT then
+                    return
+                end
+                if type(step) ~= "table" or step.id == nil then return end
+                local npcId = M.NpcId(npc.guid)
+                local isGiver = false
+                if npcId ~= nil and step.giverId ~= nil then
+                    isGiver = npcId == step.giverId
+                elseif npcId == nil and nonEmpty(npc.name) then
+                    isGiver = npc.name == step.giver
+                end
+                if not isGiver then return end
+                local verdict = M.NotOffered(step, ask(client, "offeredQuests", M.WINDOWS[ev]))
+                if verdict == true then
+                    notOffered[step.id] = step.name
+                elseif verdict == false then
+                    notOffered[step.id] = nil
+                end
+                refresh()
+            end
+            for ev in pairs(M.WINDOWS) do
+                ctx.bus:on(M.NAME, ev, function() window(ev) end)
+            end
             stopLearned = ask(client, "onSpellLearned", learned)
             readLog()
             refresh()

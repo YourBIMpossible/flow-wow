@@ -16,7 +16,7 @@ local _, ns = ...
 -- Pure parts:
 --   L.ClassId(token)                       Questie's class number, or nil
 --   L.Quests(db, zones, classId, done, inLog)
---       -> { { id, name, level, minLevel, giver, place, state } }, lowest
+--       -> { { id, name, level, minLevel, giver, giverId, place, state } }, lowest
 --          minLevel first. state: "done" | "in log" | "not done" |
 --          "not known" (the client does not say). place = { map, x, y }
 --          (x, y shares) or nil.
@@ -169,6 +169,7 @@ function L.Row(db, zones, id, done, inLog, who)
     if npc then
         local giver = call(db.QueryNPCSingle, npc, "name")
         if type(giver) == "string" then row.giver = giver end
+        row.giverId = npc
         row.place = placeOf(db, zones, npc)
     end
     row.preSingle = numbers(call(db.QueryQuestSingle, id, "preQuestSingle"))
