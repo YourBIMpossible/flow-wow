@@ -257,7 +257,8 @@ end
 tests["prof place: unknown stays unknown"] = function(t)
     if not has(t) then return end
     local full = known({ npcs = { ["Tess"] = trainer(1411, 0.6, "Tailoring") } })
-    for _, kind in ipairs({ "buy_vendor", "find_material", "open_window", "no_point", "gather", "buy_recipe" }) do
+    for _, kind in ipairs({ "buy_vendor", "find_material", "open_window", "no_point", "gather", "buy_recipe",
+        "use_recipe" }) do
         t.eq(PP().Of({ kind = kind, text = "words" }, "Tailoring", full), nil, kind .. ": no place is looked for")
     end
     local lost = known({ npcs = full.npcs })

@@ -29,7 +29,9 @@ local _, ns = ...
 -- count } (the ore); craft adds mats (one line per material), and for a
 -- sure craft reach, after and thenText (section 388 a);
 -- kind one of learn_recipe, train_tier, make_part, take_bank, go_station, craft, in
--- that order; or the one gather_skill step of a gathering profession with
+-- that order; buy_recipe, or for a recipe the player already holds
+-- (lead section 1118, E-61) take_bank (in the bank) or use_recipe (in the
+-- bags); or the one gather_skill step of a gathering profession with
 -- no craft to make (P.GATHER; adds gather = the profession and, with a
 -- node seen, node and target). why (with no steps): "no reading", "no recipe" (nothing gives
 -- a point and nothing can be learned at this skill) or "no materials";
@@ -122,6 +124,16 @@ P.LOOK = {
 -- Lead section 422 item 1: a recipe seen at a vendor, and the plain line
 -- when nothing known gives a point (short: it is the needle's label).
 P.BUY_RECIPE = "Buy %s from %s (%s)"
+-- Lead section 1118 (E-61): a recipe already held is not bought again, and
+-- a bank line says its counts are from the last visit (bankCounts.at).
+P.USE_RECIPE = "Use %s from your bags to learn it"
+P.TAKE_RECIPE = "Take %s from your bank, then use it"
+P.BANK_SEEN = " (as of your last visit)"
+
+local function bankNote(input)
+    if type(input.bankAt) == "number" then return P.BANK_SEEN end
+    return ""
+end
 P.NONE_GATHER = "No point yet; gather %s"
 P.NONE_RANK = "No point yet; next rank at %d"
 P.CHANCE = { optimal = "sure", medium = "maybe" }
@@ -425,6 +437,15 @@ local function vendorStep(input)
         end
     end
     if not best then return nil end
+    local recipe = best.recipe or best.name
+    if best.item ~= nil and count(input.bags, best.item) > 0 then
+        return { kind = "use_recipe", item = best.item, count = 1, recipe = recipe,
+            text = string.format(P.USE_RECIPE, best.name) }
+    end
+    if best.item ~= nil and count(input.bank, best.item) > 0 then
+        return { kind = "take_bank", item = best.item, count = 1, recipe = recipe,
+            text = string.format(P.TAKE_RECIPE, best.name) .. bankNote(input) }
+    end
     return { kind = "buy_recipe", item = best.item, recipe = best.recipe or best.name, npc = best.vendor,
         target = { map = best.map, x = best.x, y = best.y },
         text = string.format(P.BUY_RECIPE, best.name, best.vendor, reading(input)) }
@@ -543,7 +564,8 @@ local function craftSteps(input, c)
         mats[#mats + 1] = matLine(input, item, need, math.min(bags, need), fromBank, short)
         if fromBank > 0 then
             banks[#banks + 1] = { kind = "take_bank", item = item, count = fromBank, recipe = c.recipe,
-                text = string.format("Take %d %s from your bank, for %s", fromBank, itemName(input, item), c.recipe) }
+                text = string.format("Take %d %s from your bank, for %s", fromBank, itemName(input, item), c.recipe)
+                    .. bankNote(input) }
         end
         if short > 0 then
             local _, ore, per = smeltFor(input, item)
@@ -551,7 +573,8 @@ local function craftSteps(input, c)
             local oreBank = math.min(count(input.bank, ore), math.max(0, short * per - oreBags))
             if oreBank > 0 then
                 ores[#ores + 1] = { kind = "take_bank", item = ore, count = oreBank, recipe = c.recipe,
-                    text = string.format("Take %d %s from your bank, for %s", oreBank, itemName(input, ore), c.recipe) }
+                    text = string.format("Take %d %s from your bank, for %s", oreBank, itemName(input, ore), c.recipe)
+                    .. bankNote(input) }
             end
             parts[#parts + 1] = { kind = "make_part", item = item, count = short, recipe = smelt,
                 station = P.SMELT_STATION, from = { item = ore, count = short * per },
@@ -953,7 +976,10 @@ function P.Input(client, store, prof, nodeSource)
     end
     local keyOf = ns.Items and ns.Items.Key or function(v) return v end
     local bags = call(get(ns.HaveTip, "Counts"), ask(client, "bagItems"), keyOf)
-    local bank = get(saved(store, "char", "learned.bankCounts"), "counts")
+    local bankCounts = saved(store, "char", "learned.bankCounts")
+    local bank = get(bankCounts, "counts")
+    local bankAt = get(bankCounts, "at")
+    if type(bankAt) ~= "number" then bankAt = nil end
     if type(bank) ~= "table" then bank = {} end
     local prices = saved(store, "account", "learned.prices")
     local kind = get(get(ns.Nav, "PROF_STATION"), prof)
@@ -1025,6 +1051,7 @@ function P.Input(client, store, prof, nodeSource)
         colours = saved(store, "char", "learned.recipeColors"),
         bags = bags or {},
         bank = bank,
+        bankAt = bankAt,
         price = function(item)
             if type(prices) ~= "table" or not ns.Prices then return nil end
             for _, k in ipairs({ "auction", "vendor" }) do
