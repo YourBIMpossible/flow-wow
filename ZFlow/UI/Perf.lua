@@ -16,7 +16,15 @@
 --   lines = Perf.Run(k, rest)
 --   Perf.Start(k, diag) -> { run = fn }
 --
--- report: { [owner] = { calls, ms, errors } }. A row that is no table is
+--   <slash> perf reset    clears the meter's rows (F-07); they count from now
+--
+-- FLOW-PARITY F-07 (lead section 1115; Flow Modules/Perf.lua b657e6e5:91-125):
+-- a row from the meter also says its worst call (max), and, a second or
+-- more after its first call (since, read against now), its ms a second and
+-- the KB of garbage it made a second (kb; "KB not known" when not read).
+-- A call over Perf.HITCH ms gets a Perf.HITCH_LINE. The add-on's own memory
+-- is not read (a client read the lead adds); the total says so.
+-- report: { [owner] = { calls, ms, errors[, max, kb, since] } }. A row that is no table is
 -- left out; a time that is not a number is "not known", never 0. An empty
 -- report is Perf.NONE; no report, or one with no row that can be read, is
 -- Perf.UNREAD.
@@ -31,6 +39,11 @@ Perf.NONE = "No timing yet: nothing has run."
 -- Lead section 403 (c): the meter gave no report, or none of its rows could
 -- be read. That is not "nothing has run".
 Perf.UNREAD = "Could not read the timings: nothing to show."
+-- F-07, our own words.
+Perf.HITCH = 16
+Perf.HITCH_LINE = "! %s: its slowest call took %.1f ms, long enough to feel"
+Perf.MEMORY = "the add-on's memory is not read yet"
+Perf.RESET = "Timings cleared; they count from now."
 
 local function isCount(n)
     return type(n) == "number" and n == n and n >= 0 and n < math.huge
@@ -48,6 +61,10 @@ function Perf.Rows(report)
                 ms = isCount(r.ms) and r.ms or nil,
                 errors = isCount(r.errors) and r.errors or nil,
             }
+            local row = rows[#rows]
+            if isCount(r.max) then row.max = r.max end
+            if isCount(r.kb) then row.kb = r.kb end
+            if isCount(r.since) then row.since = r.since end
         end
     end
     table.sort(rows, function(a, b)
@@ -70,7 +87,22 @@ local function count(n, one, many)
     return string.format("%.0f", n) .. " " .. (n == 1 and one or many)
 end
 
-local function rowText(r)
+-- F-07: the worst call, then the rates once a second has gone by.
+local function extra(r, now)
+    local out = ""
+    if r.max ~= nil then out = out .. ", worst " .. string.format("%.1f", r.max) .. " ms" end
+    if r.since == nil or not isCount(now) or now - r.since < 1000 then return out end
+    local secs = (now - r.since) / 1000
+    if r.ms ~= nil then out = out .. ", " .. string.format("%.1f", r.ms / secs) .. " ms/s" end
+    if r.kb ~= nil then
+        out = out .. ", " .. string.format("%.1f", r.kb / secs) .. " KB/s"
+    else
+        out = out .. ", KB not known"
+    end
+    return out
+end
+
+local function rowText(r, now)
     local text
     local calls = r.calls ~= nil and count(r.calls, "call", "calls") or "calls not known"
     if r.ms == nil then
@@ -81,6 +113,7 @@ local function rowText(r)
         text = r.owner .. ": " .. string.format("%.1f", r.ms) .. " ms in " .. calls
         if r.calls > 0 then text = text .. " (" .. string.format("%.3f", r.ms / r.calls) .. " ms each)" end
     end
+    text = text .. extra(r, now)
     if r.errors == nil then
         text = text .. ", errors not known"
     elseif r.errors > 0 then
@@ -95,7 +128,8 @@ end
 
 -- slash: the command as it is typed (for the hint); the addon's own when
 -- not given.
-function Perf.Lines(report, limit, slash)
+-- now: the clock (client.clockMs) for the rates; nil: no rate is said.
+function Perf.Lines(report, limit, slash, now)
     if type(report) ~= "table" then return { Perf.UNREAD } end
     local rows = Perf.Rows(report)
     if #rows == 0 then
@@ -108,7 +142,7 @@ function Perf.Lines(report, limit, slash)
     local ms, calls, noTime, noCalls = 0, 0, 0, 0
     for i = 1, #rows do
         local r = rows[i]
-        if i <= shown then lines[#lines + 1] = rowText(r) end
+        if i <= shown then lines[#lines + 1] = rowText(r, now) end
         if r.calls == nil then noCalls = noCalls + 1 else calls = calls + r.calls end
         if r.ms == nil then noTime = noTime + 1 else ms = ms + r.ms end
     end
@@ -116,12 +150,15 @@ function Perf.Lines(report, limit, slash)
         lines[#lines + 1] = "and " .. (#rows - shown) .. " more; type " .. tostring(slash or ns.id.slash)
             .. " " .. Perf.WORD .. " all to see every one."
     end
+    for _, r in ipairs(rows) do
+        if r.max ~= nil and r.max > Perf.HITCH then lines[#lines + 1] = Perf.HITCH_LINE:format(r.owner, r.max) end
+    end
     local total = "In all: " .. string.format("%.1f", ms) .. " ms in " .. count(calls, "call", "calls")
     local notes = {}
     if noTime > 0 then notes[#notes + 1] = modules(noTime, "time") end
     if noCalls > 0 then notes[#notes + 1] = modules(noCalls, "calls") end
     if #notes > 0 then total = total .. " (" .. table.concat(notes, "; ") .. ")" end
-    lines[#lines + 1] = total .. "."
+    lines[#lines + 1] = total .. "; " .. Perf.MEMORY .. "."
     return lines
 end
 
@@ -131,6 +168,11 @@ end
 function Perf.Run(k, rest)
     rest = (tostring(rest or ""):lower():gsub("^%s+", ""):gsub("%s+$", ""))
     local slash = type(k.id) == "table" and k.id.slash or ns.id.slash
+    local meter = k.meter
+    if rest == "reset" then
+        if type(meter) == "table" and type(meter.reset) == "function" then pcall(meter.reset, meter) end
+        return { Perf.RESET }
+    end
     local limit
     if rest == "" then
         limit = Perf.DEFAULT_ROWS
@@ -141,12 +183,17 @@ function Perf.Run(k, rest)
     else
         return { Perf.Usage(slash) }
     end
-    local meter = k.meter
     local ok, report = false, nil
     if type(meter) == "table" and type(meter.report) == "function" then
         ok, report = pcall(meter.report, meter)
     end
-    return Perf.Lines(ok and report or nil, limit, slash)
+    local now = nil
+    if type(k.client) == "table" and type(k.client.clockMs) == "function" then
+        local okT, t = pcall(k.client.clockMs)
+        if okT then now = t end
+    end
+    if not ok then report = nil end
+    return Perf.Lines(report, limit, slash, now)
 end
 
 function Perf.Start(k, diag)
@@ -156,7 +203,10 @@ function Perf.Start(k, diag)
     end
     if diag and type(diag.commands) == "table" then
         diag.commands[Perf.WORD] = run
-        if type(diag.help) == "table" then diag.help[Perf.WORD] = "the slowest modules' timings; perf <n> for n rows, perf all for every one" end
+        if type(diag.help) == "table" then
+            diag.help[Perf.WORD] = "the slowest modules' timings; perf <n> for n rows, perf all for every one,"
+                .. " perf reset to count from now"
+        end
     end
     return { run = run }
 end
