@@ -53,4 +53,27 @@ tests["drop lines A2-12: the level after the name, in our own words"] = function
     t.eq(DL.Lines(rows, nil)[1], "Gnoll Brute: 4 of your 40 loots (10%)", "no levelOf: as before")
 end
 
+-- Plexy's CHANGES-1 (lead section 997): a QuestieDB whose GetNPC is a method
+-- (db:GetNPC(id)) gives the level too: ML.From tries GetNPC(id), then
+-- GetNPC(db, id). Fails before: only GetNPC(id) was tried.
+tests["mob level A2-12: a method-style GetNPC gives the level too"] = function(t)
+    if type(ML()) ~= "table" then return t.ok(false, "no MobLevel") end
+    local rows = { [101] = { minLevel = 12, maxLevel = 14 } }
+    -- Raises when not called with the db first.
+    local strict = {}
+    function strict.GetNPC(self, id)
+        if self ~= strict then error("call it as strict:GetNPC(id)") end
+        return rows[id]
+    end
+    t.eq({ ML().From(strict)(101) }, { 12, 14 }, "a GetNPC that raises when called plain")
+    -- Gives nothing (no error) when called plain: rows[nil].
+    local quiet = {}
+    function quiet.GetNPC(self, id)
+        if self ~= quiet then return rows[id] end
+        return rows[id]
+    end
+    t.eq({ ML().From(quiet)(101) }, { 12, 14 }, "a GetNPC that gives nothing when called plain")
+    t.eq(ML().From(strict)(102), nil, "no such NPC either way: no level")
+end
+
 return tests
