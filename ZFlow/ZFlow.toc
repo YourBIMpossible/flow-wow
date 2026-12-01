@@ -347,6 +347,7 @@ UI\KeyBindingNames.lua
 Gear\BagUpgrades.lua
 UI\InventoryList.lua
 Nav\WhereNext.lua
+Nav\WhereWord.lua
 Nav\ZoneNotice.lua
 Items\BankTakeOut.lua
 Items\BankPutAway.lua
