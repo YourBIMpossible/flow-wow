@@ -100,7 +100,8 @@ Fights.DEATH_GROUP = "%s (group)"
 Fights.AGO_SECONDS = "%d s ago"
 Fights.AGO_MINUTES = "%d min ago"
 Fights.AGO_UNKNOWN = "time not known"
-Fights.NO_HITS_OTHER = "%s died in your group; Flow reads no hits on others, so there is nothing to list."
+-- No player line names Flow (lead section 1057).
+Fights.NO_HITS_OTHER = "%s died in your group; no hits are read for others, so there is nothing to list."
 Fights.NO_SUCH_DEATH = "there is no death %d; %d kept."
 -- Parity row C-64, the data half (lead section 712), as Flow's
 -- Modules/Deaths.lua: the deaths of the session, newest first, at most

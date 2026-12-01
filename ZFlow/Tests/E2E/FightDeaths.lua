@@ -46,6 +46,9 @@ tests["fights deaths C-64: one death: your hits, or a group member's none, said 
         { at = 100, you = true, rows = { { before = 1.5, ability = "Bite", source = "Hollow Wolf", amount = 30 } } },
     }
     t.eq(F.DeathOneLines(deaths, 1), { F.NO_HITS_OTHER:format("Quillaby") })
+    t.eq(F.NO_HITS_OTHER:format("Quillaby"),
+        "Quillaby died in your group; no hits are read for others, so there is nothing to list.",
+        "pinned; no player line names Flow")
     local mine = F.DeathOneLines(deaths, 2)
     t.eq(mine[2], "1.5s before: Bite 30 from Hollow Wolf", "the hit, as fights death says it")
     t.ok(mine[1]:find("you died.", 1, true) ~= nil, mine[1])
