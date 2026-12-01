@@ -128,12 +128,18 @@ tests["hearth seen: what is saved is what the step reads"] = function(t)
     local k, c = start({ bind = "Goldshire" })
     c.fire("HEARTHSTONE_BOUND")
     c.hearthCooldown = function() return 0 end
-    c.setMapSize(1411, 1000, 500)
+    -- B-35 (lead section 1025): the stone is weighed in seconds on foot, so
+    -- the map is a large one: 5000 yd to the step (714 s), the inn 1250 yd
+    -- from it (179 s), the cast 10 s: about 526 s saved.
+    c.setMapSize(1411, 10000, 5000)
     c.setPosition(1411, 0.25, 0.5)
     local step, why = N.HearthStepFrom({ map = 1411, x = 0.75, y = 0.5 }, c, k.store)
     t.eq(why, nil)
-    t.eq(step.label, "Hearth to Goldshire")
-    t.eq(step.saves, 375)
+    local label, saves = nil, nil
+    if type(step) == "table" then label, saves = step.label, step.saves end
+    t.eq(label, "Hearth to Goldshire")
+    t.ok(type(saves) == "number" and math.abs(saves - (5000 / 7 - 10 - 1250 / 7)) < 0.001,
+        "seconds saved: " .. tostring(saves))
 end
 
 tests["hearth seen: one sighting read by hand"] = function(t)

@@ -36,7 +36,8 @@ function N.TravelAction(spellStep, hearthStep, skipped)
     if type(hearthStep) == "table" and type(hearthStep.label) == "string"
         and type(saves) == "number" and saves == saves
         and saves > 0 and saves ~= math.huge then
-        return { kind = "hearth", text = hearthStep.label, saves = saves }
+        -- B-35: the step's cue (about how long it saves) goes with it.
+        return { kind = "hearth", text = hearthStep.label, saves = saves, cue = hearthStep.cue }
     end
     return nil
 end

@@ -114,7 +114,9 @@ function N.TravelVia(step, ways, skipped)
     if not skipped then
         local action = N.TravelAction(ways.spell, ways.hearth, false)
         if action then
-            return { label = action.text, still = true, detail = thenLine(step), via = action.kind }, action.kind
+            -- B-35: the hearth cue is the arrow's hint line (UI/Arrow.lua).
+            return { label = action.text, still = true, detail = thenLine(step), via = action.kind,
+                     hint = action.cue }, action.kind
         end
         local ride = ways.ride
         if type(ride) == "table" and type(ride.label) == "string" then
