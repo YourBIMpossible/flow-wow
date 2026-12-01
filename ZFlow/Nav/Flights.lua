@@ -200,11 +200,11 @@ function Flights.Pick(nodes, me, there, home, seconds, speed, rate)
         fly = fly, legs = d1 + d2 }
 end
 
--- A1-19 "Quicker by air" (Flow Nav.lua:2352-2357 TravelSpeed, 2841-2851
--- AirRoute, 4184-4185), our own words. Measured times only (lead answer):
+-- A1-19 "Quicker by air": ours. Flow has no such line (only the A1-10
+-- by-air line); our own words. Measured times only (lead answer):
 -- the flight time must be the player's own and the speed the player's own
 -- last moving speed, or there is no line. No cap on the time.
-Flights.QUICKER = "Flying is quicker here: %s to %s takes about %s, against about %s on foot."
+Flights.QUICKER = "Flying is quicker here: %s to %s takes about %s, against about %s by land."
 Flights.MOVING = 1.5    -- yards a second: slower is standing (Legs.MIN_SPEED)
 Flights.JUMP = 70       -- yards a second no legs or mount explain (Legs.JUMP)
 Flights.EVERY = 1       -- seconds between speed looks
@@ -390,7 +390,7 @@ function Flights.Declare(k)
     end
 
     -- A1-19: remember the player's speed while moving on foot or mounted
-    -- (Flow's N.TravelSpeed); a flight's speed is never the player's.
+    -- (ours; Flow keeps no such speed); a flight's speed is never the player's.
     local function look()
         local client = ctx.client
         local now = ask(client, "now")
