@@ -63,4 +63,39 @@ tests["minimap pin hover: leaving the row restores the current step"] = function
     t.ok(math.abs(r.x - 14) < 0.01 and math.abs(r.y) < 0.01, "back on the current step")
 end
 
+-- Lazy's nit on M4: while a step is pointed at, the pin's words (handle.info)
+-- are that step's kind and label, not the arrow step's; left, the arrow
+-- step's words come back. The hovered place carries its own kind and label.
+tests["minimap pin hover: the pin's words follow the step pointed at"] = function(t)
+    local c = client()
+    local k = { uses = {} }
+    function k.Setting() end
+    function k.Module(_, m) k.module = m end
+    function k.use(name) return k.uses[name] end
+    k.uses.arrow = {
+        Heading = function() return { map = MAP, x = 0.52, y = 0.5 } end,
+        StepKind = function() return "quest", "Kill Boars" end,
+    }
+    local hk = {}
+    function hk.Module(_, m) hk.module = m end
+    local hover = H.Declare(hk)
+    hk.module.start({ bus = { emit = function() end } })
+    k.uses[H.NAME] = { Hover = hover.Hover, Pointed = hover.Pointed }
+    local api = Pin.Declare(k)
+    k.module.start({ client = c, store = { get = function() return nil end },
+        settings = { get = function() return nil end }, sched = { every = function() end } })
+    api.update()
+    local h = c.minimapPins[1]
+    t.eq(type(h), "table", "a pin was made")
+    if type(h) ~= "table" then return end
+    local said = {}
+    function h.info(kind, label) said[#said + 1] = { kind, label } end
+    hover.Hover({ map = MAP, x = 0.5, y = 0.47, kind = "vendor", label = "Sell junk" })
+    api.update()
+    t.eq(said[#said], { "vendor", "Sell junk" }, "the hovered step's words")
+    hover.Hover(nil)
+    api.update()
+    t.eq(said[#said], { "quest", "Kill Boars" }, "left: the arrow step's words again")
+end
+
 return tests
