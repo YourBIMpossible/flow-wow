@@ -101,6 +101,8 @@ Q.HEADS = {
     unknown = "Not known (%d %s):",
 }
 Q.MAX_NAMES = 3
+-- C-10 slice 2 (lead section 1025): our words (section 757).
+Q.FREES = "Turn it in for %d bag %s back."
 
 Q.LEFT_ONE = "%s is left over from a finished quest: you can sell or destroy it."
 Q.LEFT_MANY = "%s are left over from finished quests: you can sell or destroy them."
@@ -280,6 +282,37 @@ function Q.Group(answers, bag)
     return out
 end
 
+-- C-10 slice 2: { [questId] = n }, n = the bag's quest-item stacks (class
+-- Q.QUEST_CLASS) of a ready-to-hand-in quest's items whose count came from
+-- the bag read and is at least 1. A stack with no count read is not
+-- counted, so a quest with none has no entry.
+function Q.SlotsFreed(answers, bag)
+    local out = {}
+    if type(answers) ~= "table" or type(bag) ~= "table" then return out end
+    local stacks = {}
+    for _, e in ipairs(bag) do
+        if type(e) == "table" and type(e.name) == "string" and e.classID == Q.QUEST_CLASS
+            and type(e.count) == "number" and e.count >= 1 then
+            stacks[e.name] = (stacks[e.name] or 0) + 1
+        end
+    end
+    for _, row in ipairs(answers) do
+        if type(row) == "table" and row.answer == Q.HAND_IN and row.questId ~= nil
+            and type(row.item) == "string" and stacks[row.item] then
+            out[row.questId] = (out[row.questId] or 0) + stacks[row.item]
+        end
+    end
+    return out
+end
+
+-- The frees line for n slots; nil unless n is a whole number of at least 1.
+function Q.FreesLine(n)
+    if type(n) ~= "number" or n ~= n or n < 1 or n ~= math.floor(n) then return nil end
+    local unit = "slots"
+    if n == 1 then unit = "slot" end
+    return Q.FREES:format(n, unit)
+end
+
 -- The lines for Q.Group's groups: a head with the slot count, then one
 -- AnswerLine per item; Q.LIST_NONE alone when there are none.
 function Q.ListLines(groups)
@@ -455,7 +488,7 @@ local EVENTS = { "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_REMOVED", "BAG_UP
 
 function Q.Declare(k, diag)
     local api = {}
-    local refresh, answersNow, auctionNow, groupsNow
+    local refresh, answersNow, auctionNow, groupsNow, freesNow
 
     -- C-10: the answers as of now, {} before the module starts.
     function api.Answers()
@@ -470,10 +503,17 @@ function Q.Declare(k, diag)
         return {}
     end
 
+    -- C-10 slice 2: the frees line for a quest as of now, nil before the
+    -- module starts or with no counted stack.
+    function api.FreesFor(questId)
+        if not freesNow then return nil end
+        return Q.FreesLine(freesNow()[questId])
+    end
+
     k:Module({
         name = Q.NAME,
         needs = { "client", "store", "bus", "settings", "advisor" },
-        provides = { Answers = api.Answers, AuctionBuys = api.AuctionBuys },
+        provides = { Answers = api.Answers, AuctionBuys = api.AuctionBuys, FreesFor = api.FreesFor },
         settings = { {
             key = Q.SETTING, scope = "char", type = "bool", default = true,
             label = "Quest items in your bags",
@@ -505,7 +545,12 @@ function Q.Declare(k, diag)
                 local out = {}
                 for i, s in ipairs(stacks) do
                     local f = type(s) == "table" and info(s.item) or nil
-                    out[i] = type(f) == "table" and { name = f.name, classID = f.classID } or {}
+                    local e = {}
+                    if type(f) == "table" then
+                        e.name, e.classID = f.name, f.classID
+                        if type(s.count) == "number" then e.count = s.count end
+                    end
+                    out[i] = e
                 end
                 return out
             end
@@ -525,6 +570,10 @@ function Q.Declare(k, diag)
                 local owners = ctx.store:table("char", Q.PATH)
                 if type(rows) == "table" and type(owners) == "table" then Q.Learn(owners, rows) end
                 return Q.Answers(owners, rows, bag(), doneOf)
+            end
+
+            freesNow = function()
+                return Q.SlotsFreed(answersNow(), bag())
             end
 
             groupsNow = function()
@@ -590,7 +639,7 @@ function Q.Declare(k, diag)
             refresh()
         end,
         stop = function()
-            refresh, answersNow, auctionNow, groupsNow = nil, nil, nil, nil
+            refresh, answersNow, auctionNow, groupsNow, freesNow = nil, nil, nil, nil, nil
         end,
     })
     if diag and type(diag.commands) == "table" then

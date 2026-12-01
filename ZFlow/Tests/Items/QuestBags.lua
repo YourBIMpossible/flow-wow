@@ -276,4 +276,33 @@ tests["quest bags: the word before start says it is not ready yet"] = function(t
     t.eq(Q.NOT_READY, "the quest bag list is not ready yet; try again in a moment.")
 end
 
+-- C-10 slice 2 (lead section 1025): how many bag slots a hand-in frees.
+-- Only stacks whose count came from the bag read and is at least 1 are
+-- counted; no count, no line.
+tests["quest bags: slots a hand-in frees are its items' read stacks"] = function(t)
+    local answers = {
+        { item = GNOLL, answer = Q.HAND_IN, questId = 1, quest = "A" },
+        { item = WOOD, answer = Q.KEEP, questId = 2, quest = "B" },
+        { item = "Tusk", answer = Q.HAND_IN, questId = 3, quest = "C" },
+    }
+    local b = {
+        { name = GNOLL, classID = 12, count = 5 }, { name = GNOLL, classID = 12, count = 1 },
+        { name = WOOD, classID = 12, count = 1 }, { name = "Tusk", classID = 12 },
+        { name = "Tusk", classID = 12, count = 0 }, { name = GNOLL, classID = 7, count = 3 },
+    }
+    t.eq(Q.SlotsFreed(answers, b), { [1] = 2 }, "keep is not freed; Tusk has no count read")
+    t.eq(Q.SlotsFreed(nil, b), {})
+    t.eq(Q.SlotsFreed(answers, nil), {})
+end
+
+tests["quest bags: the frees line is ours, and none without a count"] = function(t)
+    t.eq(Q.FREES, "Turn it in for %d bag %s back.")
+    t.eq(Q.FreesLine(1), "Turn it in for 1 bag slot back.")
+    t.eq(Q.FreesLine(2), "Turn it in for 2 bag slots back.")
+    t.eq(Q.FreesLine(0), nil)
+    t.eq(Q.FreesLine(nil), nil)
+    t.eq(Q.FreesLine(0 / 0), nil)
+    t.ok(not Q.FREES:find("Handing it in", 1, true), "not Flow's sentence (QuestBags.lua:244)")
+end
+
 return tests
