@@ -41,6 +41,15 @@ W.HELP = "open the Dungeon Quests window; with a dungeon's name, plan that run;"
 W.LONG_ON = "longer lead-ins are planned now: %d to pick up before you go."
 W.LONG_OFF = "longer lead-ins are left for a later run again: %d to pick up before you go."
 W.LONG_NOT_SAVED = "that choice could not be saved; nothing changed."
+-- B-53: the arrow menu's Dungeons level (api.MenuState, api.MenuAct). The
+-- list is kept MENU_KEEP seconds: the menu asks on each look and click.
+W.MENU_KEEP = 3
+W.MENU_CANCELLED = "this run is cancelled; nothing is prepared now."
+W.MENU_LEFT = "off this run's route; it stays prepared."
+W.MENU_BACK = "back on this run's route."
+W.MENU_NOT_READY = "the dungeon quests are not read yet."
+W.MENU_NOT_PREPARED = "this run is not the prepared one; nothing changed."
+W.MENU_NO_ENTRANCE = "no entrance is known for this run."
 -- FLOW-PARITY B-49 (lead section 496 item 2): the word with a dungeon's name
 -- plans that run from chat, by the code of the Plan the run button, and
 -- says the planned stops.
@@ -501,6 +510,115 @@ function W.Declare(k, diag)
         return true
     end
 
+    -- FLOW-PARITY B-53: what the arrow menu's Dungeons level lists
+    -- (UI/ArrowMenu.lua M.DungeonsRow). nil with no Questie or a failed
+    -- read (the row then opens this window); { reading = true } while the
+    -- read runs; else the runs with a quest for you, picked and ordered by
+    -- Nav/DungeonMenu.lua DM.Pick. A run's last-run rate is not read here:
+    -- asking for it starts the XP measure (Nav/DungeonVisit.lua RateLine),
+    -- and looking at a menu should start nothing.
+    local menuKept
+    local function clockNow()
+        local c = client()
+        if type(c) ~= "table" or type(c.now) ~= "function" then return nil end
+        local ok, v = pcall(c.now)
+        if ok and type(v) == "number" then return v end
+        return nil
+    end
+    function api.MenuState()
+        index()
+        if type(st) ~= "table" or st.state == "noquestie" or st.state == "failed" then return nil end
+        if st.state ~= "ready" then return { reading = true } end
+        local now = clockNow()
+        if menuKept and now ~= nil and now >= menuKept.at and now - menuKept.at < W.MENU_KEEP then
+            return menuKept.state
+        end
+        local DM = ns.DungeonMenu
+        if type(DM) ~= "table" then return nil end
+        local runs = k.use and k.use("dungeonRun")
+        local saved
+        if type(runs) == "table" and type(runs.State) == "function" then
+            local ok, v = pcall(runs.State)
+            if ok and type(v) == "table" then saved = v end
+        end
+        local prepared
+        if saved then prepared = saved.key end
+        local all = {}
+        for _, d in ipairs(R.List(st)) do
+            local ok, pane = pcall(R.Pane, st, client(), d.key)
+            if ok and type(pane) == "table" and pane.why == nil then
+                local isPrepared = prepared ~= nil and prepared == d.key
+                local okE, e = pcall(R.Entrance, st, client(), d.key)
+                local long = false
+                if type(runs) == "table" and type(runs.LongOn) == "function" then
+                    local okL, on = pcall(runs.LongOn, d.key)
+                    long = okL and on == true
+                end
+                all[#all + 1] = { key = d.key, name = d.name, counts = DM.Counts(pane),
+                    prepared = isPrepared, only = isPrepared and saved.only == true,
+                    entrance = okE and e ~= nil, long = long }
+            end
+        end
+        local state = { list = DM.Pick(all, prepared), prepared = prepared }
+        if now ~= nil then menuKept = { at = now, state = state } end
+        return state
+    end
+
+    -- A row of a run's level was clicked. action: "prepare" plans the run
+    -- as the word does (PlanNamed, which says the stops); "cancel" drops
+    -- the prepared run; "only" turns this run's route on or off, planning
+    -- it first when it is not the prepared one; "entrance" sets the
+    -- waypoint the window's button sets; "long" is the word "dungeons long
+    -- <name>". Returns a line for the arrow to say, or nil when the lines
+    -- are already said. Nothing is bought, flown, cast or used.
+    function api.MenuAct(key, action)
+        menuKept = nil
+        if type(st) ~= "table" or st.state ~= "ready" then return W.MENU_NOT_READY end
+        local d
+        for _, each in ipairs(R.List(st)) do
+            if each.key == key then d = each end
+        end
+        if not d then return W.MENU_NOT_READY end
+        local name = tostring(d.name)
+        local runs = k.use and k.use("dungeonRun")
+        local saved
+        if type(runs) == "table" and type(runs.State) == "function" then saved = runs.State() end
+        local isPrepared = type(saved) == "table" and saved.key == d.key
+        local line
+        if action == "prepare" or (action == "only" and not isPrepared) then
+            api.PlanNamed(name)
+        elseif action == "long" then
+            api.LongNamed(name)
+        elseif action == "entrance" then
+            local was = view.said
+            showOnMap(d)
+            if type(view.said) == "string" and view.said ~= "" then
+                line = name .. ": " .. view.said
+            else
+                line = name .. ": " .. W.MENU_NO_ENTRANCE
+            end
+            view.said = was
+        elseif type(runs) ~= "table" or type(runs.Act) ~= "function" then
+            line = W.MENU_NOT_READY
+        elseif action == "cancel" and isPrepared then
+            runs.Act("cancel")
+            line = name .. ": " .. W.MENU_CANCELLED
+        elseif action == "cancel" then
+            line = name .. ": " .. W.MENU_NOT_PREPARED
+        elseif action == "only" then
+            if saved.only == true then
+                runs.Act("leave")
+                line = name .. ": " .. W.MENU_LEFT
+            else
+                runs.Act("back")
+                line = name .. ": " .. W.MENU_BACK
+            end
+        end
+        menuKept = nil
+        if type(render) == "function" then pcall(render) end
+        return line
+    end
+
     if diag and type(diag.commands) == "table" then
         diag.commands[W.WORD] = function(rest)
             local text = tostring(rest or ""):match("^%s*(.-)%s*$")
@@ -522,7 +640,7 @@ function W.Declare(k, diag)
         name = W.NAME,
         needs = { "client", "store", "sched" },
         provides = { Open = api.Open, Close = api.Close, Shown = api.Shown, PlanNamed = api.PlanNamed,
-                     LongNamed = api.LongNamed },
+                     LongNamed = api.LongNamed, MenuState = api.MenuState, MenuAct = api.MenuAct },
         start = function(c)
             ctx = c
             -- B-50: "Back on the dungeon route" and "Get ready" plan the

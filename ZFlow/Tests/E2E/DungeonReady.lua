@@ -220,7 +220,10 @@ tests["dungeon ready: reached from the arrow menu, no dungeons word"] = function
     t.ok(q ~= nil, "an arrow to right-click")
     if not q then return end
     q.click("right")
-    t.eq(q.pickRow(ns.ArrowMenu.DUNGEONS), true, "the Dungeon quests row")
+    -- B-53: with Questie there the row opens its level; the window row
+    -- is the first one in it.
+    t.eq(q.enter(ns.ArrowMenu.DUNGEONS), true, "the Dungeon quests row")
+    t.eq(q.pickRow(ns.ArrowMenu.DUNGEONS_WINDOW), true, "and its window row")
     c.advance(2, 20)
     c.slashes[ns.id.slash]("arrow demo")   -- the stand-in off again
     c.advance(0.1, 2)

@@ -17,6 +17,8 @@ local KEYS = { "quest", "prof" }
 --     styles = { { key, label, on } }, canShapes }
 local function read(s)
     s = type(s) == "table" and s or {}
+    local dungeons
+    if type(s.dungeons) == "table" then dungeons = s.dungeons end
     return {
         stacked = s.stacked ~= false,
         hidden = type(s.hidden) == "table" and s.hidden or {},
@@ -35,6 +37,7 @@ local function read(s)
         travel = type(s.travel) == "table" and s.travel or {},
         focus = type(s.focus) == "table" and s.focus or {},
         mapToggles = type(s.mapToggles) == "table" and s.mapToggles or {},
+        dungeons = dungeons,
     }
 end
 
@@ -104,8 +107,9 @@ function M.Items(state)
     if #styles > 0 then
         rows[#rows + 1] = { key = "style", text = T.MENU.style, children = styles }
     end
-    -- Lead section 318: the Dungeon Quests window.
-    rows[#rows + 1] = { key = M.DUNGEONS, text = T.MENU.dungeons }
+    -- Lead section 318: the Dungeon Quests window. B-53: with the dungeons
+    -- read (state.dungeons) the row opens a level instead.
+    rows[#rows + 1] = M.DungeonsRow(s.dungeons, T.MENU.dungeons)
     -- G47 (Nav/Follow.lua): point the arrow at a party member, only while
     -- in a group. A level holds T.MENU_MAX rows with its heading, the stop
     -- row and the way back, so a raid shows its first members only.
@@ -361,6 +365,99 @@ M.PROFESSIONS = "professions"
 M.PROFESSIONS_TEXT = "Professions"
 -- The window a row opens, by the module that owns it (lead section 318).
 M.WINDOWS = { [M.DUNGEONS] = "dungeonWindow" }
+
+-- FLOW-PARITY B-53 (Flow lists its runs in the arrow menu, Modules/Nav/
+-- Dungeons.lua D:MenuItems): the Dungeon quests row and its level. With no
+-- dungeon state (no Questie, or the read failed) the row is plain and
+-- opens the window. With one, its level holds the window row, then what
+-- Nav/DungeonMenu.lua's Section lists: a greyed line while Questie is read
+-- or when no run has a quest for you, else each run, ticked when it is the
+-- prepared one, a level of its own with DungeonMenu's RunItems (the counts
+-- greyed, then only this run, prepare or cancel, the entrance, longer
+-- lead-ins).
+-- d: { reading = true } or { list = { { key, name, counts, rate, prepared,
+--      only, entrance, long } }, prepared = key or nil }.
+M.DUNGEONS_WINDOW = "dungeons.window"
+M.DUNGEONS_WINDOW_TEXT = "Open the dungeon quests window"
+M.DUNGEONS_NONE = "dungeons.none"
+M.DUNGEONS_RUN = "dungeons.run."
+function M.DungeonsRow(d, text)
+    local row = { key = M.DUNGEONS, text = text }
+    local DM = ns.DungeonMenu
+    if type(d) ~= "table" or type(DM) ~= "table" then return row end
+    local runs = {}
+    if type(d.list) == "table" then
+        for _, r in ipairs(d.list) do
+            if type(r) == "table" and r.key ~= nil then runs[r.key] = r end
+        end
+    end
+    local children = { { key = M.DUNGEONS_WINDOW, text = M.DUNGEONS_WINDOW_TEXT } }
+    local n = 0
+    for _, item in ipairs(DM.Section(d)) do
+        if type(item) == "table" and not item.sep and not item.title then
+            local run
+            if item.action == "open" then run = runs[item.key] end
+            if run ~= nil and n < DM.MAX_RUNS then
+                n = n + 1
+                local base = M.DUNGEONS_RUN .. tostring(run.key)
+                local sub, info = {}, 0
+                for _, it in ipairs(DM.RunItems(run, run)) do
+                    if type(it) == "table" and not it.sep and not it.title then
+                        local child
+                        if it.action == nil then
+                            info = info + 1
+                            child = { key = base .. ".info" .. info, text = it.text, disabled = true }
+                        else
+                            child = { key = base .. "." .. tostring(it.action), text = it.text, checked = it.checked }
+                            if it.disabled == true then child.disabled = true end
+                        end
+                        sub[#sub + 1] = child
+                    end
+                end
+                local child = { key = base, text = item.text, children = sub }
+                if item.checked == true then child.checked = true end
+                children[#children + 1] = child
+            elseif run == nil and item.disabled == true then
+                children[#children + 1] = { key = M.DUNGEONS_NONE, text = item.text, disabled = true }
+            end
+        end
+    end
+    row.children = children
+    return row
+end
+
+-- What a Dungeon quests row asks for: the row itself opens its level (the
+-- window when there is none), the window row the window, a run its level,
+-- and a row of a run that is offered { dungeon = the run's key, act =
+-- "only" | "prepare" | "cancel" | "entrance" | "long" } for UI/Arrow.lua
+-- to hand to UI/DungeonWindow.lua's MenuAct.
+local function dungeonAction(key, s)
+    local row = M.DungeonsRow(s.dungeons, "")
+    if type(row.children) ~= "table" then
+        if key == M.DUNGEONS then return { window = M.WINDOWS[M.DUNGEONS] } end
+        return nil
+    end
+    if key == M.DUNGEONS then return { open = key } end
+    if key == M.DUNGEONS_WINDOW then return { window = M.WINDOWS[M.DUNGEONS] } end
+    local list = s.dungeons.list
+    if type(list) ~= "table" then list = {} end
+    for _, r in ipairs(list) do
+        if type(r) == "table" and r.key ~= nil then
+            local base = M.DUNGEONS_RUN .. tostring(r.key)
+            for _, c in ipairs(row.children) do
+                if c.key == base and type(c.children) == "table" then
+                    if key == base then return { open = key } end
+                    for _, a in ipairs(c.children) do
+                        if a.key == key and a.disabled ~= true then
+                            return { dungeon = r.key, act = key:sub(#base + 2) }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
 M.MORE = "  >"
 
 -- Lead section 387 R3: the Route level of the menu. Show and advise only.
@@ -590,6 +687,9 @@ function M.Action(key, state)
     if key == M.STEP or key == M.NEAREST or key == M.OPEN or key == M.HIDE or key == M.WAYPOINT
         or key:match("^nearest%.") then
         return routeAction(key, s)
+    end
+    if key == M.DUNGEONS or key:sub(1, #M.DUNGEONS + 1) == M.DUNGEONS .. "." then
+        return dungeonAction(key, s)
     end
     if key == "layout" or key == "show" then return { open = key } end
     if key == "style" then
