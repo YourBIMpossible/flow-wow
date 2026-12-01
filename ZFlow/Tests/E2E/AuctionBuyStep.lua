@@ -59,12 +59,6 @@ local function label(addon)
     return s.label, s
 end
 
-local function has(list, text)
-    for _, l in ipairs(list) do
-        if l == text then return true end
-    end
-    return false
-end
 
 tests["auction buy step: a quest item seen at the auction house points at the auctioneer"] = function(t)
     local _, addon = boot()

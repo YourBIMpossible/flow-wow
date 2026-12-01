@@ -336,7 +336,6 @@ Nav\CrossingWords.lua
 Nav\Activities.lua
 UI\Lite.lua
 Nav\ClassTrainerStep.lua
-Nav\AuctionBuyStep.lua
 Items\DispositionTip.lua
 Import\Apply.lua
 Items\AuctionWatch.lua

@@ -77,6 +77,7 @@ T["auction buy step: C-11 delta, the help text says when the step appears"] = fu
     t.ok(h:find("Questie", 1, true) ~= nil, "yours or Questie's")
     t.ok(h:find("buys nothing", 1, true) ~= nil, "it buys nothing")
     t.ok(h:find("afford", 1, true) ~= nil, "the can-pay gate")
+    t.ok(h:find("only when there is no trainer stop", 1, true) ~= nil, "only when there is no trainer stop")
 end
 
 return T
