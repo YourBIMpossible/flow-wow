@@ -157,4 +157,26 @@ tests["fights deaths C-64: an eleventh death drops the oldest from the list"] = 
     t.eq(lines[#lines], F.DEATH_ROW:format(F.KEEP_DEATHS, "18 s ago", F.DEATH_YOU), "the oldest kept, at 2")
 end
 
+-- Lazy's N2 (lead section 1072): an hour or more is said in hours.
+-- Fails before: "120 min ago".
+tests["fights deaths C-64 N2: an hour or more is said in hours"] = function(t)
+    if type(F.AGO_HOURS) ~= "string" then return t.ok(false, "no Fights.AGO_HOURS") end
+    t.eq(F.Ago(0, 59 * 60 + 59), "59 min ago", "under an hour: minutes")
+    t.eq(F.Ago(0, 3600), "1 h ago")
+    t.eq(F.Ago(0, 2 * 3600 + 59 * 60), "2 h ago", "whole hours, rounded down")
+end
+
+-- Lazy's N1 (lead section 1072): "fights deaths <not a number>" shows the
+-- list, not "there is no death 0". Through the real slash path, any case.
+-- Fails before: it said NO_SUCH_DEATH.
+tests["fights deaths C-64 N1: deaths and a word that is no number show the list"] = function(t)
+    if type(F.DEATHS_HEAD) ~= "string" then return t.ok(false, "no Fights.DEATHS_HEAD") end
+    local c = boot()
+    twoDeaths(c)
+    local list = said(c, "fights deaths")
+    t.eq(said(c, "Fights Deaths ABC"), list, "the list")
+    t.eq(said(c, "FIGHTS DEATHS abc 2"), list, "still the list")
+    t.eq(said(c, "fights deaths 2")[1] ~= list[1], true, "a number still shows that death")
+end
+
 return tests
