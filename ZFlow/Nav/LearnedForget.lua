@@ -11,7 +11,10 @@ local _, ns = ...
 --                              char "learned.places.services" entries whose
 --                              key or name matches (any case), and the
 --                              account "learned.places.npcs" entry of that
---                              name (the places brought over from Flow)
+--                              name (the places brought over from Flow), and
+--                              the account's shared copy, account
+--                              "learned.places.services" (A2-27), so it does
+--                              not come back from there
 --   spots                      how many quests have learned spots; how to forget
 --   spots forget <quest> [n|done]
 --                              account "learned.places.questSpots": the whole
@@ -140,14 +143,18 @@ function LF.Declare(k, diag)
         local store = ctx.store
         local services = store:get("char", LF.SERVICES)
         local npcs = store:get("account", LF.NPCS)
+        -- A2-27: the account's shared copy of the places (Nav/ServiceSeen.lua).
+        local shared = store:get("account", LF.SERVICES)
         local what = (rest or ""):match("^[Ff][Oo][Rr][Gg][Ee][Tt]%s+(.-)%s*$")
         if what == nil or what == "" then
             say(("%d place(s) learned by this character, %d brought over from Flow."):format(count(services), count(npcs)))
             say(("  one wrong? %s %s forget <name>: it is learned again at your next real visit."):format(id.slash, LF.PLACES_WORD))
             return
         end
-        local s, a = copy(services), copy(npcs)
+        local s, a, sh = copy(services), copy(npcs), copy(shared)
         local gone = LF.ForgetPlace(s, a, what)
+        local goneShared = LF.ForgetPlace(sh, nil, what)
+        if #gone == 0 then gone = goneShared end
         if #gone == 0 then
             say(("no learned place called %s; nothing changed."):format(LF.Shown(what, typed)))
             return
@@ -157,6 +164,7 @@ function LF.Declare(k, diag)
             return
         end
         if count(a) ~= count(npcs) then store:set("account", LF.NPCS, a) end
+        if count(sh) ~= count(shared) then store:set("account", LF.SERVICES, sh) end
         say(("forgot %s (%s); your next visit learns it again."):format(gone[1], entries(#gone)))
     end
 

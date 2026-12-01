@@ -187,9 +187,19 @@ function N.Nearest(kind, client, store, use)
     if store == nil then store = ns.store end
     if not KNOWN[kind] then return nil end
     if type(store) ~= "table" or type(store.get) ~= "function" then return nil end
-    local ok, places = pcall(store.get, store, "char", N.SERVICES)
-    if not ok then return nil end
-    -- Nothing saved yet: Questie may still know one.
+    -- A2-27: this character's places and the account's of its faction
+    -- (ServiceSeen.Places); nothing saved yet: Questie may still know one.
+    local places
+    local SS = ns.ServiceSeen
+    if type(SS) == "table" and type(SS.Places) == "function" then
+        local okP, got = pcall(SS.Places, store, ask(client, "faction"))
+        if not okP then return nil end
+        places = got
+    else
+        local ok, got = pcall(store.get, store, "char", N.SERVICES)
+        if not ok then return nil end
+        places = got
+    end
     if places == nil then places = {} end
     if type(places) ~= "table" then return nil end
     local at = ask(client, "position")

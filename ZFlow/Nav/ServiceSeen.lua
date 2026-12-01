@@ -45,6 +45,28 @@ local _, ns = ...
 -- key is its map and place to a hundredth of the map, so the same box is
 -- one entry. Everything else already on an entry is kept.
 --
+-- Shared across the account (FLOW-PARITY A2-27, lead section 989; Flow
+-- keeps its NPC places account-wide, Modules/Nav/Places.lua ns.db.places):
+-- each saved sighting is also copied to account "learned.places.services"
+-- (the same key, the account scope; the account's "learned.places.npcs" is
+-- another table with another shape, so it is not used), with faction =
+-- client.faction() of the character that saw it. The per-character table
+-- stays as it is: flight points (FlightPaths), the inn (HearthAdvice) and
+-- what a party is sent (PartyPlaces) are still this character's own.
+--   ServiceSeen.Merged(mine, shared, faction) -> places   pure: this
+--     character's own entries, then the account's entries of the same
+--     faction for the where-to-go kinds only (SHARED_KINDS: vendor, repair,
+--     banker, auction, mailbox); an entry with no such kind, of another
+--     faction, or with no faction is left out; with faction not known no
+--     account entry is taken. Copies; nothing handed in is changed.
+--   ServiceSeen.Places(store, faction) -> places   the where-to-go readers'
+--     table (N.Nearest, ProfPlan's trade vendor, ProfStep's banker and
+--     auction): Merged of the two saved tables.
+-- At login, once per character (char SEEDED), the character's own places
+-- are copied to the account where the account has no entry by that key.
+-- No new setting: on as Flow's. A copy the account refuses to save leaves
+-- the sighting saved for this character (report.shared = false).
+--
 -- Moved places: a sighting on the saved map within ServiceSeen.NEAR (a
 -- share of the map) of the saved spot keeps the saved spot (the player
 -- only stood on another side); a sighting farther away, or on another
@@ -88,6 +110,10 @@ ns.ServiceSeen = ServiceSeen
 
 ServiceSeen.NAME = "serviceSeen"
 ServiceSeen.PLACES = "learned.places.services"
+-- A2-27: the account copy is at PLACES in the account scope; SEEDED (char)
+-- marks the one-time copy of this character's places done.
+ServiceSeen.SEEDED = "learned.places.servicesShared"
+ServiceSeen.SHARED_KINDS = { vendor = true, repair = true, banker = true, auction = true, mailbox = true }
 ServiceSeen.MAX = 400
 -- A sighting this close (a share of the map) to the saved spot is the same spot.
 ServiceSeen.NEAR = 0.01
@@ -183,6 +209,26 @@ end
 -- was saved under, or nil. A service window of that same npc is the same
 -- visit: everything it says is taken, and the sighting is not counted
 -- again.
+-- A2-27: one entry into the account copy, with the faction; false when
+-- the account would not save it.
+local function share(store, key, e, faction)
+    local ok, shared = pcall(store.get, store, "account", ServiceSeen.PLACES)
+    if not ok or (shared ~= nil and type(shared) ~= "table") then return false end
+    shared = shared or {}
+    if type(shared[key]) ~= "table" and count(shared) >= ServiceSeen.MAX then return false end
+    local copy = {}
+    for k2, v in pairs(e) do copy[k2] = v end
+    if type(e.kinds) == "table" then
+        copy.kinds = {}
+        for k2, v in pairs(e.kinds) do copy.kinds[k2] = v end
+    end
+    if type(faction) == "string" and faction ~= "" then copy.faction = faction end
+    local okSet, done = pcall(store.set, store, "account", ServiceSeen.PLACES, shared)
+    if not okSet or done ~= true then return false end
+    shared[key] = copy
+    return true
+end
+
 local function save(kind, client, store, gossip, visit)
     local report = { kind = "service", service = kind }
     if gossip then report.services, report.gossip = gossip, true end
@@ -261,7 +307,66 @@ local function save(kind, client, store, gossip, visit)
     end
     places[key] = e
     report.ok = true
+    report.shared = share(store, key, e, text(ask(client, "faction")))
     return report
+end
+
+function ServiceSeen.Merged(mine, shared, faction)
+    local out = {}
+    if type(mine) == "table" then
+        for key, e in pairs(mine) do out[key] = e end
+    end
+    if type(shared) ~= "table" or type(faction) ~= "string" or faction == "" then return out end
+    for key, e in pairs(shared) do
+        if out[key] == nil and type(e) == "table" and e.faction == faction and type(e.kinds) == "table" then
+            local kinds, any = {}, false
+            for kind, on in pairs(e.kinds) do
+                if on and ServiceSeen.SHARED_KINDS[kind] then
+                    kinds[kind] = true
+                    any = true
+                end
+            end
+            if any then
+                local copy = {}
+                for k2, v in pairs(e) do copy[k2] = v end
+                copy.kinds = kinds
+                out[key] = copy
+            end
+        end
+    end
+    return out
+end
+
+function ServiceSeen.Places(store, faction)
+    if type(store) ~= "table" or type(store.get) ~= "function" then return {} end
+    local okM, mine = pcall(store.get, store, "char", ServiceSeen.PLACES)
+    if not okM or type(mine) ~= "table" then mine = nil end
+    local okS, shared = pcall(store.get, store, "account", ServiceSeen.PLACES)
+    if not okS or type(shared) ~= "table" then shared = nil end
+    return ServiceSeen.Merged(mine, shared, faction)
+end
+
+-- A2-27: once per character, its own places into the account copy, where
+-- the account has none by that key.
+local function seed(client, store)
+    if type(store) ~= "table" or type(store.get) ~= "function" or type(store.set) ~= "function" then return end
+    local okD, done = pcall(store.get, store, "char", ServiceSeen.SEEDED)
+    if okD and done == true then return end
+    local faction = text(ask(client, "faction"))
+    if not faction then return end
+    local okM, mine = pcall(store.get, store, "char", ServiceSeen.PLACES)
+    if okM and type(mine) == "table" then
+        local okS, shared = pcall(store.get, store, "account", ServiceSeen.PLACES)
+        if not okS or (shared ~= nil and type(shared) ~= "table") then return end
+        for key, e in pairs(mine) do
+            if type(e) == "table" and (type(shared) ~= "table" or shared[key] == nil) then
+                if not share(store, key, e, faction) then return end
+                local okA, again = pcall(store.get, store, "account", ServiceSeen.PLACES)
+                if okA then shared = again end
+            end
+        end
+    end
+    pcall(store.set, store, "char", ServiceSeen.SEEDED, true)
 end
 
 function ServiceSeen.Seen(kind, client, store, visit)
@@ -315,6 +420,8 @@ function ServiceSeen.Declare(k)
         -- `events`, so the client hears each window before this does (the
         -- same order as Nav/ProfSeen.lua).
         start = function(ctx)
+            -- A2-27: this character's places into the account copy, once.
+            pcall(seed, ctx.client, ctx.store)
             if type(ctx.client.watchMerchant) == "function" then ctx.client.watchMerchant() end
             if type(ctx.client.watchBank) == "function" then ctx.client.watchBank() end
             for _, row in ipairs(ServiceSeen.EVENTS) do

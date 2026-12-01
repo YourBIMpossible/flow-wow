@@ -1469,7 +1469,13 @@ function PP.From(client, store, use, kind, reads)
         known.questie = function() return call(q.places, client) end
     end
     if kind == "banker" or kind == "auction" then
-        known.services = saved(store, "char", N.SERVICES or "learned.places.services")
+        -- A2-27: this character's places and the account's of its faction.
+        local SS = ns.ServiceSeen
+        if type(SS) == "table" and type(SS.Places) == "function" then
+            known.services = SS.Places(store, ask(client, "faction"))
+        else
+            known.services = saved(store, "char", N.SERVICES or "learned.places.services")
+        end
     end
     if kind == "station" then known.stations = call(stationsSeen, store) end
     if kind == "node" then
