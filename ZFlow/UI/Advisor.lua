@@ -214,6 +214,8 @@ Advisor.NO_ROW = "There is no advice number %s; advice list numbers them."
 Advisor.NO_HIDDEN = "Nothing is hidden as %s; advice hidden lists them."
 Advisor.NO_QUEST = "That advice names no single quest, so it has no route step."
 Advisor.NO_ROUTE = "That quest could not be added to your custom route."
+-- Plexy's CHANGES-1 (lead section 1048): already there is not a failure.
+Advisor.ON_ROUTE = "That quest is already on your custom route: %s."
 Advisor.USAGE = "Say advice, advice list, advice hide <n>, advice hidden, advice show <n or key>"
     .. " or advice route <n>."
 
@@ -578,12 +580,20 @@ function Advisor.Declare(k, diag)
                     local okU, f = pcall(k.use, "focus")
                     if okU and type(f) == "table" then focus = f end
                 end
+                -- Already on a custom route line: said, with that line's title.
+                if focus and type(focus.TitleOf) == "function" then
+                    local okT, title = pcall(focus.TitleOf, row.quest)
+                    if okT and type(title) == "string" and title ~= "" then
+                        return say(Advisor.ON_ROUTE:format(title))
+                    end
+                end
                 local added = nil
                 if focus and type(focus.Add) == "function" then
                     local okA, v = pcall(focus.Add, row.quest)
                     if okA then added = v end
                 end
-                -- The custom route says its own line when it took the quest.
+                -- The custom route says its own line when it took the quest;
+                -- nil here is a real failure (no custom route, or it refused).
                 if added == nil then say(Advisor.NO_ROUTE) end
                 return
             end
