@@ -28,7 +28,8 @@ tests["arrow menu rows: an ordered list, each with key, words, enabled-when and 
         t.ok(e.when == "always" or e.when == "outOfFight" or e.when == "waypoint", e.key .. ": enabled-when")
         t.eq(type(e.action), "table", e.key .. ": an action")
     end
-    t.eq(keys, { "windows.advice", "windows.setup", "windows.banker", "route.zoneFirst", "style.distance",
+    t.eq(keys, { "windows.advice", "windows.setup", "windows.banker", "route.zoneFirst",
+        "route.include.training", "route.include.professions", "route.include.town", "style.distance",
         "waypoint.clear" })
 end
 
