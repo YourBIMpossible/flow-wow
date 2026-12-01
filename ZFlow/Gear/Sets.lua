@@ -373,7 +373,7 @@ local function find(sets, name)
     return nil
 end
 
-function Sets.Run(k, rest)
+function Sets.Run(k, rest, raw)
     rest = trim(rest)
     local slash = k.id and k.id.slash
     local word, more = rest:match("^(%S*)%s*(.-)$")
@@ -464,7 +464,24 @@ function Sets.Run(k, rest)
             return { Sets.FOR_USAGE:format(tostring(slash or "")) }, false
         end
         if not loaded(k) then return { Sets.NOT_LOADED }, false end
-        if name ~= "none" and not find(Sets.Saved(k.store), name) then return { Sets.NO_OWN:format(name) }, false end
+        -- The slash hands the words over lower-cased and, second, as typed
+        -- (Core/Diag.lua Diag.Split). The set is matched in any case and
+        -- named as it was saved; a refusal names what was typed.
+        if name ~= "none" then
+            local typed = name
+            if type(raw) == "string" then
+                local asTyped = trim(raw):match("^%S+%s+%S+%s*(.-)$")
+                if asTyped ~= nil and trim(asTyped) ~= "" then typed = trim(asTyped) end
+            end
+            local own = nil
+            for _, s in ipairs(Sets.Saved(k.store)) do
+                if type(s.name) == "string" and s.name:lower() == name:lower() then
+                    if own == nil or s.name == typed then own = s.name end
+                end
+            end
+            if own == nil then return { Sets.NO_OWN:format(typed) }, false end
+            name = own
+        end
         local map = {}
         local was = get(k.store, "char", Sets.ROLE_OF_PATH)
         if type(was) == "table" then
@@ -536,8 +553,8 @@ function Sets.Declare(k, diag)
     function api.hooked() return hooked end
     function api.errors() return errors end
 
-    local function run(rest)
-        local lines, changed = Sets.Run(k, rest)
+    local function run(rest, raw)
+        local lines, changed = Sets.Run(k, rest, raw)
         for i = 1, #lines do k.client.print(k.id.title .. ": " .. lines[i]) end
         if changed then ns.Reservations.Changed(k) end
         return changed
