@@ -1287,10 +1287,9 @@ function T.Declare(k, diag)
         -- as held steps with that reason; never walked.
         r.waiting = T.WaitingStops(waiting)
         -- A2-04: class quests in other zones, listed off the route.
-        for _, e in ipairs(T.ElsewhereLeft(elsewhere, function(m) return ask(c, "mapName", m) end)) do
-            r.left = type(r.left) == "table" and r.left or {}
-            r.left[#r.left + 1] = e
-        end
+        local away = T.ElsewhereLeft(elsewhere, function(m) return ask(c, "mapName", m) end)
+        if #away > 0 and type(r.left) ~= "table" then r.left = {} end
+        for _, e in ipairs(away) do r.left[#r.left + 1] = e end
         -- A1-29: sort by XP, from the player's Questie. A1-30: else the hub
         -- tour first. Room in the quest log is not read yet (a CLIENT NEED),
         -- so every close pick-up joins the tour. A stop moved gets its

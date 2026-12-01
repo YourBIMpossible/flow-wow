@@ -425,7 +425,6 @@ function P.Read(client, here, log, opts)
                             if type(opts) == "table" then learned = opts.classSpells end
                             local spell = P.LeadsTo(id, function(q2) return quick(db, q2, "nextQuestInChain") end, learned)
                             item.label = P.ClassLabel(qt.name, who, spell)
-                            item.leadsTo = spell
                         end
                         if place then
                             found[#found + 1] = item
