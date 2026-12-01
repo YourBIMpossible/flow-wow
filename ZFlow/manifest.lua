@@ -121,6 +121,7 @@ return {
         "Rotation/BuffFood.lua",
         "Rotation/HealItems.lua",
         "Rotation/FoodAdvice.lua",
+        "Rotation/FightType.lua",
         "Rotation/Choose.lua",
         "Rotation/KeyPlan.lua",
         "Rotation/Cast.lua",
