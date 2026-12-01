@@ -60,6 +60,14 @@ local _, ns = ...
 -- A2-25 part (c): setting HS.SETTING (bool, account), on as made (Flow's
 -- default); off, Refine returns the step itself. "<slash> hop on|off"
 -- switches it and says the state; the words are ours (section 757).
+-- The minimap area outline's feed (lead DISPATCH, the area OUTLINE): the
+-- places of the objective the arrow points at, as Flow's Goals.lua gives
+-- a kill, collect or use objective its area (:285 :351 :399). Never read
+-- from routeArea.
+--   HS.AreaPoints(db, zones, quest, i, map[, cap]) -> { { map, x, y } } of
+--       objective i's spawns on map, at most cap (HS.AREA_MAX), or nil
+--   module Area(heading) -> those places for the quest step Refine last
+--       gave, when heading is that step's place; else nil
 -- Not tested in game.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
@@ -71,6 +79,7 @@ HS.BUSY_EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "LOOT_OPENED
 HS.SETTING = "arrow.mobHop"
 HS.WORD = "hop"
 HS.LABEL = "Arrow walks you from group to group"
+HS.AREA_MAX = 80     -- places in the area at most, as Flow's Goals.lua MAX_POINTS
 HS.HELP = "the arrow walks you from group to group of a quest's mobs and things: hop on|off"
 
 local function finite(v)
@@ -275,6 +284,18 @@ function HS.Point(step, groups, n, yards, nextN, nextYards)
     return out
 end
 
+function HS.AreaPoints(db, zones, quest, i, map, cap)
+    local MH = N.MobHop
+    if map == nil or not MH or type(N.ProfSpotsOf) ~= "function" then return nil end
+    local src = HS.SourcesOf(quest, i, db)
+    if not src then return nil end
+    local most = HS.AREA_MAX
+    if finite(cap) then most = cap end
+    local spots = N.ProfSpotsOf(zones, MH.SpawnsFor(db, src), most, map)
+    if #spots == 0 then return nil end
+    return spots
+end
+
 local function ask(client, name, ...)
     if type(client) ~= "table" or type(client[name]) ~= "function" then return nil end
     local ok, v = pcall(client[name], ...)
@@ -339,7 +360,7 @@ function HS.Declare(k, diag)
         return groups
     end
 
-    function api.Refine(step)
+    local function refine(step)
         if type(step) ~= "table" or step.quest == nil or type(step.objective) ~= "number" or step.turnIn then
             return step
         end
@@ -368,6 +389,37 @@ function HS.Declare(k, diag)
         return HS.Point(step, list, n, yardsTo[n], after, afterYards)
     end
 
+    -- The quest step Refine last gave, for the area; the area kept by
+    -- quest, objective and map so a look does not read Questie again.
+    local seen, areaKey, areaPts
+    function api.Refine(step)
+        local out = refine(step)
+        seen = nil
+        if type(step) == "table" and step.quest ~= nil and type(step.objective) == "number" and not step.turnIn
+            and type(out) == "table" and type(out.place) == "table" then
+            seen = { quest = step.quest, objective = step.objective, place = out.place }
+        end
+        return out
+    end
+
+    function api.Area(heading)
+        if not seen or type(heading) ~= "table" then return nil end
+        local p = seen.place
+        if heading.map ~= p.map or heading.x ~= p.x or heading.y ~= p.y then return nil end
+        local c = client()
+        local here = ask(c, "position")
+        if type(here) ~= "table" or here.map == nil then return nil end
+        local key = tostring(seen.quest) .. ":" .. tostring(seen.objective) .. ":" .. tostring(here.map)
+        if key == areaKey then return areaPts end
+        local db = ask(c, "questieModule", "QuestieDB")
+        if type(db) ~= "table" or type(db.GetQuest) ~= "function" then return nil end
+        local okQ, quest = pcall(db.GetQuest, seen.quest)
+        if not okQ then return nil end
+        areaKey = key
+        areaPts = HS.AreaPoints(db, ask(c, "questieModule", "ZoneDB"), quest, seen.objective, here.map)
+        return areaPts
+    end
+
     k:Module({
         name = HS.NAME,
         needs = { "client", "settings" },
@@ -382,7 +434,8 @@ function HS.Declare(k, diag)
             group = "travel.arrow",
             synonyms = { "hop", "group", "mobs", "area", "arrow", "camp" },
         } },
-        provides = { Refine = function(step) return api.Refine(step) end },
+        provides = { Refine = function(step) return api.Refine(step) end,
+                     Area = function(heading) return api.Area(heading) end },
         start = function(c)
             ctx = c
             if type(c.client.listen) == "function" then
@@ -396,6 +449,7 @@ function HS.Declare(k, diag)
             for _, cancel in ipairs(cancels) do pcall(cancel) end
             cancels, ctx, groups, state, busy = {}, nil, nil, nil, nil
             sig, plannedAt, groupIds = nil, nil, nil
+            seen, areaKey, areaPts = nil, nil, nil
         end,
     })
     if diag and type(diag.commands) == "table" then
