@@ -56,12 +56,14 @@ end
 
 local function labels(r)
     local out = {}
-    for i, s in ipairs(type(r) == "table" and r.stops or {}) do out[i] = s.label end
+    if type(r) ~= "table" or type(r.stops) ~= "table" then return out end
+    for i, s in ipairs(r.stops) do out[i] = s.label end
     return out
 end
 
 local function isLine(r, quest)
-    for _, l in ipairs(type(r) == "table" and r.left or {}) do
+    if type(r) ~= "table" or type(r.left) ~= "table" then return false end
+    for _, l in ipairs(r.left) do
         if type(l) == "table" and l.quest == quest then return true end
     end
     return false
