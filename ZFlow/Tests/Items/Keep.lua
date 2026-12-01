@@ -293,4 +293,87 @@ tests["keep: a client with no buy-back read still starts"] = function(t)
     t.eq(type(keep.run), "function")
 end
 
+-- FLOW-PARITY C-32 (b) (lead section 1128; Zen-3's PLAN C-32; Flow
+-- Modules/Gear/KeepSets.lua b657e6e5 :289-300, the keepsets lines): the
+-- keep word also lists your roles (keep roles): kept or not, why, and the
+-- sets linked to each; keep <role> on|off sets that role's tick, the same
+-- write as the Flow Seller's tick, in any case. The never-sell list is
+-- unchanged. Red before: "keep roles" was read as an item and refused.
+local function warriorStart(char)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {})
+    c.setSaved(ns.id.charDB, char or {})
+    c.setClass("WARRIOR")
+    local k = ns.Kernel({}, c)
+    local diag = ns.Diag.Start(k)
+    ns.Reservations.Declare(k)
+    K.Start(k, diag, ns.SellList.Declare(k))
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon)
+    c.fire("PLAYER_LOGIN")
+    c.fire("PLAYER_ENTERING_WORLD")
+    return k, c, diag
+end
+
+local function typed(c, diag, rest)
+    local from = #c.printed
+    diag.commands[K.WORD](rest)
+    local out = {}
+    for i = from + 1, #c.printed do out[#out + 1] = plain(c.printed[i]) end
+    return out
+end
+
+local function hasLine(lines, text)
+    for _, l in ipairs(lines) do
+        if l == ns.id.title .. ": " .. text then return true end
+    end
+    return false
+end
+
+tests["keep C-32 (b): keep roles lists each role, kept or not and why, with its sets"] = function(t)
+    local O = ns.GearOffSpec
+    if type(O.KeepRun) ~= "function" then return t.ok(false, "no GearOffSpec.KeepRun") end
+    local k, c, diag = warriorStart()
+    k.store:set("char", "state.gearSets", { { name = "TankGear", items = { 1001 } } })
+    k.store:set("char", "state.gearSetRoleOf", { tank = "TankGear" })
+    k.store:set("char", "state.gearSetRoles", { GameTank = "tank" })
+    local lines = typed(c, diag, "roles")
+    t.ok(hasLine(lines, O.ROLES_HEAD), "the heading")
+    t.ok(hasLine(lines, "  Arms / Fury (dps): " .. O.BY_SWITCH_ON), "no tick saved: the switch keeps it")
+    t.ok(hasLine(lines, "  Protection (tank): " .. O.BY_SWITCH_ON .. O.SETS:format("TankGear, GameTank")),
+        "its sets, yours then the game's")
+    k.store:set("char", "settings.spec.role", "dps")
+    k.store:set("char", O.KEEP_FOR_PATH, { tank = false, dps = true })
+    lines = typed(c, diag, "roles")
+    t.ok(hasLine(lines, "  Arms / Fury (dps): " .. O.CHOSEN), "the role you play")
+    t.ok(hasLine(lines, "  Protection (tank): " .. O.UNTICKED .. O.SETS:format("TankGear, GameTank")), "unticked")
+end
+
+tests["keep C-32 (b): keep <role> on|off sets the tick, in any case, as the Seller does"] = function(t)
+    local O = ns.GearOffSpec
+    if type(O.KeepRun) ~= "function" then return t.ok(false, "no GearOffSpec.KeepRun") end
+    local k, c, diag = warriorStart()
+    -- The slash command lower-cases what follows the word.
+    t.ok(hasLine(typed(c, diag, ("Protection ON"):lower()), O.TICK_ON:format("Protection")), "by the role's name")
+    t.eq(k.store:get("char", O.KEEP_FOR_PATH), { tank = true })
+    t.ok(hasLine(typed(c, diag, "dps on"), O.TICK_ON:format("Arms / Fury")), "by the role's key")
+    t.ok(hasLine(typed(c, diag, "tanking off"), O.TICK_OFF:format("Protection")), "by the role's word")
+    t.eq(k.store:get("char", O.KEEP_FOR_PATH), { tank = false, dps = true })
+    t.ok(hasLine(typed(c, diag, "arms / fury off"), O.TICK_NONE), "none ticked: the switch decides again")
+    t.eq(k.store:get("char", O.KEEP_FOR_PATH), {}, "cleared, as the Seller's last untick")
+    t.ok(hasLine(typed(c, diag, "heal on"), O.NOT_ROLE:format("heal", "Arms / Fury (dps), Protection (tank)")),
+        "a role your class does not have")
+    t.eq(k.store:get("char", O.KEEP_FOR_PATH), {}, "nothing written")
+end
+
+tests["keep C-32 (b): the never-sell list is as before beside the role words"] = function(t)
+    local k, c, diag = warriorStart()
+    t.ok(hasLine(typed(c, diag, ""), K.EMPTY), "bare keep: the never-sell list")
+    local lines = typed(c, diag, "97")
+    local list = k.store:get("char", K.PATH)
+    t.ok(type(list) == "table" and list[ns.Items.Key(97)] == true, "an item still goes on it")
+    t.ok(not hasLine(lines, tostring(ns.GearOffSpec.ROLES_HEAD)), "an item is no role ask")
+    t.ok(tostring(diag.help[K.WORD]):find("keep roles", 1, true) ~= nil, "the help names keep roles")
+end
+
 return tests

@@ -30,6 +30,17 @@ local _, ns = ...
 --                                   started with) -> { [item key] = { set name, ... } }, or
 --                                   nil when no set is saved: what
 --                                   Disposition's inSet rule reads
+--                                   C-32 (a) (lead section 1128; Flow
+--                                   KeepSets.lua b657e6e5 K.Kept :44-49): a
+--                                   set linked to a role (ROLE_OF_PATH for
+--                                   your own, ROLES_PATH for a game set) that
+--                                   GearOffSpec.KeptRoles does not keep holds
+--                                   nothing; a set linked to no role is held
+--                                   as before, and a piece another held set
+--                                   has stays held. The class not read: every
+--                                   set is held, as before.
+--   kept  = GearSets.KeptSet(linked, kept, roles)  pure: whether a set
+--                                   linked to the roles in `linked` is held
 --   sets  = GearSets.Saved(store)   { { name, items = { key ... },
 --                                   slots = { slot ... } or nil } ... }
 --   lines, changed = GearSets.Run(k, rest)
@@ -237,26 +248,75 @@ end
 -- module did not start with.
 local clientOf = setmetatable({}, { __mode = "k" })
 
+function Sets.KeptSet(linked, kept, roles)
+    if type(kept) ~= "table" or type(roles) ~= "table" then return true end
+    local has = {}
+    for _, r in ipairs(roles) do has[r] = true end
+    local any = false
+    if type(linked) == "table" then
+        for _, r in ipairs(linked) do
+            if has[r] then
+                any = true
+                if kept[r] then return true end
+            end
+        end
+    end
+    return not any
+end
+
+-- C-32 (a): the roles each set is linked to, { [set name] = { role ... } },
+-- for your own sets and for the game's.
+local function links(store)
+    local own, game = {}, {}
+    local roleOf = get(store, "char", Sets.ROLE_OF_PATH)
+    if type(roleOf) == "table" then
+        for role, name in pairs(roleOf) do
+            if Sets.ROLES[role] and type(name) == "string" then
+                if own[name] == nil then own[name] = {} end
+                own[name][#own[name] + 1] = role
+            end
+        end
+    end
+    for _, list in pairs(own) do table.sort(list) end
+    local roles = get(store, "char", Sets.ROLES_PATH)
+    if type(roles) == "table" then
+        for name, role in pairs(roles) do
+            if type(name) == "string" and Sets.ROLES[role] then game[name] = { role } end
+        end
+    end
+    return own, game
+end
+
 function Sets.Facts(store, client)
     local facts, any = {}, false
+    local c = client
+    if type(c) ~= "table" and type(store) == "table" then c = clientOf[store] end
+    -- C-32 (a): the roles kept; not known keeps every set.
+    local kept, roles = nil, nil
+    local O = ns.GearOffSpec
+    if type(O) == "table" and type(O.KeptRoles) == "function" then
+        local okK, k1, k2 = pcall(O.KeptRoles, c, store, ns.Packs)
+        if okK then kept, roles = k1, k2 end
+    end
+    local own, game = links(store)
     for _, s in ipairs(Sets.Saved(store)) do
-        for _, key in ipairs(s.items) do
-            local names = facts[key]
-            if not names then
-                names = {}
-                facts[key] = names
+        if Sets.KeptSet(own[s.name], kept, roles) then
+            for _, key in ipairs(s.items) do
+                local names = facts[key]
+                if not names then
+                    names = {}
+                    facts[key] = names
+                end
+                -- A set wearing two of one item names it once.
+                if names[#names] ~= s.name then names[#names + 1] = s.name end
+                any = true
             end
-            -- A set wearing two of one item names it once.
-            if names[#names] ~= s.name then names[#names + 1] = s.name end
-            any = true
         end
     end
     -- C-42-keep (lead section 791): as Flow's sets, the pieces of the game's
     -- own equipment sets are held too, matched by item ID (the game gives a
     -- set's items as IDs; an item with a random suffix is keyed by more than
     -- its ID, so such a piece is not matched). Read only.
-    local c = client
-    if type(c) ~= "table" and type(store) == "table" then c = clientOf[store] end
     local list = nil
     if type(c) == "table" and type(c.equipmentSets) == "function" then
         local ok, got = pcall(c.equipmentSets)
@@ -264,7 +324,8 @@ function Sets.Facts(store, client)
     end
     if list then
         for _, g in ipairs(list) do
-            if type(g) == "table" and type(g.name) == "string" and g.name ~= "" and type(g.items) == "table" then
+            if type(g) == "table" and type(g.name) == "string" and g.name ~= "" and type(g.items) == "table"
+                and Sets.KeptSet(game[g.name], kept, roles) then
                 local ids = {}
                 for _, id in pairs(g.items) do
                     if type(id) == "number" and id > 0 then ids[#ids + 1] = id end

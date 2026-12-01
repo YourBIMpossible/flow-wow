@@ -42,8 +42,36 @@ O.DEFAULT = true
 -- With no tick for any of your roles, gear.keepOffspec decides as before:
 -- every role, or none. The ticks are the drawing lane's (a MUSE NEED).
 --   kept = GearOffSpec.KeepFor(choices, roles, switch) -> { [role] = true } or nil
+--   kept, roles = GearOffSpec.KeptRoles(client, store, packs)  C-32 (a)
+--     (lead section 1128): the roles whose gear and sets are kept, the
+--     chosen role always among them, and the class's roles in order; nil
+--     when the class or its pack is not known (Gear/Sets.lua then keeps
+--     every set, as before).
+--   lines, changed = GearOffSpec.KeepRun(k, rest)  C-32 (b) (lead section
+--     1128; Flow KeepSets.lua b657e6e5 :289-300): the keep word's role
+--     asks, or nil when rest is not one (Items/Keep.lua then reads it as
+--     an item). "roles": each role, kept or not and why, and the sets
+--     linked to it (Gear/Sets.lua ROLE_OF_PATH, then ROLES_PATH).
+--     "<role> on|off": that role's tick, by its key, its name or its word
+--     (Rotation/Role.lua WORDS), in any case, written as the Flow Seller's
+--     tick is (UI/SellList.lua SellList.SaveTick).
 O.KEEP_FOR_PATH = "state.gear.keepFor"   -- char
 O.GEAR_CLASSES = { [2] = true, [4] = true }   -- the game's weapon and armour item classes
+-- C-32 (b), our own words.
+O.ROLES_WORD = "roles"
+O.SWITCH_LABEL = "Keep gear for your other roles"
+O.ROLES_HEAD = "Gear kept for each of your roles:"
+O.CHOSEN = "kept: the role you play"
+O.TICKED = "kept: ticked"
+O.UNTICKED = "not kept: not ticked"
+O.BY_SWITCH_ON = 'kept: "' .. O.SWITCH_LABEL .. '" is on'
+O.BY_SWITCH_OFF = 'not kept: "' .. O.SWITCH_LABEL .. '" is off'
+O.SETS = "; sets: %s"
+O.TICK_ON = "Gear for %s is now kept, its sets too."
+O.TICK_OFF = "Gear for %s is no longer kept; its sets' pieces may be sold."
+O.TICK_NONE = 'No role is ticked now, so "' .. O.SWITCH_LABEL .. '" decides again.'
+O.NOT_ROLE = "%s is not one of your roles: %s."
+O.NO_CLASS = "Your class's roles are not read yet; try again in a moment."
 
 local function ask(client, read, ...)
     if type(client) ~= "table" or type(client[read]) ~= "function" then return nil end
@@ -84,6 +112,23 @@ local function rolesOf(pack)
     return out
 end
 
+function O.KeptRoles(client, store, packs)
+    local class = ask(client, "class")
+    local pack = nil
+    if type(packs) == "table" and class ~= nil then pack = packs[class] end
+    if type(pack) ~= "table" or type(pack.weights) ~= "table" then return nil end
+    local roles = rolesOf(pack)
+    if #roles == 0 then return nil end
+    local kept = {}
+    local fromTicks = O.KeepFor(saved(store, "char", O.KEEP_FOR_PATH), roles, saved(store, "account", O.PATH))
+    if type(fromTicks) == "table" then
+        for role in pairs(fromTicks) do kept[role] = true end
+    end
+    local chosen = saved(store, "char", O.ROLE_PATH)
+    if type(chosen) == "string" and type(pack.weights[chosen]) == "table" then kept[chosen] = true end
+    return kept, roles
+end
+
 local function nameOf(pack, role)
     local row = nil
     if type(pack.roles) == "table" then row = pack.roles[role] end
@@ -119,6 +164,105 @@ local function factsOf(client, link, who, roles)
     local minLevel = nil
     if plain(gear.minLevel) then minLevel = gear.minLevel end
     return { canUse = true, diffs = diffs, minLevel = minLevel }
+end
+
+-- C-32 (b): the sets linked to a role, your own first, then the game's.
+local function setsOf(store, role)
+    local out = {}
+    local S = ns.GearSets
+    if type(S) ~= "table" then return out end
+    local roleOf = saved(store, "char", S.ROLE_OF_PATH)
+    if type(roleOf) == "table" and type(roleOf[role]) == "string" then out[#out + 1] = roleOf[role] end
+    local game = {}
+    local roles = saved(store, "char", S.ROLES_PATH)
+    if type(roles) == "table" then
+        for name, r in pairs(roles) do
+            if type(name) == "string" and r == role then game[#game + 1] = name end
+        end
+    end
+    table.sort(game)
+    for _, name in ipairs(game) do out[#out + 1] = name end
+    return out
+end
+
+-- C-32 (b): why a role is kept or not.
+local function why(role, chosen, choices, switch, roles)
+    if role == chosen then return O.CHOSEN end
+    local ticked = false
+    if type(choices) == "table" then
+        for _, r in ipairs(roles) do
+            if choices[r] == true or choices[r] == false then ticked = true end
+        end
+    end
+    if ticked then
+        if choices[role] == true then return O.TICKED end
+        return O.UNTICKED
+    end
+    if switch == false then return O.BY_SWITCH_OFF end
+    return O.BY_SWITCH_ON
+end
+
+local function trimLower(text)
+    return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""):lower())
+end
+
+function O.KeepRun(k, rest)
+    rest = trimLower(rest)
+    local what, arg = nil, nil
+    if rest ~= O.ROLES_WORD then
+        what, arg = rest:match("^(.-)%s+(%S+)$")
+        if what == nil or (arg ~= "on" and arg ~= "off") then return nil end
+    end
+    local client, store = k.client, k.store
+    local class = ask(client, "class")
+    local pack = nil
+    if type(ns.Packs) == "table" and class ~= nil then pack = ns.Packs[class] end
+    if type(pack) ~= "table" or type(pack.weights) ~= "table" then return { O.NO_CLASS }, false end
+    local roles = rolesOf(pack)
+    if #roles == 0 then return { O.NO_CLASS }, false end
+    local names = {}
+    for _, role in ipairs(roles) do names[role] = nameOf(pack, role) end
+
+    if what == nil then
+        local choices = saved(store, "char", O.KEEP_FOR_PATH)
+        local switch = saved(store, "account", O.PATH)
+        local chosen = saved(store, "char", O.ROLE_PATH)
+        local lines = { O.ROLES_HEAD }
+        for _, role in ipairs(roles) do
+            local line = "  " .. names[role] .. " (" .. role .. "): " .. why(role, chosen, choices, switch, roles)
+            local sets = setsOf(store, role)
+            if #sets > 0 then line = line .. O.SETS:format(table.concat(sets, ", ")) end
+            lines[#lines + 1] = line
+        end
+        return lines, false
+    end
+
+    local words = nil
+    if type(ns.RotationRole) == "table" then words = ns.RotationRole.WORDS end
+    local found = nil
+    for _, role in ipairs(roles) do
+        local word = nil
+        if type(words) == "table" and type(words[role]) == "string" then word = words[role]:lower() end
+        if what == role or what == names[role]:lower() or what == word then found = role end
+    end
+    if found == nil then
+        local all = {}
+        for _, role in ipairs(roles) do all[#all + 1] = names[role] .. " (" .. role .. ")" end
+        return { O.NOT_ROLE:format(what, table.concat(all, ", ")) }, false
+    end
+    local SL = ns.SellList
+    if type(SL) ~= "table" or type(SL.SaveTick) ~= "function" then return { O.NO_CLASS }, false end
+    SL.SaveTick(store, found, arg == "on")
+    if arg == "on" then return { O.TICK_ON:format(names[found]) }, true end
+    local now = saved(store, "char", O.KEEP_FOR_PATH)
+    local anyOn = false
+    if type(now) == "table" then
+        for _, v in pairs(now) do
+            if v == true then anyOn = true end
+        end
+    end
+    if not anyOn then return { O.TICK_NONE }, true end
+    return { O.TICK_OFF:format(names[found]) }, true
 end
 
 function O.Facts(client, store, packs, stacks)
