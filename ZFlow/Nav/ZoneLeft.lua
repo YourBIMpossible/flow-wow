@@ -63,8 +63,6 @@ Z.LEFT = "You left %d quests unfinished in the zone behind you: %s. Go back for 
 Z.LEFT_ONE_IN = "You left 1 quest unfinished in %s: %s. Go back for it, or carry on."
 Z.LEFT_IN = "You left %d quests unfinished in %s: %s. Go back for them, or carry on."
 Z.MORE = "%s and %d more"
-Z.WORK_ONE_SPELL = "%s (1 new spell)"
-Z.WORK_SPELLS = "%s (%d new spells)"
 -- B-33 (lead section 982): before you leave (the route's next step is on
 -- another map) the line says "before you go on"; said only on crossing, it
 -- says it still waits. Lead section 1015 (ruling A, Flow Leaving.lua
@@ -74,7 +72,6 @@ Z.LEAVE_IN = "Before you go on from %s, training waits: %s."
 Z.LEAVE = "Before you go on, training waits: %s."
 Z.WORK_IN = "Training still waits after %s: %s."
 Z.WORK = "Training still waits: %s."
-Z.WORK_FROM = { "classTrainerStep", "profStep" } -- (Z.Work, the older per-map list)
 Z.TRAIN_MAX = 6          -- items at most, then how many more (Flow's L.MAX)
 Z.CLASS_ONE_AT = "1 new class spell at %s"
 Z.CLASS_AT = "%d new class spells at %s"
@@ -183,34 +180,13 @@ function Z.Notice(list, name)
     return Z.LEFT:format(#list, said)
 end
 
--- FLOW-PARITY B-33 (Flow Modules/Nav/Leaving.lua:33-49 counts training and
--- profession items): the route's own class-trainer and profession steps
--- whose place is on the map just left, as short names. A step with no
--- known place says nothing; the map is never guessed.
+-- The map of a step's place (or of where it is elsewhere), or nil: the
+-- route's next step, for Z.LeaveDue.
 local function stepMap(step)
     if type(step) ~= "table" then return nil end
     if type(step.place) == "table" and step.place.map ~= nil then return step.place.map end
     if type(step.elsewhere) == "table" then return step.elsewhere.map end
     return nil
-end
-
-function Z.Work(steps, map)
-    local out = {}
-    if map == nil or type(steps) ~= "table" then return out end
-    for _, step in ipairs(steps) do
-        local label
-        if type(step) == "table" then label = step.label end
-        if type(label) == "string" and label ~= "" and stepMap(step) == map then
-            local other = N.PROF_OTHER_MAP
-            if type(other) == "string" and label:sub(-#other) == other then label = label:sub(1, -#other - 1) end
-            local n = step.count
-            if type(n) == "number" and n >= 1 and n % 1 == 0 then
-                label = n == 1 and Z.WORK_ONE_SPELL:format(label) or Z.WORK_SPELLS:format(label, n)
-            end
-            out[#out + 1] = label
-        end
-    end
-    return out
 end
 
 -- B-33 (lead section 1015): the training due, as items to say: the class
@@ -239,7 +215,8 @@ function Z.Training(class, profs)
             end
         end
     end
-    for _, row in ipairs(type(profs) == "table" and profs or {}) do
+    if type(profs) ~= "table" then profs = {} end
+    for _, row in ipairs(profs) do
         if type(row) == "table" and nameText(row.prof) then
             if nameText(row.trainer) then
                 out[#out + 1] = Z.PROF_AT:format(row.prof, row.trainer)

@@ -271,8 +271,9 @@ function N.ProfDueList(readings, npcs, tierSeen, here)
                         and e.trains[prof] == true and finite(e.map) and share(e.x) and share(e.y)
                         and type(here.faction) == "string" and type(e.factions) == "table"
                         and e.factions[here.faction] == true then
-                        usable[#usable + 1] = { name = name, map = e.map, x = e.x, y = e.y,
-                                                seen = finite(e.seen) and e.seen or nil }
+                        local seen = nil
+                        if finite(e.seen) then seen = e.seen end
+                        usable[#usable + 1] = { name = name, map = e.map, x = e.x, y = e.y, seen = seen }
                     end
                 end
             end
