@@ -93,6 +93,16 @@ Fights.WINDOW = 10
 Fights.RECENT = 20
 Fights.UNTIMED = 5
 Fights.NO_DEATH = "no death recorded this session."
+Fights.DEATHS_HEAD = "deaths this session (%d, newest first):"
+Fights.DEATH_ROW = "%d. %s: %s"
+Fights.DEATH_YOU = "you"
+Fights.DEATH_GROUP = "%s (group)"
+Fights.AGO_SECONDS = "%d s ago"
+Fights.AGO_MINUTES = "%d min ago"
+Fights.AGO_UNKNOWN = "time not known"
+-- No player line names Flow (lead section 1057).
+Fights.NO_HITS_OTHER = "%s died in your group; no hits are read for others, so there is nothing to list."
+Fights.NO_SUCH_DEATH = "there is no death %d; %d kept."
 -- Parity row C-64, the data half (lead section 712), as Flow's
 -- Modules/Deaths.lua: the deaths of the session, newest first, at most
 -- this many. rec:deaths() -> { { at, you, who, party, rows } }:
@@ -104,6 +114,12 @@ Fights.NO_DEATH = "no death recorded this session."
 --          for the deaths window only: never in a diag line or a saved
 --          table. Another player outside the group, or a creature: not kept.
 -- The window and the health graph (C-65) are the drawing lane's.
+-- C-64 (a) (lead section 1054): the "fights deaths" word's lines, our own
+-- words. A group member's name is only ever said in chat.
+--   Fights.Ago(at, now) -> "12 s ago" | "3 min ago" | AGO_UNKNOWN
+--   Fights.DeathListLines(deaths, now) -> the head, then one row a death
+--   Fights.DeathOneLines(deaths, n) -> death n's hits (DeathLines' words),
+--     or NO_HITS_OTHER for a group member's, NO_SUCH_DEATH, NO_DEATH
 Fights.KEEP_DEATHS = 10
 
 local ELITE = { elite = true, rareelite = true, worldboss = true }
@@ -398,6 +414,50 @@ end
 
 local function hits(n)
     return n .. (n == 1 and " hit" or " hits")
+end
+
+-- C-64 (a): how long ago, from two of the client's uptime readings.
+function Fights.Ago(at, now)
+    if type(at) ~= "number" or type(now) ~= "number" or at ~= at or now ~= now or now < at then
+        return Fights.AGO_UNKNOWN
+    end
+    local s = math.floor(now - at)
+    if s < 60 then return Fights.AGO_SECONDS:format(s) end
+    return Fights.AGO_MINUTES:format(math.floor(s / 60))
+end
+
+function Fights.DeathListLines(deaths, now)
+    if type(deaths) ~= "table" or #deaths == 0 then return { Fights.NO_DEATH } end
+    local lines = { Fights.DEATHS_HEAD:format(#deaths) }
+    for i, d in ipairs(deaths) do
+        local who = Fights.DEATH_YOU
+        if type(d) == "table" and d.you ~= true then who = Fights.DEATH_GROUP:format(tostring(d.who)) end
+        local at = nil
+        if type(d) == "table" then at = d.at end
+        lines[#lines + 1] = Fights.DEATH_ROW:format(i, Fights.Ago(at, now), who)
+    end
+    return lines
+end
+
+function Fights.DeathOneLines(deaths, n)
+    if type(deaths) ~= "table" or #deaths == 0 then return { Fights.NO_DEATH } end
+    local d = nil
+    if type(n) == "number" then d = deaths[n] end
+    if type(d) ~= "table" then
+        local asked = tonumber(n)
+        if asked == nil then asked = 0 end
+        return { Fights.NO_SUCH_DEATH:format(asked, #deaths) }
+    end
+    if d.you ~= true then return { Fights.NO_HITS_OTHER:format(tostring(d.who)) } end
+    -- Your own: the rows in the shape the death report reads.
+    local death = { hits = {}, timed = false, window = Fights.WINDOW }
+    if type(d.rows) == "table" then
+        for i, r in ipairs(d.rows) do
+            death.hits[i] = { name = r.ability, amount = r.amount, from = r.source, before = r.before }
+            if type(r.before) == "number" then death.timed = true end
+        end
+    end
+    return Fights.DeathLines(death)
 end
 
 local function length(f, now)
