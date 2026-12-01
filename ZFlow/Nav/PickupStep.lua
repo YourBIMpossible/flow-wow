@@ -13,9 +13,13 @@ local _, ns = ...
 -- the map you stand on that is not in your log now.
 --
 -- Off with the setting PS.SETTING (on by default, as Flow's "New quests"
--- route kind), or when the route's kinds leave out new quests
--- (Nav/RouteKinds.lua, the account's saved kinds). Look only: nothing is
--- accepted for the player.
+-- route kind), or when the route's kinds leave out new quests and
+-- low-level quests are off too (Flow Goals.lua:640-642: either one). With
+-- low-level quests on (Nav/LowQuests.lua), the read takes them as well.
+-- No step while the quest log has no free slot (Flow Goals.lua:634): the
+-- log's size is client.questLogMax(), a LEAD NEED in Core/Client.lua; while
+-- the client does not say it, the step is never held back for it. Look
+-- only: nothing is accepted for the player.
 --
 --   PS.Pick(list, here, log) -> step or nil (pure)
 --     list  P.Read's pick-ups; here { map, x, y[, size = { w, h }] };
@@ -77,10 +81,29 @@ end
 local function logOf(client)
     local out = {}
     local rows = ask(client, "questLog")
-    for _, r in ipairs(type(rows) == "table" and rows or {}) do
-        if type(r) == "table" and r.id ~= nil then out[r.id] = true end
+    if type(rows) ~= "table" then return out, 0 end
+    local n = 0
+    for _, r in ipairs(rows) do
+        if type(r) == "table" and r.id ~= nil then
+            out[r.id] = true
+            n = n + 1
+        end
     end
-    return out
+    return out, n
+end
+
+-- Flow Goals.lua:634: a full quest log, as far as the client says.
+local function logFull(client, n)
+    local most = ask(client, "questLogMax")
+    if type(most) ~= "number" or most ~= most or most <= 0 then return false end
+    return n >= most
+end
+
+local function lowOn()
+    local LQ = N.LowQuests
+    if type(LQ) ~= "table" or type(LQ.On) ~= "function" then return false end
+    local ok, v = pcall(LQ.On)
+    return ok and v == true
 end
 
 local function hereOf(client)
@@ -102,10 +125,11 @@ function PS.Declare(k, reader)
         if type(s) ~= "table" or type(s.get) ~= "function" then return false end
         local ok, v = pcall(s.get, s, PS.SETTING)
         if ok and v == false then return false end
-        -- The route's kinds: new quests left out means no pick-up step.
+        -- The route's kinds: new quests left out, and low-level quests off
+        -- too, means no pick-up step (Flow: either one is enough).
         local RK, T = N.RouteKinds, N.TripRoute
         if type(RK) == "table" and type(T) == "table" and type(T.Kinds) == "function" then
-            if not RK.Includes(T.Kinds(ctx.store), "newQuests") then return false end
+            if not RK.Includes(T.Kinds(ctx.store), "newQuests") and not lowOn() then return false end
         end
         return true
     end
@@ -117,7 +141,7 @@ function PS.Declare(k, reader)
         local fn = reader
         if type(fn) ~= "function" and type(N.RoutePickups) == "table" then fn = N.RoutePickups.Read end
         if type(fn) ~= "function" then return end
-        local ok, got = pcall(fn, ctx.client, here, logOf(ctx.client), {})
+        local ok, got = pcall(fn, ctx.client, here, (logOf(ctx.client)), { low = lowOn() })
         if ok and type(got) == "table" then list = got end
     end
 
@@ -125,7 +149,9 @@ function PS.Declare(k, reader)
         if not ctx or not on() or not list then return nil end
         local here = hereOf(ctx.client)
         if not here then return nil end
-        return PS.Pick(list, here, logOf(ctx.client))
+        local log, n = logOf(ctx.client)
+        if logFull(ctx.client, n) then return nil end
+        return PS.Pick(list, here, log)
     end
 
     k:Setting({ key = PS.SETTING, scope = "account", type = "bool", default = true,
