@@ -111,6 +111,7 @@ Rotation\Fights.lua
 UI\FightLog.lua
 UI\FightInsight.lua
 Rotation\Profiler.lua
+Rotation\Meters.lua
 Classes\Druid.lua
 Classes\Hunter.lua
 Classes\Mage.lua
