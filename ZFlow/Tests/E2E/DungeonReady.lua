@@ -46,6 +46,7 @@ local function boot(opts)
     c.setZone(1, MAP); c.setPosition(MAP, 0.5, 0.5); c.setFacing(0)
     c.setMapSize(MAP, 1000, 1000); c.setMapCont(MAP, 0)
     if opts.durability then c.setDurability(opts.durability) end
+    if opts.bags then c.setBags(opts.bags) end
     if opts.train then
         for i, name in ipairs(NEW) do
             c.setSpellId(name, 100 + i)
@@ -81,12 +82,88 @@ local function bankOf()
     return { name = "Teller", map = MAP, x = 0.6, y = 0.5, kinds = { banker = true } }
 end
 
+-- B-52 (lead section 1013): the bank is a get-ready stop only when the bank
+-- put-away step gives one (something worth banking), so the late-data and
+-- menu tests below use the sell stop: a vendor seen and the bags near
+-- full (T.SELL_NEAR free slots).
+local function vendorOf()
+    return { name = "Trader", map = MAP, x = 0.6, y = 0.5, kinds = { vendor = true } }
+end
+local NEAR_FULL = { { bag = 0, free = 2, total = 16, family = 0 } }
+
 -- Lane B's test. Red on b0c50277: the run starts at the giver, so the first
 -- line is the Red Silk one, not "Get ready: Bank".
-tests["dungeon ready: a seen bank is a get-ready step before the run"] = function(t)
+tests["dungeon ready: bags near full and a vendor seen: a sell stop before the run"] = function(t)
+    local c, addon, base = boot({ bags = NEAR_FULL, char = { learned = { places = { services = { v1 = vendorOf() } } } } })
+    t.ok(plan(c), "the button is there and live")
+    t.eq(first(c), "Get ready: Sell", "sell first, with no repair due")
+    t.eq(addon.problems:count(), base, "no new problem")
+end
+
+-- B-52 (lead section 1013): a banker known and nothing worth banking (the
+-- bank put-away step gives none): no bank stop. Before, any banker seen
+-- was a stop. Fails before: "Get ready: Bank" came first.
+tests["dungeon ready: a banker known and nothing to bank is no stop"] = function(t)
     local c, addon, base = boot({ char = { learned = { places = { services = { b1 = bankOf() } } } } })
     t.ok(plan(c), "the button is there and live")
-    t.eq(first(c), "Get ready: Bank", "the bank first")
+    local line = first(c)
+    t.ok(line ~= nil and line:find("Red Silk", 1, true) ~= nil, "the run starts at the giver: " .. tostring(line))
+    t.eq(addon.problems:count(), base, "no new problem")
+end
+
+-- B-52: room in the bags: no sell stop.
+tests["dungeon ready: room in the bags is no sell stop"] = function(t)
+    local c = boot({ bags = { { bag = 0, free = 10, total = 16, family = 0 } },
+        char = { learned = { places = { services = { v1 = vendorOf() } } } } })
+    t.ok(plan(c))
+    local line = first(c)
+    t.ok(line ~= nil and line:find("Red Silk", 1, true) ~= nil, tostring(line))
+end
+
+-- Lane B's test. Red on b0c50277: there is no R.Ready (the call raises).
+tests["dungeon ready: get-ready steps, pure"] = function(t)
+    local R = ns.DungeonRead
+    t.eq(R.Ready({}), {})
+    t.eq(R.Ready(nil), {})
+    local steps = R.Ready({
+        train = { label = "Class trainer: Ander", place = { map = MAP, x = 0.1, y = 0.2 } },
+        weaponMaster = { label = "Weapon master: Blade", place = { map = MAP, x = 0.2, y = 0.2 } },
+        profTrainer = { label = "Mining trainer", prof = "Mining", place = { map = MAP, x = 0.25, y = 0.2 } },
+        repair = { label = "Repair: Smith", place = { map = MAP, x = 0.3, y = 0.4 } },
+        sell = { name = "Trader", map = MAP, x = 0.35, y = 0.4 },
+        bank = { label = "Put away 3 stacks", place = { map = MAP, x = 0.6, y = 0.5 } } })
+    t.eq(#steps, 5)
+    t.eq(steps[1].label, "Get ready: Train"); t.eq(steps[1].detail, "Class trainer: Ander")
+    t.eq(steps[2].label, "Get ready: Weapon training"); t.eq(steps[2].detail, "Weapon master: Blade")
+    t.eq(steps[3].label, "Get ready: Profession training"); t.eq(steps[3].detail, "Mining trainer")
+    t.eq(steps[4].label, "Get ready: Sell and repair", "a repair with the bags full: one stop")
+    t.eq(steps[5].label, "Get ready: Bank"); t.eq(steps[5].detail, "Put away 3 stacks")
+    t.eq(steps[5].place, { map = MAP, x = 0.6, y = 0.5 })
+    local sell = R.Ready({ sell = { name = "Trader", map = MAP, x = 0.35, y = 0.4 } })
+    t.eq(#sell, 1)
+    t.eq(sell[1].label, "Get ready: Sell", "selling alone, no repair")
+    t.eq(sell[1].detail, "Trader")
+    local far = R.Ready({ profTrainer = { prof = "Mining", label = "Mining trainer - other map",
+        elsewhere = { map = MAP + 1, x = 0.5, y = 0.5 } } })
+    t.eq(far[1].detail, "Mining trainer", "on another map: the profession's own words, no map mark")
+    t.eq(far[1].place, { map = MAP + 1, x = 0.5, y = 0.5 })
+    t.eq(#R.Ready({ train = { label = "No place" } }), 0, "a step with no place is left out")
+    t.eq(#R.Ready({ train = "no", repair = 5, bank = { label = "No map", place = { x = 0.1, y = 0.2 } } }), 0,
+        "what is not a step is left out")
+end
+
+-- Training due at a class trainer the player has opened comes before the
+-- bank. Red on b0c50277: the first line is the Red Silk one.
+tests["dungeon ready: training due comes first, then selling, then the run"] = function(t)
+    local trainer = { roles = { classTrainer = true }, classes = { WARRIOR = true }, map = MAP, x = 0.45, y = 0.5 }
+    local c, addon, base = boot({ train = true, bags = NEAR_FULL,
+        account = { learned = { places = { npcs = { Ander = trainer } } } },
+        char = { learned = { places = { services = { v1 = vendorOf() } } } } })
+    t.ok(plan(c), "the button is there and live")
+    t.eq(first(c), "Get ready: Train", "training first")
+    c.setPosition(MAP, 0.45, 0.5)
+    c.advance(2, 20)
+    t.eq(first(c), "Get ready: Sell", "then selling")
     c.setPosition(MAP, 0.6, 0.5)
     c.advance(2, 20)
     local line = first(c)
@@ -94,38 +171,17 @@ tests["dungeon ready: a seen bank is a get-ready step before the run"] = functio
     t.eq(addon.problems:count(), base, "no new problem")
 end
 
--- Lane B's test. Red on b0c50277: there is no R.Ready (the call raises).
-tests["dungeon ready: get-ready steps, pure"] = function(t)
-    local R = ns.DungeonRead
-    t.eq(R.Ready(nil, nil, nil), {})
-    local steps = R.Ready({ label = "Class trainer: Ander", place = { map = MAP, x = 0.1, y = 0.2 } },
-        { label = "Repair: Smith", place = { map = MAP, x = 0.3, y = 0.4 } },
-        { kind = "banker", name = "Teller", map = MAP, x = 0.6, y = 0.5 })
-    t.eq(#steps, 3)
-    t.eq(steps[1].label, "Get ready: Train"); t.eq(steps[1].detail, "Class trainer: Ander")
-    t.eq(steps[2].label, "Get ready: Sell and repair")
-    t.eq(steps[3].label, "Get ready: Bank"); t.eq(steps[3].detail, "Teller")
-    t.eq(steps[3].place, { map = MAP, x = 0.6, y = 0.5 })
-    t.eq(#R.Ready({ label = "No place" }, nil, nil), 0, "a step with no place is left out")
-    t.eq(#R.Ready("no", 5, { name = "No map", x = 0.1, y = 0.2 }), 0, "what is not a step is left out")
-end
-
--- Training due at a class trainer the player has opened comes before the
--- bank. Red on b0c50277: the first line is the Red Silk one.
-tests["dungeon ready: training due comes first, then the bank, then the run"] = function(t)
-    local trainer = { roles = { classTrainer = true }, classes = { WARRIOR = true }, map = MAP, x = 0.45, y = 0.5 }
-    local c, addon, base = boot({ train = true,
-        account = { learned = { places = { npcs = { Ander = trainer } } } },
-        char = { learned = { places = { services = { b1 = bankOf() } } } } })
+-- B-52 (lead section 1013): a profession at its cap with its trainer seen
+-- on this map is a get-ready stop before the run, as Flow's prep keeps
+-- train:<profession> (Dungeons.lua:1219-1240). Fails before: only the
+-- class trainer was asked.
+tests["dungeon ready: a profession at its cap, its trainer seen: profession training first"] = function(t)
+    local miner = { roles = { trainer = true }, trains = { Mining = true }, factions = { Alliance = true },
+                    map = MAP, x = 0.52, y = 0.5 }
+    local c, addon, base = boot({ account = { learned = { places = { npcs = { Miner = miner } } } },
+        char = { learned = { facts = { profSkill = { Mining = { skill = 75, max = 75 } } } } } })
     t.ok(plan(c), "the button is there and live")
-    t.eq(first(c), "Get ready: Train", "training first")
-    c.setPosition(MAP, 0.45, 0.5)
-    c.advance(2, 20)
-    t.eq(first(c), "Get ready: Bank", "then the bank")
-    c.setPosition(MAP, 0.6, 0.5)
-    c.advance(2, 20)
-    local line = first(c)
-    t.ok(line ~= nil and line:find("Red Silk", 1, true) ~= nil, "then the run: " .. tostring(line))
+    t.eq(first(c), "Get ready: Profession training")
     t.eq(addon.problems:count(), base, "no new problem")
 end
 
@@ -140,23 +196,24 @@ end
 
 -- Section 236, data arriving late: a bank seen after the first plan is in
 -- the next one. Red on b0c50277: the second plan starts at the giver too.
-tests["dungeon ready: a bank seen after the first plan is in the next plan"] = function(t)
-    local c, addon, base = boot()
+tests["dungeon ready: a vendor seen after the first plan is in the next plan"] = function(t)
+    local c, addon, base = boot({ bags = NEAR_FULL })
     t.ok(plan(c), "planned once")
     local line = first(c)
-    t.ok(line ~= nil and line:find("Red Silk", 1, true) ~= nil, "no bank seen yet: " .. tostring(line))
-    t.eq(addon.store:set("char", "learned.places.services", { b1 = bankOf() }), true, "the bank is saved")
+    t.ok(line ~= nil and line:find("Red Silk", 1, true) ~= nil, "no vendor seen yet: " .. tostring(line))
+    t.eq(addon.store:set("char", "learned.places.services", { v1 = vendorOf() }), true, "the vendor is saved")
     t.ok(plan(c), "planned again")
-    t.eq(first(c), "Get ready: Bank", "the bank first now")
+    t.eq(first(c), "Get ready: Sell", "selling first now")
     t.eq(addon.problems:count(), base, "no new problem")
 end
 
 -- R9 (lead section 564): the "Get ready" stops reached without the
 -- dungeons word. Right-click the arrow, Dungeon quests, pick the dungeon,
--- Plan the run: the bank comes first. The arrow itself is the demo one
+-- Plan the run: selling comes first (B-52: the bank only when worth it). The arrow itself is the demo one
 -- (a test stand-in for any arrow on screen). Look only.
 tests["dungeon ready: reached from the arrow menu, no dungeons word"] = function(t)
-    local c, addon = boot({ char = { learned = { places = { services = { b1 = bankOf() } } } }, noWord = true })
+    local c, addon = boot({ bags = NEAR_FULL, char = { learned = { places = { services = { v1 = vendorOf() } } } },
+        noWord = true })
     c.slashes[ns.id.slash]("arrow demo")
     c.advance(0.1, 2)
     local q = c.arrows[1]
@@ -169,7 +226,7 @@ tests["dungeon ready: reached from the arrow menu, no dungeons word"] = function
     c.advance(0.1, 2)
     local base = addon.problems:count()
     t.ok(plan(c), "the window is open and Plan the run is live")
-    t.eq(first(c), "Get ready: Bank", "the bank first")
+    t.eq(first(c), "Get ready: Sell", "selling first")
     t.eq(addon.problems:count(), base, "no new problem")
 end
 
@@ -187,15 +244,19 @@ end
 -- Red on bc68d9fa: R.Ready gives no second answer (left is nil).
 tests["dungeon ready: due with no place known gives words-only rows, pure"] = function(t)
     local R = ns.DungeonRead
-    local steps, left = R.Ready({ label = "Class trainer", count = 2 }, nil, nil, true)
+    local steps, left = R.Ready({ train = { label = "Class trainer", count = 2 }, repairLow = true,
+        weaponMaster = { label = "Weapon master", skill = "Swords" },
+        profTrainer = { prof = "Mining", label = "Mining trainer" } })
     t.eq(#steps, 0, "no place: no step for the arrow")
     t.eq(left, { { label = "Get ready: Train", why = R.READY_NO_TRAINER },
+                 { label = "Get ready: Weapon training", why = R.READY_NO_WEAPON },
+                 { label = "Get ready: Profession training", why = R.READY_NO_PROF },
                  { label = "Get ready: Sell and repair", why = R.READY_NO_REPAIR } })
-    local steps2, left2 = R.Ready({ label = "Class trainer: Ander", place = { map = MAP, x = 0.1, y = 0.2 } },
-        { label = "Repair: Smith", place = { map = MAP, x = 0.3, y = 0.4 } }, nil, true)
+    local steps2, left2 = R.Ready({ train = { label = "Class trainer: Ander", place = { map = MAP, x = 0.1, y = 0.2 } },
+        repair = { label = "Repair: Smith", place = { map = MAP, x = 0.3, y = 0.4 } }, repairLow = true })
     t.eq(#steps2, 2)
     t.eq(left2, {}, "a place known: a step, no words-only row")
-    local _, left3 = R.Ready(nil, nil, nil, false)
+    local _, left3 = R.Ready({ repairLow = false })
     t.eq(left3, {}, "nothing due: nothing said")
 end
 

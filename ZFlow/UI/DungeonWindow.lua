@@ -140,42 +140,15 @@ function W.Declare(k, diag)
     -- loaded or a read that raises gives no step. Look only.
     -- Second answer (lead section 493): words-only rows for the route's
     -- left list, for training or a repair that is due with no place known.
+    -- B-52 (lead section 1013): read through DungeonRead R.ReadyFor, the
+    -- one rule the dungeon menu uses too (training: class, weapon,
+    -- profession; selling and repairs; the bank only when worth a stop).
     local function readySteps()
-        local function stepOf(name)
-            local m = k.use and k.use(name)
-            if type(m) ~= "table" or type(m.Step) ~= "function" then return nil end
-            local ok, v = pcall(m.Step)
-            if ok then return v end
-            return nil
-        end
-        -- The errand module is ns.Errand (Nav/Errand.lua), not under ns.Nav:
-        -- asked under the wrong name the bank was never found (White, lead
-        -- section 539).
-        local E = ns.Errand
-        local bank
-        if type(E) == "table" and type(E.Find) == "function" then
-            local ok, v = pcall(E.Find, "banker", client(), k.store)
-            if ok then bank = v end
-        end
-        if type(R.Ready) ~= "function" then return {}, {} end
-        -- The gear is low when the repair step has lines to say, with or
-        -- without a place to go to. With the repair step switched off
-        -- (nav.repairStep) nothing is said of repairs at all: its Lines do
-        -- not look at the setting, so it is asked here (Plexy, lead
-        -- section 504 CHANGES-1).
-        local low = false
-        local repairs = k.use and k.use("repairStep")
-        local wanted = true
-        if type(k.settings) == "table" and type(k.settings.get) == "function" and ns.RepairStep then
-            local ok, v = pcall(k.settings.get, k.settings, ns.RepairStep.SETTING)
-            if ok and v == false then wanted = false end
-        end
-        if wanted and type(repairs) == "table" and type(repairs.Lines) == "function" then
-            local ok, lines = pcall(repairs.Lines)
-            low = ok and type(lines) == "table" and #lines > 0
-        end
-        local steps, left = R.Ready(stepOf("classTrainerStep"), stepOf("repairStep"), bank, low)
-        return steps, type(left) == "table" and left or {}
+        if type(R.ReadyFor) ~= "function" then return {}, {} end
+        local ok, steps, left = pcall(R.ReadyFor, k)
+        if not ok or type(steps) ~= "table" then return {}, {} end
+        if type(left) ~= "table" then left = {} end
+        return steps, left
     end
 
     -- wing (B-57): that wing's run only. Answers true when a run is planned.
