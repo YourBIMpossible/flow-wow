@@ -17,9 +17,14 @@ local NODES = {
 }
 local TIMES = { ["Stonegate>Rivermouth"] = 120 }
 
--- opts.account: the saved account table (a reload); opts.now; opts.onTaxi.
+-- opts.account: the saved account table (a reload); opts.now; opts.clock
+-- (the wall clock, c.clock(); default 1700000000 + now, none with
+-- opts.noClock); opts.onTaxi.
 local function boot(opts)
     local c = ns.make.fakeClient({ now = opts.now })
+    local clock = opts.clock
+    if clock == nil and opts.noClock ~= true then clock = 1700000000 + opts.now end
+    if clock ~= nil then c.setClock(clock) end
     local account = opts.account
     if account == nil then account = { learned = { flights = { times = TIMES } } } end
     c.setSaved(ns.id.accountDB, account)
@@ -57,7 +62,7 @@ tests["flight reload e2e: take-off keeps the trip in the account store"] = funct
     if type(trip) ~= "table" then return end
     t.eq(trip.from, "Stonegate")
     t.eq(trip.to, "Rivermouth")
-    t.ok(type(trip.start) == "number" and trip.start >= 1005 and trip.start <= 1006, tostring(trip.start))
+    t.eq(trip.start, 1700001000)
 end
 
 tests["flight reload e2e: a saved trip resumes after a reload in the air"] = function(t)
@@ -96,6 +101,37 @@ tests["flight reload e2e: landing clears the saved trip"] = function(t)
     c.setTaxiPicked("Rivermouth")
     c.setOnTaxi(true); c.advance(5, 5)
     c.setOnTaxi(false); c.advance(5, 5)
+    local account = c.saved(ns.id.accountDB)
+    t.eq(account.nav and account.nav.flightTrip, nil)
+end
+
+-- CH2: a saved time comes from the wall clock (Core/Client.lua c.clock),
+-- since now() starts again with the client.
+tests["flight reload e2e: the trip start is saved from the wall clock"] = function(t)
+    local c = boot({ now = 1000, clock = 1700000000 })
+    c.setTaxiPicked("Rivermouth")
+    c.setOnTaxi(true); c.advance(1, 1)
+    local account = c.saved(ns.id.accountDB)
+    local trip = account.nav and account.nav.flightTrip
+    t.eq(trip and trip.start, 1700000000)
+end
+
+tests["flight reload e2e: a reload resumes on the wall clock when now() restarts"] = function(t)
+    local c = boot({ now = 1000, clock = 1700000000 })
+    c.setTaxiPicked("Rivermouth")
+    c.setOnTaxi(true); c.advance(1, 1)
+    local account = c.saved(ns.id.accountDB)
+    local _, addon = boot({ now = 5, clock = 1700000030, account = account, onTaxi = true })
+    local got = now(addon)
+    t.ok(got ~= nil, "the flight has words after the reload")
+    if not got then return end
+    t.ok(got.sub:find("landing in about 1m 30s", 1, true) ~= nil, got.sub)
+end
+
+tests["flight reload e2e: no wall clock: nothing is kept"] = function(t)
+    local c = boot({ now = 1000, noClock = true })
+    c.setTaxiPicked("Rivermouth")
+    c.setOnTaxi(true); c.advance(1, 1)
     local account = c.saved(ns.id.accountDB)
     t.eq(account.nav and account.nav.flightTrip, nil)
 end

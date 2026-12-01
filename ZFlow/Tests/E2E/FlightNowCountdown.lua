@@ -26,6 +26,7 @@ local function boot(times)
     c.setOnTaxi(false); c.setWorldPosition(0, 110, 100)
     ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    c.setClock(1700000000)
     c.advance(5, 20)
     return c
 end
@@ -40,6 +41,12 @@ end
 
 local function has(w, text) return w:find(text, 1, true) ~= nil end
 
+-- Flying time: the frames and the wall clock (the countdown's clock) move.
+local function fly(c, seconds)
+    c.advance(seconds, seconds)
+    c.setClock(c.clock() + seconds)
+end
+
 -- Take-off: the pick, then the flight seen by the 1 s tick.
 local function takeOff(c)
     c.setTaxiPicked("Rivermouth")
@@ -49,7 +56,7 @@ end
 tests["flight countdown e2e: 120 s path, 30 s in: landing in about 1m 30s"] = function(t)
     local c = boot({ ["Stonegate>Rivermouth"] = 120 })
     takeOff(c)
-    c.advance(30, 30)
+    fly(c, 30)
     local w = words(c)
     t.ok(has(w, "You picked Rivermouth on the flight map, landing in about 1m 30s"), w)
 end
@@ -57,8 +64,8 @@ end
 tests["flight countdown e2e: the count goes down while flying"] = function(t)
     local c = boot({ ["Stonegate>Rivermouth"] = 120 })
     takeOff(c)
-    c.advance(30, 30)
-    c.advance(10, 10)
+    fly(c, 30)
+    fly(c, 10)
     local w = words(c)
     t.ok(has(w, "landing in about 1m 20s"), w)
 end
@@ -66,8 +73,8 @@ end
 tests["flight countdown e2e: past the time: landing any moment now"] = function(t)
     local c = boot({ ["Stonegate>Rivermouth"] = 120 })
     takeOff(c)
-    c.advance(30, 30)
-    c.advance(100, 100)
+    fly(c, 30)
+    fly(c, 100)
     local w = words(c)
     t.ok(has(w, "landing any moment now"), w)
     t.ok(not has(w, "landing in about"), w)
@@ -76,7 +83,7 @@ end
 tests["flight countdown e2e: landing clears the words"] = function(t)
     local c = boot({ ["Stonegate>Rivermouth"] = 120 })
     takeOff(c)
-    c.advance(30, 30)
+    fly(c, 30)
     c.setWorldPosition(0, 2090, 100); c.setOnTaxi(false); c.advance(5, 5)
     local w = words(c)
     t.ok(not has(w, ns.Nav.FlightNow.ON), w)
@@ -86,7 +93,7 @@ end
 tests["flight countdown e2e: a path never flown says no time"] = function(t)
     local c = boot({ ["Stonegate>Highpass"] = 120 })
     takeOff(c)
-    c.advance(30, 30)
+    fly(c, 30)
     local w = words(c)
     t.ok(has(w, "You picked Rivermouth on the flight map"), w)
     t.ok(not has(w, "landing"), w)
