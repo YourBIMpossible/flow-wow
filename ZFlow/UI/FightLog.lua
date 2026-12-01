@@ -5,6 +5,10 @@
 --   <slash> fights            the fights of this session, newest first
 --   <slash> fights <number>   that fight, with its spells
 --   <slash> fights death      what hit you before your last death (G30)
+--   <slash> fights deaths     C-64 (a): the session's deaths, newest first,
+--                             yours and your group's; fights deaths <n>
+--                             that death's hits (a group member's: none).
+--                             Words only: no window; nothing at a death.
 --   <slash> fights probe      what this client gives the fight log: the combat-log
 --                             read, the game's damage meter and death recap, hits
 --                             on you (RESEARCH-fight-log.md; reads nothing as a number)
@@ -54,7 +58,8 @@ ns.FightLog = L
 
 L.WORD = "fights"
 L.HELP = "show the last fights of this session: what you dealt, took and healed;"
-    .. " fights <number> lists that fight's spells; fights death shows what hit you before your last death"
+    .. " fights <number> lists that fight's spells; fights death shows what hit you before your last death;"
+    .. " fights deaths lists this session's deaths, fights deaths <number> one of them"
 L.NO_FEED = "this client build has no combat-log read yet, so no fight can be recorded."
 L.NO_LOG = "the client gives add-ons no combat log, so no fight can be recorded."
 L.PROBE = "probe"
@@ -222,6 +227,18 @@ function L.Start(k, diag, viewOf)
         end
         if not feed then
             say(noLog and L.NO_LOG or L.NO_FEED)
+            return
+        end
+        -- C-64 (a): "deaths" before "death", which it contains.
+        local word, number = tostring(rest):lower():match("^%s*(%S*)%s*(%S*)")
+        if word == "deaths" then
+            local lines
+            if number ~= nil and number ~= "" then
+                lines = ns.Fights.DeathOneLines(rec:deaths(), tonumber(number))
+            else
+                lines = ns.Fights.DeathListLines(rec:deaths(), now())
+            end
+            for i = 1, #lines do say(lines[i]) end
             return
         end
         if tostring(rest):lower():find("death", 1, true) then
