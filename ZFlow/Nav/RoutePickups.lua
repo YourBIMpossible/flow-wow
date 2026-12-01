@@ -67,7 +67,9 @@ local P = {}
 N.RoutePickups = P
 
 P.MAX = 8        -- pick-ups offered at most
-P.BELOW = 5      -- quests up to 5 levels below the player count
+-- A2-05 (lead section 969): Flow's N.LOW_QUEST_BELOW (Modules/Nav/Nav.lua:1334): a quest
+-- more than 4 levels under you is low-level (Goals.lua:901 low()).
+P.BELOW = 4      -- quests up to 4 levels below the player count
 P.LABEL = "Pick up: %s (%s)"
 P.CLASS_LABEL = "Pick up your class quest: %s (%s)"
 P.CLASS_SPELL_LABEL = "Pick up your class quest: %s (%s), it leads to %s"
@@ -168,6 +170,14 @@ end
 function P.ClassLabel(name, who, spell)
     if type(spell) == "string" and spell ~= "" then return P.CLASS_SPELL_LABEL:format(name, who, spell) end
     return P.CLASS_LABEL:format(name, who)
+end
+
+-- A2-05: low-level, as Flow's low(): the quest level known and under
+-- yours by more than P.BELOW.
+function P.IsLow(qLevel, level)
+    local l, me = tonumber(qLevel), tonumber(level)
+    if not l or not me or l <= 0 then return false end
+    return l < me - P.BELOW
 end
 
 function P.Nearest(items, here, max)
@@ -419,6 +429,8 @@ function P.Read(client, here, log, opts)
                         local who = type(npc.name) == "string" and npc.name ~= "" and npc.name or P.GIVER
                         local item = { kind = "pickup", quest = id, label = P.LABEL:format(qt.name, who),
                                        place = place }
+                        -- A2-05: a low-level pick-up is its own route kind.
+                        if P.IsLow(qt.level, level) then item.low = true end
                         if isClass then
                             item.classQuest = true
                             local learned = nil

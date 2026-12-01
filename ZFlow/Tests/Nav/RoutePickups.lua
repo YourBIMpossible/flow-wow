@@ -307,4 +307,84 @@ tests["trip route A2-04: class quests elsewhere are listed off the route with th
     t.eq(out[2].why, T.ELSEWHERE_UNNAMED, "a map with no name")
 end
 
+-- A2-05 (lead section 969 item 5), as Flow's Goals.lua :936-940 and
+-- Nav.lua:1334: a pick-up is low-level when its quest level is under yours
+-- by more than 4 (N.LOW_QUEST_BELOW 4; Z-Flow cut at 5); low pick-ups are
+-- their own route kind, off by default; while they are on the route goes
+-- shortest first. Fails before: P.BELOW 5, no IsLow, no lowQuests kind, no
+-- T.SortBy.
+tests["route pickups A2-05: low-level is more than 4 levels under you, as Flow"] = function(t)
+    local P = N.RoutePickups
+    t.eq(P.BELOW, 4)
+    t.eq(type(P.IsLow), "function")
+    if type(P.IsLow) ~= "function" then return end
+    t.eq(P.IsLow(14, 19), true, "5 under")
+    t.eq(P.IsLow(15, 19), false, "4 under")
+    t.eq(P.IsLow(nil, 19), false, "level not known")
+    t.eq(P.IsLow(0, 19), false)
+end
+
+tests["route kinds A2-05: low-level pick-ups are their own kind, off by default"] = function(t)
+    local RK = N.RouteKinds
+    t.eq(RK.KindOf({ kind = "pickup", quest = 1, low = true }), "lowQuests")
+    t.eq(RK.KindOf({ kind = "pickup", quest = 1 }), "newQuests")
+    t.eq(RK.Includes(nil, "lowQuests"), false)
+    local now = RK.Set(nil, "lowQuests", true)
+    local lowSet = nil
+    if type(now) == "table" then lowSet = now.lowQuests end
+    t.eq(lowSet, true)
+    local T = N.TripRoute
+    local kinds = T.Include(nil, "lowquests", "on")
+    local lowWord = nil
+    if type(kinds) == "table" then lowWord = kinds.lowQuests end
+    t.eq(lowWord, true, "the route word knows it")
+end
+
+-- A2-05 follow-up (lead section 969): the include word's summary says
+-- low-level quests as the setting nav.lowQuests has them, not as the saved
+-- kinds last had them. Fails before: T.Include had no lowOn.
+tests["trip route A2-05: the include summary follows the low-level setting"] = function(t)
+    local T, RK = N.TripRoute, N.RouteKinds
+    local _, line = T.Include({ lowQuests = false }, "", "", true)
+    t.eq(line, T.KINDS_SAID:format(RK.Summary({ lowQuests = true })) .. " " .. T.KINDS_HOW)
+    _, line = T.Include({ lowQuests = true }, "", "", false)
+    t.eq(line, T.KINDS_SAID:format(RK.Summary({ lowQuests = false })) .. " " .. T.KINDS_HOW)
+    local now = T.Include({ lowQuests = false }, "quests", "off", true)
+    local kept = nil
+    if type(now) == "table" then kept = now.lowQuests end
+    t.eq(kept, true, "a change keeps the setting's value")
+end
+
+tests["trip route A2-05: with low-level quests on the route goes shortest first"] = function(t)
+    local T = N.TripRoute
+    t.eq(type(T.SortBy), "function")
+    if type(T.SortBy) ~= "function" then return end
+    t.eq(T.SortBy("xp", false), "xp")
+    t.eq(T.SortBy("xp", true), "distance")
+    t.eq(T.SortBy("distance", true), "distance")
+end
+
+-- A2-05 (Twin item 5, lead section 982): when the low-level setting cannot
+-- be written, the route word says so instead of saying it is on. Fails
+-- before: no T.SaveLow; the failed write was ignored.
+tests["trip route A2-05: a low-level setting that cannot be saved is said"] = function(t)
+    local T = N.TripRoute
+    t.eq(type(T.SaveLow), "function")
+    if type(T.SaveLow) ~= "function" then return end
+    local wrote
+    local good = { set = function(_, key, v) wrote = { key, v } return true end }
+    local bad = { set = function() error("store closed") end }
+    t.eq(T.SaveLow(good, true), true)
+    t.eq(wrote, { N.LowQuests.SETTING, true })
+    t.eq(T.SaveLow(bad, true), false, "the write raised: not saved")
+    t.eq(T.SaveLow(nil, true), false)
+    t.eq(T.SaveLow(good, nil), true, "nothing to save: nothing failed")
+    -- Lead section 986 (Twin): written only when it changes.
+    wrote = nil
+    t.eq(T.SaveLow(bad, true, true), true, "unchanged: no write, nothing failed")
+    t.eq(T.SaveLow(good, false, true), true)
+    t.eq(wrote, { N.LowQuests.SETTING, false }, "a change is written")
+    t.eq(type(T.LOW_NOT_SAVED), "string")
+end
+
 return tests
