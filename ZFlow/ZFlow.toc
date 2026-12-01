@@ -335,6 +335,7 @@ Nav\FlightUnknown.lua
 Nav\HearthAdvice.lua
 UI\DungeonTracker.lua
 Nav\DungeonVisit.lua
+Nav\DungeonRunWords.lua
 Nav\GateWords.lua
 Nav\MobHop.lua
 Nav\MobHopStep.lua
