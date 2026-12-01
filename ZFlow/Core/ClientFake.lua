@@ -1702,6 +1702,17 @@ function ns.make.fakeClient(opts)
     function c.setOnTaxi(v)
         if v == nil then s.onTaxi = nil else s.onTaxi = v and true or false end
     end
+    -- A1-20: flying(), unknown (nil) until set.
+    function c.flying() return s.flying end
+    function c.setFlying(v)
+        if v == nil then
+            s.flying = nil
+        elseif v then
+            s.flying = true
+        else
+            s.flying = false
+        end
+    end
 
     -- Every slot icon made (S13) is in c.slotIcons, in order: .spec, .shown,
     -- .texture, .point, .places, .marked ({ r, g, b } or nil).

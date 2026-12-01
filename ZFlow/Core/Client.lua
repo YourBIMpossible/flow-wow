@@ -5522,6 +5522,14 @@ function ns.make.client(env)
     function c.onTaxi()
         return flag(call(env.UnitOnTaxi, "player"))
     end
+    -- A1-20: whether the player is flying (a flown stretch is not a
+    -- walked one). true / false, or nil when the client will not say:
+    -- not known is never "not flying". Flow b657e6e5 Modules/Nav/
+    -- Nav.lua:352 asks IsFlying(), no arguments. A first guess: not
+    -- seen in game on 16001.
+    function c.flying()
+        return flag(call(env.IsFlying))
+    end
     -- Whether a slash command already belongs to someone else.
     --   c.slashTaken(command, ownTag) -> true when a tag other than ownTag
     --     lists the command (any case) or the client has already looked it
