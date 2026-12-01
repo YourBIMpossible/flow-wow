@@ -3,8 +3,13 @@ local _, ns = ...
 -- trail graph per map (Nav/TrailGraph.lua), and the arrow led along them
 -- when a walked way beats the straight line (round a cliff, along a
 -- ridge). Learned from the player's own movement only; no route data from
--- anywhere else. Flow's learned graphs (nav.graphs, per continent) are
--- imported by Import/FromFlow.lua but not read here.
+-- anywhere else. A1-20 (b): the player's own walked paths from Flow
+-- (nav.graphs, per continent in world yards, imported by
+-- Import/FromFlow.lua into account P.IMPORT_PATH) are merged once into the
+-- continent graphs (P.FromFlow, P.Merge), each continent marked taken in
+-- account P.TAKEN so a second load adds nothing; over P.THIN_AT of
+-- G.MAX_NODES the graph is thinned. P.IMPORTED is said once when any came
+-- in.
 --
 -- LOOK ONLY. Nothing moves, targets or acts for the player; the arrow
 -- only points.
@@ -69,6 +74,9 @@ P.PATH = "learned.paths"
 P.EVERY = 1
 P.THIN_AT = 0.8
 P.MOVED = "Your walked paths are now kept for each continent, so a path that crosses a zone border is one path."
+P.IMPORT_PATH = "learned.places.trails"
+P.TAKEN = "learned.pathsTaken"       -- account: { [cont] = true } once merged
+P.IMPORTED = "The paths you walked before are in now: the arrow can lead along them."
 
 local sqrt = math.sqrt
 
@@ -113,6 +121,39 @@ end
 function P.Share(f, x, y)
     if f.corners then return N.Flights.ToShare(f.corners, x, y) end
     return x / f.size.w, y / f.size.h
+end
+
+-- A1-20 (b), pure: Flow's graph ({ x, y, adj, t = { [a] = { [b] =
+-- seconds } } with a < b, indoor = { [i] = true } }, Flow Modules/Nav/Nav.lua
+-- b657e6e5:165-270) in TrailGraph's shape, or nil when it is not whole.
+function P.FromFlow(fg)
+    if type(fg) ~= "table" or type(fg.x) ~= "table" or type(fg.y) ~= "table" or type(fg.adj) ~= "table" then
+        return nil
+    end
+    local n = #fg.x
+    if #fg.y ~= n then return nil end
+    local g = G.New()
+    for i = 1, n do
+        if not finite(fg.x[i]) or not finite(fg.y[i]) then return nil end
+        g.x[i], g.y[i], g.adj[i] = fg.x[i], fg.y[i], {}
+        local list = fg.adj[i]
+        if type(list) == "table" then
+            for _, j in ipairs(list) do
+                if type(j) == "number" and j >= 1 and j <= n and j ~= i then g.adj[i][#g.adj[i] + 1] = j end
+            end
+        end
+        if type(fg.indoor) == "table" and fg.indoor[i] then g.indoor[i] = true end
+    end
+    if type(fg.t) == "table" then
+        for a, row in pairs(fg.t) do
+            if type(a) == "number" and type(row) == "table" then
+                for b, seconds in pairs(row) do
+                    if type(b) == "number" and finite(seconds) and g.x[a] and g.x[b] then G.SetTime(g, a, b, seconds) end
+                end
+            end
+        end
+    end
+    return g
 end
 
 function P.Merge(into, grid, from, convert)
@@ -241,10 +282,11 @@ function P.Declare(k)
     -- A1-20 (a): the graphs saved per map move into their continent, once.
     local function move()
         local all = saved(false)
-        if not all then return end
         local todo = {}
-        for key, g in pairs(all) do
-            if type(key) == "number" and valid(g) then todo[#todo + 1] = key end
+        if all then
+            for key, g in pairs(all) do
+                if type(key) == "number" and valid(g) then todo[#todo + 1] = key end
+            end
         end
         local any = false
         for _, map in ipairs(todo) do
@@ -261,6 +303,40 @@ function P.Declare(k)
             end
         end
         if any then tell(P.MOVED) end
+        -- A1-20 (b): the paths walked in Flow, once per continent.
+        local okI, imported = pcall(ctx.store.get, ctx.store, "account", P.IMPORT_PATH)
+        if not okI or type(imported) ~= "table" then return end
+        local okT, was = pcall(ctx.store.get, ctx.store, "account", P.TAKEN)
+        local taken = {}
+        if okT and type(was) == "table" then
+            for cont, v in pairs(was) do taken[cont] = v end
+        end
+        local took = false
+        for cont, fg in pairs(imported) do
+            if taken[cont] ~= true then
+                local from = P.FromFlow(fg)
+                local key = P.ContKey(cont)
+                local into, grid, store = nil, nil, nil
+                if from then into, grid, store = graph(key, true) end
+                if into then
+                    P.Merge(into, grid, from, function(x, y) return x, y end)
+                    if #into.x >= G.MAX_NODES * P.THIN_AT then
+                        local thin, dropped = G.Thin(into)
+                        if dropped > 0 then
+                            store[key] = thin
+                            grids[key] = nil
+                        end
+                        thinned[key] = true
+                    end
+                    taken[cont] = true
+                    took = true
+                end
+            end
+        end
+        if took then
+            pcall(ctx.store.set, ctx.store, "account", P.TAKEN, taken)
+            tell(P.IMPORTED)
+        end
     end
 
     function api.look()
