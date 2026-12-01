@@ -164,4 +164,60 @@ tests["profiler: the driver step passes the bias to the choice (Driver.lua work)
     t.eq(seen, nil)
 end
 
+-- C-51(a) (lead section 1038; Flow Modules/Fight/Profiler.lua P:Analyze
+-- :275-341, P:Insights :378-399): the numbers behind the bias, and the
+-- lines that say them. Z-Flow counts hits (damage and heal events), not
+-- casts, so the lines say hits a minute. Fails before: no PR.Analyze and
+-- no PR.Insights.
+local function near(t, got, want, msg)
+    t.ok(type(got) == "number" and math.abs(got - want) < 0.001,
+        tostring(msg) .. ": got " .. tostring(got) .. ", want " .. tostring(want))
+end
+
+tests["profiler analyze: the best third against the worst, per spell, strongest first"] = function(t)
+    if type(PR().Analyze) ~= "function" then return t.ok(false, "no PR.Analyze") end
+    local a = PR().Analyze(rows(6), "solo", "dps", 12)
+    t.ok(type(a) == "table", "analysed")
+    if type(a) ~= "table" then return end
+    t.eq(a.count, 6)
+    t.eq(#a.spells, 2)
+    t.eq(a.spells[1].spell, "Moonfire", "a tie in strength goes by name")
+    near(t, a.spells[1].top, 1, "Moonfire in the best two")
+    near(t, a.spells[1].bottom, 6, "Moonfire in the worst two")
+    near(t, a.spells[1].bias, -5 / 6, "Moonfire's lean")
+    t.eq(a.spells[2].spell, "Wrath")
+    near(t, a.spells[2].bias, 5 / 6, "Wrath's lean")
+    t.eq(PR().Analyze(rows(5), "solo", "dps", 12), nil, "five fights: nothing")
+    -- The bias is the analysis, filtered: unchanged.
+    local b = PR().Bias(rows(6), "solo", "dps", 12)
+    near(t, b.Wrath, 5 / 6, "Bias from Analyze")
+end
+
+tests["profiler insights: up to three lines, hits a minute, in our words"] = function(t)
+    if type(PR().Insights) ~= "function" then return t.ok(false, "no PR.Insights") end
+    local lines = PR().Insights(rows(6), "solo", "dps", 12)
+    t.eq(lines, {
+        PR().INSIGHT:format("Solo", "Moonfire", 1, 6),
+        PR().INSIGHT:format("Solo", "Wrath", 6, 1),
+    })
+    t.eq(PR().INSIGHT:format("Solo", "Wrath", 6, 1),
+        "Solo fights: Wrath hit 6.0 times a minute in your best ones, 1.0 in your worst.")
+    local list = rows(6)
+    for i, r in ipairs(list) do
+        if i <= 3 then r.hits.Rare = 0.4 else r.hits.Rare = 0.2 end
+        r.hits.Even = 5
+    end
+    for _, l in ipairs(PR().Insights(list, "solo", "dps", 12)) do
+        t.ok(not l:find("Rare", 1, true) and not l:find("Even", 1, true), "weak leanings are left out: " .. l)
+    end
+    t.eq(PR().Insights(rows(5), "solo", "dps", 12), {}, "not enough fights: no lines")
+    local many = rows(6)
+    for _, r in ipairs(many) do
+        for n = 1, 4 do
+            if r.v > 100 then r.hits["Extra" .. n] = 8 else r.hits["Extra" .. n] = 1 end
+        end
+    end
+    t.eq(#PR().Insights(many, "solo", "dps", 12), 3, "three at most")
+end
+
 return tests
