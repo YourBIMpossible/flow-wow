@@ -1132,16 +1132,16 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
                 break
             end
         end
-        local room = N.ROUTE_MAX - #ordered
+        local spare = N.ROUTE_MAX - #ordered
         local okO, placed = pcall(N.RouteMaps.Order, extra, from, maps.cornersOf)
         if okO and type(placed) == "table" then
             local done = {}
             for _, s in ipairs(placed) do
-                if room <= 0 then break end
+                if spare <= 0 then break end
                 s.secs = T.Seconds(s.leg)
                 ordered[#ordered + 1] = s
                 done[s] = true
-                room = room - 1
+                spare = spare - 1
             end
             local kept = {}
             local gone = {}
