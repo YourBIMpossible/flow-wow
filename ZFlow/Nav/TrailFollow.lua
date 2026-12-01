@@ -213,8 +213,9 @@ function P.Declare(k)
         if not g then return nil end
         local t = now()
         local key = p.map .. ":" .. math.floor(gx + 0.5) .. ":" .. math.floor(gy + 0.5)
-        if refused[key] and t < refused[key] then return nil end
-        if refused[key] then refused[key] = nil end
+        local heldUntil = refused[key]
+        if heldUntil and t < heldUntil then return nil end
+        refused[key] = nil
         if route and (route.map ~= p.map or route.gx ~= gx or route.gy ~= gy) then route = nil end
         if route then
             route.at = G.Advance(g, route.nodes, route.at, p.x, p.y)

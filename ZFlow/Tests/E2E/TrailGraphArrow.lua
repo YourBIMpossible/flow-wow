@@ -170,10 +170,12 @@ tests["trail graph arrow e2e: held targets are let go once their time is up"] = 
     walk(c, { { 500, 500 }, { 900, 500 }, { 900, 700 }, { 700, 700 } })
     at(c, 500, 500)
     for i = 1, 5 do ask(addon, 700 + i, 700) end
-    t.ok(addon.trailPaths.held() >= 1, "failed targets are held")
+    t.eq(addon.trailPaths.held(), 5, "each failed target is held")
     c.advance(addon.Nav.TrailGraph.HEADING_OFF + 1, 2)
     ask(addon, 650, 650)
-    t.ok(addon.trailPaths.held() <= 1, "expired holds are dropped (" .. tostring(addon.trailPaths.held()) .. ")")
+    -- The last ask holds its own target, so exactly one is left: all five
+    -- stale holds went, not all but one.
+    t.eq(addon.trailPaths.held(), 1, "every expired hold is dropped, only the new one stays")
 end
 
 return tests

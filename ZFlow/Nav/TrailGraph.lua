@@ -18,7 +18,7 @@ local _, ns = ...
 --   G.EdgeSeconds(yards, seconds) -> seconds | nil (not a 2..40 yd/s stretch)
 --   G.EdgeCost(yards, seconds) -> cost
 --   G.SetTime(g, a, b, seconds); G.Time(g, a, b) -> seconds | nil
---   G.Thin(g, gap, off) -> new graph, how many points went
+--   G.Thin(g, gap, off) -> new graph, how many points went, map (old index -> new index; dropped points absent)
 --   G.Search(g, s, e, cap) -> nodes, yards walked | nil
 --   G.WorthIt(trail, direct, inside) -> bool
 --   G.HeadingOk(hx, hy, lx, ly, gx, gy) -> bool
