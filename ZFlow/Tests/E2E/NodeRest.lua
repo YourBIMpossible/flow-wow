@@ -51,7 +51,7 @@ tests["node rest e2e: standing at an empty node skips it"] = function(t)
     t.eq(nextName(addon), "Silverleaf", "nothing there: on to the next")
 end
 
--- Zen's review of 9f6d556e (lead section 606), zflow's own (Flow has no such watch): no
+-- Zen's review of 9f6d556e (lead section 606), as Flow's watchSpot (Modules/Nav/Nav.lua:4549-4565): no
 -- watching in combat. Standing by a node in a fight says nothing about it.
 -- Fails before: five seconds by the node in combat rests it.
 tests["node rest e2e: standing at a node in combat does not rest it"] = function(t)

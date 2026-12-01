@@ -272,7 +272,10 @@ function X.Declare(k, diag)
         local okR, rest = pcall(ctx.use, "nodeRest")
         if okR and type(rest) == "table" and type(rest.Next) == "function" then
             local okN, r = pcall(rest.Next)
-            if okN then e = type(r) == "table" and r.node or nil end
+            if okN then
+                e = nil
+                if type(r) == "table" then e = r.node end
+            end
         end
         if not e then return nil, "no node you gathered is known on this map." end
         local W = N.Waypoint
