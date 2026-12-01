@@ -304,6 +304,7 @@ Nav\StepDetail.lua
 Nav\StepCard.lua
 Nav\InviteAccept.lua
 Nav\DropLines.lua
+Nav\MobLevel.lua
 Nav\HiddenSteps.lua
 Items\QuestBags.lua
 Spells\TrainAdvice.lua
