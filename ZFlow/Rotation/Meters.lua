@@ -110,7 +110,8 @@ function M.Show(grouped, targetName)
 end
 
 -- A readable amount in short: "56", "1.2k", "34k", "1.2m". A hidden one is
--- handed to string.format as the game gave it; where it will not take it,
+-- handed to string.format("%.0f") under pcall, never compared; when that
+-- refuses it (a table, as a secret is in this Lua) or gives no string,
 -- M.HIDDEN.
 local function amount(e)
     if readable(e) then
@@ -126,11 +127,13 @@ local function amount(e)
 end
 
 -- Twin's CH1 (lead section 1086): a hidden row's name goes straight to
--- string.format under pcall, before anything compares it; on the real
--- client a secret may say its type is "string".
+-- tostring under pcall, before anything compares it; on the real client a
+-- secret may say its type is "string". (Twin's CH1, lead section 1095:
+-- string.format("%s") refuses a table in Lua 5.1; tostring takes one.) An
+-- empty name is said empty, as given (Twin's N2).
 local function nameOf(e)
     if e.hidden == true then
-        local ok, text = pcall(string.format, "%s", e.name)
+        local ok, text = pcall(tostring, e.name)
         if ok and type(text) == "string" then return text end
         return M.UNNAMED
     end
