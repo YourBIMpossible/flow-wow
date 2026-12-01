@@ -36,4 +36,44 @@ tests["class quests: the words for one spell"] = function(t)
     t.eq(text({ name = "Cat Form", level = 20 }, kept, {}), "Cat Form: ask your class trainer at level 20")
 end
 
+-- FLOW-PARITY C-07 (lead section 1034; Flow ClassQuests.lua:185-200, CQ.Open
+-- :38-50): with no quest kept for the spell, the prompt names the class
+-- quest you have not done that is newest for your level, from your own
+-- Questie (Spells/ClassQuestList.lua L.Quests rows), with its giver and
+-- zone when known. No Questie: today's words. Fails before: the prompt
+-- never named a quest it had not seen in your log.
+tests["class quests C-07: the open quests, newest for your level first"] = function(t)
+    if type(M().Open) ~= "function" then return t.ok(false, "no M.Open") end
+    local rows = {
+        { id = 1, name = "Old One", minLevel = 4, state = "not done" },
+        { id = 2, name = "Done One", minLevel = 10, state = "done" },
+        { id = 3, name = "Logged", minLevel = 10, state = "in log" },
+        { id = 4, name = "Newest", minLevel = 10, state = "not known" },
+        { id = 5, name = "Too High", minLevel = 20, state = "not done" },
+        { id = 6, name = "Held Now", minLevel = 8, state = "not done" },
+    }
+    local open = M().Open(rows, 10, { [6] = true })
+    local names = {}
+    for i, q in ipairs(open) do names[i] = q.name end
+    t.eq(names, { "Newest", "Old One" }, "not done or not known, at your level, not in the log; newest first")
+    t.eq(M().Open(nil, 10, {}), {})
+    t.eq(M().Open(rows, nil, {}), {}, "level not known: none")
+end
+
+tests["class quests C-07: the prompt names the quest, its giver and zone"] = function(t)
+    local spell = { name = "Bear Form", level = 10 }
+    local zones = { [1438] = "Test Glade" }
+    local function zoneOf(map) return zones[map] end
+    local q = { id = 4, name = "Test Bear Quest", giver = "Test Giver", place = { map = 1438, x = 0.5, y = 0.5 } }
+    t.eq(M().Text(spell, {}, {}, { q }, zoneOf), M().OPEN_FROM_IN:format("Bear Form", "Test Bear Quest", "Test Giver", "Test Glade"))
+    t.eq(M().OPEN_FROM_IN:format("Bear Form", "Q", "G", "Z"), "Bear Form: Q from G (Z)")
+    local noZone = { id = 4, name = "Test Bear Quest", giver = "Test Giver", place = { map = 9 } }
+    t.eq(M().Text(spell, {}, {}, { noZone }, zoneOf), M().OPEN_FROM:format("Bear Form", "Test Bear Quest", "Test Giver"))
+    t.eq(M().Text(spell, {}, {}, { { id = 4, name = "Test Bear Quest" } }, zoneOf),
+        M().OPEN:format("Bear Form", "Test Bear Quest"), "no giver known")
+    t.eq(M().Text(spell, {}, {}, {}, zoneOf), "Bear Form: ask your class trainer at level 10", "none open: as before")
+    local kept = { [7] = { title = "Q", spell = "Bear Form" } }
+    t.eq(M().Text(spell, kept, {}, { q }, zoneOf), "Bear Form: ask your class trainer for Q", "a kept quest still wins")
+end
+
 return tests
