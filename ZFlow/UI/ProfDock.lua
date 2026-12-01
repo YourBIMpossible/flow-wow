@@ -37,10 +37,12 @@ local _, ns = ...
 --
 -- FLOW-PARITY E-53 (lead section 1115; Flow Modules/Crafting/CraftHint.lua
 -- b657e6e5:497-530), in our own words, look only (no Make button):
---   ProfDock.MakeNow(step, input) -> n | nil   pure: for a "make" step, how
---     many crafts the bags cover now, read off one plan (Items/CraftHint.lua
---     MakeNow), so it agrees with the rows; nil when the bags are not read,
---     the recipe is not in the book, or the step makes nothing
+--   ProfDock.MakeNow(step, input) -> n | "some" | nil   pure: for a "make"
+--     step, how many of the item the bags make now: the crafts read off one
+--     plan (Items/CraftHint.lua MakeNow, so it agrees with the rows) times
+--     the recipe's yield; "some" when the yield is not read (Twin's N1);
+--     nil when the bags are not read, the recipe is not in the book, or the
+--     step makes nothing
 --   ProfDock.MakeNowLine(n) -> line | nil
 --   ProfDock.Done(prof, skill, nextLabel) -> { text, sub } | nil
 --   ProfDock.DoneFor(next, input, nextLabel) -> the done line when the plan
@@ -88,6 +90,9 @@ D.HEAD_NEXT = "Next step"
 D.LINE_HEIGHT = 24
 D.MAKE_NOW = "Your bags make %d of these now"
 D.MAKE_NONE = "Your bags make none of these yet"
+-- Twin's N1 (lead section 1118): with the yield not read, no number.
+D.SOME = "some"
+D.MAKE_NOW_SOME = "Your bags make some of these now"
 D.DONE = "Done for now: %s is %d"
 D.DONE_NEXT = "Next: %s"
 D.HEAD_LIST = "Cheapest skill points"
@@ -467,20 +472,26 @@ function D.MakeNow(step, input)
     if type(H) ~= "table" or type(H.Build) ~= "function" then return nil end
     local times = 1
     if whole(step.count) then times = step.count end
-    local yield = 1
+    -- Twin's N1 (lead section 1118): the yield as read, or not known. The
+    -- plan is asked for crafts (one each), so an unread yield guesses nothing.
+    local yield = nil
     if whole(e.yield) then yield = e.yield end
     local context = {
-        recipes = { [step.recipe] = { makes = e.makes, yield = yield, mats = e.mats } },
+        recipes = { [step.recipe] = { makes = e.makes, yield = 1, mats = e.mats } },
         snapshot = { bags = input.bags, bank = input.bank, bankKnown = type(input.bank) == "table" },
     }
-    local ok, hint = pcall(H.Build, { recipe = step.recipe, count = times * yield }, context)
+    local ok, hint = pcall(H.Build, { recipe = step.recipe, count = times }, context)
     if not ok or type(hint) ~= "table" or hint.ok ~= true then return nil end
     local n = hint.makeNow
     if type(n) ~= "number" or n ~= n or n < 0 or n == math.huge then return nil end
-    return math.floor(n)
+    n = math.floor(n)
+    if n == 0 then return 0 end
+    if yield == nil then return D.SOME end
+    return n * yield
 end
 
 function D.MakeNowLine(n)
+    if n == D.SOME then return D.MAKE_NOW_SOME end
     if type(n) ~= "number" or n ~= n or n < 0 or n == math.huge then return nil end
     if n == 0 then return D.MAKE_NONE end
     return string.format(D.MAKE_NOW, math.floor(n))
