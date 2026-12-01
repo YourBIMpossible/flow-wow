@@ -127,4 +127,18 @@ tests["route tracker e2e: the setting off hides it; the word opens it again"] = 
     t.eq(window(c).shown, true, "the word opens it again")
 end
 
+-- A2-20 follow-up (Twin, lead section 978): the tracker drawn with here mode
+-- on (nav.trackerHere): only the steps around you (the next step, and any
+-- within 150 yd of you or of it), and the window title counts them.
+tests["route tracker e2e: here mode lists the steps around you and counts them in the title"] = function(t)
+    local c, addon = boot()
+    addon.settings:set(ns.RouteTracker.HERE_SETTING, true)
+    plan(c)
+    t.eq(window(c) and window(c).shown, true)
+    t.eq(part(c, "current") and part(c, "current").text, "Inn: Inna", "the next step is here")
+    t.eq(part(c, "next1"), nil, "the vendor 300 yd off is not listed")
+    t.eq(window(c) and window(c).title,
+        ns.RouteTracker.Title(ns.id.title, 1, 2, true), "the title counts: 1 here, 2 steps")
+end
+
 return tests

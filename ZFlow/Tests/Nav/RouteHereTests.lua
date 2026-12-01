@@ -108,4 +108,13 @@ tests["route tracker A2-20: here mode lists the steps around you, the title coun
     t.eq(RT.HereView(nil, here), nil)
 end
 
+-- A2-20 follow-up (Twin, lead section 978): as Flow's RouteTracker.lua
+-- :478-479, the here count is in the title only when the route has steps;
+-- none says no count, never "0 here, 0 steps". Fails before: it did.
+tests["route tracker A2-20: no steps, no count in the title"] = function(t)
+    local RT = ns.RouteTracker
+    t.eq(RT.Title("Z", 0, 0, true), "Z: " .. RT.HEADER, "no steps: no count")
+    t.eq(RT.Title("Z", 0, 3, true), "Z: " .. RT.HEADER .. "  " .. RT.HERE_COUNT:format(0, 3), "steps, none here: the count")
+end
+
 return tests
