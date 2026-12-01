@@ -138,7 +138,7 @@ tests["route tracker e2e: here mode lists the steps around you and counts them i
     t.eq(part(c, "current") and part(c, "current").text, "Inn: Inna", "the next step is here")
     t.eq(part(c, "next1"), nil, "the vendor 300 yd off is not listed")
     t.eq(window(c) and window(c).title,
-        ns.RouteTracker.Title(ns.id.title, 1, 2, true), "the title counts: 1 here, 2 steps")
+        ns.RouteTracker.Title(ns.id.title, 1, 2, true), "the title counts: 1 around you of 2 steps")
 end
 
 -- A2-20 (lead section 1007; Flow RouteTracker.lua :626-627 the word,
