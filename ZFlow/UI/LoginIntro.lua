@@ -23,6 +23,10 @@ local _, ns = ...
 --   LI.Times(short) -> show, tail, spins
 --   LI.Declare(k, diag) -> api; api.Play() emits LI.EVENT with
 --     { title, status, show, tail, spins }; api.Shows() counts them.
+--   api.Status() -> the status line read again now, the same reads (the
+--     route's View only, never a plan), for the drawing to refresh it while
+--     the intro plays (F-21, lead section 1122; Flow Splash.lua :149-156
+--     every 0.5 s). The module provides it as Status.
 -- Settings: LI.SETTING (on as made, Flow's default), LI.SHORT (off).
 -- "<slash> splash" plays it; "splash on|off", "splash short on|off".
 -- Reads: client.version, client.questieModule, client.addonLoaded (all in
@@ -126,11 +130,15 @@ function LI.Declare(k, diag)
         return true
     end
     function api.Shows() return shows end
+    function api.Status()
+        if not ctx then return nil end
+        return LI.Status(reads())
+    end
 
     k:Module({
         name = LI.NAME,
         needs = { "client", "bus", "settings" },
-        provides = { Play = api.Play, Shows = api.Shows },
+        provides = { Play = api.Play, Shows = api.Shows, Status = api.Status },
         settings = { {
             -- A new row, on as made (as Flow's): reviewed from another lane
             -- (lead section 557).

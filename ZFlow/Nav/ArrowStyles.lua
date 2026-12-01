@@ -4,6 +4,10 @@
 -- frame and the client's arrow handle draws it (h.shapes).
 --
 -- Both older looks snap: no turning over time, no colour blend, no fade.
+-- F-21 (lead section 1122): during the login intro the motion carries
+-- m.spin (radians: the 3D ring's pillars and the flat arrow and ring turn
+-- by it; Nav/IntroPlay.lua N.IntroAt) and m.noBall (no ball and no icon in
+-- the ring); the drawing that sets them is UI/Arrow.lua's.
 local _, ns = ...
 
 local N = ns.Nav
@@ -129,6 +133,14 @@ end
 -- are worked clockwise, so it is turned over here and nowhere else.
 local function clockwise(m) return -m.want end
 
+-- F-21 (lead section 1122): the login intro turns the ring (m.spin,
+-- radians, from Nav/IntroPlay.lua N.IntroAt) and may leave out the ball
+-- and icon (m.noBall). Not a number: no turn.
+local function spinOf(m)
+    if finite(m.spin) then return m.spin end
+    return 0
+end
+
 local function flat(s, m, now)
     local col = m.colour
     local r, g, b = col[1], col[2], col[3]
@@ -136,10 +148,12 @@ local function flat(s, m, now)
         -- The chevron is gone: the ring lights up in the colour and pulses,
         -- with a dot (or the step's icon) in the middle.
         local pulse = 0.6 + 0.4 * math.sin(now * 4)
+        local spin = spinOf(m)
         for i = 1, RING_DOTS do
-            local t = (i - 1) / RING_DOTS * TWO_PI
+            local t = (i - 1) / RING_DOTS * TWO_PI + spin
             dot(s, RING_R * math.sin(t), RING_R * math.cos(t), 4, 4, r, g, b, pulse, false, "BACKGROUND", 0)
         end
+        if m.noBall then return end
         local tex = icon(m)
         if tex ~= nil then
             dot(s, 0, 0, 18, 18, 1, 1, 1, 1, false, "OVERLAY", 0, tex)
@@ -148,7 +162,8 @@ local function flat(s, m, now)
         end
         return
     end
-    local want = clockwise(m)
+    -- F-21: the flat arrow turns itself by the intro's spin, as Flow's did.
+    local want = clockwise(m) + spinOf(m)
     local c, sn = math.cos(want), math.sin(want)
     for i = 1, 4 do
         local p = FLAT[i]
@@ -236,9 +251,10 @@ local function solid(s, m, now)
     local pulse = 0.5 + 0.5 * math.sin(now * 4)
     local hgt = pillars(m, now)
     local wave = arrived and m.wave
+    local spin = spinOf(m)
     for i = 1, RING_DOTS do
         local t = (i - 1) / RING_DOTS * TWO_PI
-        local x, y, k = N.Project3D(RING_R * math.sin(t), RING_R * math.cos(t), 0)
+        local x, y, k = N.Project3D(RING_R * math.sin(t), RING_R * math.cos(t), spin)
         local h = hgt
         if wave then
             h = h + WAVE_AMP * (0.5 + 0.5 * math.sin(now * WAVE_SPEED - (i - 1) / RING_DOTS * WAVE_CRESTS * TWO_PI))
@@ -257,7 +273,7 @@ local function solid(s, m, now)
         end
     end
 
-    if not arrived then return end
+    if not arrived or m.noBall then return end
     local tex = icon(m)
     if tex ~= nil then
         -- The step's icon on a dark disc, hopping over its shadow.
