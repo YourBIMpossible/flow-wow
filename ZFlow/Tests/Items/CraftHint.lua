@@ -10,11 +10,11 @@ local NAMES = { hide = "Hide", thread = "Thread", bar = "Bar", ore = "Ore", kit 
 
 local function recipes()
     return {
-        ["make:kit"] = { makes = "kit", mats = { hide = 2, thread = 1 } },
-        ["make:plate"] = { makes = "plate", mats = { bar = 2 } },
-        ["make:bar"] = { makes = "bar", mats = { ore = 2 } },
+        ["make:kit"] = { makes = "kit", yield = 1, mats = { hide = 2, thread = 1 } },
+        ["make:plate"] = { makes = "plate", yield = 1, mats = { bar = 2 } },
+        ["make:bar"] = { makes = "bar", yield = 1, mats = { ore = 2 } },
         -- rod: 1 bar + 1 plate; the plate needs bars too, so the bar row is shared.
-        ["make:rod"] = { makes = "rod", mats = { bar = 1, plate = 1 } },
+        ["make:rod"] = { makes = "rod", yield = 1, mats = { bar = 1, plate = 1 } },
     }
 end
 local function context(snapshot, extra)

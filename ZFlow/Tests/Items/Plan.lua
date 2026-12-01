@@ -11,11 +11,11 @@ local tests = {}
 -- bolt: 1 bar -> 5 bolts. gear: 3 bolt + 1 plate.
 local function recipes()
     return {
-        ["make:kit"] = { makes = "kit", mats = { hide = 2, thread = 1 } },
-        ["make:plate"] = { makes = "plate", mats = { bar = 2 } },
-        ["make:bar"] = { makes = "bar", mats = { ore = 2 } },
+        ["make:kit"] = { makes = "kit", yield = 1, mats = { hide = 2, thread = 1 } },
+        ["make:plate"] = { makes = "plate", yield = 1, mats = { bar = 2 } },
+        ["make:bar"] = { makes = "bar", yield = 1, mats = { ore = 2 } },
         ["make:bolt"] = { makes = "bolt", yield = 5, mats = { bar = 1 } },
-        ["make:gear"] = { makes = "gear", mats = { bolt = 3, plate = 1 } },
+        ["make:gear"] = { makes = "gear", yield = 1, mats = { bolt = 3, plate = 1 } },
     }
 end
 local function sources()
@@ -117,7 +117,7 @@ tests["plan: an observed price can say no, an estimate can't say yes"] = functio
     t.eq(from(rowsByKey(np).thread, "vendor").text, "price unknown—check vendor", "no price: unknown")
     t.eq(np.afford, "unknown", "unknown price: unknown")
     -- Part observed and already too dear: that is a certain no.
-    local mixed = { recipes = { r = { makes = "x", mats = { a = 1, b = 1 } } }, sources = { a = { vendor = true }, b = { vendor = true } },
+    local mixed = { recipes = { r = { makes = "x", yield = 1, mats = { a = 1, b = 1 } } }, sources = { a = { vendor = true }, b = { vendor = true } },
                     snapshot = R.Fake({ bags = {}, money = 50 }), book = {} }
     Prices.Record(mixed.book, "a", "vendor", 80)
     local mp = P.Build({ recipe = "r", count = 1 }, mixed)
@@ -157,8 +157,8 @@ end
 tests["plan: what a craft makes beyond the need is used later"] = function(t)
     local c = {
         recipes = {
-            top = { makes = "thing", mats = { bolt = 3, widget = 1 } },
-            widget = { makes = "widget", mats = { bolt = 2 } },
+            top = { makes = "thing", yield = 1, mats = { bolt = 3, widget = 1 } },
+            widget = { makes = "widget", yield = 1, mats = { bolt = 2 } },
             bolt = { makes = "bolt", yield = 5, mats = { rod = 1 } },
         },
         sources = { rod = { gather = "Mining" } },
@@ -173,7 +173,7 @@ end
 
 tests["plan: a cycle is reported, not followed"] = function(t)
     local c = {
-        recipes = { a = { makes = "alpha", mats = { beta = 1 } }, b = { makes = "beta", mats = { alpha = 1 } } },
+        recipes = { a = { makes = "alpha", yield = 1, mats = { beta = 1 } }, b = { makes = "beta", yield = 1, mats = { alpha = 1 } } },
         sources = {}, snapshot = R.Fake({ bags = {}, bank = {} }), book = {},
     }
     local plan = P.Build({ recipe = "a", count = 1 }, c)
@@ -186,16 +186,16 @@ tests["plan: a cycle is reported, not followed"] = function(t)
     t.eq(#plan.problems, 1, "one problem is listed")
     t.eq(plan.ready, false, "it can't be made")
     -- A recipe that needs its own product.
-    local self = P.Build({ recipe = "s", count = 1 }, { recipes = { s = { makes = "yeast", mats = { yeast = 1 } } },
+    local self = P.Build({ recipe = "s", count = 1 }, { recipes = { s = { makes = "yeast", yield = 1, mats = { yeast = 1 } } },
         snapshot = R.Fake({ bags = {} }) })
     t.eq(rowsByKey(self).yeast.cycle, true, "needing its own product is a cycle too")
     -- With one in the bags the same recipe is fine.
-    local started = P.Build({ recipe = "s", count = 1 }, { recipes = { s = { makes = "yeast", mats = { yeast = 1 } } },
+    local started = P.Build({ recipe = "s", count = 1 }, { recipes = { s = { makes = "yeast", yield = 1, mats = { yeast = 1 } } },
         snapshot = R.Fake({ bags = { yeast = 1 } }) })
     t.ok(started.ready == true and #started.problems == 0, "one in the bags: no cycle is met")
     -- Depth is limited.
     local deep = { recipes = {}, snapshot = R.Fake({ bags = {} }) }
-    for i = 1, 30 do deep.recipes["r" .. i] = { makes = "i" .. i, mats = { ["i" .. (i + 1)] = 1 } } end
+    for i = 1, 30 do deep.recipes["r" .. i] = { makes = "i" .. i, yield = 1, mats = { ["i" .. (i + 1)] = 1 } } end
     local dp = P.Build({ recipe = "r1", count = 1 }, deep)
     t.ok(dp.ok and #dp.problems == 1 and #dp.crafts <= P.MAX_DEPTH + 1, "a chain of 30 stops at the depth limit, with a problem")
 end
@@ -252,12 +252,12 @@ tests["plan: a goal that can't be read is refused, not guessed"] = function(t)
     t.eq(why({ recipe = "make:kit", count = 0 }, c), "the count is not a number of 1 or more", "a count of 0")
     t.eq(why({ recipe = "make:kit", count = -2 }, c), "the count is not a number of 1 or more", "a negative count")
     t.eq(why({ recipe = "make:kit", count = 1 }, nil), "no recipe that can be read for this goal", "no context: no recipes")
-    local bad = P.Build({ recipe = "x", count = 1 }, { recipes = { x = { makes = "x", mats = { a = -1 } } } })
+    local bad = P.Build({ recipe = "x", count = 1 }, { recipes = { x = { makes = "x", yield = 1, mats = { a = -1 } } } })
     t.ok(bad.ok == false and bad.afford == "unknown" and bad.ready == "unknown", "a recipe with a broken amount is not planned")
-    t.eq(P.Build({ recipe = "x", count = 1 }, { recipes = { x = { makes = "x", mats = {} } } }).ok, false, "nor one with no materials")
+    t.eq(P.Build({ recipe = "x", count = 1 }, { recipes = { x = { makes = "x", yield = 1, mats = {} } } }).ok, false, "nor one with no materials")
     t.eq(P.Build({ recipe = "x", count = 1 }, { recipes = { x = { makes = "x", yield = 0, mats = { a = 1 } } } }).ok, false, "nor a yield of 0")
     -- Nothing known about a missing material: its source is "unknown".
-    local lost = P.Build({ recipe = "x", count = 2 }, { recipes = { x = { makes = "x", mats = { dust = 1 } } }, snapshot = R.Fake({ bags = {} }) })
+    local lost = P.Build({ recipe = "x", count = 2 }, { recipes = { x = { makes = "x", yield = 1, mats = { dust = 1 } } }, snapshot = R.Fake({ bags = {} }) })
     t.eq(from(rowsByKey(lost).dust, "unknown").count, 2, "no merchant, no gathering, no recipe: unknown, not assumed")
     t.eq(#P.Claims(bad, "o", "a"), 0, "a refused plan claims nothing")
 end
