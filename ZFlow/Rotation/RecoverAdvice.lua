@@ -3,7 +3,9 @@ local _, ns = ...
 -- D-14: after a fight, hurt, one look-only advisor line for the first
 -- recovery step you carry, in the saved order (FoodAdvice.RecoverOrder):
 -- "After the fight: Linen Bandage". Flow did this on the rotation key
--- (Modules/Engine.lua E:Recover); Z-Flow only says it and uses nothing.
+-- (Modules/Rotation/Engine.lua:633 E:Recover; the button,
+-- Modules/Rotation/BuffButton.lua:93-98, 245-248); Z-Flow only says it and
+-- uses nothing.
 --
 --   have = RA.Have(client) -> { bandage = name, food = name, heal = name }
 --       bandage: "Bandage" in the name, or class 0 subclass 7.
@@ -33,7 +35,8 @@ RA.FOOD_SUB = 5
 local function has(name, word) return string.find(name, word, 1, true) ~= nil end
 
 local function call(client, name, ...)
-    local f = type(client) == "table" and client[name] or nil
+    if type(client) ~= "table" then return nil end
+    local f = client[name]
     if type(f) ~= "function" then return nil end
     local ok, v = pcall(f, ...)
     if not ok then return nil end
@@ -62,10 +65,12 @@ function RA.Have(client)
     local rows = call(client, "bagItems")
     if type(rows) ~= "table" then return nil end
     local have, best = {}, {}
-    local Rank = ns.HealItems and ns.HealItems.Rank
+    local Rank = nil
+    if ns.HealItems then Rank = ns.HealItems.Rank end
     for _, row in ipairs(rows) do
-        local id = type(row) == "table" and row.item or nil
-        local info = id ~= nil and call(client, "itemInfo", id) or nil
+        local id, info = nil, nil
+        if type(row) == "table" then id = row.item end
+        if id ~= nil then info = call(client, "itemInfo", id) end
         local kind = nil
         if type(info) == "table" then
             local lines = nil
@@ -74,7 +79,7 @@ function RA.Have(client)
         end
         if kind then
             local rank = 0
-            if Rank then rank = Rank(info) end
+            if type(Rank) == "function" then rank = Rank(info) end
             if best[kind] == nil or rank > best[kind] then
                 best[kind] = rank
                 have[kind] = info.name
