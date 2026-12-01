@@ -67,7 +67,7 @@ PQ.OFF = "plateQuests.off"
 -- C-17/C-18 (lead sections 1048, 1049): PQ.IconOf's picture beside the
 -- count on a quest mob's plate; the count stays. On by default.
 PQ.ICONS = "plateQuests.icons"
-PQ.TARGET_EVENT = "PLAYER_TARGET_CHANGED"
+PQ.PICK_EVENT = "PLAYER_TARGET_CHANGED"
 -- When it appears, in one line (lead section 296): its settings row and the
 -- buttons word say it, so a player who sees nothing can find out why.
 PQ.WHEN = "Shows over an enemy that counts toward an unfinished objective in your quest log."
@@ -735,7 +735,7 @@ function PQ.Declare(k, diag)
             for _, event in ipairs(PQ.EVENTS) do c.bus:on(PQ.NAME, event, soon) end
             -- C-17/C-18: the marker follows your target; only the plates are
             -- drawn again, nothing is read again.
-            c.bus:on(PQ.NAME, PQ.TARGET_EVENT, function()
+            c.bus:on(PQ.NAME, PQ.PICK_EVENT, function()
                 if ctx and on() then drawAll() end
             end)
             -- Lead section 274 PM-3: the settings tell no one of a change,
