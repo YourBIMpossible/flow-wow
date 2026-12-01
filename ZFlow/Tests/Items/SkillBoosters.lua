@@ -29,10 +29,10 @@ end
 tests["boosters: the advice says when to use it"] = function(t)
     if type(SB()) ~= "table" then t.ok(false, "no ns.SkillBoosters"); return end
     local b = { skill = "Mining", amount = 2, cap = 15 }
-    t.ok(SB().Advice(b, nil, nil):find("learn Mining", 1, true) ~= nil, "not learned: learn it first")
+    t.ok(SB().Advice(b, nil, nil):find("not learned Mining", 1, true) ~= nil, "not learned: save it")
     t.ok(SB().Advice(b, 5, 75):find("until Mining is 13", 1, true) ~= nil, "low: hold it until 13")
     t.ok(SB().Advice(b, 13, 75):find("now", 1, true) ~= nil, "at 13: now")
-    t.ok(SB().Advice(b, 15, 75):find("does nothing", 1, true) ~= nil, "at the cap: it does nothing")
+    t.ok(SB().Advice(b, 15, 75):find("No use now", 1, true) ~= nil, "at the cap: no use now")
 end
 
 local function decide(rank, max)
@@ -91,6 +91,31 @@ tests["boosters: the item tooltip says when to use it; nothing is used"] = funct
     local all = table.concat(said, " / ")
     t.ok(all:find("until Mining is 13", 1, true) ~= nil, "the tooltip line: " .. all)
     t.eq(#c.secureMacros(), 0, "no macro")
+end
+
+-- §757 (lead section 1084): the advice is in our own words. Every verdict
+-- pinned, and none of legacy Flow's phrases (Modules/Items/SkillBoosters.lua
+-- b657e6e5:66-79) is said. Fails before: the lines were Flow's.
+tests["boosters: the advice in our own words, every verdict pinned"] = function(t)
+    local b = { skill = "Mining", amount = 2, cap = 15 }
+    local said = {
+        SB().Advice(b, nil, nil), SB().Advice(b, 5, 75), SB().Advice(b, 13, 75),
+        SB().Advice(b, 14, 75), SB().Advice(b, 15, 75), SB().Advice({ skill = "Mining", amount = 2 }, 5, nil),
+    }
+    t.eq(said, {
+        "Save it: you have not learned Mining yet",
+        "Save it until Mining is 13 (it is 5 now): the points near a cap are the hard ones",
+        "Use it now: at Mining 13 every one of its +2 points counts",
+        "Use it soon: Mining is 14, past the best point; each skill-up before it is a point lost",
+        "No use now: Mining is 15, already at its cap",
+        "Save it: Mining can still go up",
+    })
+    for _, line in ipairs(said) do
+        for _, flow in ipairs({ "the best moment", "the last points are the slow ones", "waiting wastes more",
+                                "does nothing now", "learn Mining first", "Keep it" }) do
+            t.ok(not line:find(flow, 1, true), "not Flow's words (" .. flow .. "): " .. line)
+        end
+    end
 end
 
 return tests
