@@ -102,7 +102,7 @@ Q.HEADS = {
 }
 Q.MAX_NAMES = 3
 -- C-10 slice 2 (lead section 1025): our words (section 757).
-Q.FREES = "Handing it in frees %d bag %s."
+Q.FREES = "Turn it in for %d bag %s back."
 
 Q.LEFT_ONE = "%s is left over from a finished quest: you can sell or destroy it."
 Q.LEFT_MANY = "%s are left over from finished quests: you can sell or destroy them."
