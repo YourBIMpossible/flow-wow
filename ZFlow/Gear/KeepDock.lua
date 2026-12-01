@@ -20,6 +20,16 @@ local _, ns = ...
 --     api.State()          the state now (the bag window read again)
 --     api.Click(role, on)  true when the tick was written, as the Flow
 --                          Seller's (UI/SellList.lua SellList.SaveTick)
+--     api.Following()      whether the strip's tick runs (r2: only while
+--                          the strip shows)
+--
+-- r2 (lead section 1134): no tick while the bags are shut. The bag window
+-- is read when the client says it redrew (client.onBagRedraw, Core/
+-- Client.lua's ContainerFrame_Update and combined-bag hooks); once the
+-- strip shows, a tick every D.EVERY follows the bags (they move, or close:
+-- the game gives no close to hook here) and stops when they are gone. A
+-- client with no onBagRedraw never starts it. LEAD NEED: the fake's
+-- onBagRedraw keeps no callback; the tests stand in for it.
 --
 -- The bag window: client.frameRect on the combined bag frame, else the
 -- backpack (D.FRAMES, the names Core/Client.lua's bag reads already try;
@@ -117,6 +127,28 @@ function D.Declare(k)
         return read()
     end
 
+    -- r2: the tick that follows the bags, only while the strip shows.
+    local follow = nil
+    local function unfollow()
+        if follow then follow() end
+        follow = nil
+    end
+
+    local function step()
+        if read().shown ~= true then unfollow() end
+    end
+
+    local function look()
+        if not ctx then return end
+        if read().shown == true and follow == nil and type(ctx.sched) == "table" then
+            follow = ctx.sched:every(D.NAME, D.EVERY, step)
+        end
+    end
+
+    function api.Following()
+        return follow ~= nil
+    end
+
     function api.Click(role, on)
         local s = api.State()
         if s.shown ~= true or s.readOnly then return false end
@@ -144,10 +176,15 @@ function D.Declare(k)
                 .. "a ticked role's gear and sets are kept, never offered for sale.",
             group = "gear", synonyms = { "keep", "bags", "role", "spec", "offspec" },
         } },
-        provides = { State = api.State, Click = api.Click },
-        ticks = { { every = D.EVERY, when = "always", run = function() api.State() end } },
-        start = function(c) ctx = c end,
+        provides = { State = api.State, Click = api.Click, Following = api.Following },
+        start = function(c)
+            ctx = c
+            if type(c.client) == "table" and type(c.client.onBagRedraw) == "function" then
+                pcall(c.client.onBagRedraw, look)
+            end
+        end,
         stop = function()
+            unfollow()
             ctx = nil
         end,
     })
