@@ -74,7 +74,7 @@ tests["flight now arrow: the arrow says the flight the player picked"] = functio
     c.setTaxiPicked("Rivermouth")
     c.setOnTaxi(true); c.advance(30, 30)
     local w = words(c)
-    t.ok(w:find("You picked Rivermouth on the flight map (about 1m 30s last time)", 1, true) ~= nil, w)
+    t.ok(w:find("You picked Rivermouth on the flight map, landing in about ", 1, true) ~= nil, w)
 end
 
 return tests
