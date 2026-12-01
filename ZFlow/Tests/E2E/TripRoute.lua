@@ -533,4 +533,30 @@ tests["trip route A2-07: the town stop by hand: here, elsewhere, not known; done
     t.eq(T.TownDone({ kind = "weaponMaster" }, {}), nil, "not known")
 end
 
+-- Plexy's CHANGES-1 (lead section 1003): a weapon master the player has not
+-- visited (from Questie or Flow's list: WeaponMasterStep.Elsewhere sets
+-- unvisited and its own caution as detail) is a stop that says that
+-- caution, never "Learn <skill> from them"; the stop carries unvisited.
+-- Fails before: T.Town always said "Learn <skill> from them".
+tests["trip route A2-07: a weapon master not visited says the step's own caution"] = function(t)
+    local T = ns.Nav.TripRoute
+    local WM = ns.Nav.WeaponMasterStep
+    if type(T.WEAPON_DETAIL) ~= "string" then return t.ok(false, "no T.WEAPON_DETAIL") end
+    local caution = "You have not visited them: which weapons they teach is not known yet."
+    if type(WM) == "table" and type(WM.NOT_KNOWN) == "string" then caution = WM.NOT_KNOWN end
+    local stops = T.Town({ map = MAP, weaponMaster = { label = "Weapon master: Far Blade", name = "Far Blade",
+        skill = "Swords", unvisited = true, detail = caution, place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(stops[1], { kind = "weaponMaster", label = "Weapon master: Far Blade", detail = caution, must = true,
+        unvisited = true, place = { map = MAP, x = 0.5, y = 0.4 } })
+    local bare = T.Town({ map = MAP, weaponMaster = { label = "Weapon master", skill = "Swords", unvisited = true,
+        place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(type(T.WEAPON_UNVISITED), "string", "the stop's own words when the step has none")
+    t.eq(bare[1].detail, T.WEAPON_UNVISITED)
+    t.ok(not tostring(bare[1].detail):find("Learn", 1, true), "no promise of what they teach")
+    local seen = T.Town({ map = MAP, weaponMaster = { label = "Weapon master", skill = "Swords",
+        place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(seen[1].detail, T.WEAPON_DETAIL:format("Swords"), "seen: what they teach")
+    t.eq(seen[1].unvisited, nil)
+end
+
 return tests
