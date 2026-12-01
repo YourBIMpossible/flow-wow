@@ -72,6 +72,7 @@ local _, ns = ...
 --                   Flights.Compare's line or nil, A1-19), or nil; for
 --                   Nav/TaxiMark.lua and Nav/MapFlights.lua (section 187 s7)
 --   ns.use("flights") -> { Way = api.way, Nodes = api.nodes, Last = api.last }
+--   Pick's gate still uses the fixed run speed Flights.RUN, not the remembered moving speed, so when the remembered speed is slow there can be no "quicker" line while the arrow still points to the flight.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 
