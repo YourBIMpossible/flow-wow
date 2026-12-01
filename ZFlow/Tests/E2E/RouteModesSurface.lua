@@ -191,4 +191,67 @@ tests["route modes surface: with no route yet a pick is only saved"] = function(
     t.eq(type(trip) == "table" and trip.Step(), nil, "no route was planned by the pick")
 end
 
+-- Twin's flag (lead section 993): a route word whose choice the store won't
+-- save said nothing about it. Each saving word (mode, sort, include, steps)
+-- now says T.NOT_KEPT instead of its usual line, and plans nothing new.
+-- A refusal (false and a reason) and a raised error both count.
+-- Fails before: T.NOT_KEPT did not exist and keep() ignored a refusal.
+local function saidLine(c, line)
+    for _, l in ipairs(c.printed or {}) do
+        if type(line) == "string" and tostring(l):find(line, 1, true) then return true end
+    end
+    return false
+end
+
+local SAVING = {
+    { word = "route mode complete", path = function() return T().MODE_PATH end,
+      usual = function() return T().MODE_SAID.complete end },
+    { word = "route sort xp", path = function() return T().SORT_PATH end,
+      usual = function() return T().SORT_SAID.xp end },
+    { word = "route include all", path = function() return T().KINDS_PATH end },
+    { word = "route steps 1", path = function() return T().SHOWN_PATH end },
+}
+
+local function refusing(addon, path, how)
+    local real = addon.store.set
+    addon.store.set = function(self, scope, p, value)
+        if p == path then
+            if how == "raise" then error("made-up failure") end
+            return false, "made-up refusal"
+        end
+        return real(self, scope, p, value)
+    end
+    return function() addon.store.set = real end
+end
+
+tests["route words: a choice the store refuses to save is said, not the usual line"] = function(t)
+    t.eq(type(T().NOT_KEPT), "string", "the line exists")
+    if type(T().NOT_KEPT) ~= "string" then return end
+    for _, how in ipairs({ "refuse", "raise" }) do
+        for _, w in ipairs(SAVING) do
+            local c, addon = boot()
+            c.slashes[ns.id.slash]("route")
+            local undo = refusing(addon, w.path(), how)
+            c.printed = {}
+            c.slashes[ns.id.slash](w.word)
+            undo()
+            t.ok(saidLine(c, T().NOT_KEPT), how .. ": " .. w.word .. " says it wasn't saved")
+            if w.usual then
+                t.eq(saidLine(c, w.usual()), false, how .. ": " .. w.word .. " doesn't say it took")
+            end
+        end
+    end
+end
+
+tests["route words: a choice that is saved says nothing about saving"] = function(t)
+    if type(T().NOT_KEPT) ~= "string" then return t.ok(false, "no T.NOT_KEPT") end
+    for _, w in ipairs(SAVING) do
+        local c = boot()
+        c.slashes[ns.id.slash]("route")
+        c.printed = {}
+        c.slashes[ns.id.slash](w.word)
+        t.eq(saidLine(c, T().NOT_KEPT), false, w.word)
+    end
+end
+
 return tests
