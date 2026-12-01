@@ -61,7 +61,7 @@ local function questie(spawns)
     return db
 end
 
-local BOARS = { { id = 101, title = "Boar Trouble", objectives = { { text = "Boars slain: 2/8" } } } }
+local BOARS = { { id = 101, title = "Boar Trouble", objectives = { { text = "Young Boar slain: 2/8" } } } }
 
 tests["arrow words: dead, not released: your corpse, release, then follow the red arrow"] = function(t)
     local c = start({ dead = true, ghost = false })
@@ -94,7 +94,7 @@ tests["arrow words: 30 yd from the nearest of several spawns: look around here"]
     -- off (A1-24, lead section 739).
     local c = start({ log = BOARS, questie = questie({ { 53, 50 }, { 90, 50 } }),
         account = { layout = { arrowIntroSeen = true, wayTips = 2 }, settings = { nav = { routeWalk = false } } } })
-    t.eq(said(c), { "Boar Trouble", "Boars slain: 2/8", "Look around here" })
+    t.eq(said(c), { "Boar Trouble", "Young Boar slain: 2/8", "Look around here" })
 end
 
 tests["arrow words: one spawn 30 yd away is a point, not an area: the yards"] = function(t)
@@ -119,6 +119,43 @@ tests["arrow words: the waypoint hint the first two times, never the third"] = f
     local c3 = start({ account = { layout = { arrowIntroSeen = true, wayTips = 2 } } })
     t.eq(hinted(c3), false, "third: not said")
     t.ok(ns.Nav.WayTips.TEXT:find("/way <x> <y>", 1, true) ~= nil, "it names the command")
+end
+
+-- A1-17 (lead sections 1052, 1053): at the quest's place, a nameplate of
+-- one of its mobs on screen: the arrow's last line names it (the lead's
+-- Arrow.THERE_TEXT, through Nav/PlateThere.lua and UI/PlateQuests.lua
+-- There). The arrow does not turn: Forever keeps plate positions from
+-- add-ons. A corpse step keeps its own words. The arrow names it only once
+-- you have arrived (Arrow.lua's arrived branch; in the area it keeps "Look
+-- around here", Lazy's CH1), so the player stands on the boar's one spawn.
+-- Group to group (A2-25) is switched off so the words are the plain ones.
+-- Fails before: the line stayed "you're here".
+local function boarPlate(c, name)
+    c.setCanAttack("nameplate1", true)
+    c.setPlateCreature("nameplate1", 9001)
+    c.setPlateName("nameplate1", name)
+    c.addPlate("nameplate1")
+    c.advance(1, 4)
+end
+
+tests["arrow words A1-17: at the quest's place with a boar's plate in view: In view, its name"] = function(t)
+    local c, addon = start({ log = BOARS, questie = questie({ { 50, 50 } }),
+        account = { layout = { arrowIntroSeen = true, wayTips = 2 }, settings = { nav = { routeWalk = false } } } })
+    addon.settings:set(ns.Nav.MobHopStep.SETTING, false)
+    c.advance(1, 4)
+    t.eq(said(c), { "Boar Trouble", "Young Boar slain: 2/8", A.HERE_TEXT }, "on the spot, no plate yet")
+    boarPlate(c, "Young Boar")
+    t.eq(said(c), { "Boar Trouble", "Young Boar slain: 2/8", A.THERE_TEXT:format("Young Boar") })
+    c.setPlateDead("nameplate1", true)
+    c.advance(1, 4)
+    t.eq(said(c)[3], A.HERE_TEXT, "a dead boar is not named")
+end
+
+tests["arrow words A1-17: a ghost at the corpse keeps its words with a boar's plate in view"] = function(t)
+    local c = start({ dead = true, ghost = true, corpse = { 0.51, 0.5 }, log = BOARS,
+        questie = questie({ { 53, 50 }, { 90, 50 } }) })
+    boarPlate(c, "Young Boar")
+    t.eq(said(c), { "Your corpse", "Here: resurrect" })
 end
 
 return tests

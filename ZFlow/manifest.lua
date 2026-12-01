@@ -449,6 +449,8 @@ return {
     "Nav/MobHopStep.lua",
     -- The minimap area outline (after MobHop, whose groups it outlines).
     "Nav/AreaShape.lua",
+    -- FLOW-PARITY A1-17 (lead section 1052): the quest step names a creature of it in view (after UI/PlateQuests).
+    "Nav/PlateThere.lua",
     -- Lead section 406 item 3: recipe facts for the profession plan, seen in game then shipped (read by ProfPlan at call time).
     "Items/RecipeFacts.lua",
     -- Lead section 422 item 1: recipes seen for sale at vendors, for the profession plan (read by ProfPlan at call time).
