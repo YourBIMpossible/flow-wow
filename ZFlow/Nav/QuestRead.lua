@@ -15,12 +15,17 @@ local _, ns = ...
 --   The log as Q.Pick takes it: rows without an id or a title are left out;
 --   nil when the client has no such read, or the read fails.
 --
--- N.QuestiePlaces(client, rows, map) -> places or nil
+-- N.QuestiePlaces(client, rows, map[, dungeonOf]) -> places or nil
 --   places as Q.Pick takes them, with the points on map only; a spot with
 --   none there keeps one point on another map (the lowest map) as `away`
 --   ({ map, x, y }, S44, lead section 173). nil when
 --   Questie is not there or not ready. A quest Questie fails on has no
 --   entry. Objective i of the log is taken to be Questie's ObjectiveData[i].
+--   A2-12 (a), lead section 1094, for Q.Why: an entry's `dungeon` is what
+--   dungeonOf(id) gives (the player's own Questie dungeon index; a name, or
+--   nil), and `needs` the names of Questie's requiredSourceItems that the
+--   client counts none of (a read of 0; a count not read claims nothing)
+--   and that Questie has no drop for (no npcDrops, no objectDrops).
 --
 -- N.QuestWatch(client, opts) -> { step = fn, refresh = fn }
 --   step(): the quest step for where the player is now (Q.Pick), or nil.
@@ -29,6 +34,9 @@ local _, ns = ...
 --   opts.learned (optional, S43): a function giving the player's own
 --   learned quest spots (Nav/QuestSpots.lua, account QS.PATH); where
 --   Questie gives no place on this map they are used (QS.Merge).
+--   opts.dungeonOf (optional, A2-12 (a)): the quest's dungeon resolver
+--   handed to N.QuestiePlaces; without one, the add-on's own
+--   (ns.dungeonVisit DungeonOf) is asked.
 --   opts.trip (optional, A1-24): a function giving the trip route module
 --   of the caller's kernel; its AutoStep() takes the quest step's place.
 --   The log and the places are read again only after refresh(), when the
@@ -261,7 +269,37 @@ local function prereqMissing(client, quest)
     return nil
 end
 
-function N.QuestiePlaces(client, rows, map)
+-- The names of the items a quest needs first that you carry none of and
+-- that Questie has no source for (A2-12 (a)); nil for none.
+local function needsFirst(client, db, quest)
+    local list = quest.requiredSourceItems
+    if type(list) ~= "table" then return nil end
+    local out, seen = {}, {}
+    for _, id in ipairs(list) do
+        if type(id) == "number" and id > 0 and not seen[id] then
+            seen[id] = true
+            local count = ask(client, "itemCount", id)
+            local item = call(db, "GetItem", id)
+            local npcs, objects = itemDrops(db, id)
+            if count == 0 and #npcs == 0 and #objects == 0 and type(item) == "table"
+                and type(item.name) == "string" and item.name ~= "" then
+                out[#out + 1] = item.name
+            end
+        end
+    end
+    if #out == 0 then return nil end
+    return out
+end
+
+-- The quest's dungeon from the resolver handed in, or nil.
+local function dungeonName(dungeonOf, id)
+    if type(dungeonOf) ~= "function" then return nil end
+    local ok, name = pcall(dungeonOf, id)
+    if ok and type(name) == "string" and name ~= "" then return name end
+    return nil
+end
+
+function N.QuestiePlaces(client, rows, map, dungeonOf)
     if type(rows) ~= "table" then return nil end
     local db = ask(client, "questieModule", "QuestieDB")
     -- Before Questie has loaded its data the module is there but empty.
@@ -285,6 +323,8 @@ function N.QuestiePlaces(client, rows, map)
             -- whether a quest before it is read as not done.
             if type(quest.ObjectiveData) == "table" then e.objectiveCount = #quest.ObjectiveData end
             e.prereqMissing = prereqMissing(client, quest)
+            e.needs = needsFirst(client, db, quest)
+            e.dungeon = dungeonName(dungeonOf, row.id)
             return e
         end)
         if ok and entry then places[row.id] = entry end
@@ -325,6 +365,17 @@ function N.QuestWatch(client, opts)
     local zoneFirst = type(opts) == "table" and type(opts.zoneFirst) == "function" and opts.zoneFirst or nil
     local learned = type(opts) == "table" and type(opts.learned) == "function" and opts.learned or nil
     local tripOf = type(opts) == "table" and type(opts.trip) == "function" and opts.trip or nil
+    -- A2-12 (a): the quest's dungeon; the add-on's own index when none is
+    -- handed in (the arrow hands none).
+    local dungeonOf = nil
+    if type(opts) == "table" and type(opts.dungeonOf) == "function" then dungeonOf = opts.dungeonOf end
+    if dungeonOf == nil then
+        dungeonOf = function(id)
+            local dv = ns.dungeonVisit
+            if type(dv) ~= "table" or type(dv.DungeonOf) ~= "function" then return nil end
+            return dv.DungeonOf(id)
+        end
+    end
     local Q = N.QuestSource
     local rows, places, map
     local stale, waited, since = true, 0, 0
@@ -349,7 +400,8 @@ function N.QuestWatch(client, opts)
         if stale then
             stale, waited, since, map = false, 0, 0, here.map
             rows = N.QuestLogRows(client)
-            places = rows and N.QuestiePlaces(client, rows, map) or nil
+            places = nil
+            if rows then places = N.QuestiePlaces(client, rows, map, dungeonOf) end
             local QS = N.QuestSpots
             if rows and learned and QS then
                 local okL, book = pcall(learned)

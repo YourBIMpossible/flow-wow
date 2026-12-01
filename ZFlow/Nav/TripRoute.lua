@@ -166,6 +166,9 @@ T.WEAPON_OTHER = "not on this map: %s"
 -- and the route is only shown on the map and in the Router.
 T.WALK_SETTING = "nav.routeWalk"
 T.NOT_HERE = "not on this map"
+-- The kinds of Q.Why (Nav/QuestSource.lua) the left list says in place of
+-- T.NOT_HERE (A2-12 (a)).
+T.WHY_SAID = { dungeon = true, battleground = true, needs = true }
 -- A2-04 (lead section 967): a class quest whose giver is in another zone.
 T.ELSEWHERE = "its giver is in %s"
 T.ELSEWHERE_UNNAMED = "its giver is in another zone"
@@ -344,7 +347,17 @@ function T.Stops(rows, places, here, frees)
                                   detail = detail, need = need, cast = true, place = away,
                                   area = { { map = away.map, x = away.x, y = away.y } } }
         else
-            left[#left + 1] = { quest = row.id, label = row.title, detail = detail, why = T.NOT_HERE }
+            -- A2-12 (a), lead section 1094: a reason read (a dungeon, a
+            -- battleground mark, something needed first) says itself;
+            -- otherwise the route's own words.
+            local why = T.NOT_HERE
+            if type(Q) == "table" and type(Q.Why) == "function" then
+                local facts = nil
+                if type(places) == "table" then facts = places[row.id] end
+                local ok, words, kind = pcall(Q.Why, row, i, spot, facts, here)
+                if ok and T.WHY_SAID[kind] and type(words) == "string" then why = words end
+            end
+            left[#left + 1] = { quest = row.id, label = row.title, detail = detail, why = why }
         end
     end
     for _, row in ipairs(type(rows) == "table" and rows or {}) do
@@ -1545,7 +1558,11 @@ function T.Declare(k, diag)
         if rows == nil then return nil, T.WHY_NO_LOG end
         local here = hereNow()
         if here.map == nil then return nil, T.WHY_NO_MAP end
-        local places = N.QuestiePlaces(c, rows, here.map)
+        local places = N.QuestiePlaces(c, rows, here.map, function(id)
+            local dv = ns.dungeonVisit
+            if type(dv) ~= "table" or type(dv.DungeonOf) ~= "function" then return nil end
+            return dv.DungeonOf(id)
+        end)
         local QS = N.QuestSpots
         if QS and ctx then
             places = QS.Merge(places, QS.Places(ctx.store:get("account", QS.PATH), rows, here.map))
