@@ -1101,7 +1101,9 @@ local function onZones(entries, off)
     local out = {}
     for _, e in ipairs(entries) do
         local kept = {}
-        for _, p in ipairs(type(e.choices) == "table" and e.choices or {}) do
+        local choices = {}
+        if type(e.choices) == "table" then choices = e.choices end
+        for _, p in ipairs(choices) do
             if type(p) == "table" and not off[p.map] then kept[#kept + 1] = p end
         end
         if #kept > 0 then out[#out + 1] = { stop = e.stop, choices = kept, line = e.line } end
