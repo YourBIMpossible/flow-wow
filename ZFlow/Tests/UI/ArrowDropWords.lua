@@ -24,19 +24,23 @@ local function fakeLines()
         L.asked[#L.asked + 1] = itemName
         local out = {}
         for _, e in pairs(book) do
-            if nameOf(e.item) == itemName then out[#out + 1] = { name = e.name } end
+            if nameOf(e.item) == itemName then out[#out + 1] = { name = e.name, npc = e.npc } end
         end
         return out
     end
-    function L.Lines(rows)
+    function L.Lines(rows, levelOf)
         local out = {}
-        for i, r in ipairs(rows) do out[i] = r.name .. " drops it" end
+        for i, r in ipairs(rows) do
+            local name = r.name
+            if type(levelOf) == "function" then name = name .. " (" .. tostring(levelOf(r.npc)) .. ")" end
+            out[i] = name .. " drops it"
+        end
         return out
     end
     return L
 end
 
-local BOOK = { [1] = { name = "Wolf", item = 5 } }
+local BOOK = { [1] = { name = "Wolf", item = 5, npc = 299 } }
 local function nameOf(key) if key == 5 then return "Stringy Wolf Meat" end return nil end
 local function worded()
     return { quest = 33, objective = 1, label = "Wolves", detail = "Stringy Wolf Meat: 0/6", still = true,
@@ -77,6 +81,49 @@ tests["drop words: a lines module that fails leaves the step as it was"] = funct
         local step = worded()
         t.ok(ns.Arrow.DropWords(step, BOOK, nameOf) == step)
     end)
+end
+
+-- The level reader (Nav/MobLevel.lua ML.From) is handed on to the lines.
+tests["drop words: a level reader is handed on to the lines"] = function(t)
+    withLines(fakeLines(), function()
+        local asked = {}
+        local function levelOf(npc)
+            asked[#asked + 1] = npc
+            return 7
+        end
+        local out = ns.Arrow.DropWords(worded(), BOOK, nameOf, levelOf)
+        t.eq(asked, { 299 }, "asked of the creature in the row")
+        t.eq(out.lines[4], "Wolf (7) drops it")
+        local plain = ns.Arrow.DropWords(worded(), BOOK, nameOf, nil)
+        t.eq(plain.lines[4], "Wolf drops it", "no reader: no level")
+        local odd = ns.Arrow.DropWords(worded(), BOOK, nameOf, "not a function")
+        t.eq(odd.lines[4], "Wolf drops it", "an odd reader is not handed on")
+    end)
+end
+
+-- Arrow.DropLevels: the reader from the player's own Questie, or nil.
+tests["drop words: the level reader comes from the client's Questie, or is nil"] = function(t)
+    local saved = ns.Nav.MobLevel
+    local ok, err = pcall(function()
+        local got = {}
+        ns.Nav.MobLevel = { From = function(db) got[#got + 1] = db; return function() return 3, 4 end end }
+        local db = { name = "QuestieDB" }
+        local client = { questieModule = function(name) if name == "QuestieDB" then return db end return nil end }
+        local levelOf = ns.Arrow.DropLevels(client)
+        t.eq(type(levelOf), "function")
+        t.ok(got[1] == db, "asked with the client's QuestieDB")
+        t.eq(ns.Arrow.DropLevels({ questieModule = function() error("no questie") end }), nil, "a client that fails")
+        t.eq(ns.Arrow.DropLevels({}), nil, "a client without the read")
+        t.eq(ns.Arrow.DropLevels(nil), nil, "no client")
+        ns.Nav.MobLevel = { From = function() error("broke") end }
+        t.eq(ns.Arrow.DropLevels(client), nil, "a reader that fails")
+        ns.Nav.MobLevel = { From = function() return "odd" end }
+        t.eq(ns.Arrow.DropLevels(client), nil, "an odd answer")
+        ns.Nav.MobLevel = nil
+        t.eq(ns.Arrow.DropLevels(client), nil, "no level module")
+    end)
+    ns.Nav.MobLevel = saved
+    if not ok then error(err, 0) end
 end
 
 return tests
