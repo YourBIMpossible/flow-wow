@@ -204,10 +204,11 @@ function N.CrossingBest(list, me, targets, apart, faction)
                 end
                 if reaches then
                     local toBoard = measure(apart, me, from)
+                    local yards = nil
+                    if toBoard ~= nil and toStep ~= nil then yards = toBoard + toStep end
                     local found = {
                         key = cr.key, crossing = cr, how = cr.how, from = from, to = to,
-                        toBoard = toBoard, toStep = toStep, toCont = to.cont,
-                        yards = (toBoard ~= nil and toStep ~= nil) and (toBoard + toStep) or nil,
+                        toBoard = toBoard, toStep = toStep, toCont = to.cont, yards = yards,
                     }
                     if best == nil or better(found, best) then best = found end
                 end
@@ -239,7 +240,7 @@ end
 local function named(v) return type(v) == "string" and v ~= "" end
 
 local function waits(n)
-    n = num(n) and n or 0
+    if not num(n) then n = 0 end
     if n == 1 then return "1 step waits" end
     return string.format("%d steps wait", n)
 end
@@ -249,7 +250,8 @@ function N.CrossingText(how, toName, n, contName)
     if not named(toName) then
         return string.format("%s to another continent (%s there)", head, waits(n))
     end
-    local where = named(contName) and ("in " .. contName) or "on another continent"
+    local where = "on another continent"
+    if named(contName) then where = "in " .. contName end
     return string.format("%s to %s (%s %s)", head, toName, waits(n), where)
 end
 
@@ -258,7 +260,8 @@ end
 function N.CrossingLabel(how, toName)
     if not named(toName) then return N.CROSSING_PLAIN end
     local label = (HOW[how] or "Crossing") .. " to " .. toName
-    local max = (N.Waypoint and N.Waypoint.LABEL_MAX) or 40
+    local max = 40
+    if N.Waypoint and N.Waypoint.LABEL_MAX then max = N.Waypoint.LABEL_MAX end
     if #label > max then return N.CROSSING_PLAIN end
     return label
 end
@@ -296,16 +299,22 @@ function N.CrossingSteps(input)
     end
     table.sort(conts)
 
-    local names = type(input.contNames) == "table" and input.contNames or {}
+    local names = {}
+    if type(input.contNames) == "table" then names = input.contNames end
     for _, cont in ipairs(conts) do
         local w = input.waiting[cont]
         local n = #w.steps
-        local contName = named(names[cont]) and names[cont] or nil
-        local where = contName and ("in " .. contName) or "on another continent"
+        local contName = nil
+        if named(names[cont]) then contName = names[cont] end
+        local where = "on another continent"
+        if contName then where = "in " .. contName end
         local best, why = N.CrossingBest(input.list, me, w.targets, input.apart, input.faction)
         if best == nil then
-            unjoined[#unjoined + 1] = string.format("%d step%s %s cannot be routed: %s",
-                n, n == 1 and "" or "s", where, REASON[why] or REASON["no crossing joins"])
+            local plural = "s"
+            if n == 1 then plural = "" end
+            local reason = REASON[why]
+            if reason == nil then reason = REASON["no crossing joins"] end
+            unjoined[#unjoined + 1] = string.format("%d step%s %s cannot be routed: %s", n, plural, where, reason)
         else
             local weight = N.CrossingWeight(best.toBoard, input.hearthReady)
             local details = {}
@@ -320,9 +329,10 @@ function N.CrossingSteps(input)
                 if type(s) == "table" and num(s.quest) then forQuests[s.quest] = true end
             end
             if n > LISTED then details[#details + 1] = string.format("- and %d more", n - LISTED) end
-            details[#details + 1] = string.format("Board at %s; it lands at %s.",
-                named(best.from.name) and best.from.name or "the boarding place",
-                named(best.to.name) and best.to.name or "the landing")
+            local boardAt, landAt = "the boarding place", "the landing"
+            if named(best.from.name) then boardAt = best.from.name end
+            if named(best.to.name) then landAt = best.to.name end
+            details[#details + 1] = string.format("Board at %s; it lands at %s.", boardAt, landAt)
             details[#details + 1] = N.CrossingWhen(weight)
             details[#details + 1] = "The boarding place is corrected from where you really board."
             steps[#steps + 1] = {
