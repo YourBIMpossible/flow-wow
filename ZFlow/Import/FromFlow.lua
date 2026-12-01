@@ -351,7 +351,7 @@ local MAP = {
     { "nav.waypoint", to = "settings.nav.waypoint", as = "spot" },
     { "nav.waypointNote", to = "settings.nav.waypointNote" },
     { "nav.hidden", to = "settings.nav.hidden", char = true },
-    { "nav.zonesOn", to = "settings.nav.zonesOn", char = true },
+    { "nav.zonesOn", to = "nav.zonesOn", char = true },   -- A1-24 r3: Nav/ZoneFilter.lua ZF.PATH
     { "nav.zoneNo", to = "settings.nav.zoneNo", char = true },
     { "nav.dungeonLong", to = "settings.nav.dungeonLong", char = true },
     { "nav.dungeonOnly", to = "settings.nav.dungeonOnly", char = true },
@@ -916,7 +916,10 @@ end
 --------------------------------------------------------------------------------
 -- FromFlow
 --------------------------------------------------------------------------------
-local CATEGORIES = { "places", "flights", "prices", "facts", "fights", "settings", "layout", "state" }
+-- A1-24 r3 (lead section 1147): "nav" is the character's own route data at
+-- its root (Nav/ZoneFilter.lua's picks, nav.zonesOn; Nav/DungeonRun.lua's
+-- nav.dungeonRun), counted and merged like the others.
+local CATEGORIES = { "places", "flights", "prices", "facts", "fights", "settings", "layout", "state", "nav" }
 
 local function categoryOf(path)
     local first, second = path:match("^([^.]+)%.?([^.]*)")
@@ -1151,7 +1154,7 @@ end
 --------------------------------------------------------------------------------
 local MERGED = {
     account = { "settings", "layout", "learned" },
-    char = { "settings", "layout", "learned", "state" },
+    char = { "settings", "layout", "learned", "state", "nav" },
 }
 
 -- A table of named or numbered entries merges entry by entry; a list (a
@@ -1530,6 +1533,8 @@ local function Merge(existingAccount, existingChar, imported, defaults, confirme
                     choice = {}
                     if scope == "account" then choice.model, choice.prefix = model, "account.settings." end
                 end
+                -- A1-24 r3: a root the skeleton has none of (nav) is made here.
+                if db[name] == nil then db[name] = {} end
                 fill(db[name], from, sectionDefaults, scope .. "." .. name, report, choice)
             end
         end

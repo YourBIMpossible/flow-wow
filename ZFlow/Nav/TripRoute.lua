@@ -182,6 +182,15 @@ T.DONE = "Route done."
 -- could not be saved (mode, sort, include, steps); the route keeps the
 -- choice it had, since it reads the saved one.
 T.NOT_KEPT = "That choice couldn't be saved, so the route keeps the one it had."
+-- FLOW-PARITY A1-24 r3 (lead sections 1139, 1141; Flow b657e6e5 Nav.lua
+-- :851-991): the zones are the zone filter's picks (Nav/ZoneFilter.lua,
+-- char nav.zonesOn, A1-27), which owns the zones word; the route keeps
+-- r.zones and T.ZoneLine for its listing. This map's steps always stay.
+T.ZONE_OUT = "not picked"
+T.STEP_ONE = "1 step"
+T.STEPS = "%d steps"
+T.LEVEL_ONE = "level %d"
+T.LEVELS = "levels %d-%d"
 T.CLEARED = "Route cleared."
 T.HEADER = "Route: %d stops (%s)"
 T.RUN_SAID = "Run planned: %d stops; the arrow walks it."
@@ -1071,6 +1080,138 @@ end
 -- mapCorners } makes the steps on other maps of your continent stops after
 -- this map's (Nav/RouteMaps.lua), nearest first by world yards; without
 -- maps, or for a map with no corners, they stay lines as before.
+-- A1-24 r2: maps.off = { [map] = true } leaves those zones' steps as lines
+-- (this map's never); r3: maps.picked = the zone filter's picks ({ [map] =
+-- true }; nil or empty: every zone), any other map is left out the same way; maps.first = entries as RM.Order takes them, class
+-- quests whose giver is on another map (A2-04 (a)), placed before the other
+-- maps' stops; maps.nameOf(map), maps.levelOf(quest) for r.zones = { { map,
+-- name, steps, low, high, here | off } }, this map first, then by name.
+-- Lazy's N2: a stop reached by a leg into another map has no time (secs nil,
+-- noTime true): Nav/Travel.lua gives none for such a leg.
+local function zoneOf(maps, map, key)
+    if type(maps) ~= "table" or type(maps[key]) ~= "function" then return nil end
+    local ok, v = pcall(maps[key], map)
+    if ok then return v end
+    return nil
+end
+
+local function zonesOf(maps, here, stops, entries, off)
+    local byMap, order = {}, {}
+    local function count(map, quest)
+        if map == nil then return end
+        local z = byMap[map]
+        if z == nil then
+            local name = zoneOf(maps, map, "nameOf")
+            if type(name) ~= "string" or name == "" then name = "map " .. tostring(map) end
+            z = { map = map, name = name, steps = 0 }
+            if map == here.map then z.here = true elseif off[map] then z.off = true end
+            byMap[map] = z
+            order[#order + 1] = z
+        end
+        z.steps = z.steps + 1
+        local lv = nil
+        if quest ~= nil then lv = zoneOf(maps, quest, "levelOf") end
+        if finite(lv) then
+            if z.low == nil or lv < z.low then z.low = lv end
+            if z.high == nil or lv > z.high then z.high = lv end
+        end
+    end
+    for _, s in ipairs(stops) do
+        if type(s) == "table" and type(s.place) == "table" and s.place.map == here.map then count(here.map, s.quest) end
+    end
+    for _, e in ipairs(entries) do
+        local p = nil
+        if type(e.choices) == "table" then p = e.choices[1] end
+        if type(p) == "table" then count(p.map, e.stop.quest) end
+    end
+    table.sort(order, function(a, b)
+        if a.here ~= b.here then return a.here == true end
+        return a.name < b.name
+    end)
+    return order
+end
+
+-- The entries whose places are not all on zones left out, with those
+-- places only; an entry with none left stays a line.
+local function onZones(entries, off)
+    local out = {}
+    for _, e in ipairs(entries) do
+        local kept = {}
+        local choices = {}
+        if type(e.choices) == "table" then choices = e.choices end
+        for _, p in ipairs(choices) do
+            if type(p) == "table" and not off[p.map] then kept[#kept + 1] = p end
+        end
+        if #kept > 0 then out[#out + 1] = { stop = e.stop, choices = kept, line = e.line } end
+    end
+    return out
+end
+
+-- A1-24 r4 (Lazy's CHANGES 1, lead section 1150): the zones of the log's
+-- quests (logZones = { [zone] = { steps, quests = { id ... } } }, from
+-- N.QuestZone before the zone filter's split) join r.zones, so a zone the
+-- picks leave out is still listed (off when maps.picked does not hold it)
+-- and can be named to turn it back on. Pure: zones is changed in place.
+function T.LogZones(zones, logZones, maps, hereMap)
+    if type(zones) ~= "table" or type(logZones) ~= "table" then return zones end
+    local have = {}
+    for _, z in ipairs(zones) do
+        if type(z) == "table" and z.map ~= nil then have[z.map] = true end
+    end
+    local picked = nil
+    if type(maps) == "table" and type(maps.picked) == "table" and next(maps.picked) ~= nil then picked = maps.picked end
+    for map, e in pairs(logZones) do
+        if not have[map] and map ~= hereMap and type(e) == "table" then
+            local name = nil
+            if type(maps) == "table" and type(maps.nameOf) == "function" then
+                local okN, v = pcall(maps.nameOf, map)
+                if okN then name = v end
+            end
+            if type(name) ~= "string" or name == "" then name = "map " .. tostring(map) end
+            local z = { map = map, name = name, steps = e.steps or 0 }
+            local quests = {}
+            if type(e.quests) == "table" then quests = e.quests end
+            for _, id in ipairs(quests) do
+                local lv = nil
+                if type(maps) == "table" and type(maps.levelOf) == "function" then
+                    local okL, v = pcall(maps.levelOf, id)
+                    if okL then lv = v end
+                end
+                if finite(lv) then
+                    if z.low == nil or lv < z.low then z.low = lv end
+                    if z.high == nil or lv > z.high then z.high = lv end
+                end
+            end
+            if picked and picked[map] ~= true then z.off = true end
+            zones[#zones + 1] = z
+        end
+    end
+    table.sort(zones, function(a, b)
+        if a.here ~= b.here then return a.here == true end
+        return a.name < b.name
+    end)
+    return zones
+end
+
+-- A1-24 r3: one zone of r.zones as a listing line, for the zone filter's
+-- word: "  <zone>: N steps, levels a-b" (", not picked" for a map the picks
+-- leave out). Pure.
+function T.ZoneLine(z)
+    if type(z) ~= "table" or type(z.name) ~= "string" or not finite(z.steps) then return nil end
+    local steps = T.STEPS:format(z.steps)
+    if z.steps == 1 then steps = T.STEP_ONE end
+    local parts = { steps }
+    if finite(z.low) and finite(z.high) then
+        if z.low == z.high then
+            parts[#parts + 1] = T.LEVEL_ONE:format(z.low)
+        else
+            parts[#parts + 1] = T.LEVELS:format(z.low, z.high)
+        end
+    end
+    if z.off then parts[#parts + 1] = T.ZONE_OUT end
+    return "  " .. z.name .. ": " .. table.concat(parts, ", ")
+end
+
 function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh, frees, maps)
     here = type(here) == "table" and here or {}
     if here.map == nil then return nil, T.WHY_NO_MAP end
@@ -1112,7 +1253,54 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
             if alive[e.stop] then extra[#extra + 1] = e end
         end
     end
-    if #stops == 0 and #pickups == 0 and #extra == 0 then return nil, T.WHY_NONE end
+    -- A1-24 r2: class quests on other maps first (the same filters as the
+    -- pick-ups), then the zones left out.
+    local firsts = {}
+    if type(maps) == "table" and type(maps.cornersOf) == "function" and type(maps.first) == "table"
+        and not custom and not focusWaiting then
+        local list = {}
+        for _, e in ipairs(maps.first) do
+            if type(e) == "table" and type(e.stop) == "table" then list[#list + 1] = e.stop end
+        end
+        list = T.Unhidden(list, store)
+        if type(keep) == "function" then list = keep(list) end
+        list = ofKinds(list, kinds, true)
+        local alive = {}
+        for _, s in ipairs(list) do alive[s] = true end
+        for _, e in ipairs(maps.first) do
+            if type(e) == "table" and alive[e.stop] then firsts[#firsts + 1] = e end
+        end
+    end
+    local off = {}
+    if type(maps) == "table" and type(maps.off) == "table" then
+        for m, v in pairs(maps.off) do
+            if v == true and m ~= here.map then off[m] = true end
+        end
+    end
+    -- r3: a map not among the zone filter's picks is left out too.
+    local picked = nil
+    if type(maps) == "table" and type(maps.picked) == "table" and next(maps.picked) ~= nil then
+        picked = maps.picked
+    end
+    if picked then
+        local function mark(e)
+            if type(e.choices) ~= "table" then return end
+            for _, p in ipairs(e.choices) do
+                if type(p) == "table" and p.map ~= nil and p.map ~= here.map and picked[p.map] ~= true then
+                    off[p.map] = true
+                end
+            end
+        end
+        for _, e in ipairs(firsts) do mark(e) end
+        for _, e in ipairs(extra) do mark(e) end
+    end
+    local zoneEntries = {}
+    for _, e in ipairs(firsts) do zoneEntries[#zoneEntries + 1] = e end
+    for _, e in ipairs(extra) do zoneEntries[#zoneEntries + 1] = e end
+    local zones = zonesOf(maps, here, stops, zoneEntries, off)
+    firsts = onZones(firsts, off)
+    extra = onZones(extra, off)
+    if #stops == 0 and #pickups == 0 and #extra == 0 and #firsts == 0 then return nil, T.WHY_NONE end
     local w, h, yards = scale(here)
     -- No more than the planner takes: the nearest ones, room kept for the pick-ups.
     local room = N.ROUTE_MAX - #pickups
@@ -1182,8 +1370,9 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
             left[#left + 1] = { quest = s.quest, label = s.label, why = N.RoutePickups.SKIPPED }
         end
     end
-    -- A1-24 r1: then the other maps, from where this map's part ends.
-    if #extra > 0 then
+    -- A1-24 r1: then the other maps, from where this map's part ends; r2:
+    -- the class quests first (A2-04 (a)).
+    if #extra > 0 or #firsts > 0 then
         local from = { map = here.map, x = here.x, y = here.y }
         for i = #ordered, 1, -1 do
             local p = ordered[i].place
@@ -1193,16 +1382,33 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
             end
         end
         local spare = N.ROUTE_MAX - #ordered
-        local okO, placed = pcall(N.RouteMaps.Order, extra, from, maps.cornersOf)
-        if okO and type(placed) == "table" then
-            local done = {}
-            for _, s in ipairs(placed) do
+        local prevMap = from.map
+        local done = {}
+        -- Lazy's N2: a leg into another map has no time.
+        local function placeAll(batch)
+            for _, s in ipairs(batch) do
                 if spare <= 0 then break end
-                s.secs = T.Seconds(s.leg)
+                if type(s.place) == "table" and s.place.map ~= prevMap then
+                    s.secs, s.noTime = nil, true
+                else
+                    s.secs = T.Seconds(s.leg)
+                end
+                if type(s.place) == "table" then
+                    prevMap = s.place.map
+                    from = s.place
+                end
                 ordered[#ordered + 1] = s
                 done[s] = true
                 spare = spare - 1
             end
+        end
+        if #firsts > 0 then
+            local okF, placedFirst = pcall(N.RouteMaps.Order, firsts, from, maps.cornersOf)
+            if okF and type(placedFirst) == "table" then placeAll(placedFirst) end
+        end
+        local okO, placed = pcall(N.RouteMaps.Order, extra, from, maps.cornersOf)
+        if okO and type(placed) == "table" then
+            placeAll(placed)
             local kept = {}
             local gone = {}
             for _, e in ipairs(extra) do
@@ -1216,7 +1422,7 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
     end
     if #ordered == 0 then return nil, T.WHY_NONE end
     return { kind = "quests", stops = ordered, yards = yards, label = route.label, left = left, note = note,
-             custom = custom, focusWaiting = focusWaiting }
+             custom = custom, focusWaiting = focusWaiting, zones = zones }
 end
 
 -- Twin's plan, note 1 (lead sections 545 and 552): a town stop is done when
@@ -1364,6 +1570,8 @@ function T.Lines(route, at)
         if finite(s.xp) and s.xp > 0 then parts[#parts + 1] = T.XP_PART:format(math.floor(s.xp + 0.5)) end
         parts[#parts + 1] = dist
         local secs = route.yards ~= false and (finite(s.secs) and s.secs or (finite(s.leg) and T.Seconds(s.leg))) or nil
+        -- A1-24 r2 (Lazy's N2): a leg into another map has no time.
+        if s.noTime then secs = nil end
         local time = secs and T.TimeWords(secs)
         if time then parts[#parts + 1] = time end
         if s.gone then parts[#parts + 1] = "done" end
@@ -1755,6 +1963,22 @@ function T.Declare(k, diag)
         -- A1-27 (Nav/ZoneFilter.lua, lead section 1120): the quests of the
         -- selected zones; the others only once those have none left (setting
         -- nav.zonesFirst on), else left out. The same split as the arrow's.
+        -- A1-24 r4: every log quest's zone, before the split, for r.zones.
+        local logZones = {}
+        if type(N.QuestZone) == "function" then
+            for _, row in ipairs(rows) do
+                local okQ, z = pcall(N.QuestZone, row, places)
+                if okQ and z ~= nil then
+                    local e = logZones[z]
+                    if e == nil then
+                        e = { steps = 0, quests = {} }
+                        logZones[z] = e
+                    end
+                    e.steps = e.steps + 1
+                    e.quests[#e.quests + 1] = row.id
+                end
+            end
+        end
         if type(N.ZoneRows) == "function" then
             local zone = ask(c, "zone")
             local hereZone
@@ -1836,6 +2060,38 @@ function T.Declare(k, diag)
         local maps = nil
         if type(N.RouteMaps) == "table" then
             maps = { cornersOf = function(m) return ask(c, "mapCorners", m) end }
+            -- A1-24 r3: the zone filter's picks (Nav/ZoneFilter.lua), the
+            -- zones' names and quest levels, and the class quests elsewhere
+            -- first.
+            local zf = k.use and k.use("zoneFilter")
+            if type(zf) == "table" and type(zf.Selected) == "function" then
+                local okZ, sel = pcall(zf.Selected)
+                if okZ and type(sel) == "table" then maps.picked = sel end
+            end
+            maps.nameOf = function(m)
+                local info = ask(c, "mapInfo", m)
+                if type(info) == "table" and type(info.name) == "string" and info.name ~= "" then return info.name end
+                return ask(c, "mapName", m)
+            end
+            local okDb, qdb = pcall(c.questieModule, "QuestieDB")
+            if okDb and type(qdb) == "table" then
+                maps.levelOf = function(id)
+                    if type(qdb.QueryQuestSingle) == "function" then
+                        local okL, lv = pcall(qdb.QueryQuestSingle, id, "questLevel")
+                        if okL and finite(lv) then return lv end
+                    end
+                    return nil
+                end
+            end
+            local firsts = {}
+            for _, e in ipairs(elsewhere) do
+                if type(e) == "table" and e.quest ~= nil and type(e.awayPlace) == "table" then
+                    firsts[#firsts + 1] = {
+                        stop = { kind = "pickup", quest = e.quest, label = tostring(e.label), classQuest = true },
+                        choices = { e.awayPlace } }
+                end
+            end
+            maps.first = firsts
         end
         local r, why = T.Plan(rows, places or {}, here, legs, extrasOf(town), note, store, keep, lines, weigh, frees,
             maps)
@@ -1853,6 +2109,7 @@ function T.Declare(k, diag)
                 frees, maps)
             if again then r, aside = again, asideInn end
         end
+        if type(r.zones) == "table" then pcall(T.LogZones, r.zones, logZones, maps, here.map) end
         -- A1-47: once, when the custom route has nothing to do here.
         local id = k.id or ns.id
         local slash = nil
@@ -1872,7 +2129,16 @@ function T.Declare(k, diag)
         -- as held steps with that reason; never walked.
         r.waiting = T.WaitingStops(waiting)
         -- A2-04: class quests in other zones, listed off the route.
-        local away = T.ElsewhereLeft(elsewhere, function(m) return ask(c, "mapName", m) end)
+        -- A1-24 r2: one placed on the route is not listed off it too.
+        local onRoute = {}
+        for _, s in ipairs(r.stops) do
+            if type(s) == "table" and s.kind == "pickup" and s.quest ~= nil then onRoute[s.quest] = true end
+        end
+        local offRoute = {}
+        for _, e in ipairs(elsewhere) do
+            if type(e) == "table" and not onRoute[e.quest] then offRoute[#offRoute + 1] = e end
+        end
+        local away = T.ElsewhereLeft(offRoute, function(m) return ask(c, "mapName", m) end)
         if #away > 0 and type(r.left) ~= "table" then r.left = {} end
         for _, e in ipairs(away) do r.left[#r.left + 1] = e end
         -- A1-29: sort by XP, from the player's Questie. A1-30: else the hub
@@ -2239,7 +2505,7 @@ function T.Declare(k, diag)
         for _, w in ipairs(T.WaitingStops(route.waiting)) do stops[#stops + 1] = w end
         return { kind = route.kind, label = route.label, note = route.note, stops = stops, left = left,
                  custom = route.custom, focusWaiting = route.focusWaiting, first = route.first,
-                 inside = route.inside }
+                 inside = route.inside, zones = route.zones }
     end
 
     local function say(lines)
