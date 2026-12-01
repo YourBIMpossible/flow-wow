@@ -308,6 +308,7 @@ UI\MapRoute.lua
 UI\StepCard.lua
 UI\PartyOffer.lua
 UI\BuffStrip.lua
+UI\KeepStrip.lua
 UI\QuestTrackers.lua
 Nav\QuestAdvice.lua
 Nav\QuestShare.lua
