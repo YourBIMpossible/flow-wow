@@ -56,7 +56,12 @@ end
 
 local function dumpArea(a)
     local out = {}
-    for i, p in ipairs(type(a) == "table" and (a.points or a) or {}) do
+    local list = {}
+    if type(a) == "table" then
+        list = a
+        if a.points then list = a.points end
+    end
+    for i, p in ipairs(list) do
         if type(p) == "table" then out[i] = tostring(p[1] or p.x) .. "," .. tostring(p[2] or p.y) end
     end
     return table.concat(out, ";")
@@ -117,14 +122,14 @@ tests["minimap pin area: the objective's area beats the route step's"] = functio
         { map = MAP, x = 0.53, y = 0.50 },
         { map = MAP, x = 0.53, y = 0.51 },
     }
-    local hop = { Area = function() return mine end }
+    local asked = 0
+    local hop = { Area = function() asked = asked + 1; return mine end }
     local api, _, _, k = kernel(areaStep, nil, { mobHopStep = hop })
     local r = api.update()
     t.eq(type(r.area), "table", "an area is reported")
     if type(r.area) ~= "table" then return end
-    local base = api.update().area
+    t.ok(asked >= 1, "drawn from the objective's points")
     local route = kernel(areaStep)
-    t.ok(base ~= nil, "drawn")
     t.ok(dumpArea(r.area) ~= dumpArea(route.update().area), "not the route step's area")
     t.eq(k.calls, 0, "the route step was not read")
 end
