@@ -768,4 +768,54 @@ tests["plate quests C-17 draw: with no h.icon the text mark is as before; no mar
     t.eq(fields(markOf(c2, "nameplate3"), "iconNow"), nil, "a creature of no objective gets no handle, no icon")
 end
 
+-- ---------------------------------------------------- C-20 profession mobs
+-- Flow b657e6e5 Modules/QuestMarks.lua:54-85 (ProfMobs), :435 (bags): the
+-- mobs that drop a material your profession plan is short of. Our own
+-- words; the items come from the plan, the mobs from Questie and your drops.
+
+local MEAT, HIDE = 3101, 3102
+local BOAR, WOLF = 2101, 2102
+
+local function profDb()
+    local items = { [MEAT] = { npcDrops = { BOAR } }, [HIDE] = { npcDrops = {} } }
+    return { GetItem = function(id) return items[id] end }
+end
+
+tests["plate quests prof (C-20): the short materials of a plan, with what the bags hold"] = function(t)
+    local steps = {
+        { kind = "find_material", item = MEAT, count = 6, recipe = "Roast" },
+        { kind = "craft", recipe = "Roast", item = 9999, count = 4 },
+        { kind = "buy_vendor", item = 4000, count = 0 },
+    }
+    local out = PQ.ProfShort("Cooking", steps, { [MEAT] = 2 })
+    t.eq(fields(out[MEAT], "prof", "have", "need"), { "Cooking", 2, 8 }, "short 6 with 2 held: 2 of 8")
+    t.eq(out[9999], nil, "what a craft makes is no material")
+    t.eq(out[4000], nil, "nothing short, nothing marked")
+    t.eq(PQ.ProfShort(nil, steps, {}), {}, "no profession, nothing")
+end
+
+tests["plate quests prof (C-20): each short item's mobs, from Questie and your own drops"] = function(t)
+    local short = { [MEAT] = { prof = "Cooking", have = 2, need = 8 },
+                    [HIDE] = { prof = "Leatherworking", have = 0, need = 3 } }
+    local book = { [WOLF] = { items = { [HIDE] = { count = 1, times = 1 } } } }
+    local idx = PQ.ProfIndex(short, profDb(), book)
+    t.eq(fields(idx[BOAR] and idx[BOAR][1], "kind", "what", "prof", "item", "label", "from"),
+        { "prof", "loot", "Cooking", MEAT, "2/8", "questie" })
+    t.eq(fields(idx[WOLF] and idx[WOLF][1], "prof", "item", "from"), { "Leatherworking", HIDE, "learned" })
+    t.eq(PQ.ProfIndex(short, nil, nil), {}, "no Questie and no drops, nothing")
+end
+
+tests["plate quests prof (C-20): the tooltip line names the profession, the item and the count"] = function(t)
+    local list = { { kind = "prof", what = "loot", prof = "Cooking", item = MEAT, have = 2, need = 8, label = "2/8" } }
+    local lines = PQ.TipLines(list, {}, function(key) if key == MEAT then return "Boar Meat" end end)
+    t.eq(lines, { "Cooking needs Boar Meat (2/8)" })
+    t.eq(PQ.TipLines(list, {}), { "Cooking needs item 3101 (2/8)" }, "a name not read yet: the id")
+end
+
+tests["plate quests prof (C-20): a bag change reads the marks again"] = function(t)
+    local has = false
+    for _, e in ipairs(PQ.EVENTS) do if e == "BAG_UPDATE_DELAYED" then has = true end end
+    t.ok(has, "BAG_UPDATE_DELAYED is listened to")
+end
+
 return tests
