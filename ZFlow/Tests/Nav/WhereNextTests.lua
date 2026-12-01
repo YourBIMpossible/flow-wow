@@ -592,4 +592,68 @@ tests["whereNext module: without Questie the answer is nil and a reason"] = func
     t.eq(count.reads, 0)
 end
 
+-- A2-14 (lead section 992 items 1 and 4), as Flow's WhereNext.lua (most XP
+-- first, :420-437; a scan at login and level-up, :448-449).
+-- Item 1: each zone's XP total, from real XP only (the game's reward, else
+-- Questie's QuestXP, as TripRoute.XpFrom). A zone has a total only when
+-- every quest counted there has a known XP; those come first, most XP
+-- first; a zone with any quest's XP not known comes after, by quests, as
+-- before, never ranked by a guess. Fails before: no XP was read or ranked.
+tests["where next A2-14: zones with a known XP total first, most XP first; the rest by quests"] = function(t)
+    local W = X()
+    local counts = { [10] = 3, [20] = 5, [30] = 9, [40] = 2 }
+    local xp = { [10] = 300, [20] = 900, [30] = 1200, [40] = 100 }
+    local unknown = { [30] = 1 }
+    local list = W.Rank(counts, nil, xp, unknown)
+    t.eq(list, {
+        { map = 20, count = 5, xp = 900 },
+        { map = 10, count = 3, xp = 300 },
+        { map = 40, count = 2, xp = 100 },
+        { map = 30, count = 9 },
+    }, "the zone with one XP not known: after, with no total")
+    local kept = W.OnCont(list, 0, function() return 0 end)
+    t.eq(kept[1].xp, 900, "the total is kept on the continent's list")
+end
+
+tests["where next A2-14: the scan adds each zone's XP, and counts what is not known"] = function(t)
+    local W = X()
+    local db, zones = questie(quests(), npcs())
+    local c = scanCtx()
+    c.xpOf = function(id) if id == 1 then return 1000 end if id == 2 then return 500 end return nil end
+    local pass = W.ScanStart(db, c)
+    if not pass then return t.ok(false, "a pass") end
+    W.ScanStep(pass, zones, nil)
+    t.eq(pass.counts[1429], 3)
+    t.eq(pass.xp[1429], 1500, "quests 1 and 2")
+    t.eq(pass.xpUnknown[1429], 1, "quest 14 there with no XP known")
+end
+
+-- Item 4: the list is read ahead (after login, and again when the level
+-- changes), out of combat with the same cost control, so the first "where"
+-- has it. Fails before: nothing was read until the word was used.
+tests["where next A2-14: read ahead, the first ask has the list"] = function(t)
+    local W = X()
+    local db, zones = questie(quests(), npcs())
+    local st = state(db, zones)
+    local client = clientOf(st)
+    local reader = W.Reader()
+    t.eq(type(reader.ahead), "function")
+    if type(reader.ahead) ~= "function" then return end
+    reader.ahead()
+    settle(reader, client)
+    local list, why = reader.zones(client)
+    t.eq(why, nil, "no 'still reading'")
+    t.ok(type(list) == "table" and #list > 0, "the zones are there")
+    -- A new level: read ahead again on the next ticks.
+    st.level = 21
+    settle(reader, client)
+    local again, why2, info = reader.zones(client)
+    t.eq(why2, nil)
+    t.eq(info and info.level, 21, "the list is for the new level")
+    t.ok(again ~= nil)
+    -- In a fight nothing is read.
+    st.level, st.combat = 22, true
+    t.eq(reader.work(client), false, "nothing read in a fight")
+end
+
 return tests
