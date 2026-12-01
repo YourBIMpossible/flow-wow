@@ -248,4 +248,64 @@ tests["class quests C-07: Text gives the open quest's number beside its words, o
     t.eq(kept, nil, "a kept title with no open quest: none")
 end
 
+-- A2-04 caller (lead section 1156): at the giver's open window, the class
+-- quest step says when its quest is not among those offered (Flow
+-- b657e6e5 Modules/Quests/QuestData.lua:417-441 Q.OfferedNow, :482-505
+-- checkOffers; our own words). Count 0: nothing said, as Flow.
+local GIVER_GUID = "Creature-0-0-0-0-801-0000000001"
+local function offerStart()
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    c.setClass("DRUID"); c.setLevel(10)
+    c.setSpellId("Bear Form", BEAR); c.setSpell(BEAR, { known = false })
+    c.setQuestLog({})
+    for _, id in ipairs({ 7001, 7002, 7003 }) do c.setQuestDone(id, false) end
+    local db, zones = questie()
+    c.setQuestieModule("QuestieDB", db); c.setQuestieModule("ZoneDB", zones)
+    c.setMapName(1438, "Test Glade")
+    local addon = ns.offline.addon(c)
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    c.advance(5, 20)
+    return c, addon
+end
+local function openAt(c, guid, event, window, row)
+    c.setServiceNpc(guid, "Test Giver")
+    c.setOfferedQuests(window, row)
+    c.fire(event)
+    c.advance(1, 5)
+end
+
+tests["class quests A2-04: the giver's list without the step's quest: the step says so"] = function(t)
+    local M = ns.ClassQuests
+    if type(M.NOT_OFFERED) ~= "string" then return t.ok(false, "no M.NOT_OFFERED") end
+    local c, addon = offerStart()
+    local base = M.OPEN_FROM_IN:format("Bear Form", "Test Bear Quest", "Test Giver", "Test Glade")
+    openAt(c, GIVER_GUID, "GOSSIP_SHOW", "gossip", { ids = { [7002] = true }, titles = { ["Warrior Thing"] = true } })
+    t.eq(prompt(addon), base .. M.NOT_OFFERED:format("Test Bear Quest"))
+    -- On offer at a later visit: the line goes.
+    openAt(c, GIVER_GUID, "QUEST_GREETING", "greeting", { titles = { ["Test Bear Quest"] = true } })
+    t.eq(prompt(addon), base, "on offer by title")
+end
+
+tests["class quests A2-04: on offer, none on offer, or another npc: nothing said"] = function(t)
+    local M = ns.ClassQuests
+    local base = M.OPEN_FROM_IN:format("Bear Form", "Test Bear Quest", "Test Giver", "Test Glade")
+    local c, addon = offerStart()
+    openAt(c, GIVER_GUID, "GOSSIP_SHOW", "gossip", { ids = { [7001] = true } })
+    t.eq(prompt(addon), base, "on offer by id")
+    openAt(c, GIVER_GUID, "GOSSIP_SHOW", "gossip", { ids = {}, titles = {}, count = 0, active = 1 })
+    t.eq(prompt(addon), base, "count 0: nothing")
+    openAt(c, "Creature-0-0-0-0-999-0000000001", "GOSSIP_SHOW", "gossip", { ids = { [7002] = true } })
+    t.eq(prompt(addon), base, "not the giver")
+    -- A quest window just after the giver's list is the one picked from it.
+    local c2, addon2 = offerStart()
+    openAt(c2, GIVER_GUID, "GOSSIP_SHOW", "gossip", { ids = { [7001] = true, [7002] = true } })
+    openAt(c2, GIVER_GUID, "QUEST_DETAIL", "detail", { ids = { [7002] = true } })
+    t.eq(prompt(addon2), base, "detail picked from the list")
+    -- A quest window with no list before it: that quest only.
+    local c3, addon3 = offerStart()
+    openAt(c3, GIVER_GUID, "QUEST_DETAIL", "detail", { ids = { [7002] = true } })
+    t.eq(prompt(addon3), base .. M.NOT_OFFERED:format("Test Bear Quest"), "detail straight away")
+end
+
 return tests
