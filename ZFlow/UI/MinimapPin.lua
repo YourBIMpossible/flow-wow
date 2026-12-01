@@ -285,12 +285,20 @@ end
 -- report gains prof = { x, y, edge } when that step's place is on this
 -- map. M4: a step pointed at beats the arrow's step (your waypoint still
 -- comes first): the pin goes there, source "hover", and the report gains
--- hoverStep = { x, y, edge }; left, the arrow's step is back.
+-- hoverStep = { x, y, edge }; the pin's words are the hovered step's
+-- kind and label when the place has them; left, the arrow's step is back.
 function Pin.Update(client, store, state, heading, followed, shade, step, extra)
     if type(extra) ~= "table" then extra = {} end
     local hover
     if placed(extra.hover) then hover = extra.hover end
-    if hover then heading, followed, step = hover, nil, nil end
+    if hover then
+        -- The pin's words follow the step pointed at (its kind and label,
+        -- when the row gave them); left, the arrow step's come back.
+        heading, followed, step = hover, nil, nil
+        if type(hover.kind) == "string" and type(hover.label) == "string" then
+            step = { kind = hover.kind, label = hover.label }
+        end
+    end
     local out = update(client, store, state, heading, followed, shade, step)
     if hover then
         if out.source == "step" then

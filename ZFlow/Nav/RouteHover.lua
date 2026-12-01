@@ -53,7 +53,12 @@ end
 
 local function copy(p)
     if not placed(p) then return nil end
-    return { cont = p.cont, map = p.map, x = p.x, y = p.y }
+    local out = { cont = p.cont, map = p.map, x = p.x, y = p.y }
+    -- The row's step words, when it gives them, for the minimap pin.
+    if type(p.kind) == "string" and type(p.label) == "string" then
+        out.kind, out.label = p.kind, p.label
+    end
+    return out
 end
 
 function H.Declare(k)
