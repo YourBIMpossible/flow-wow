@@ -24,7 +24,7 @@ local _, ns = ...
 --               weights for, sorted), chosen = role or nil,
 --               choices = { { index, link, roles = { [role] = verdict },
 --                             sell = copper or nil }, ... },
---               bestSell = index or nil }
+--               bestSell = index or nil, best = index or nil }
 --     verdict: "upgrade", "same", "worse", "cannot" (you cannot use it) or
 --     "notGear"; a role left out is not known yet (the item or its verdict
 --     not read, or no finite delta): never a guess. As the tooltip says
@@ -33,6 +33,10 @@ local _, ns = ...
 --     most; nil when any price is not read, two tie, or none sells.
 --     nil and why (GearRewardMark.WHY) when the choices are not read or
 --     fewer than two. Reads only, as Pick.
+--     best (C-37, lead section 1128; Flow QuestRewards.lua b657e6e5
+--     :110-149): the choice Pick gives for the same role, or nil when Pick
+--     gives none (or raises), so the best for you and the best to sell come
+--     from one table.
 --   api.board() -> the board now while a reward window is open, else nil
 --
 -- Parity row C-03 (lead section 704), as Flow's Modules/Quests/
@@ -236,6 +240,8 @@ function RM.Board(client, packs, role)
         board.choices[#board.choices + 1] = entry
     end
     if allPrices and not tie then board.bestSell = best end
+    local okPick, pick = pcall(RM.Pick, client, packs, role)
+    if okPick and pick ~= nil then board.best = pick end
     return board
 end
 
