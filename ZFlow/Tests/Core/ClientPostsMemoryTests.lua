@@ -138,6 +138,23 @@ return {
             GetAddOnMemoryUsage = function() return SECRET end }).addonMemory(), nil)
     end,
 
+    ["c.luaMemory: Lua's own count in KB; nil when missing, raised or odd"] = function(t)
+        if type(ns.make.client({}).luaMemory) ~= "function" then return t.ok(false, "no c.luaMemory") end
+        local asked
+        t.eq(ns.make.client({ collectgarbage = function(what)
+            asked = what
+            return 4096.25
+        end }).luaMemory(), 4096.25)
+        t.eq(asked, "count")
+        t.eq(ns.make.client({}).luaMemory(), nil)
+        t.eq(ns.make.client({ collectgarbage = function() error("no") end }).luaMemory(), nil)
+        t.eq(ns.make.client({ collectgarbage = function() return "x" end }).luaMemory(), nil)
+        local c = ns.make.fakeClient()
+        t.eq(c.luaMemory(), nil)
+        c.setLuaMemory(100)
+        t.eq(c.luaMemory(), 100)
+    end,
+
     ["fake client: a played post tells the watchers; memory is unknown until set"] = function(t)
         local c = ns.make.fakeClient()
         if type(c.watchAuctionPosts) ~= "function" then return t.ok(false, "no fake c.watchAuctionPosts") end

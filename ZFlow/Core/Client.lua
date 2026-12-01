@@ -16157,6 +16157,14 @@ function ns.make.client(env)
     -- is for a report the player asks for, never a loop. nil when the
     -- client has no read, it raised, or the answer is hidden or odd.
     -- First guess, not seen in game on 16001.
+    -- F-07: Lua's own running memory total in KB (collectgarbage("count"):
+    -- a read of the allocator's count, no collection step). nil when the
+    -- read is missing, raised or odd.
+    function c.luaMemory()
+        local ok, kb = call(env.collectgarbage, "count")
+        if not ok or type(kb) ~= "number" or kb ~= kb or kb < 0 then return nil end
+        return kb
+    end
     function c.addonMemory()
         local group = env.C_AddOns
         if type(group) ~= "table" then group = {} end

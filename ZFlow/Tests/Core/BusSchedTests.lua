@@ -209,9 +209,12 @@ return {
         c.advance(2, 4)
         k.bus:emit("thing")
         local r = k.sched:report()
-        t.eq(r.slow, { calls = 3, ms = 20, errors = 0 }, "two ticks and one event handler")
-        t.eq(r.quick, { calls = 4, ms = 4, errors = 0 })
-        t.eq(r.bad, { calls = 2, ms = 4, errors = 2 })
+        -- F-07 added max, kb and since to a row; this test is about calls,
+        -- time and errors.
+        local function core(row) return { calls = row.calls, ms = row.ms, errors = row.errors } end
+        t.eq(core(r.slow), { calls = 3, ms = 20, errors = 0 }, "two ticks and one event handler")
+        t.eq(core(r.quick), { calls = 4, ms = 4, errors = 0 })
+        t.eq(core(r.bad), { calls = 2, ms = 4, errors = 2 })
         r.slow.calls = 99
         t.eq(k.sched:report().slow.calls, 3, "the report is a copy")
     end,

@@ -1782,6 +1782,9 @@ function ns.make.fakeClient(opts)
         kind = kind or "item"
         for _, fn in ipairs({ unpack(s.auctionPostFns or {}) }) do pcall(fn, id, deposit, count, kind) end
     end
+    -- F-07: luaMemory(), unknown (nil) until setLuaMemory(kb).
+    function c.setLuaMemory(kb) s.luaMemory = kb end
+    function c.luaMemory() return s.luaMemory end
     function c.setAddonMemory(kb) s.addonMemory = kb end
     function c.addonMemory() return s.addonMemory end
     -- A1-20: flying(), unknown (nil) until set.

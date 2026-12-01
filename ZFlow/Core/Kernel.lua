@@ -9,8 +9,12 @@ function ns.Kernel(k, client, id)
     k.client = client
     k.id = id or ns.id
     k.problems = ns.make.problems()
-    -- F-07: the meter's memory count, Lua's own (KB), the one read of it.
-    k.meter = ns.make.meter(k, function() return collectgarbage("count") end)
+    -- F-07: the meter's memory count, Lua's own (KB), read through the
+    -- client (client.luaMemory); nil when the client has no such read.
+    k.meter = ns.make.meter(k, function()
+        if type(client) == "table" and type(client.luaMemory) == "function" then return client.luaMemory() end
+        return nil
+    end)
     k.store = ns.make.store(k)
     k.settings = ns.make.settings(k)
     k.bus = ns.make.bus(k)
