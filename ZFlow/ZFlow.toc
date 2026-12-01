@@ -207,6 +207,7 @@ UI\DealsPanel.lua
 UI\BankerWindow.lua
 UI\KitHost.lua
 Items\Keep.lua
+Gear\KeepDock.lua
 Items\Buyback.lua
 Items\RecipeBook.lua
 Items\RecipeColours.lua
