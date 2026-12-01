@@ -204,6 +204,34 @@ tests["fake kitWindow: setKitFails makes the next windows fail, then it works ag
         "a client that cannot make frames")
 end
 
+tests["fake kitWindow: the pointer over a list row and off it tells its onHover"] = function(t)
+    local c = ns.make.fakeClient()
+    local got = {}
+    local function heard(name) return function(on) got[#got + 1] = name .. "=" .. tostring(on) end end
+    local tree, why = K.Window({ id = "FakeHover", title = "Rows", children = {
+        { kind = "line", key = "a", text = "Stop 1", onHover = heard("a") },
+        { kind = "line", key = "plain", text = "No hover" },
+        { kind = "line", key = "off", text = "Off", enabled = false, onHover = heard("off") },
+        { kind = "button", key = "b", text = "Go", onClick = function() end },
+    } })
+    t.ok(type(tree) == "table", "a tree: " .. tostring(why))
+    if type(tree) ~= "table" then return end
+    t.ok(c.kitWindow("FakeHover", tree, {}) ~= nil, "a handle")
+    if type(c.kitHover) ~= "function" then return t.ok(false, "no c.kitHover") end
+    t.eq(c.kitHover("FakeHover", "a", true), true)
+    t.eq(c.kitHover("FakeHover", "a", false), true)
+    t.eq(c.kitHover("FakeHover", "off", true), true, "a row that is off is still pointed at")
+    t.eq(got, { "a=true", "a=false", "off=true" })
+    t.eq(c.kitHover("FakeHover", "plain", true), false, "no onHover: nothing told")
+    t.eq(c.kitHover("FakeHover", "b", true), false, "not a list row")
+    t.eq(c.kitHover("FakeHover", "none", true), false)
+    t.eq(c.kitHover("Nope", "a", true), false)
+    local bad, badWhy = K.Window({ id = "FakeHoverBad", title = "Rows", children = {
+        { kind = "line", key = "a", text = "Stop 1", onHover = 7 } } })
+    t.eq(bad, nil, "onHover must be a function")
+    t.ok(tostring(badWhy):find("onHover", 1, true) ~= nil, tostring(badWhy))
+end
+
 tests["fake kitWindow: a click on a list row and on a folding section tells the caller"] = function(t)
     local c = ns.make.fakeClient()
     t.eq(type(c.kitWindow), "function", "the fake answers kitWindow")

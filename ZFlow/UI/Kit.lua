@@ -40,7 +40,9 @@
 --              big (true): the pane's page heading (lead section 340)
 --   line       text, icon, sub (a second line), right (a short text at the
 --              right), tone, tooltip, enabled, onClick(), wrap (true: a
---              long text runs on to more rows instead of being cut)
+--              long text runs on to more rows instead of being cut),
+--              onHover(on) (B-20): told true when the pointer comes over
+--              the row and false when it leaves, on or off alike
 --   row        label, description, tooltip, enabled, reason, control (one
 --              of: checkbox, bind, button, choice, number, text)
 --   button     text, onClick(), enabled, tooltip
@@ -325,6 +327,10 @@ function PARTS.line(p, out)
     if p.onClick ~= nil then
         if type(p.onClick) ~= "function" then return nil, "a line: onClick must be a function" end
         out.onClick = p.onClick
+    end
+    if p.onHover ~= nil then
+        if type(p.onHover) ~= "function" then return nil, "a line: onHover must be a function" end
+        out.onHover = p.onHover
     end
     return true
 end

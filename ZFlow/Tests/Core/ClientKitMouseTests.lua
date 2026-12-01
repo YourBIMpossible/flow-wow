@@ -217,6 +217,47 @@ tests["kitWindow: a click on a checkbox after a redraw still reaches its part"] 
     t.eq(got, { true }, "the part was told")
 end
 
+-- B-20: a list row tells its part when the pointer comes over it and
+-- when it leaves; a row drawn again tells only its new part.
+tests["kitWindow: a list row tells its onHover the pointer in and out, and after a redraw its new part"] = function(t)
+    local env = gameEnv()
+    local c = ns.make.client(env)
+    local got = {}
+    local function tree(tag, boom)
+        return K.Window({ id = "KitHover", title = "Rows", width = 400, height = 300, children = {
+            { kind = "line", key = "a", text = "Stop 1", onHover = function(on)
+                got[#got + 1] = tag .. "=" .. tostring(on)
+                if boom then error("boom") end
+            end },
+            { kind = "line", key = "plain", text = "No hover" },
+        } })
+    end
+    local failed = 0
+    local h = c.kitWindow("KitHover", tree("one"), { name = "KitHoverFrame", failed = function() failed = failed + 1 end })
+    if type(h) ~= "table" then t.ok(false, "a handle") return end
+    frame(env)
+    local words = saying(env, "FontString", "Stop 1")
+    t.ok(words ~= nil, "the row is drawn")
+    if words == nil then return end
+    local row = words.parent
+    t.ok(type(row.scripts.OnEnter) == "function" and type(row.scripts.OnLeave) == "function", "the row hears the pointer")
+    if type(row.scripts.OnEnter) ~= "function" then return end
+    t.eq(row.mouse, true, "and takes the mouse")
+    row.scripts.OnEnter(row)
+    row.scripts.OnLeave(row)
+    t.eq(got, { "one=true", "one=false" })
+    local plain = saying(env, "FontString", "No hover").parent
+    t.ok(pcall(plain.scripts.OnEnter, plain), "a row with no onHover raises nothing")
+    t.eq(#got, 2)
+    t.eq(h.update(tree("two", true)), true, "drawn again")
+    frame(env)
+    row = saying(env, "FontString", "Stop 1").parent
+    t.ok(pcall(row.scripts.OnEnter, row), "a part that raises does not raise into the game")
+    t.eq(got[3], "two=true", "only the new part is told")
+    t.eq(#got, 3)
+    t.eq(failed, 1, "its error goes to failed")
+end
+
 tests["kitFocus: one line names the frame under the mouse and whether it is the kit's"] = function(t)
     local env = gameEnv()
     local c = ns.make.client(env)

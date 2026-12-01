@@ -12104,8 +12104,12 @@ function ns.make.client(env)
                 if okO and owned == true then method(tip, "Hide") end
             end
             -- A highlight under the mouse, a tooltip text, and (item) the
-            -- game's own item tooltip at the right of the window.
-            local function hover(frame, text, item)
+            -- game's own item tooltip at the right of the window. onHover
+            -- (B-20): the part's own function, told true in and false out.
+            -- A row hidden under the pointer by a redraw may get no
+            -- OnLeave from the game: the caller clears what it showed when
+            -- it redraws.
+            local function hover(frame, text, item, onHover)
                 method(frame, "EnableMouse", true)
                 local hi = texture(frame, "BACKGROUND", "hover")
                 if hi ~= nil then
@@ -12136,10 +12140,12 @@ function ns.make.client(env)
                     elseif type(text) == "string" and text ~= "" then
                         tipShow(frame, text)
                     end
+                    tell(onHover, true)
                 end)
                 hook(frame, "OnLeave", function()
                     if hi ~= nil then method(hi, "Hide") end
                     if item ~= nil then tipHide(f) else tipHide(frame) end
+                    tell(onHover, false)
                 end)
             end
 
@@ -12876,7 +12882,7 @@ function ns.make.client(env)
                         method(sub, "SetText", "")
                     end
                 end
-                hover(h, part.tooltip)
+                hover(h, part.tooltip, nil, part.onHover)
                 if not off and type(part.onClick) == "function" then
                     hook(h, "OnMouseUp", function() tell(part.onClick) end)
                 end
