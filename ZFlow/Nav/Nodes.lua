@@ -32,6 +32,9 @@ local _, ns = ...
 --
 --   X.Cap(list)             keeps the X.PER_MAP most recent, oldest first out
 --   X.Declare(k, diag) -> api
+-- Module "nodes" provides Nearest(max), Go() and Kept(map): a copy of the
+-- spots kept on that map, { { x, y, id, name, prof, n, at } }, empty when
+-- none (E-63: the minimap clouds, UI/NearbyClouds.lua).
 -- Not tested in game: LOOT_OPENED, the loot read, the professions read, the
 -- cast names and the item class numbers are first guesses.
 ns.Nav = ns.Nav or {}
@@ -224,6 +227,19 @@ function X.Declare(k, diag)
         return e
     end
 
+    -- A copy of the spots kept on `map`; a caller cannot change what is saved.
+    function api.kept(map)
+        local out = {}
+        local all = saved()
+        if map == nil or type(all) ~= "table" or type(all[map]) ~= "table" then return out end
+        for _, sp in ipairs(all[map]) do
+            if type(sp) == "table" then
+                out[#out + 1] = { x = sp.x, y = sp.y, id = sp.id, name = sp.name, prof = sp.prof, n = sp.n, at = sp.at }
+            end
+        end
+        return out
+    end
+
     -- The nearest kept nodes of the player's own gathering professions on
     -- the player's map: { { node, d } }, nearest first; nil when where the
     -- player is is not known.
@@ -299,6 +315,7 @@ function X.Declare(k, diag)
         provides = {
             Nearest = function(max) return api.nearest(max) end,
             Go = function() return api.go() end,
+            Kept = function(map) return api.kept(map) end,
         },
         start = function(c)
             ctx = c

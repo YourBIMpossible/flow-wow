@@ -8,8 +8,14 @@ local _, ns = ...
 -- are area hints, not markers, so they never take the navigation
 -- purple, and a group the minimap can only put at its rim gets no
 -- cloud — a wash at the rim would point where nothing is. Spots
--- are places nodes grow (the player's own GatherMate2 records),
--- never a claim that a node is there now.
+-- are places nodes grow (the player's own GatherMate2 records, and
+-- the spots the player gathered, Nav/Nodes.lua Kept, merged by
+-- NN.Merge so one place is one spot), never a claim that a node is
+-- there now. Without GatherMate2 the kept spots alone are drawn. A
+-- spot resting after you looted it (Nav/NodeRest.lua Resting) is
+-- left out until it grows back. The row NC.SETTING ("Gathering
+-- spots on the minimap", Finding your way) turns them off; on by
+-- default, as Flow's (Modules/Crafting/Nearby.lua b657e6e5:72).
 --
 -- LOOK ONLY: nothing is clicked, targeted, moved, saved or printed.
 --
@@ -24,6 +30,7 @@ local NC = {}
 ns.NearbyClouds = NC
 
 NC.NAME = "nearbyClouds"
+NC.SETTING = "nav.gatherClouds"
 NC.EVERY = 1        -- seconds between looks, as the tracker's
 NC.BASE = 14        -- a one-spot cloud's diameter, px
 NC.STEP = 4         -- px per extra spot in the group
@@ -121,31 +128,70 @@ function NC.Update(client, groups, state)
     return { shown = shown }
 end
 
+-- A module the kernel may or may not have; nil when it has none or the
+-- look-up raises.
+local function used(k, name)
+    if type(k.use) ~= "function" then return nil end
+    local ok, mod = pcall(k.use, name)
+    if ok and type(mod) == "table" then return mod end
+    return nil
+end
+
+-- GatherMate2's nodes on your map, or nil without the add-on.
+local function gatherMate(k)
+    local src = used(k, "gatherMateSource")
+    if not src or type(src.Nodes) ~= "function" then return nil end
+    local ok, nodes = pcall(src.Nodes)
+    if ok and type(nodes) == "table" then return nodes end
+    return nil
+end
+
+-- The spots you gathered on `map`, or nil.
+local function kept(k, map)
+    local nodes = used(k, "nodes")
+    if not nodes or type(nodes.Kept) ~= "function" then return nil end
+    local ok, list = pcall(nodes.Kept, map)
+    if ok and type(list) == "table" then return list end
+    return nil
+end
+
+-- The spots that are not resting; a rest read that raises keeps the spot.
+local function awake(k, map, spots)
+    local rest = used(k, "nodeRest")
+    if not rest or type(rest.Resting) ~= "function" then return spots end
+    local out = {}
+    for _, nd in ipairs(spots) do
+        local ok, resting = pcall(rest.Resting, { map = map, x = nd.x, y = nd.y })
+        if not (ok and resting == true) then out[#out + 1] = nd end
+    end
+    return out
+end
+
 function NC.Declare(k)
     local api = {}
     local state = {}
+    k:Setting({ key = NC.SETTING, scope = "account", type = "bool", default = true,
+        label = "Gathering spots on the minimap", group = "travel.route",
+        help = "Shows a soft patch on the minimap where herbs or ore grow near you, from the spots you gathered and GatherMate2 when you have it.",
+        synonyms = { "gather", "herbs", "ore", "minimap", "clouds", "nodes" } })
     k:Module({
         name = NC.NAME,
-        needs = { "client", "sched" },
+        needs = { "client", "sched", "settings" },
         start = function(ctx)
             local client = ctx.client
             if type(client.minimap) ~= "function" or type(client.minimapPin) ~= "function" then return end
             ctx.sched:every(NC.NAME, NC.EVERY, function()
                 local NN = ns.Nav and ns.Nav.NearbyNodes
-                local src = k.use and k.use("gatherMateSource")
-                if not (NN and src and type(src.Nodes) == "function") then
-                    NC.Update(nil, nil, state)
-                    return
-                end
-                local ok, nodes = pcall(src.Nodes)
+                local okOn, on = pcall(ctx.settings.get, ctx.settings, NC.SETTING)
                 local pos = ask(client, "position")
-                if not ok or type(nodes) ~= "table" or type(pos) ~= "table" then
+                if not NN or not okOn or on == false or type(pos) ~= "table" then
                     NC.Update(nil, nil, state)
                     return
                 end
                 local size = ask(client, "mapSize", pos.map)
+                local spots = awake(k, pos.map, NN.Merge(gatherMate(k), kept(k, pos.map), size))
                 local profs = ask(client, "professions")
-                local groups = NN.Groups(nodes, { x = pos.x, y = pos.y }, NN.CLOUD, NN.RADIUS, size, profs)
+                local groups = NN.Groups(spots, { x = pos.x, y = pos.y }, NN.CLOUD, NN.RADIUS, size, profs)
                 NC.Update(client, groups, state)
             end)
         end,
