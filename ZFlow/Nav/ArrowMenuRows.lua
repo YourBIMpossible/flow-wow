@@ -18,14 +18,16 @@ local _, ns = ...
 --             noCombat): Setup is greyed in a fight) | "waypoint" (only
 --             with a waypoint set)
 --     action  { slash = text } runs that slash text (word, then the rest);
---             { toggle = key } flips that bool setting
+--             { toggle = key } flips that bool setting;
+--             { include = kind } flips that route kind (settings.nav.kinds)
 --   R.Text(key) -> its words, read when asked: a window row is worded by
 --             that panel's own title
 --   R.Rows(state) -> rows    UI/ArrowMenu.lua's row shape: { key, text,
 --             disabled?, checked? }. state: { inCombat, waypoint, settings
 --             = { [key] = value } }; a fight not known is a fight, a
 --             waypoint not known is none (greyed), a toggle not read is
---             neither ticked nor not.
+--             neither ticked nor not. state.kinds: the saved route kinds
+--             (nil: the defaults) tick the include rows.
 --   R.Action(key) -> a copy of its action, or nil
 local R = {}
 ns.ArrowMenuRows = R
@@ -44,6 +46,11 @@ local function actions()
         ["route.zoneFirst"] = { toggle = "nav.zoneFirst" },                       -- Settings/Rows.lua:37
         ["style.distance"] = { toggle = "arrow.byDistance" },                     -- UI/Arrow.lua:138
         ["waypoint.clear"] = { slash = "way clear" },                             -- UI/Arrow.lua:1580-1632
+        -- A1-26 (Twin 6): flips that route kind (Nav/RouteKinds.lua) in
+        -- settings.nav.kinds; the route word "route include <kind> on|off".
+        ["route.include.training"] = { include = "training" },
+        ["route.include.professions"] = { include = "professions" },
+        ["route.include.town"] = { include = "town" },
     }
 end
 
@@ -60,6 +67,9 @@ local function texts()
         ["style.distance"] = "Arrow colour by distance",
         -- Flow's "Clear your waypoint" (Menu.lua RouteItems).
         ["waypoint.clear"] = "Clear your waypoint",
+        ["route.include.training"] = "Trainers",
+        ["route.include.professions"] = "Professions",
+        ["route.include.town"] = "Town stops",
     }
 end
 
@@ -68,6 +78,9 @@ R.ENTRIES = {
     { key = "windows.setup", section = "windows", when = "outOfFight" },
     { key = "windows.banker", section = "windows", when = "always" },
     { key = "route.zoneFirst", section = "route", when = "always" },
+    { key = "route.include.training", section = "route", when = "always" },
+    { key = "route.include.professions", section = "route", when = "always" },
+    { key = "route.include.town", section = "route", when = "always" },
     { key = "style.distance", section = "style", when = "always" },
     { key = "waypoint.clear", section = "waypoint", when = "waypoint" },
 }
@@ -100,6 +113,10 @@ function R.Rows(state)
         if type(a) == "table" and a.toggle then
             local v = settings[a.toggle]
             if type(v) == "boolean" then row.checked = v end
+        end
+        local RK = ns.Nav and ns.Nav.RouteKinds
+        if type(a) == "table" and a.include and type(RK) == "table" then
+            row.checked = RK.Includes(state.kinds, a.include)
         end
         out[#out + 1] = row
     end

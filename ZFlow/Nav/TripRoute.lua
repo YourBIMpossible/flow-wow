@@ -67,7 +67,7 @@ T.NAME = "tripRoute"
 T.WORD = "route"
 T.HELP = "plan your quests on this map in order and walk them with the arrow; route skip, route new, route off;"
     .. " route mode quests|optimal|complete; route sort xp|distance; route steps <number>|all;"
-    .. " route include quests|newquests on|off, all or none"
+    .. " route include quests|newquests|training|professions|town on|off, all or none"
 T.SETTING = "quest.route"
 T.ARRIVE_YARDS = 10      -- a run stop is reached this close
 T.ARRIVE_SHARE = 0.01    -- the same when the map's size is not known
@@ -652,9 +652,11 @@ end
 T.KINDS_PATH = "settings.nav.kinds"      -- account
 T.KINDS_SAID = "Route takes: %s."
 T.KINDS_HOW = "Change it with the route word: include quests on|off, include newquests on|off,"
-    .. " include lowquests on|off, include all or include none."
-T.KINDS_BAD = "No kind called %s: quests, newquests or lowquests."
-T.KIND_WORDS = { quests = "quests", newquests = "newQuests", lowquests = "lowQuests" }
+    .. " include lowquests on|off, include training on|off, include professions on|off,"
+    .. " include town on|off, include all or include none."
+T.KINDS_BAD = "No kind called %s: quests, newquests, lowquests, training, professions or town."
+T.KIND_WORDS = { quests = "quests", newquests = "newQuests", lowquests = "lowQuests",
+                 training = "training", professions = "professions", town = "town" }
 -- A2-05: low-level quests are one switch, the setting nav.lowQuests
 -- (Nav/LowQuests.lua): the include word writes it, and the route reads
 -- pick-ups that far below only while it is on (RoutePickups), so T.Plan
