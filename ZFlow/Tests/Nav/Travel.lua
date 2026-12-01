@@ -92,7 +92,7 @@ tests["travel via: the hearthstone only when its saving is a known number above 
     local step = boars(DUROTAR)
     local out, how = N.TravelVia(step, { hearth = { label = "Hearth to Razor Hill", text = true, saves = 400 } }, false)
     t.eq(how, "hearth")
-    t.eq(out, { label = "Hearth to Razor Hill", still = true, detail = "Then: Kill boars", via = "hearth" })
+    t.eq(out, { label = "Hearth to Razor Hill", still = true, detail = "Then: Kill boars", via = "hearth", picture = { item = 6948 } })
     local none = N.TravelVia(step, { hearth = { label = "Hearth to Razor Hill", text = true } }, false)
     t.ok(none == step, "saving not known: not claimed")
     local zero = N.TravelVia(step, { hearth = { label = "Hearth to Razor Hill", text = true, saves = 0 } }, false)
@@ -222,7 +222,7 @@ tests["travel module: a druid who knows the spell is told to cast it"] = functio
     local k, _, api = start()
     local out, how = api.via(boars())
     t.eq(how, "spell")
-    t.eq(out, { label = "Cast " .. SPELL, still = true, detail = "Then: Kill boars", via = "spell" })
+    t.eq(out, { label = "Cast " .. SPELL, still = true, detail = "Then: Kill boars", via = "spell", picture = { spell = 18960 } })
     t.eq((k.use(T.NAME).Via(boars())).via, "spell", "the same through the kernel")
 end
 

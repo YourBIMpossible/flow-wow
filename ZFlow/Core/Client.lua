@@ -4202,6 +4202,63 @@ function ns.make.client(env)
             -- saved on one of its corners.
             method(holder, "SetScale", n)
         end
+        -- FLOW-PARITY B-28 (Flow b657e6e5 Modules/Nav/TravelIcon.lua
+        -- :20-58): a picture in the arrow's place, for a step that is a
+        -- cast or the hearthstone. h.picture(texture): a file number or a
+        -- path; nil (or anything else) takes it down. It is on the holder,
+        -- so it grows with the arrow's scale, and it is a texture: it
+        -- takes no mouse and nothing is cast from it. Round where the
+        -- client has mask textures, square where it has none. The ring is
+        -- the same disc a little larger, in the route's gold, under it.
+        -- Size (spec.picture, else 38), 0.85 strength and the gold are
+        -- Flow's. The caller leaves the arrow's own art undrawn. First
+        -- guess, not seen in game on 16001.
+        local pic = { size = 38 }
+        if type(spec.picture) == "number" and spec.picture > 0 then pic.size = spec.picture end
+        function h.picture(texture)
+            local good = (type(texture) == "number" and texture > 0)
+                or (type(texture) == "string" and texture ~= "")
+            if not good then texture = nil end
+            if texture == pic.is then return end
+            pic.is = texture
+            if texture == nil then
+                if pic.ring then fast(pic.ring, "Hide") end
+                if pic.art then fast(pic.art, "Hide") end
+                return
+            end
+            if pic.art == nil then
+                local okR, ring = method(holder, "CreateTexture", nil, "OVERLAY", nil, 1)
+                if okR and ring ~= nil then
+                    pic.ring = ring
+                    method(ring, "SetTexture", MASK)
+                    method(ring, "SetVertexColor", 1, 0.82, 0.1, 0.9)
+                    sized(ring, pic.size + 3, pic.size + 3)
+                    method(ring, "SetPoint", "CENTER", holder, "CENTER", 0, 0)
+                end
+                local okA, art = method(holder, "CreateTexture", nil, "OVERLAY", nil, 2)
+                if not okA or art == nil then
+                    pic.is = nil
+                    if pic.ring then fast(pic.ring, "Hide") end
+                    return
+                end
+                pic.art = art
+                sized(art, pic.size, pic.size)
+                method(art, "SetPoint", "CENTER", holder, "CENTER", 0, 0)
+                method(art, "SetTexCoord", 0.07, 0.93, 0.07, 0.93)
+                method(art, "SetAlpha", 0.85)
+                if lookup(holder, "CreateMaskTexture") ~= false then
+                    local okM, mask = method(holder, "CreateMaskTexture")
+                    if okM and mask ~= nil then
+                        method(mask, "SetTexture", MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                        method(mask, "SetAllPoints", art)
+                        method(art, "AddMaskTexture", mask)
+                    end
+                end
+            end
+            method(pic.art, "SetTexture", texture)
+            if pic.ring then fast(pic.ring, "Show") end
+            fast(pic.art, "Show")
+        end
         -- True while the player is dragging this arrow: it is not re-placed.
         function h.dragging()
             return dragging

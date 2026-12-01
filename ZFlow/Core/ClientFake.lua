@@ -897,6 +897,8 @@ function ns.make.fakeClient(opts)
         end
         function h.look(look) h.lookIs = look == "needle" and "needle" or "pointer" end
         function h.draw(d) h.drawn, h.draws = d, h.draws + 1 end
+        -- B-28: pictureIs is the picture last given (nil: none).
+        function h.picture(texture) h.pictureIs = texture end
         function h.shapes(shapes) h.shaped = shapes end
         function h.canShapes() return not s.noLines end
         function h.scale(n) h.scaled = n end
