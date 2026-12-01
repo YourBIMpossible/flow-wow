@@ -18,8 +18,14 @@ local _, ns = ...
 -- default, as Flow's (Modules/Crafting/Nearby.lua b657e6e5:72).
 --
 -- E-63 skill gate: a group above your learned skill is not drawn; a
--- group that still raises skill gives its spec up = true (MUSE NEED: how
--- the "+skill" mark looks on the cloud).
+-- group that still raises skill gives its spec up = true. The mark's
+-- look (agreed 2026-12-01): the same soft disc in the same kind
+-- colour, drawn dimmer — alpha NC.DIM of the usable cloud's — so the
+-- marked cloud reads as "not yet" beside a full-strength one, and it
+-- stays on the map. The group's own mark is the fact: NN.Groups sets
+-- a group's up only from its spots, and the slot remake below keys
+-- on it, so a group that gains or loses the mark is redrawn at the
+-- matching strength. No new colour, no glyph, no art.
 --
 -- LOOK ONLY: nothing is clicked, targeted, moved, saved or printed.
 --
@@ -40,6 +46,7 @@ NC.BASE = 14        -- a one-spot cloud's diameter, px
 NC.STEP = 4         -- px per extra spot in the group
 NC.CAP = 34         -- the widest a cloud gets, px
 NC.ALPHA = 0.22     -- the wash's fill alpha
+NC.DIM = 0.45       -- a marked ("+skill") cloud's share of NC.ALPHA
 NC.TAN = { 0.76, 0.64, 0.45 }    -- Mining (a first guess, in Flow's tint family)
 NC.GREEN = { 0.45, 0.72, 0.38 }  -- Herbalism (a first guess)
 
@@ -63,7 +70,10 @@ function NC.Spec(group)
     local size = NC.BASE + NC.STEP * (group.count - 1)
     if size > NC.CAP then size = NC.CAP end
     local spec = { size = size, r = colour[1], g = colour[2], b = colour[3], alpha = NC.ALPHA, soft = true }
-    if group.up == true then spec.up = true end
+    if group.up == true then
+        spec.up = true
+        spec.alpha = NC.ALPHA * NC.DIM
+    end
     return spec
 end
 

@@ -41,6 +41,8 @@
 --     item  the current stop's quest item, or nil:
 --           { id, name, count, quality, icon }; any may be absent, but not
 --           both id and name
+--   RT.GatherParts(counts) -> the gather row's parts: the plain line,
+--     plus the "+skill"-marked kinds' entries as a faded line (E-63)
 --   RT.CustomBar(focus) -> the custom route bar (A1-46), or nil
 --     focus  the custom route's facts, or nil when none is on:
 --           { titles = { name ... }, waiting = bool }
@@ -208,17 +210,63 @@ end
 -- a destination, and this line is information). Its hover lists
 -- every kind and count, past the line's cap of three, and says the
 -- spots are recorded ones. Nil when nothing is near.
-function RT.GatherLine(counts)
-    local NN = ns.Nav and ns.Nav.NearbyNodes
-    if not NN or type(NN.Line) ~= "function" then return nil end
-    local text = NN.Line(counts)
-    if text == nil then return nil end
+local function gatherTip(counts)
     local tip = {}
     for _, e in ipairs(counts) do
         tip[#tip + 1] = tostring(e.name) .. " x" .. tostring(e.count)
     end
     tip[#tip + 1] = RT.GATHER_NOTE
-    return { kind = "line", key = "gather", text = text, tooltip = table.concat(tip, "\n") }
+    return table.concat(tip, "\n")
+end
+
+function RT.GatherLine(counts)
+    local NN = ns.Nav and ns.Nav.NearbyNodes
+    if not NN or type(NN.Line) ~= "function" then return nil end
+    local text = NN.Line(counts)
+    if text == nil then return nil end
+    return { kind = "line", key = "gather", text = text, tooltip = gatherTip(counts) }
+end
+
+-- The gather row's parts (E-63 dimming, agreed 2026-12-01): the
+-- "+skill" words stay exactly as NN.Line ships them, and the marked
+-- kind's count entry (e.up, the same fact the mark reads) renders
+-- in the kit's faded text. A line part is one colour whole, so the
+-- marked entries stand as their own fadedLine part under the plain
+-- line, their entry words kept ("Kingsblood x2 +skill"); the plain
+-- line then names only the unmarked kinds, in NN.Line's own words.
+-- Every kind marked: the gather row itself is the faded part, its
+-- text NN.Line's unchanged. Nothing marked: the one plain line,
+-- byte-for-byte as before this slice.
+function RT.GatherParts(counts)
+    local line = RT.GatherLine(counts)
+    if line == nil then return {} end
+    if type(counts) ~= "table" then return { line } end
+    local NN = ns.Nav and ns.Nav.NearbyNodes
+    local plain, marked = {}, {}
+    for _, e in ipairs(counts) do
+        if type(e) == "table" and e.up == true then
+            marked[#marked + 1] = e
+        else
+            plain[#plain + 1] = e
+        end
+    end
+    if #marked == 0 then return { line } end
+    if #plain == 0 then
+        line.kind = "fadedLine"
+        return { line }
+    end
+    local parts = { { kind = "line", key = "gather", text = NN.Line(plain), tooltip = line.tooltip } }
+    local up = NN.UP
+    if type(up) ~= "string" then up = "" end
+    local entries = {}
+    for i = 1, math.min(#marked, 3) do
+        local e = marked[i]
+        entries[#entries + 1] = tostring(e.name) .. " x" .. tostring(e.count) .. up
+    end
+    local text = table.concat(entries, ", ")
+    if #marked > 3 and type(NN.MORE) == "string" then text = text .. NN.MORE:format(#marked - 3) end
+    parts[#parts + 1] = { kind = "fadedLine", key = "gatherSkill", text = text }
+    return parts
 end
 
 -- The custom route bar (A1-46): the tracker's bottom row, standing
@@ -332,8 +380,7 @@ function RT.Children(rows, item, more, plan, onRow, counts, focus)
     if whole(more) and more > 0 then
         kids[#kids + 1] = { kind = "line", key = "more", text = RT.MORE:format(more) }
     end
-    local gather = RT.GatherLine(counts)
-    if gather then kids[#kids + 1] = gather end
+    for _, part in ipairs(RT.GatherParts(counts)) do kids[#kids + 1] = part end
     kids[#kids + 1] = { kind = "footer", key = "footer", text = "",
         buttons = { { kind = "button", key = "skip", text = RT.SKIP, onClick = function() end } } }
     -- A1-46: the custom route bar is the bottom row, under the footer.
