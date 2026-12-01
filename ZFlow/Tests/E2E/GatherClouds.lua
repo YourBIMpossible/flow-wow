@@ -64,6 +64,9 @@ local function boot(opts)
     c.setMapSize(MAP, 1000, 1000)
     c.setMinimap({ size = 140, radius = 70, rotates = false, square = false })
     c.setProfessions(opts.profs or { "Mining" })
+    c.setSpellId("Mining", 2575)
+    c.setSkillRanks(opts.ranks or { Mining = { rank = 70, max = 75 } })
+    c.setGlobalText("ERR_USE_LOCKED_WITH_SPELL_KNOWN_SI", "Requires %s %d")
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(NC.EVERY + 1, 4)
@@ -116,6 +119,80 @@ tests["gather clouds E-63 e2e: the row, on as made; off draws nothing; a profess
     t.eq(#clouds(c2), 0, "off: none")
     local c3 = boot({ profs = { "Herbalism" } })
     t.eq(#clouds(c3), 0, "Mining no longer yours: none")
+end
+
+-- ------------------------------------------------- E-63 skill gate (a)
+-- Learned from the player's own client only (lead ruling, option a): the
+-- lowest rank a node name was gathered at, the game's "requires" line (a
+-- lower bound), and a skill gain right after a gather. Kept per account at
+-- learned.nodeSkill[prof][name] = { low, need, up }.
+local ORE = "|cffffffff|Hitem:2770::::::::|h[Copper Ore]|h|r"
+
+local function mine(c, x, y)
+    c.setPosition(MAP, x, y)
+    c.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", c.spellId("Mining"))
+    c.setLootWindow({ source = { guid = "GameObject-0-1-2-3-1731-0000", name = "Copper Vein" },
+        items = { { item = ORE, count = 1 } } })
+    c.fire("LOOT_OPENED")
+    c.setLootWindow(nil)
+end
+
+local function learned(c, name)
+    local l = c.saved(ns.id.accountDB).learned
+    local s = type(l) == "table" and l.nodeSkill
+    local m = type(s) == "table" and s.Mining
+    if type(m) ~= "table" then return nil end
+    return m[name]
+end
+
+tests["gather clouds E-63 e2e: the lowest rank a node was gathered at is kept per account"] = function(t)
+    local c = boot()
+    mine(c, 0.52, 0.5)
+    local rec = learned(c, "Copper Vein")
+    t.eq(type(rec) == "table" and rec.low, 70, "gathered at 70")
+    c.setSkillRanks({ Mining = { rank = 50, max = 75 } })
+    mine(c, 0.52, 0.5)
+    rec = learned(c, "Copper Vein")
+    t.eq(type(rec) == "table" and rec.low, 50, "then at 50: the lower kept")
+    c.setSkillRanks({ Mining = { rank = 90, max = 150 } })
+    mine(c, 0.52, 0.5)
+    rec = learned(c, "Copper Vein")
+    t.eq(type(rec) == "table" and rec.low, 50, "a higher rank does not raise it")
+end
+
+tests["gather clouds E-63 e2e: the game's requires line gates the cloud until your rank reaches it"] = function(t)
+    local c = boot({ ranks = { Mining = { rank = 40, max = 75 } } })
+    t.eq(#clouds(c), 1, "nothing learned: drawn, as before")
+    c.setPosition(MAP, 0.52, 0.5)
+    c.fire("UI_ERROR_MESSAGE", 1, "Requires Mining 65")
+    local rec = learned(c, "Copper Vein")
+    t.eq(type(rec) == "table" and rec.need, 65, "the kept spot you stand at needs 65")
+    c.setPosition(MAP, 0.5, 0.5)
+    c.advance(NC.EVERY + 1, 4)
+    t.eq(#clouds(c), 0, "rank 40 is below 65: no cloud")
+    c.setSkillRanks({ Mining = { rank = 65, max = 75 } })
+    c.advance(NC.EVERY + 1, 4)
+    t.eq(#clouds(c), 1, "rank 65: drawn again")
+    c.fire("UI_ERROR_MESSAGE", 1, "Requires Herbalism 65")
+    c.fire("UI_ERROR_MESSAGE", 1, "You are too far away")
+    t.eq(learned(c, "Copper Vein").need, 65, "another profession or line changes nothing")
+end
+
+tests["gather clouds E-63 e2e: a skill gain after a gather marks the node, a gather without one clears it"] = function(t)
+    local c = boot({ ranks = { Mining = { rank = 50, max = 75 } } })
+    mine(c, 0.52, 0.5)
+    c.setSkillRanks({ Mining = { rank = 51, max = 75 } })
+    c.fire("SKILL_LINES_CHANGED")
+    t.eq(learned(c, "Copper Vein").up, true, "50 to 51 right after: still raises skill")
+    c.setPosition(MAP, 0.5, 0.5)
+    c.advance(NC.EVERY + 1, 4)
+    local shown = clouds(c)
+    t.eq(#shown, 1)
+    t.eq(shown[1] and shown[1].spec.up, true, "the cloud's spec carries the mark")
+    mine(c, 0.52, 0.5)
+    c.advance(30, 4)
+    mine(c, 0.52, 0.5)
+    t.eq(learned(c, "Copper Vein").up, false, "a gather with no gain after it: no longer raises skill")
 end
 
 return tests
