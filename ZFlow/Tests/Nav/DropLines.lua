@@ -36,7 +36,7 @@ tests["drop lines: the words, with a level when known"] = function(t)
     local rows = DL().Rows(BOOK, "Gnoll Paw", nameOf)
     local function levelOf(npc) if npc == 101 then return 12, 14 end return nil end
     local lines = DL().Lines(rows, levelOf)
-    t.eq(lines[1], "Gnoll Brute (12-14): 4 of your 40 loots (10%)")
+    t.eq(lines[1], "Gnoll Brute (level 12-14): 4 of your 40 loots (10%)")
     t.eq(lines[2], "Gnoll Runt: 3 of your 12 loots")
     t.eq(DL().Lines({}, levelOf), {}, "none: no lines")
     local many = {}
