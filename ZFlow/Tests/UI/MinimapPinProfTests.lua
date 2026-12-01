@@ -30,6 +30,11 @@ local function kernel(profPlace, settings)
         if profPlace == nil then return nil end
         return { kind = "trainer", place = profPlace }
     end }
+    -- The arrow's objective's places, as Nav/MobHopStep.lua gives them.
+    k.uses.mobHopStep = { Area = function(heading)
+        if type(heading) ~= "table" then return nil end
+        return { { map = MAP, x = 0.49, y = 0.49 }, { map = MAP, x = 0.51, y = 0.49 }, { map = MAP, x = 0.51, y = 0.51 } }
+    end }
     local api = Pin.Declare(k)
     local c = client()
     local s = { values = settings or {} }
@@ -79,12 +84,15 @@ tests["minimap pin prof: setting off hides the profession pin and the area strip
     end
     t.ok(prof ~= nil and prof.shown == true, "the profession pin is shown first")
     if not prof then return end
+    local strip = c.minimapStrips[1]
+    t.ok(strip ~= nil and strip.shown == true, "the area strip is shown first, through the real look")
     s.values[Pin.SETTING] = false
     local r = api.update()
     t.eq(r.reason, Pin.OFF)
     t.eq(prof.shown, false, "off: the profession pin is hidden")
-    for i, strip in ipairs(c.minimapStrips or {}) do
-        t.eq(strip.shown, false, "off: area strip " .. i .. " is hidden")
+    t.ok(#c.minimapStrips >= 1, "a strip to hide")
+    for i, each in ipairs(c.minimapStrips) do
+        t.eq(each.shown, false, "off: area strip " .. i .. " is hidden")
     end
 end
 

@@ -75,33 +75,70 @@ tests["minimap pin draw: the profession place has a pin of its own"] = function(
     t.eq(h.shown, false, "hidden when there is no profession place")
 end
 
+-- The area (lead DISPATCH, the area OUTLINE): extra.area = { points,
+-- yards }; each group of spots on this map is outlined as a closed line.
+local function area(points) return { points = points, yards = 45 } end
+
+local function shownStrips(c)
+    local n = 0
+    for _, s in ipairs(c.minimapStrips) do if s.shown then n = n + 1 end end
+    return n
+end
+
 tests["minimap pin draw: the area outline is a closed strip from the minimap's middle"] = function(t)
     local c = client()
     local state = {}
-    local area = { { map = MAP, x = 0.49, y = 0.49 }, { map = MAP, x = 0.51, y = 0.49 }, { map = MAP, x = 0.51, y = 0.51 } }
-    local r = Pin.Update(c, nil, state, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil, { area = area })
+    local pts = { { map = MAP, x = 0.49, y = 0.49 }, { map = MAP, x = 0.51, y = 0.49 }, { map = MAP, x = 0.51, y = 0.51 } }
+    local r = Pin.Update(c, nil, state, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil, { area = area(pts) })
     t.eq(type(r.area), "table", "the report has the area")
     local s = c.minimapStrips[1]
     t.ok(s ~= nil, "a strip was made")
     if not s then return end
     t.eq(s.shown, true)
-    t.eq(#s.points, 4, "three corners and back to the first")
-    t.ok(near(s.points[1][1], r.area[1].x) and near(s.points[1][2], r.area[1].y), "from the minimap's middle")
-    t.ok(near(s.points[4][1], s.points[1][1]) and near(s.points[4][2], s.points[1][2]), "closed")
+    t.eq(#r.area, 1, "one outline")
+    t.ok(#s.points >= 4, "an outline, closed")
+    t.eq(#s.points, #r.area[1] + 1, "its corners and back to the first")
+    t.ok(near(s.points[1][1], r.area[1][1].x) and near(s.points[1][2], r.area[1][1].y), "from the minimap's middle")
+    t.ok(near(s.points[#s.points][1], s.points[1][1]) and near(s.points[#s.points][2], s.points[1][2]), "closed")
     Pin.Update(c, nil, state, { map = MAP, x = 0.52, y = 0.5 })
-    t.eq(s.shown, false, "hidden with no area")
+    t.eq(shownStrips(c), 0, "hidden with no area")
+end
+
+tests["minimap pin draw: two far groups are two strips"] = function(t)
+    local c = client()
+    c.setMinimap({ size = 140, radius = 400, rotates = false })
+    local pts = { { map = MAP, x = 0.4, y = 0.5 }, { map = MAP, x = 0.6, y = 0.5 } }
+    local r = Pin.Update(c, nil, {}, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil, { area = area(pts) })
+    t.eq(#(r.area or {}), 2, "two outlines")
+    t.eq(shownStrips(c), 2, "one strip each")
+end
+
+tests["minimap pin draw: places on another map are left out"] = function(t)
+    local c = client()
+    local pts = { { map = 1437, x = 0.49, y = 0.49 }, { map = 1437, x = 0.51, y = 0.49 } }
+    local r = Pin.Update(c, nil, {}, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil, { area = area(pts) })
+    t.eq(r.area, nil, "no outline")
+    t.eq(shownStrips(c), 0, "no strip drawn")
+end
+
+tests["minimap pin draw: a group with a spot at the rim is not drawn"] = function(t)
+    local c = client()
+    local pts = { { map = MAP, x = 0.5, y = 0.5 }, { map = MAP, x = 0.5, y = 0.4 } }
+    local r = Pin.Update(c, nil, {}, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil, { area = area(pts) })
+    t.eq(r.area, nil, "no outline")
+    t.eq(shownStrips(c), 0, "no strip drawn")
 end
 
 tests["minimap pin draw: no frames, no lines: nothing breaks"] = function(t)
     local c = client()
     c.setFrames(false)
-    local area = { { map = MAP, x = 0.49, y = 0.49 }, { map = MAP, x = 0.51, y = 0.49 } }
+    local pts = area({ { map = MAP, x = 0.49, y = 0.49 }, { map = MAP, x = 0.51, y = 0.49 } })
     local ok, r = pcall(Pin.Update, c, nil, {}, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil,
-        { prof = { place = { map = MAP, x = 0.5, y = 0.47 } }, area = area })
+        { prof = { place = { map = MAP, x = 0.5, y = 0.47 } }, area = pts })
     t.ok(ok, "no error: " .. tostring(r))
     local c2 = client()
     c2.minimapStrip = function() return nil end
-    local ok2 = pcall(Pin.Update, c2, nil, {}, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil, { area = area })
+    local ok2 = pcall(Pin.Update, c2, nil, {}, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil, { area = pts })
     t.ok(ok2, "a client with no lines")
 end
 
