@@ -32,6 +32,7 @@ local function boot(times)
     c.setOnTaxi(false); c.setWorldPosition(0, 110, 100)
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    c.setClock(1700000000) -- the wall clock: the pick's countdown runs on it
     c.advance(5, 20)
     return c, addon
 end

@@ -21,8 +21,10 @@ local _, ns = ...
 -- KEPT across a reload: at take-off {from, to = the pick or nil, start}
 --   goes to the account store (FN.TRIP); at start it is taken back only
 --   when onTaxi() is true and it is under FN.TAXI_MAX seconds old, else
---   cleared; landing clears it. Taken back with no pick: FN.RESUMED. Nothing is guessed from the distance or from the
---   way the player moves.
+--   cleared; landing clears it. Taken back with no pick: FN.RESUMED.
+--   start is the wall clock (client.clock()), the same clock in every
+--   session; with no wall clock nothing is kept and no countdown is said.
+-- Nothing is guessed from the distance or from the way the player moves.
 --   take-off  client.onTaxi() goes false -> true: from = the nearest saved
 --             flight point, advised = the route's flight from there, or nil.
 --             picked = the fresh pick, or nil.
@@ -189,9 +191,10 @@ function FN.Declare(k)
 
     -- At start: the trip kept by a reload in the air, if still under way.
     local function resume()
+        if not ctx or type(ctx.store) ~= "table" then return end
         local ok, saved = pcall(ctx.store.get, ctx.store, "account", FN.TRIP)
         if not ok or type(saved) ~= "table" then return end
-        local now = ask("now")
+        local now = ask("clock")
         local fresh = ask("onTaxi") == true and finite(saved.start) and finite(now)
             and now >= saved.start and now - saved.start < FN.TAXI_MAX
         if not fresh then keep(nil); return end
@@ -210,8 +213,10 @@ function FN.Declare(k)
         if on and wasOn == false then
             local from = here()
             local pick = picked(from)
-            trip = { from = from, advised = advised(from), picked = pick, start = ask("now") }
-            keep({ from = from, to = pick, start = trip.start })
+            local start = ask("clock")
+            if not finite(start) then start = nil end
+            trip = { from = from, advised = advised(from), picked = pick, start = start }
+            if start then keep({ from = from, to = pick, start = start }) end
         elseif not on then
             if trip then keep(nil) end
             trip = nil
@@ -230,7 +235,7 @@ function FN.Declare(k)
         local to = trip.advised
         if trip.picked then to = trip.picked end
         local total = FN.Total(times, trip.from, to)
-        local left = FN.Left(total, trip.start, ask("now"))
+        local left = FN.Left(total, trip.start, ask("clock"))
         local title, sub = FN.Words(trip.advised, total, nextText, trip.picked, left, trip.resumed)
         return { title = title, sub = sub }
     end

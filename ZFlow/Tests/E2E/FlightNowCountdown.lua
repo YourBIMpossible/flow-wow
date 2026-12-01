@@ -43,8 +43,8 @@ local function has(w, text) return w:find(text, 1, true) ~= nil end
 
 -- Flying time: the frames and the wall clock (the countdown's clock) move.
 local function fly(c, seconds)
-    c.advance(seconds, seconds)
     c.setClock(c.clock() + seconds)
+    c.advance(seconds, seconds)
 end
 
 -- Take-off: the pick, then the flight seen by the 1 s tick.
