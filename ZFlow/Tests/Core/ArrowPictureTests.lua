@@ -3,6 +3,11 @@
 -- fake. Flow b657e6e5 Modules/Nav/TravelIcon.lua drew a round 38 icon at
 -- 0.85 with a ring in the route's colour, taking no mouse. First guess,
 -- not seen in game on 16001. Red before the code.
+-- B-28 r2 (lead section 1132, N1): Flow keeps the arrow, at half size, to
+-- the right of the picture (TravelIcon.lua N.ShowTravel: SetScale(0.5),
+-- LEFT of the arrow on the picture's RIGHT, 6 apart). So the picture is on
+-- its own frame on the placed frame, and the holder is made small and put
+-- beside it. Red before the code.
 local _, ns = ...
 
 local function stub(kind, noMask)
@@ -37,7 +42,9 @@ local function arrow(noMask)
         return f
     end
     local h = ns.make.client(e).arrow(SPEC)
-    return h, made[2]   -- the holder: the first child frame made
+    -- made[1] the placed frame, [2] the holder, [3] the text frame; the
+    -- picture's frame is the next one made, at the first picture.
+    return h, made
 end
 
 local function last(o, name)
@@ -48,18 +55,20 @@ local function last(o, name)
     return found
 end
 
--- The textures the holder made after the arrow's own eight.
-local function extra(holder)
+-- The textures the picture's frame made.
+local function extra(made)
     local out = {}
-    for i, o in ipairs(rawget(holder, "made") or {}) do
-        if i > 8 and o.kind == "CreateTexture" then out[#out + 1] = o end
+    local box = made[4]
+    if box == nil then return out end
+    for _, o in ipairs(rawget(box, "made") or {}) do
+        if o.kind == "CreateTexture" then out[#out + 1] = o end
     end
     return out
 end
 
 -- The one of them given this texture.
-local function given(holder, texture)
-    for _, o in ipairs(extra(holder)) do
+local function given(made, texture)
+    for _, o in ipairs(extra(made)) do
         local set = last(o, "SetTexture")
         if set and set[1] == texture then return o end
     end
@@ -69,80 +78,126 @@ end
 local T = {}
 
 T["arrow picture: none is made until one is asked for"] = function(t)
-    local h, holder = arrow()
+    local h, made = arrow()
     if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
-    t.eq(#extra(holder), 0)
+    t.eq(#made, 3, "no picture frame yet")
+    t.eq(#rawget(made[2], "made"), 8, "and nothing more on the holder")
 end
 
-T["arrow picture: the picture is put on the holder, centred, at Flow's size and strength"] = function(t)
-    local h, holder = arrow()
+T["arrow picture: the picture is on its own frame, centred, at Flow's size and strength"] = function(t)
+    local h, made = arrow()
     if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
     h.picture(136222)
-    local pic = given(holder, 136222)
+    local box = made[4]
+    if not box then return t.ok(false, "no picture frame") end
+    t.eq(box.parent, made[1], "on the placed frame")
+    local at = last(box, "SetPoint")
+    t.eq(at[1], "CENTER")
+    t.eq(at[2], made[1])
+    t.eq(last(box, "SetSize")[1], 38)
+    local pic = given(made, 136222)
     if not pic then return t.ok(false, "no texture given the picture") end
     local size = last(pic, "SetSize")
     t.eq(size[1], 38)
     t.eq(size[2], 38)
     t.eq(last(pic, "SetAlpha")[1], 0.85)
-    local at = last(pic, "SetPoint")
-    t.eq(at[1], "CENTER")
-    t.eq(at[2], holder, "on the holder, so it grows with the arrow's scale")
+    t.eq(last(pic, "SetPoint")[1], "CENTER")
+    t.eq(last(pic, "SetPoint")[2], box)
     t.ok(last(pic, "Show") ~= nil, "shown")
-    t.eq(#extra(holder), 2, "the picture and its ring")
+    t.eq(#extra(made), 2, "the picture and its ring")
+    t.eq(#rawget(made[2], "made"), 8, "nothing more on the holder")
+end
+
+T["arrow picture: the arrow is half size to the right of the picture; nil puts it back"] = function(t)
+    local h, made = arrow()
+    if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
+    t.eq(h.picture(136222), true, "the arrow is beside it")
+    local holder, box = made[2], made[4]
+    if not box then return t.ok(false, "no picture frame") end
+    t.eq(last(holder, "SetScale")[1], 0.5)
+    local at = last(holder, "SetPoint")
+    t.eq({ at[1], at[3], at[4], at[5] }, { "LEFT", "RIGHT", 6, 0 })
+    t.eq(at[2], box)
+    t.ok(last(box, "Show") ~= nil)
+    t.eq(h.picture(136222), true, "the same again says the same")
+    t.eq(h.picture(nil), false)
+    t.eq(last(holder, "SetScale")[1], 1)
+    at = last(holder, "SetPoint")
+    t.eq({ at[1], at[3], at[4], at[5] }, { "CENTER", "CENTER", 0, 0 })
+    t.eq(at[2], made[1])
+    t.eq(box.calls[#box.calls].name, "Hide")
+end
+
+T["arrow picture: the arrow's scale is the picture's, and is kept under it"] = function(t)
+    local h, made = arrow()
+    if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
+    h.scale(2)
+    h.picture(136222)
+    local holder, box = made[2], made[4]
+    if not box then return t.ok(false, "no picture frame") end
+    t.eq(last(box, "SetScale")[1], 2)
+    t.eq(last(holder, "SetScale")[1], 1, "half of 2")
+    h.scale(1.5)
+    t.eq(last(box, "SetScale")[1], 1.5)
+    t.eq(last(holder, "SetScale")[1], 0.75)
+    h.picture(nil)
+    t.eq(last(holder, "SetScale")[1], 1.5)
 end
 
 T["arrow picture: a second picture uses the same textures; nil takes it down"] = function(t)
-    local h, holder = arrow()
+    local h, made = arrow()
     if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
     h.picture(136222)
     h.picture("Interface\\Icons\\INV_Misc_Rune_01")
-    t.eq(#extra(holder), 2)
-    local pic = given(holder, "Interface\\Icons\\INV_Misc_Rune_01")
+    t.eq(#made, 4)
+    t.eq(#extra(made), 2)
+    local pic = given(made, "Interface\\Icons\\INV_Misc_Rune_01")
     t.ok(pic ~= nil, "the same texture, the new picture")
     h.picture(nil)
-    for _, o in ipairs(extra(holder)) do
-        t.eq(o.calls[#o.calls].name, "Hide")
-    end
+    if not made[4] then return t.ok(false, "no picture frame") end
+    t.eq(made[4].calls[#made[4].calls].name, "Hide")
 end
 
 T["arrow picture: the same picture again touches nothing"] = function(t)
-    local h, holder = arrow()
+    local h, made = arrow()
     if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
     h.picture(136222)
-    local pic = given(holder, 136222)
-    local n = #pic.calls
+    local pic = given(made, 136222)
+    if not pic then return t.ok(false, "no texture given the picture") end
+    local n, m = #pic.calls, #made[2].calls
     h.picture(136222)
     t.eq(#pic.calls, n)
+    t.eq(#made[2].calls, m)
     h.picture(nil)
-    n = #pic.calls
+    m = #made[2].calls
     h.picture(nil)
-    t.eq(#pic.calls, n, "down, and told down again")
+    t.eq(#made[2].calls, m, "down, and told down again")
 end
 
 T["arrow picture: an odd picture is taken as none"] = function(t)
-    local h, holder = arrow()
+    local h, made = arrow()
     if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
-    h.picture({})
+    t.eq(h.picture({}), false)
     h.picture(true)
     h.picture("")
     h.picture(0)
-    t.eq(#extra(holder), 0)
+    t.eq(#made, 3)
 end
 
 T["arrow picture: a client with no mask still shows the picture"] = function(t)
-    local h, holder = arrow(true)
+    local h, made = arrow(true)
     if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
     h.picture(136222)
-    t.ok(given(holder, 136222) ~= nil)
+    t.ok(given(made, 136222) ~= nil)
 end
 
-T["arrow picture: the fake records what it was given"] = function(t)
+T["arrow picture: the fake records what it was given, and says the arrow is beside it"] = function(t)
     local h = ns.make.fakeClient().arrow({})
     if type(h.picture) ~= "function" then return t.ok(false, "no fake h.picture") end
     t.eq(h.pictureIs, nil)
-    h.picture(7)
+    t.eq(h.picture(7), true)
     t.eq(h.pictureIs, 7)
-    h.picture(nil)
+    t.eq(h.picture(nil), false)
     t.eq(h.pictureIs, nil)
 end
 
