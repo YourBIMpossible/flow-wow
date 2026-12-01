@@ -154,8 +154,10 @@ tests["meters D-33 word: solo says why; at a dummy it shows; no client read says
     t.ok(has(said(c2, "METERS"), M().HEAD:format(M().DPS)), "at a dummy")
     local _, c3 = start({ party = { { unit = "party1", name = "Bo" } } })
     local out = said(c3, "meters")
-    t.ok(has(out, M().NO_READ:format("damageMeter")), table.concat(out, " | "))
-    t.ok(has(out, M().NO_READ:format("groupThreat")), table.concat(out, " | "))
+    t.ok(has(out, "This client gives no threat read yet, so that list cannot be said."), table.concat(out, " | "))
+    t.ok(has(out, "This client gives no damage meter read yet, so that list cannot be said."),
+        "pinned, in plain words: " .. table.concat(out, " | "))
+    t.ok(not has(out, "groupThreat") and not has(out, "damageMeter"), "no client function is named")
 end
 
 tests["meters D-33 word: hidden values are said as the game gives them, never compared"] = function(t)
