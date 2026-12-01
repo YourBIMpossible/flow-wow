@@ -565,7 +565,11 @@ return {
             "the optional slot is left out; a slot names its first reagent")
         t.eq(asked, { 2963, false }, "asked for the recipe, not a recraft")
         answer.quantityMin = nil
-        t.eq(c.recipeSchematic(2963).yield, 1, "no yield given: one a craft")
+        -- E-53 r3 (lead section 1124): a yield the game does not give is
+        -- nil, never a guessed 1.
+        local unread = c.recipeSchematic(2963)
+        t.ok(type(unread) == "table", "still a recipe")
+        t.eq(unread and unread.yield, nil, "no yield given: not read")
     end,
 
     ["recipeSchematic(): nil when the client can't say"] = function(t)
@@ -621,7 +625,9 @@ return {
         env.GetTradeSkillNumMade = function() return 2, 3 end
         t.eq(c.tradeSkillSchematic(2).yield, 2, "the least a craft makes")
         env.GetTradeSkillNumMade = nil
-        t.eq(c.tradeSkillSchematic(2).yield, 1, "no NumMade read: one a craft")
+        t.eq(c.tradeSkillSchematic(2).yield, nil, "no NumMade read: not read")
+        env.GetTradeSkillNumMade = function() return nil end
+        t.eq(c.tradeSkillSchematic(2).yield, nil, "NumMade gives nothing: not read")
     end,
 
     ["tradeSkillSchematic(): nil when the client can't say"] = function(t)
@@ -637,7 +643,7 @@ return {
         function env.GetTradeSkillNumReagents() return 1 end
         function env.GetTradeSkillReagentItemLink() return "|cffffffff|Hitem:2589::::::::|h[Linen]|h|r" end
         function env.GetTradeSkillReagentInfo() return "Linen", nil, need, 0 end
-        t.eq(c.tradeSkillSchematic(2), { name = "Bolt", difficulty = "easy", makes = 2996, yield = 1,
+        t.eq(c.tradeSkillSchematic(2), { name = "Bolt", difficulty = "easy", makes = 2996,
             mats = { [2589] = 2 } }, "all read")
         env.GetTradeSkillNumReagents = function() return 0 end
         t.eq(c.tradeSkillSchematic(2), nil, "RF-4: no reagents read")
@@ -668,15 +674,15 @@ return {
         function env.GetTradeSkillNumReagents() return 1 end
         function env.GetTradeSkillReagentItemLink() return reagent end
         function env.GetTradeSkillReagentInfo() return "Linen", nil, need, 0 end
-        t.eq(c.tradeSkillSchematic(2), { name = "Enchant Bracer", difficulty = "optimal", yield = 1,
+        t.eq(c.tradeSkillSchematic(2), { name = "Enchant Bracer", difficulty = "optimal",
             mats = { [2589] = 2 } }, "RF-1: no product item, the reagents kept")
         link, need = BOLT, nil
-        t.eq(c.tradeSkillSchematic(2), { name = "Enchant Bracer", difficulty = "optimal", makes = 2996, yield = 1,
+        t.eq(c.tradeSkillSchematic(2), { name = "Enchant Bracer", difficulty = "optimal", makes = 2996,
             mats = {}, partial = true }, "RF-3: a reagent count not read: kept, said partial")
         need, reagent = 2, nil
         t.eq(c.tradeSkillSchematic(2).partial, true, "RF-3: a reagent item not read: partial")
         reagent, link = LINEN, nil
-        t.eq(c.tradeSkillSchematic(2), { name = "Enchant Bracer", difficulty = "optimal", yield = 1,
+        t.eq(c.tradeSkillSchematic(2), { name = "Enchant Bracer", difficulty = "optimal",
             mats = { [2589] = 2 }, partial = true }, "no product link yet: no product, partial")
         link = BOLT
         t.eq(c.tradeSkillSchematic(2).partial, nil, "all read again: not partial")
