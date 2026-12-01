@@ -41,11 +41,10 @@ local _, ns = ...
 --     selectQuest client.selectQuest(quest); point Waypoint.SetAt (your
 --     waypoint, char); next focus.Add(quest); hide HiddenSteps.Hide;
 --     sort the route's saved order (TripRoute.SORT_PATH).
---   TM.LeftAction(row, canSelect) -> "selectQuest" | "blocked" | "step":
---     a left click picks the quest in the log when the client can, says why
---     for a held step, else opens the step as before (the step card, else
---     the map). The right-click menu itself is drawn by the kit (a MUSE
---     NEED: the tracker row has no right click yet).
+--   The left click on a tracker row stays as it was (the step card, else
+--   the map; lead section 980): picking the quest in the log is only a
+--   right-click entry. The right-click menu itself is drawn by the kit (a
+--   MUSE NEED: the tracker row has no right click yet).
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 local TM = {}
@@ -113,13 +112,6 @@ function TM.State(deps, row)
         st.canHide = ok and key ~= nil
     end
     return st
-end
-
-function TM.LeftAction(row, canSelect)
-    if type(row) ~= "table" then return "step" end
-    if row.held ~= nil then return "blocked" end
-    if row.quest ~= nil and canSelect == true then return "selectQuest" end
-    return "step"
 end
 
 function TM.Do(item, row, deps)

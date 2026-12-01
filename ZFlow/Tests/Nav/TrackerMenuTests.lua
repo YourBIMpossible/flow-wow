@@ -62,7 +62,7 @@ end
 -- (the custom route, Nav/Focus.lua Add), point (Nav/Waypoint.lua SetAt), the
 -- order (TripRoute's saved sort), quest log (client.selectQuest: picks it
 -- in the quest log; press L to see it; lead section 977: there is no
--- openQuest). Fails before: no TM.Do, TM.State or TM.LeftAction.
+-- openQuest). Fails before: no TM.Do or TM.State.
 tests["tracker menu A2-19: what the route can do now, row by row"] = function(t)
     t.eq(type(TM().State), "function")
     if type(TM().State) ~= "function" then return end
@@ -98,14 +98,6 @@ tests["tracker menu A2-19: each entry acts through its own module"] = function(t
         t.eq(TM().Do({ action = "sort", key = "sort:xp" }, QUEST, { store = store }), true)
         t.eq(store:get("account", ns.Nav.TripRoute.SORT_PATH), ns.Nav.TripRoute.SORT_LABELS.xp)
     end
-end
-
-tests["tracker menu A2-19: a left click opens the quest when the client can, else the step as before"] = function(t)
-    if type(TM().LeftAction) ~= "function" then return t.ok(false, "no LeftAction") end
-    t.eq(TM().LeftAction(QUEST, true), "selectQuest")
-    t.eq(TM().LeftAction(QUEST, false), "step", "no selectQuest: the step card or the map, as before")
-    t.eq(TM().LeftAction(TOWN, true), "step")
-    t.eq(TM().LeftAction({ label = "x", quest = 1, held = "after Old Letters" }, true), "blocked")
 end
 
 return tests

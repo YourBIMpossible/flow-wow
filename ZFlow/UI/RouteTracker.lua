@@ -327,17 +327,6 @@ function RT.Declare(k, diag)
     -- click keeps slice 5's behaviour and opens the map; so does a
     -- card that cannot open (Toggle not true) or raises.
     local function openRow(row)
-        -- A2-19 (Nav/TrackerMenu.lua): a quest row is picked in the quest
-        -- log (client.selectQuest; no window opens, press L to see it);
-        -- else as before.
-        local TM = ns.Nav and ns.Nav.TrackerMenu
-        if type(TM) == "table" and type(TM.LeftAction) == "function" then
-            local c = client()
-            local canSelect = type(c) == "table" and type(c.selectQuest) == "function"
-            if TM.LeftAction(row, canSelect) == "selectQuest" then
-                if TM.Do({ action = "selectQuest" }, row, { client = c }) then return true end
-            end
-        end
         local card = k.use and k.use("stepCard")
         if type(card) == "table" and type(card.Toggle) == "function"
             and type(row) == "table" and type(row.stop) == "table" then
