@@ -86,4 +86,26 @@ tests["party crossings B-01 e2e: your own crossing for the same two maps wins"] 
     t.ok(l ~= nil and l[3] ~= nil and l[3]:find("My own dock", 1, true) ~= nil, "your own dock: " .. tostring(l and l[3]))
 end
 
+-- Twin's CH1/CH2 (lead section 1108): with the row off, the crossings members
+-- sent earlier and still kept are not used: the way is your own only.
+-- Fails before: withParty read the kept list whatever the row said.
+tests["party crossings B-01 e2e: the row off: a kept member's crossing is not used"] = function(t)
+    if type(N.PartyCrossings) ~= "table" then return t.ok(false, "no Nav/PartyCrossings.lua") end
+    local PC = N.PartyCrossings
+    local row = PC.Decode(annaSays(), ns.id.commVersion).crossings[1]
+    local key = PC.Key(row)
+    local stored = { [key] = { key = "party:" .. key, how = row.how, a = row.a, b = row.b, seen = N.CROSSING_SURE,
+        from = "Anna", source = "party" } }
+    local c, addon = start({ learned = { places = { partyCrossings = stored } } })
+    addon.settings:set(PC.SETTING, false)
+    c.advance(2, 8)
+    local l = shown(c)
+    t.ok(l ~= nil, "the arrow shows")
+    if l == nil then return end
+    for _, line in ipairs(l) do
+        t.ok(not tostring(line):find("Anna", 1, true), "no member named: " .. tostring(line))
+    end
+    t.eq(l[3], ns.Nav.Travel.FAR, "no crossing of your own: far")
+end
+
 return tests
