@@ -1463,6 +1463,20 @@ function Diag.KeepGossip(diag, at, lines)
     return list
 end
 
+-- How many profession trainer windows' rows diag.trainers keeps (lead
+-- section 1011: which row is the next rank, read on this client).
+Diag.TRAINERS_KEPT = 8
+
+-- Pure: appends { at, profession, npc, lines } to diag.trainers and drops
+-- the oldest beyond TRAINERS_KEPT. diag is the account's diag table.
+function Diag.KeepTrainer(diag, at, profession, npc, lines)
+    if type(diag.trainers) ~= "table" then diag.trainers = {} end
+    local list = diag.trainers
+    list[#list + 1] = { at = at, profession = profession, npc = npc, lines = lines }
+    while #list > Diag.TRAINERS_KEPT do table.remove(list, 1) end
+    return list
+end
+
 function Diag.Start(k)
     local client, id = k.client, k.id
 
