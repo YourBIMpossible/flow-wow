@@ -82,7 +82,9 @@ end
 -- A2-05 wiring (Zen builder 1, lead sections 969, 978): the route word's
 -- include part for low-level quests is the setting nav.lowQuests
 -- (TripRoute's include word), and with them on an XP sort plans shortest
--- first and says T.SORT_LOW. Fails before: lowquests was no kind of the word.
+-- first and says T.SORT_LOW. The include-word case fails before (lowquests
+-- was no kind of the word); the sort case pins behaviour T.SortBy already
+-- had (d70ba02f).
 tests["low quests: the include word turns the setting on and off, and says it"] = function(t)
     local c, addon = boot()
     c.slashes[ns.id.slash]("route include lowquests on")
