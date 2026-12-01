@@ -150,4 +150,38 @@ tests["trip route first A1-44: click: Do this next on the step card adds the ste
     t.eq(stops(addon)[1].quest, 402, "and it is first")
 end
 
+-- Twin's N1 (lead section 1068; Flow Modules/Nav/Focus.lua b657e6e5:524-527,
+-- the early return on ns.party:Following(), Modules/Nav/Party.lua
+-- b657e6e5:206): while you follow a party member's shared route, "Do this
+-- next" moves the step but adds no custom line. Z-Flow's read of that is
+-- Nav/PartyRoute.lua's Following (B-40's followed route). Here the add-on's
+-- own partyRoute read is stood in for; no game function is.
+-- Fails before: the line was added while following.
+tests["trip route first A1-44 N1: following a party route, the step moves but no line is added"] = function(t)
+    local P = ns.Nav.PartyRoute
+    if type(P.Following) ~= "function" then return t.ok(false, "no PartyRoute.Following") end
+    local _, addon = boot()
+    local route, focus = addon.use("tripRoute"), addon.use("focus")
+    local party = addon.use("partyRoute")
+    t.eq(type(party.Following), "function", "partyRoute provides Following")
+    if type(party.Following) ~= "function" then return end
+    t.eq(party.Following(), false, "not following at boot")
+    party.Following = function() return true end
+    local i = indexOf(addon, function(s) return s.quest == 402 end)
+    if i == nil or i < 2 then return t.ok(false, "Herbs on the route, not first") end
+    t.eq(route.First(i), true, "moved")
+    t.eq(stops(addon)[1].quest, 402, "first")
+    t.eq(focus.Active(), false, "no custom route while following")
+    t.eq(savedLines(addon), 0)
+end
+
+tests["trip route first A1-44 N1: PartyRoute.Following, pure: a sender and a route still on"] = function(t)
+    local P = ns.Nav.PartyRoute
+    if type(P.Following) ~= "function" then return t.ok(false, "no PartyRoute.Following") end
+    t.eq(P.Following("Quillaby", { step = 1 }), true)
+    t.eq(P.Following("Quillaby", nil), false, "the followed route ended")
+    t.eq(P.Following(nil, { step = 1 }), false, "following no one")
+    t.eq(P.Following("", { step = 1 }), false)
+end
+
 return tests
