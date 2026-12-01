@@ -199,4 +199,81 @@ tests["quest bags auction: the line names the first, counts the rest"] = functio
     t.eq(Q.AuctionText({}, coin), nil)
 end
 
+-- C-10 slice 1 (lead section 1021): the answers in groups, hand in first,
+-- then drop, keep, unknown; slots per group are the bag's quest-item
+-- stacks of that group's items. Empty groups are left out.
+tests["quest bags: answers are grouped hand in, drop, keep, unknown, with slots"] = function(t)
+    local answers = {
+        { item = "Kept", answer = Q.KEEP, quest = "K" },
+        { item = GNOLL, answer = Q.HAND_IN, quest = "A" },
+        { item = "Odd", answer = Q.UNKNOWN },
+        { item = WOOD, answer = Q.HAND_IN, quest = "B" },
+    }
+    local b = {
+        { name = GNOLL, classID = 12 }, { name = GNOLL, classID = 12 }, { name = WOOD, classID = 12 },
+        { name = "Kept", classID = 12 }, { name = "Odd", classID = 12 }, { name = GNOLL, classID = 7 }, {},
+    }
+    local g = Q.Group(answers, b)
+    t.eq(#g, 3, "no drop group: none to drop")
+    t.eq(g[1].answer, Q.HAND_IN); t.eq(g[1].slots, 3, "two paw stacks and one wood")
+    t.eq(#g[1].rows, 2); t.eq(g[1].rows[1].item, GNOLL, "bag order kept inside a group")
+    t.eq(g[2].answer, Q.KEEP); t.eq(g[2].slots, 1)
+    t.eq(g[3].answer, Q.UNKNOWN); t.eq(g[3].slots, 1)
+    t.eq(Q.Group({}, b), {})
+    t.eq(Q.Group(nil, b), {})
+    t.eq(Q.Group(answers, nil)[1].slots, 0, "an unread bag counts no slots")
+end
+
+tests["quest bags: the list is a head per group, then a line per item"] = function(t)
+    local answers = {
+        { item = GNOLL, answer = Q.HAND_IN, quest = "A" },
+        { item = WOOD, answer = Q.DROP, quest = "B" },
+    }
+    local g = Q.Group(answers, { { name = GNOLL, classID = 12 }, { name = WOOD, classID = 12 },
+                                 { name = WOOD, classID = 12 } })
+    t.eq(Q.ListLines(g), {
+        Q.HEADS[Q.HAND_IN]:format(1, "slot"), "  " .. Q.AnswerLine(answers[1]),
+        Q.HEADS[Q.DROP]:format(2, "slots"), "  " .. Q.AnswerLine(answers[2]),
+    })
+    t.eq(Q.ListLines({}), { Q.LIST_NONE })
+    t.eq(Q.ListLines(nil), { Q.LIST_NONE })
+end
+
+tests["quest bags: the list words are our own"] = function(t)
+    t.eq(Q.WORD, "questbags")
+    t.eq(Q.HEADS[Q.HAND_IN], "Ready to hand in (%d %s):")
+    t.eq(Q.HEADS[Q.DROP], "Left over, safe to sell or destroy (%d %s):")
+    t.eq(Q.HEADS[Q.KEEP], "Still needed (%d %s):")
+    t.eq(Q.HEADS[Q.UNKNOWN], "Not known (%d %s):")
+    t.eq(Q.LIST_NONE, "no quest items in your bags.")
+    t.eq(Q.HELP, "lists the quest items in your bags and what to do with each")
+end
+
+-- C-10 slice 1 CHANGES-1 nit (a), lead section 1028: inside a group the
+-- items with most slots come first, ties in bag order (as Flow b657e6e5
+-- Modules/Quests/QuestBags.lua:174-176).
+tests["quest bags: rows in a group go most slots first, ties in bag order"] = function(t)
+    local answers = {
+        { item = GNOLL, answer = Q.HAND_IN, quest = "A" },
+        { item = "Tusk", answer = Q.HAND_IN, quest = "C" },
+        { item = WOOD, answer = Q.HAND_IN, quest = "B" },
+    }
+    local b = { { name = GNOLL, classID = 12 }, { name = "Tusk", classID = 12 },
+                { name = WOOD, classID = 12 }, { name = WOOD, classID = 12 } }
+    local rows = Q.Group(answers, b)[1].rows
+    t.eq({ rows[1].item, rows[2].item, rows[3].item }, { WOOD, GNOLL, "Tusk" })
+end
+
+-- Nit (c): the word before the module has started says so.
+tests["quest bags: the word before start says it is not ready yet"] = function(t)
+    local said = {}
+    local k = { client = { print = function(s) said[#said + 1] = s end } }
+    function k:Module() end
+    local diag = { commands = {}, help = {} }
+    Q.Declare(k, diag)
+    diag.commands[Q.WORD]("")
+    t.eq(said, { ns.id.title .. ": " .. Q.NOT_READY })
+    t.eq(Q.NOT_READY, "the quest bag list is not ready yet; try again in a moment.")
+end
+
 return tests
