@@ -39,6 +39,11 @@ local _, ns = ...
 --   (ns.dungeonVisit DungeonOf) is asked.
 --   opts.trip (optional, A1-24): a function giving the trip route module
 --   of the caller's kernel; its AutoStep() takes the quest step's place.
+--   opts.zones (optional, A1-27): a function giving the zone filter module
+--   (Nav/ZoneFilter.lua); without one, the add-on's own (ns.zoneFilter).
+--   The quests in the selected zones are picked from first; the others
+--   after them (nav.zonesFirst on) or not at all (off). With nothing saved
+--   yet, the player's zone and the log's quest zones are seeded.
 --   The log and the places are read again only after refresh(), when the
 --   player's map changes, and now and then while Questie is not ready.
 ns.Nav = ns.Nav or {}
@@ -361,10 +366,72 @@ local function watchQuest(rest, picked, places)
     pcall(rest.Watch, "quest", points)
 end
 
+-- A1-27: the zone of a quest's step, from the map of its spot's first
+-- point (Questie's ZoneDB uiMapID, read above), or of its point on
+-- another map. The turn-in for a complete quest, else its first open
+-- objective with a place. nil: not known (the quest is never left out).
+local function spotMap(spot)
+    if type(spot) ~= "table" then return nil end
+    if type(spot.points) == "table" then
+        local pt = spot.points[1]
+        if type(pt) == "table" and pt.map ~= nil then return pt.map end
+    end
+    if type(spot.away) == "table" then return spot.away.map end
+    return nil
+end
+
+function N.QuestZone(row, places)
+    if type(row) ~= "table" or type(places) ~= "table" then return nil end
+    local p = places[row.id]
+    if type(p) ~= "table" then return nil end
+    if row.complete == true then return spotMap(p.turnIn) end
+    if type(p.objectives) ~= "table" or type(row.objectives) ~= "table" then return nil end
+    for i, o in ipairs(row.objectives) do
+        if not (type(o) == "table" and o.done == true) then
+            local map = spotMap(p.objectives[i])
+            if map ~= nil then return map end
+        end
+    end
+    return nil
+end
+
+-- A1-27: N.ZoneRows(rows, places, hereZone, zones) -> mine, rest
+--   mine: the rows in the selected zones (and those with no known zone);
+--   rest: the others when nav.zonesFirst is on, to be taken after mine;
+--   nil when left out. zones is the zone filter module (Selected, Seed,
+--   Order); without one, every row is mine. With nothing saved yet, the
+--   zone the player stands in (hereZone) and the log's quest zones are
+--   seeded first (Flow N.FirstZones); no seed while either the places or
+--   hereZone are not known.
+function N.ZoneRows(rows, places, hereZone, zones)
+    if type(rows) ~= "table" or type(zones) ~= "table" or type(zones.Order) ~= "function" then return rows, nil end
+    local function zoneOfRow(row) return N.QuestZone(row, places) end
+    local ZF = N.ZoneFilter
+    if places ~= nil and hereZone ~= nil and type(ZF) == "table" and type(zones.Selected) == "function"
+        and type(zones.Seed) == "function" then
+        local okS, sel = pcall(zones.Selected)
+        if okS and sel == nil then
+            local _, summary = ZF.Order(rows, nil, false, zoneOfRow)
+            pcall(zones.Seed, ZF.FirstZones(summary, hereZone))
+        end
+    end
+    local okO, ordered, _, _, own = pcall(zones.Order, rows, zoneOfRow)
+    if not okO or type(ordered) ~= "table" or type(own) ~= "number" then return rows, nil end
+    local mine, rest = {}, {}
+    for i, row in ipairs(ordered) do
+        if i <= own then mine[#mine + 1] = row else rest[#rest + 1] = row end
+    end
+    if #rest == 0 then return mine, nil end
+    return mine, rest
+end
+
 function N.QuestWatch(client, opts)
     local zoneFirst = type(opts) == "table" and type(opts.zoneFirst) == "function" and opts.zoneFirst or nil
     local learned = type(opts) == "table" and type(opts.learned) == "function" and opts.learned or nil
     local tripOf = type(opts) == "table" and type(opts.trip) == "function" and opts.trip or nil
+    local zonesOf
+    if type(opts) == "table" and type(opts.zones) == "function" then zonesOf = opts.zones end
+    if zonesOf == nil then zonesOf = function() return ns.zoneFilter end end
     -- A2-12 (a): the quest's dungeon; the add-on's own index when none is
     -- handed in (the arrow hands none).
     local dungeonOf = nil
@@ -382,6 +449,14 @@ function N.QuestWatch(client, opts)
     local last = {}
 
     local function refresh() stale = true end
+
+    -- A1-27: the rows of the selected zones, and the rest when they come
+    -- after (nil when left out).
+    local function zoneSplit(hereZone)
+        local okZ, zones = pcall(zonesOf)
+        if not okZ then zones = nil end
+        return N.ZoneRows(rows, places, hereZone, zones)
+    end
 
     local function step()
         local at = ask(client, "position")
@@ -413,6 +488,7 @@ function N.QuestWatch(client, opts)
         if rows == nil then return nil end
         local zone = ask(client, "zone")
         here.cont = type(zone) == "table" and zone.cont or nil
+        if type(zone) == "table" then here.zone = zone.zone end
         if here.map ~= nil then
             local size = ask(client, "mapSize", here.map)
             if type(size) == "table" then here.size = { w = size.w, h = size.h } end
@@ -450,8 +526,10 @@ function N.QuestWatch(client, opts)
         local resting
         if type(rest) == "table" and type(rest.Resting) == "function" then resting = rest.Resting end
         if type(focus) ~= "table" then focus = nil end
-        local picked, from = Q.Pick(rows, places, here, focus,
-            { zoneFirst = zf, resting = resting })
+        local pickOpts = { zoneFirst = zf, resting = resting }
+        local mine, others = zoneSplit(here.zone)
+        local picked, from = Q.Pick(mine, places, here, focus, pickOpts)
+        if picked == nil and others ~= nil then picked, from = Q.Pick(others, places, here, focus, pickOpts) end
         watchQuest(rest, picked, places)
         last = { quest = picked and picked.quest or nil, from = from }
         return picked
