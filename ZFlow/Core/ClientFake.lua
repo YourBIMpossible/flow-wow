@@ -2146,6 +2146,14 @@ function ns.make.fakeClient(opts)
         function h.alpha(a)
             if type(a) == "number" then h.alphaNow = a end
         end
+        function h.icon(n)
+            if type(n) == "number" and n == math.floor(n) and n >= 1 and n <= 8 then
+                h.iconNow = n
+                return true
+            end
+            h.iconNow = nil
+            return false
+        end
         function h.threat()
             h.reads = h.reads + 1
             local r = s.threats and s.threats[unit]
