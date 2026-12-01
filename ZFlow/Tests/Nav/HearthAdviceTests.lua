@@ -25,15 +25,10 @@ end
 local T = {}
 
 -- The runner has t.ok, t.eq and t.skip only (tools/offline/zflow-run.lua
--- :367-375): a number checked to within a small error, and a field read
 -- from what may not be a table, in plain ifs.
 local function near(t, got, want, msg)
     t.ok(type(got) == "number" and math.abs(got - want) < 0.001,
         tostring(msg or "near") .. ": got " .. tostring(got) .. ", want " .. tostring(want))
-end
-local function field(v, key)
-    if type(v) == "table" then return v[key] end
-    return nil
 end
 
 T["hearth advice: the threshold and the words agreed"] = function(t)
