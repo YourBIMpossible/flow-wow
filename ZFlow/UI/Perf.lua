@@ -43,6 +43,9 @@ Perf.UNREAD = "Could not read the timings: nothing to show."
 Perf.HITCH = 16
 Perf.HITCH_LINE = "! %s: its slowest call took %.1f ms, long enough to feel"
 Perf.MEMORY = "the add-on's memory is not read yet"
+-- F-07 r2 (lead section 1119): the add-on's own memory, read once per word
+-- (client.addonMemory, Core/Client.lua).
+Perf.MEMORY_KB = "the add-on holds %d KB of memory"
 Perf.RESET = "Timings cleared; they count from now."
 
 local function isCount(n)
@@ -95,7 +98,9 @@ local function extra(r, now)
     local secs = (now - r.since) / 1000
     if r.ms ~= nil then out = out .. ", " .. string.format("%.1f", r.ms / secs) .. " ms/s" end
     if r.kb ~= nil then
-        out = out .. ", " .. string.format("%.1f", r.kb / secs) .. " KB/s"
+        -- Lazy's N1 (lead section 1118): garbage collected inside a call is
+        -- not seen, so the figure is a floor.
+        out = out .. ", at least " .. string.format("%.1f", r.kb / secs) .. " KB/s"
     else
         out = out .. ", KB not known"
     end
@@ -129,7 +134,8 @@ end
 -- slash: the command as it is typed (for the hint); the addon's own when
 -- not given.
 -- now: the clock (client.clockMs) for the rates; nil: no rate is said.
-function Perf.Lines(report, limit, slash, now)
+-- memory: the add-on's own memory in KB (F-07 r2), or nil: not read.
+function Perf.Lines(report, limit, slash, now, memory)
     if type(report) ~= "table" then return { Perf.UNREAD } end
     local rows = Perf.Rows(report)
     if #rows == 0 then
@@ -158,7 +164,9 @@ function Perf.Lines(report, limit, slash, now)
     if noTime > 0 then notes[#notes + 1] = modules(noTime, "time") end
     if noCalls > 0 then notes[#notes + 1] = modules(noCalls, "calls") end
     if #notes > 0 then total = total .. " (" .. table.concat(notes, "; ") .. ")" end
-    lines[#lines + 1] = total .. "; " .. Perf.MEMORY .. "."
+    local said = Perf.MEMORY
+    if isCount(memory) then said = Perf.MEMORY_KB:format(math.floor(memory + 0.5)) end
+    lines[#lines + 1] = total .. "; " .. said .. "."
     return lines
 end
 
@@ -193,7 +201,13 @@ function Perf.Run(k, rest)
         if okT then now = t end
     end
     if not ok then report = nil end
-    return Perf.Lines(report, limit, slash, now)
+    -- F-07 r2: the add-on's memory, read once for this word.
+    local memory = nil
+    if type(k.client) == "table" and type(k.client.addonMemory) == "function" then
+        local okM, kb = pcall(k.client.addonMemory)
+        if okM then memory = kb end
+    end
+    return Perf.Lines(report, limit, slash, now, memory)
 end
 
 function Perf.Start(k, diag)

@@ -191,7 +191,8 @@ tests["perf F-07: worst, ms a second, KB a second, and a hitch line"] = function
         calm = { calls = 10, ms = 20, errors = 0, max = 4, since = 0 },
     }
     local lines = P.Lines(report, nil, "/x", 10000)
-    t.eq(lines[2], "busy: 400.0 ms in 100 calls (4.000 ms each), worst 30.0 ms, 40.0 ms/s, 5.0 KB/s")
+    -- Lazy's N1 (lead section 1118): the garbage counted is a floor.
+    t.eq(lines[2], "busy: 400.0 ms in 100 calls (4.000 ms each), worst 30.0 ms, 40.0 ms/s, at least 5.0 KB/s")
     t.eq(lines[3], "calm: 20.0 ms in 10 calls (2.000 ms each), worst 4.0 ms, 2.0 ms/s, KB not known")
     t.eq(lines[4], P.HITCH_LINE:format("busy", 30))
     t.eq(lines[5], "In all: 420.0 ms in 110 calls; " .. P.MEMORY .. ".")
@@ -208,6 +209,27 @@ tests["perf F-07: perf reset clears the meter, in any case"] = function(t)
     t.eq(P.Run(k, "  RESET "), { P.RESET })
     t.eq(k.meter:report(), {}, "nothing kept")
     t.eq(P.Run(k, ""), { P.NONE })
+end
+
+-- F-07 r2 (lead sections 1117 and 1119): the total says the add-on's own
+-- memory, read once per perf word (client.addonMemory); not read: as before.
+-- Fails before: the total always said the memory is not read.
+tests["perf F-07 r2: the total says the add-on's memory when the client reads it"] = function(t)
+    if type(P.MEMORY_KB) ~= "string" then return t.ok(false, "no Perf.MEMORY_KB") end
+    local report = { a = { calls = 1, ms = 2, errors = 0 } }
+    local lines = P.Lines(report, nil, "/x", nil, 2047.6)
+    t.eq(lines[#lines], "In all: 2.0 ms in 1 call; " .. P.MEMORY_KB:format(2048) .. ".")
+    t.eq(P.Lines(report, nil, "/x", nil, nil)[2], "In all: 2.0 ms in 1 call; " .. P.MEMORY .. ".", "not read: as before")
+    local k, c = start()
+    local asked = 0
+    local real = c.addonMemory
+    c.addonMemory = function() asked = asked + 1; return real() end
+    c.setAddonMemory(512)
+    k.meter:run("a", "handler", nil, function() end)
+    local out = P.Run(k, "")
+    t.eq(out[#out]:sub(-#(P.MEMORY_KB:format(512) .. ".")), P.MEMORY_KB:format(512) .. ".")
+    t.eq(asked, 1, "read once per word")
+    t.ok(not P.MEMORY_KB:find("Flow", 1, true), "our own words")
 end
 
 return tests
