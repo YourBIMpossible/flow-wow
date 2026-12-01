@@ -132,6 +132,7 @@ Nav\ArrowView.lua
 Nav\ProfArrowText.lua
 Nav\ArrowMotion.lua
 Nav\ArrowStyles.lua
+Nav\IntroPlay.lua
 Nav\Guide.lua
 Nav\GuideRead.lua
 Nav\ViewState.lua
@@ -149,6 +150,7 @@ Nav\RoutePlan.lua
 Nav\HearthStep.lua
 Nav\HearthSeen.lua
 Nav\Crossings.lua
+Nav\RouteMaps.lua
 Nav\PartyCrossings.lua
 Nav\ServiceNearest.lua
 Nav\ServiceSeen.lua

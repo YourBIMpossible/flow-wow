@@ -20,7 +20,8 @@ local _, ns = ...
 -- reaches it.
 --
 -- Pure:
---   T.Stops(rows, places, here[, frees]) -> stops, left
+--   T.Stops(rows, places, here[, frees]) -> stops, left, others (A1-24 r1:
+--     the steps with places on other maps, { stop, choices, line })
 --     frees(quest) -> line or nil: C-10 slice 2 (lead section 1025), added
 --     after a turn-in stop's own words; a failing reader adds nothing
 --   T.Plan(rows, places, here, legs) -> route or nil, why
@@ -45,7 +46,8 @@ local _, ns = ...
 -- when on the way (N.RoutePlan's optional rule, TN-2), else listed as
 -- skipped. A pick-up stop drops out once its quest is in the log. Why
 -- there are none (no Questie) is one line under the route.
---   T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh, frees)   keep: B-42 T.PartyKeep
+--   T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh, frees, maps)   keep: B-42 T.PartyKeep;
+--     maps (A1-24 r1): { cornersOf }, the other maps of the continent as stops after this one
 --     lines: T.FocusLines(k), the custom route (DISPATCH 966)
 --     weigh: A2-15/A2-16, weights for the planner (T.Weights), XP order only
 --     store (optional): the steps hidden there stay off (T.Unhidden, A1-28)
@@ -67,7 +69,7 @@ T.NAME = "tripRoute"
 T.WORD = "route"
 T.HELP = "plan your quests on this map in order and walk them with the arrow; route skip, route new, route off;"
     .. " route mode quests|optimal|complete; route sort xp|distance; route steps <number>|all;"
-    .. " route include quests|newquests on|off, all or none"
+    .. " route include quests|newquests|training|professions|town on|off, all or none"
 T.SETTING = "quest.route"
 T.ARRIVE_YARDS = 10      -- a run stop is reached this close
 T.ARRIVE_SHARE = 0.01    -- the same when the map's size is not known
@@ -130,6 +132,8 @@ T.REPAIR_DETAIL = "Repair at the vendor; nothing is repaired for you."
 T.RIDING_DETAIL = "Learn it at the trainer; nothing is trained for you."
 T.RIDING_UNSEEN = "place not seen yet: ask a city guard for the riding trainer"
 T.RIDING_OTHER = "not on this map: %s"
+-- A2-08 (a), lead section 1125: the mount vendor's stop (Nav/MountMilestone.lua).
+T.MOUNT_DETAIL = "Buy it from the vendor; nothing is bought for you."
 -- FLOW-PARITY A2-07 (lead section 1000; Flow Modules/Gear/WeaponSkills.lua
 -- navGoal "weaponskill", route kind "training"): the weapon master the
 -- weapon master step points at (Nav/WeaponMasterStep.lua: a weapon you were
@@ -330,9 +334,26 @@ function T.First(stops, at, n)
     return true
 end
 
+-- A1-24 r1: a step's places on other maps (Questie's away and aways), as
+-- Nav/RouteMaps.lua RM.Order takes them; empty when there are none.
+local function otherPlaces(spot, here)
+    local out = {}
+    if type(spot) ~= "table" then return out end
+    local function add(a)
+        if type(a) == "table" and a.map ~= nil and a.map ~= here.map and finite(a.x) and finite(a.y) then
+            out[#out + 1] = { map = a.map, x = a.x, y = a.y }
+        end
+    end
+    add(spot.away)
+    if type(spot.aways) == "table" then
+        for _, a in pairs(spot.aways) do add(a) end
+    end
+    return out
+end
+
 function T.Stops(rows, places, here, frees)
     local Q = N.QuestSource
-    local stops, left = {}, {}
+    local stops, left, others = {}, {}, {}
     here = type(here) == "table" and here or {}
     local function add(row, i, detail, need)
         local spot = spotOf(places, row.id, i)
@@ -357,7 +378,16 @@ function T.Stops(rows, places, here, frees)
                 local ok, words, kind = pcall(Q.Why, row, i, spot, facts, here)
                 if ok and T.WHY_SAID[kind] and type(words) == "string" then why = words end
             end
-            left[#left + 1] = { quest = row.id, label = row.title, detail = detail, why = why }
+            local line = { quest = row.id, label = row.title, detail = detail, why = why }
+            left[#left + 1] = line
+            -- A1-24 r1: the step's places on other maps, for T.Plan to
+            -- make it a stop when the maps allow (Nav/RouteMaps.lua).
+            local choices = otherPlaces(spot, here)
+            if #choices > 0 then
+                others[#others + 1] = { line = line, choices = choices,
+                    stop = { quest = row.id, objective = i, turnIn = i == nil, label = row.title,
+                             detail = detail, need = need } }
+            end
         end
     end
     for _, row in ipairs(type(rows) == "table" and rows or {}) do
@@ -386,7 +416,7 @@ function T.Stops(rows, places, here, frees)
             end
         end
     end
-    return stops, left
+    return stops, left, others
 end
 
 -- Parity row A1-28 (lead section 794): the steps the player hid from the
@@ -483,6 +513,18 @@ function T.Town(o)
             aside[#aside + 1] = { label = label, why = T.RIDING_OTHER:format(rd.name) }
         else
             aside[#aside + 1] = { label = label, why = T.RIDING_UNSEEN }
+        end
+    end
+    -- A2-08 (a): the mount vendor, after riding.
+    local mt = o.mount
+    if type(mt) == "table" and mt.kind == "mount" then
+        local label = "Mount vendor"
+        if townName(mt.label) then label = mt.label end
+        if here(mt.place) then
+            out[#out + 1] = { kind = "mount", label = label, detail = T.MOUNT_DETAIL, must = true,
+                              place = { map = mt.place.map, x = mt.place.x, y = mt.place.y } }
+        elseif townName(mt.name) then
+            aside[#aside + 1] = { label = label, why = T.RIDING_OTHER:format(mt.name) }
         end
     end
     local wm = o.weaponMaster
@@ -652,9 +694,11 @@ end
 T.KINDS_PATH = "settings.nav.kinds"      -- account
 T.KINDS_SAID = "Route takes: %s."
 T.KINDS_HOW = "Change it with the route word: include quests on|off, include newquests on|off,"
-    .. " include lowquests on|off, include all or include none."
-T.KINDS_BAD = "No kind called %s: quests, newquests or lowquests."
-T.KIND_WORDS = { quests = "quests", newquests = "newQuests", lowquests = "lowQuests" }
+    .. " include lowquests on|off, include training on|off, include professions on|off,"
+    .. " include town on|off, include all or include none."
+T.KINDS_BAD = "No kind called %s: quests, newquests, lowquests, training, professions or town."
+T.KIND_WORDS = { quests = "quests", newquests = "newQuests", lowquests = "lowQuests",
+                 training = "training", professions = "professions", town = "town" }
 -- A2-05: low-level quests are one switch, the setting nav.lowQuests
 -- (Nav/LowQuests.lua): the include word writes it, and the route reads
 -- pick-ups that far below only while it is on (RoutePickups), so T.Plan
@@ -977,10 +1021,14 @@ end
 
 -- A2-15 + A2-16: weigh(stops, here, size) -> weights by stop (T.Weights),
 -- or nil: the shortest walk.
-function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh, frees)
+-- A1-24 r1 (lead section 1115): maps = { cornersOf = fn(map) -> client
+-- mapCorners } makes the steps on other maps of your continent stops after
+-- this map's (Nav/RouteMaps.lua), nearest first by world yards; without
+-- maps, or for a map with no corners, they stay lines as before.
+function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh, frees, maps)
     here = type(here) == "table" and here or {}
     if here.map == nil then return nil, T.WHY_NO_MAP end
-    local stops, left = T.Stops(rows, places, here, frees)
+    local stops, left, others = T.Stops(rows, places, here, frees)
     stops = T.Unhidden(stops, store)
     -- B-42: only the steps the party route keeps.
     if type(keep) == "function" then stops = keep(stops) end
@@ -1002,7 +1050,23 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
             focusWaiting = true
         end
     end
-    if #stops == 0 and #pickups == 0 then return nil, T.WHY_NONE end
+    -- A1-24 r1: the other maps' steps, through the same filters (hidden,
+    -- the party route, the kinds left out); none on a custom route.
+    local extra = {}
+    if type(maps) == "table" and type(maps.cornersOf) == "function" and type(others) == "table" and #others > 0
+        and not custom and not focusWaiting then
+        local list = {}
+        for _, e in ipairs(others) do list[#list + 1] = e.stop end
+        list = T.Unhidden(list, store)
+        if type(keep) == "function" then list = keep(list) end
+        list = ofKinds(list, kinds, false)
+        local alive = {}
+        for _, s in ipairs(list) do alive[s] = true end
+        for _, e in ipairs(others) do
+            if alive[e.stop] then extra[#extra + 1] = e end
+        end
+    end
+    if #stops == 0 and #pickups == 0 and #extra == 0 then return nil, T.WHY_NONE end
     local w, h, yards = scale(here)
     -- No more than the planner takes: the nearest ones, room kept for the pick-ups.
     local room = N.ROUTE_MAX - #pickups
@@ -1072,6 +1136,38 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
             left[#left + 1] = { quest = s.quest, label = s.label, why = N.RoutePickups.SKIPPED }
         end
     end
+    -- A1-24 r1: then the other maps, from where this map's part ends.
+    if #extra > 0 then
+        local from = { map = here.map, x = here.x, y = here.y }
+        for i = #ordered, 1, -1 do
+            local p = ordered[i].place
+            if not ordered[i].cast and type(p) == "table" and p.map == here.map then
+                from = p
+                break
+            end
+        end
+        local spare = N.ROUTE_MAX - #ordered
+        local okO, placed = pcall(N.RouteMaps.Order, extra, from, maps.cornersOf)
+        if okO and type(placed) == "table" then
+            local done = {}
+            for _, s in ipairs(placed) do
+                if spare <= 0 then break end
+                s.secs = T.Seconds(s.leg)
+                ordered[#ordered + 1] = s
+                done[s] = true
+                spare = spare - 1
+            end
+            local kept = {}
+            local gone = {}
+            for _, e in ipairs(extra) do
+                if done[e.stop] then gone[e.line] = true end
+            end
+            for _, l in ipairs(left) do
+                if not gone[l] then kept[#kept + 1] = l end
+            end
+            left = kept
+        end
+    end
     if #ordered == 0 then return nil, T.WHY_NONE end
     return { kind = "quests", stops = ordered, yards = yards, label = route.label, left = left, note = note,
              custom = custom, focusWaiting = focusWaiting }
@@ -1079,7 +1175,7 @@ end
 
 -- Twin's plan, note 1 (lead sections 545 and 552): a town stop is done when
 -- the thing is done, not when you stand at it.
-T.TOWN_KINDS = { sell = true, hearth = true, repair = true, riding = true, weaponMaster = true,
+T.TOWN_KINDS = { sell = true, hearth = true, repair = true, riding = true, weaponMaster = true, mount = true,
                  profTrainer = true }
 
 -- Pure: is this town stop done? true, false, or nil when it cannot be told.
@@ -1105,7 +1201,7 @@ function T.TownDone(stop, now)
         return now.free > T.SELL_NEAR
     end
     if stop.kind == "repair" or stop.kind == "riding" or stop.kind == "weaponMaster"
-        or stop.kind == "profTrainer" then
+        or stop.kind == "profTrainer" or stop.kind == "mount" then
         local due = now[stop.kind]
         if due == true then return false end
         if due == false then return true end
@@ -1438,6 +1534,12 @@ function T.Declare(k, diag)
             return st ~= nil
         end
         now.repair, now.riding = due("repairStep"), due("ridingStep")
+        -- A2-08 (a): the mount stop is due while the milestone's step is the mount's.
+        local mm = k.use and k.use("mountMilestone")
+        if type(mm) == "table" and type(mm.Step) == "function" then
+            local okM, st = pcall(mm.Step)
+            if okM then now.mount = type(st) == "table" and st.kind == "mount" end
+        end
         now.weaponMaster = due("weaponMasterStep")
         now.profTrainer = profTrainerDue(c)
         -- Where your home is, as townStops reads it: the place saved under
@@ -1478,6 +1580,9 @@ function T.Declare(k, diag)
         end
         parts.repair = stepOf("repairStep")
         parts.riding = stepOf("ridingStep")
+        -- A2-08 (a): the mount vendor's step, when the milestone is at the mount.
+        local mm = stepOf("mountMilestone")
+        if type(mm) == "table" and mm.kind == "mount" then parts.mount = mm end
         -- A2-07: the weapon master step's own (off with its setting, then nil).
         parts.weaponMaster = stepOf("weaponMasterStep")
         return parts
@@ -1505,6 +1610,7 @@ function T.Declare(k, diag)
         end
         return T.Town({ map = here.map, free = parts.free, vendor = vendor, inn = inn,
                         repair = parts.repair, riding = parts.riding, weaponMaster = parts.weaponMaster,
+                        mount = parts.mount,
                         profTrainer = parts.profTrainer })
     end
 
@@ -1632,7 +1738,13 @@ function T.Declare(k, diag)
         local keep = T.PartyKeep(k)
         local lines = T.FocusLines(k)
         local frees = T.FreesOf(k)
-        local r, why = T.Plan(rows, places or {}, here, legs, extrasOf(town), note, store, keep, lines, weigh, frees)
+        -- A1-24 r1: the other maps of the continent, through the map corners.
+        local maps = nil
+        if type(N.RouteMaps) == "table" then
+            maps = { cornersOf = function(m) return ask(c, "mapCorners", m) end }
+        end
+        local r, why = T.Plan(rows, places or {}, here, legs, extrasOf(town), note, store, keep, lines, weigh, frees,
+            maps)
         if not r then return nil, why, note end
         -- A route planned by the player: the one planned by itself may come
         -- back once this one ends.
@@ -1643,7 +1755,8 @@ function T.Declare(k, diag)
             if type(p) == "table" and p.kind == "hearth" then hasInn = true end
         end
         if hasInn then
-            local again = T.Plan(rows, places or {}, here, legs, extrasOf(withInn), note, store, keep, lines, weigh, frees)
+            local again = T.Plan(rows, places or {}, here, legs, extrasOf(withInn), note, store, keep, lines, weigh,
+                frees, maps)
             if again then r, aside = again, asideInn end
         end
         -- A1-47: once, when the custom route has nothing to do here.
@@ -2328,6 +2441,8 @@ function T.Declare(k, diag)
                      TownParts = api.TownParts,
                      First = api.First,
                      Lines = api.Lines, Current = api.Current, View = api.View,
+                     -- A1-26: the arrow menu's include rows go through the word.
+                     Word = api.Word,
                      -- DISPATCH 969: a custom route change plans the route again.
                      Replan = function() replan() end },
         ticks = { { every = T.AUTO_EVERY, when = "always", run = function()

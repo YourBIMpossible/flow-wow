@@ -529,6 +529,25 @@ end
 -- The top-level Route row and its level: the count rows (ticked when the
 -- route holds any), then the Suggest dungeons switch.
 -- route: { all, on, suggest } as M.RouteCounts takes them.
+-- FLOW-PARITY A1-26 (Flow b657e6e5 Modules/Menu.lua RouteItems, the
+-- includes): the kinds of stop the route takes, as tick rows. The rows are
+-- Nav/ArrowMenuRows.lua's entries with an { include = kind } action;
+-- kinds: the saved route kinds (nil: the defaults). A pick changes only
+-- the player's own route plan. They follow the Suggest dungeons switch in
+-- the Route level (route.kinds).
+function M.IncludeRows(kinds)
+    local R = ns.ArrowMenuRows
+    if type(R) ~= "table" or type(R.Rows) ~= "function" or type(R.Action) ~= "function" then return {} end
+    local out = {}
+    for _, row in ipairs(R.Rows({ kinds = kinds })) do
+        local a = R.Action(row.key)
+        if type(a) == "table" and type(a.include) == "string" then
+            out[#out + 1] = { key = row.key, text = row.text, checked = row.checked == true, include = a.include }
+        end
+    end
+    return out
+end
+
 function M.RouteRow(route)
     route = type(route) == "table" and route or {}
     local n = M.RouteCounts(route.all, route.on)
@@ -539,6 +558,7 @@ function M.RouteRow(route)
             checked = c[1] > 0, disabled = true }
     end
     children[#children + 1] = { key = M.ROUTE .. ".suggest", text = M.SUGGEST_TEXT, checked = route.suggest == true }
+    for _, r in ipairs(M.IncludeRows(route.kinds)) do children[#children + 1] = r end
     -- FLOW-PARITY B-50: the prepared dungeon run, one level down.
     local run = M.RunRow(route.run)
     if run then children[#children + 1] = run end
@@ -747,6 +767,15 @@ function M.Action(key, state)
         return nil
     end
     -- Lead section 387 R3: the Route level; its count rows choose nothing.
+    -- A1-26: { include = kind, on = the new value } for an include row.
+    if key:match("^route%.include%.") then
+        local kinds = nil
+        if type(state) == "table" and type(state.route) == "table" then kinds = state.route.kinds end
+        for _, r in ipairs(M.IncludeRows(kinds)) do
+            if r.key == key then return { include = r.include, on = not r.checked } end
+        end
+        return nil
+    end
     if key == M.ROUTE then return { open = key } end
     if key == M.ROUTE .. ".suggest" then
         local route = type(state) == "table" and type(state.route) == "table" and state.route or {}

@@ -20,7 +20,12 @@ local _, ns = ...
 --          minLevel first. state: "done" | "in log" | "not done" |
 --          "not known" (the client does not say). place = { map, x, y }
 --          (x, y shares) or nil.
+--   L.Row(db, zones, id, done, inLog)      one quest as a row of L.Quests
+--       (any class), with preSingle and preGroup (Questie's quests before
+--       it) for ClassQuests M.StateLine (A2-04 (b)); nil with no db.
 --   L.Lines(rows, mapName)                 the word's lines (no title)
+--   the word ends with one line per class-quest spell (ClassQuests
+--   M.StateLines, A2-04 (b), lead section 1125), with Questie or without.
 --   L.Trainers(db, zones, token, faction)  { [name] = { roles =
 --       { classTrainer = true }, classes = { [token] = true }, map, x, y } }:
 --       the shape ClassTrainerStep keeps for a trainer it has seen.
@@ -43,7 +48,10 @@ L.NO_QUESTIE = "the class quest list needs the Questie add-on; none is loaded."
 L.NO_CLASS = "your class is not known yet; try again in a moment."
 L.HEAD = "class quests for your class not done: %d (done: %d)"
 L.NONE = "no class quest left for your class in Questie's data."
-L.UNKNOWN_DONE = " (not known whether you handed it in)"
+-- One string with ClassQuests M.UNSURE (A2-04 (b) r2, Twin's N2):
+-- Spells/ClassQuests.lua loads first (manifest.lua).
+L.UNKNOWN_DONE = ns.ClassQuests.UNSURE
+L.SPELLS_HEAD = "where each class-quest spell's quest stands:"
 
 L.CLASS_ID = {
     WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5,
@@ -125,37 +133,68 @@ local function giverOf(db, id)
     return npc
 end
 
+local function numbers(v)
+    local out = {}
+    if type(v) ~= "table" then return out end
+    for _, id in ipairs(v) do
+        if type(id) == "number" then out[#out + 1] = id end
+    end
+    return out
+end
+
+-- who = { classId, raceId } (optional): row.mine is whether the quest is
+-- for your race and class (Questie's requiredRaces and requiredClasses
+-- masks; 0 or none is anyone), nil when who is not given (A2-04 (b) r2).
+local function forWho(db, id, who)
+    if type(who) ~= "table" then return nil end
+    local races = tonumber(call(db.QueryQuestSingle, id, "requiredRaces"))
+    if races and races > 0 and type(who.raceId) == "number" and not hasBit(races, who.raceId) then return false end
+    local classes = tonumber(call(db.QueryQuestSingle, id, "requiredClasses"))
+    if classes and classes > 0 and type(who.classId) == "number" and not hasBit(classes, who.classId) then
+        return false
+    end
+    return true
+end
+
+function L.Row(db, zones, id, done, inLog, who)
+    if type(db) ~= "table" or type(id) ~= "number" then return nil end
+    local row = { id = id }
+    local name = call(db.QueryQuestSingle, id, "name")
+    if type(name) == "string" then row.name = name else row.name = "Quest " .. id end
+    local lv = call(db.QueryQuestSingle, id, "questLevel")
+    if finite(lv) then row.level = lv end
+    local min = call(db.QueryQuestSingle, id, "requiredLevel")
+    if finite(min) then row.minLevel = min end
+    local npc = giverOf(db, id)
+    if npc then
+        local giver = call(db.QueryNPCSingle, npc, "name")
+        if type(giver) == "string" then row.giver = giver end
+        row.place = placeOf(db, zones, npc)
+    end
+    row.preSingle = numbers(call(db.QueryQuestSingle, id, "preQuestSingle"))
+    row.preGroup = numbers(call(db.QueryQuestSingle, id, "preQuestGroup"))
+    row.mine = forWho(db, id, who)
+    local d
+    if type(done) == "function" then d = call(done, id) end
+    if type(inLog) == "table" and inLog[id] then
+        row.state = "in log"
+    elseif d == true then
+        row.state = "done"
+    elseif d == false then
+        row.state = "not done"
+    else
+        row.state = "not known"
+    end
+    return row
+end
+
 function L.Quests(db, zones, classId, done, inLog)
     local out = {}
     if type(db) ~= "table" or type(classId) ~= "number" then return out end
     for _, id in ipairs(ids(db.QuestPointers)) do
         local mask = tonumber(call(db.QueryQuestSingle, id, "requiredClasses"))
         if mask and mask > 0 and hasBit(mask, classId) then
-            local row = { id = id }
-            local name = call(db.QueryQuestSingle, id, "name")
-            if type(name) == "string" then row.name = name else row.name = "Quest " .. id end
-            local lv = call(db.QueryQuestSingle, id, "questLevel")
-            if finite(lv) then row.level = lv end
-            local min = call(db.QueryQuestSingle, id, "requiredLevel")
-            if finite(min) then row.minLevel = min end
-            local npc = giverOf(db, id)
-            if npc then
-                local who = call(db.QueryNPCSingle, npc, "name")
-                if type(who) == "string" then row.giver = who end
-                row.place = placeOf(db, zones, npc)
-            end
-            local d
-            if type(done) == "function" then d = call(done, id) end
-            if type(inLog) == "table" and inLog[id] then
-                row.state = "in log"
-            elseif d == true then
-                row.state = "done"
-            elseif d == false then
-                row.state = "not done"
-            else
-                row.state = "not known"
-            end
-            out[#out + 1] = row
+            out[#out + 1] = L.Row(db, zones, id, done, inLog)
         end
     end
     table.sort(out, function(a, b)
@@ -232,21 +271,57 @@ function L.Declare(k, diag)
         local client = k.client
         if type(client) ~= "table" then return end
         local function say(text) client.print(k.id.title .. ": " .. text) end
+        local inLog = {}
+        local rows = nil
+        if type(ns.Nav) == "table" and type(ns.Nav.QuestLogRows) == "function" then
+            local okRows, v = pcall(ns.Nav.QuestLogRows, client)
+            if okRows then rows = v end
+        end
+        if type(rows) == "table" then
+            for _, r in ipairs(rows) do
+                if type(r) == "table" and r.id ~= nil then inLog[r.id] = true end
+            end
+        end
         local db
         if type(client.questieModule) == "function" then db = call(client.questieModule, "QuestieDB") end
-        if type(db) ~= "table" then return say(L.NO_QUESTIE) end
+        local zones = nil
+        if type(db) == "table" then zones = call(client.questieModule, "ZoneDB") end
+        -- A2-04 (b): one line per class-quest spell, after the list.
+        local function spellLines()
+            local M = ns.ClassQuests
+            local token = call(client.class)
+            if type(M) ~= "table" or type(M.StateLines) ~= "function" or type(ns.Packs) ~= "table"
+                or type(token) ~= "string" then
+                return
+            end
+            local spells = M.Spells(ns.Packs[token])
+            if #spells == 0 then return end
+            local kept = {}
+            if type(k.store) == "table" then
+                local okGet, all = pcall(k.store.get, k.store, "account", M.PATH)
+                if okGet and type(all) == "table" and type(all[token]) == "table" then kept = all[token] end
+            end
+            local who = { classId = L.ClassId(token), raceId = call(client.raceId) }
+            local function read(id)
+                if type(db) ~= "table" then return nil end
+                return L.Row(db, zones, id, client.questDone, inLog, who)
+            end
+            client.print("  " .. L.SPELLS_HEAD)
+            for _, line in ipairs(M.StateLines(spells, kept, read, inLog, call(client.level))) do
+                client.print("  " .. line)
+            end
+        end
+        if type(db) ~= "table" then
+            say(L.NO_QUESTIE)
+            return spellLines()
+        end
         local classId = L.ClassId(call(client.class))
         if not classId then return say(L.NO_CLASS) end
-        local zones = call(client.questieModule, "ZoneDB")
-        local inLog = {}
-        local rows = ns.Nav and ns.Nav.QuestLogRows and ns.Nav.QuestLogRows(client)
-        for _, r in ipairs(type(rows) == "table" and rows or {}) do
-            if type(r) == "table" and r.id ~= nil then inLog[r.id] = true end
-        end
         local lines = L.Lines(L.Quests(db, zones, classId, client.questDone, inLog), client.mapName)
         for i, line in ipairs(lines) do
             if i == 1 then say(line) else client.print(line) end
         end
+        spellLines()
     end
     if type(diag.help) == "table" then diag.help[L.WORD] = L.HELP end
 end

@@ -41,7 +41,8 @@ local _, ns = ...
 --   P.Mine(services) -> rows { id, map, x, y, roles = { [role] = true }, name }
 --   P.Encode(rows, ver) -> messages, number of rows that fit
 --   P.Decode(message, ver) -> { seq, count, places = rows } or nil, why
--- Module "partyPlaces" provides Shared().
+-- Module "partyPlaces" provides Shared() and On() (A1-41: whether
+-- party.placesShare is on, for Nav/ServiceNearest.lua N.Nearest).
 -- Not tested in game: the two-client game test is an owner item.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
@@ -393,7 +394,7 @@ function P.Declare(k)
     k:Module({
         name = P.NAME,
         needs = { "client", "settings", "store" },
-        provides = { Shared = api.Shared },
+        provides = { Shared = api.Shared, On = function() return on() end },
         start = function(c)
             ctx = c
             local cl = c.client

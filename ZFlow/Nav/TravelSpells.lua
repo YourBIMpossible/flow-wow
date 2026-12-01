@@ -170,7 +170,9 @@ function N.TravelSpellStep(spells, target, here, class, knows, mapName, taught, 
     local known = nil
     if type(knows) == "function" then known = knows(spell.name, spell.id) end
     if known == true then
-        return { label = fit("Cast " .. spell.name, N.TRAVEL_PLAIN), text = true, spell = spell.name }
+        -- B-28: spellId is for the spell's picture (Nav/TravelIcon.lua).
+        return { label = fit("Cast " .. spell.name, N.TRAVEL_PLAIN), text = true, spell = spell.name,
+                 spellId = spell.id }
     end
     if known == false then
         local hint

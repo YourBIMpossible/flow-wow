@@ -76,16 +76,57 @@ tests["route kinds: the include word says, sets and refuses"] = function(t)
     t.eq(kinds, { newQuests = false })
     t.eq(line, T().KINDS_SAID:format("all but new quests"))
     kinds, line = T().Include({ newQuests = false }, "none", nil)
-    t.eq(kinds, { quests = false, newQuests = false })
+    t.eq(kinds, { quests = false, newQuests = false, training = false, professions = false, town = false })
     t.eq(line, T().KINDS_SAID:format("nothing"))
     kinds = T().Include({ quests = false }, "all", nil)
-    t.eq(kinds, { quests = true, newQuests = true })
+    t.eq(kinds, { quests = true, newQuests = true, training = true, professions = true, town = true })
     kinds, line = T().Include({}, "boats", "on")
     t.eq(kinds, nil)
     t.eq(line, T().KINDS_BAD:format("boats"))
     kinds, line = T().Include({}, "quests", "maybe")
     t.eq(kinds, nil, "on or off only")
     t.eq(line, T().KINDS_HOW)
+end
+
+-- A1-26 (Twin 6): trainers, professions and town stops are kinds too.
+-- Made-up stops of T.Town's kinds, given as T.Plan's extras.
+local TOWN_EXTRAS = {
+    { kind = "sell", label = "Sell", place = { map = 1, x = 0.52, y = 0.52 } },
+    { kind = "repair", label = "Repair", place = { map = 1, x = 0.53, y = 0.52 } },
+    { kind = "hearth", label = "Hearth", place = { map = 1, x = 0.54, y = 0.52 } },
+    { kind = "riding", label = "Riding", place = { map = 1, x = 0.52, y = 0.53 } },
+    { kind = "weaponMaster", label = "Weapons", place = { map = 1, x = 0.52, y = 0.54 } },
+    { kind = "profTrainer", label = "Herbalism", place = { map = 1, x = 0.52, y = 0.55 } },
+}
+
+local function planWith(word)
+    local kinds, line = T().Include({}, word, "off")
+    local r = T().Plan(ROWS, PLACES, HERE, nil, TOWN_EXTRAS, nil, storeWith(kinds))
+    return r, line, kinds
+end
+
+tests["route kinds: include town off drops sell, repair and hearth, keeps the rest"] = function(t)
+    local r, line, kinds = planWith("town")
+    t.eq(kinds, { town = false })
+    t.eq(line, T().KINDS_SAID:format("all but town"))
+    t.eq(labels(r), { "Boars", "Herbalism", "Riding", "Weapons", "Wolves" })
+end
+
+tests["route kinds: include training off drops riding and weapon masters"] = function(t)
+    local r, line = planWith("training")
+    t.eq(line, T().KINDS_SAID:format("all but training"))
+    t.eq(labels(r), { "Boars", "Hearth", "Herbalism", "Repair", "Sell", "Wolves" })
+end
+
+tests["route kinds: include professions off drops the profession trainer"] = function(t)
+    local r, line = planWith("professions")
+    t.eq(line, T().KINDS_SAID:format("all but professions"))
+    t.eq(labels(r), { "Boars", "Hearth", "Repair", "Riding", "Sell", "Weapons", "Wolves" })
+end
+
+tests["route kinds: every town kind on by default"] = function(t)
+    local r = T().Plan(ROWS, PLACES, HERE, nil, TOWN_EXTRAS, nil, storeWith(nil))
+    t.eq(#labels(r), 8)
 end
 
 return tests

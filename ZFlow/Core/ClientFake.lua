@@ -897,6 +897,8 @@ function ns.make.fakeClient(opts)
         end
         function h.look(look) h.lookIs = look == "needle" and "needle" or "pointer" end
         function h.draw(d) h.drawn, h.draws = d, h.draws + 1 end
+        -- B-28: pictureIs is the picture last given (nil: none).
+        function h.picture(texture) h.pictureIs = texture end
         function h.shapes(shapes) h.shaped = shapes end
         function h.canShapes() return not s.noLines end
         function h.scale(n) h.scaled = n end
@@ -5295,7 +5297,30 @@ function ns.make.fakeClient(opts)
             end
             return out
         end
-        function c.onBagRedraw(fn) return type(fn) == "function" or nil end
+        -- Lead section 1135: the callbacks are kept, as the real client
+        -- keeps them; c.fireBagRedraw() calls each (one raising does not
+        -- stop the next, as the game's hook would not) and gives how many.
+        local bagRedraws = {}
+        function c.onBagRedraw(fn)
+            if type(fn) ~= "function" then return nil end
+            bagRedraws[#bagRedraws + 1] = fn
+            return true
+        end
+        function c.fireBagRedraw()
+            for i = 1, #bagRedraws do pcall(bagRedraws[i]) end
+            return #bagRedraws
+        end
+        -- C-32 (c): c.setBagAnchor(anchor or nil); c.bagAnchor() a copy.
+        local bagAnchorIs = nil
+        function c.setBagAnchor(anchor)
+            if type(anchor) == "table" then bagAnchorIs = anchor else bagAnchorIs = nil end
+        end
+        function c.bagAnchor()
+            local a = bagAnchorIs
+            if a == nil then return nil end
+            return { frame = a.frame, l = a.l, r = a.r, b = a.b, t = a.t,
+                     moneyBottom = a.moneyBottom, bankerTabTop = a.bankerTabTop }
+        end
     end
 
     -- Lead section 303 (d): c.setInstanceName(text) (nil: not known).

@@ -259,7 +259,7 @@ function R.Declare(k, packs, diag)
         local text, colour = nil, nil
         if advice ~= nil then
             text = advice.value
-            colour = ns.GearTooltipModule.COLOUR[advice.tone] or ns.GearTooltipModule.COLOUR.none
+            colour = { ns.GearTooltipModule.Colour(advice.tone, ctx.store) }
             valued = true
         end
         local ok, err
@@ -294,7 +294,7 @@ function R.Declare(k, packs, diag)
         end
         if hint ~= nil and hint.text ~= entry.shown then
             entry.shown = hint.text
-            local colour = ns.GearTooltipModule.COLOUR[hint.tone] or ns.GearTooltipModule.COLOUR.none
+            local colour = { ns.GearTooltipModule.Colour(hint.tone, ctx.store) }
             -- No roll frame: show says it in chat unless told quiet (RH-1).
             local mark = entry.link .. " " .. hint.text
             local quiet = told[rollID] == mark or ctx.settings:get(R.CHAT_SETTING) == true

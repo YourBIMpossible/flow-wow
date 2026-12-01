@@ -7,8 +7,8 @@ local _, ns = ...
 -- these rules and the route word's "include" sets them (T.Include).
 -- Compared with Flow Modules/Nav/Nav.lua N.Kinds, N:Includes, N.FilterKinds
 -- and N.KindsSummary: the same keys, defaults and summary words. A stop no
--- kind claims stays on the route, as in Flow. Here only quest stops are
--- told apart (new = a pick-up); a pick-up marked low (RoutePickups IsLow,
+-- kind claims stays on the route, as in Flow. Quest stops and T.Town's
+-- stops (RK.STOP_KINDS) are told apart (new = a pick-up); a pick-up marked low (RoutePickups IsLow,
 -- A2-05, Flow's lowQuests kind) is lowQuests, off by default.
 -- Not tested in game.
 --
@@ -26,6 +26,12 @@ N.RouteKinds = RK
 RK.KINDS = {
     { key = "quests",    label = "quests",     default = true },
     { key = "newQuests", label = "new quests", default = true },
+    -- A1-26 (Twin 6): the route's own non-quest stops (Nav/TripRoute.lua
+    -- T.Town): trainers (riding, weapon master), the profession trainer,
+    -- and the town errands (sell, repair, hearth). On by default.
+    { key = "training",    label = "training",    default = true },
+    { key = "professions", label = "professions", default = true },
+    { key = "town",        label = "town",        default = true },
     -- A2-05: an extra kind (off by default): left out of "everything" /
     -- "nothing" and of all / none, as the route took everything before it;
     -- while on, the summary says so after the rest (RK.WITH_LOW).
@@ -60,8 +66,14 @@ function RK.Set(kinds, key, on)
     return out
 end
 
+-- T.Town's stop kinds -> their route kind.
+RK.STOP_KINDS = { riding = "training", weaponMaster = "training", profTrainer = "professions",
+                  sell = "town", repair = "town", hearth = "town" }
+
 function RK.KindOf(stop)
     if type(stop) ~= "table" then return nil end
+    local town = RK.STOP_KINDS[stop.kind]
+    if town ~= nil then return town end
     if stop.kind == "pickup" then
         if stop.low == true then return "lowQuests" end
         return "newQuests"

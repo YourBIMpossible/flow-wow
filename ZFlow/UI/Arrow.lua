@@ -524,8 +524,15 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
             auto[key] = true
         end
     end
+    -- B-28: a still quest step that is a cast or the hearthstone names its
+    -- picture (Nav/Travel.lua); never during the intro.
+    local picture = nil
+    if not playing and type(given.quest) == "table" and given.quest.still and given.quest.place == nil
+        and type(given.quest.picture) == "table" then
+        picture = given.quest.picture
+    end
     return { view = state, turns = { quest = playing and 0 or more.quest.turn, prof = more.prof.turn },
-             lines = lines, lost = lost, still = still, auto = auto, intro = playing }
+             lines = lines, lost = lost, still = still, auto = auto, intro = playing, picture = picture }
 end
 
 -- The intro: the quest arrow upright with the addon's title, once, for an
@@ -1262,11 +1269,28 @@ function Arrow.Start(k, diag, own)
                     textPoint = view.prof.text.point   -- one stack of lines: the stack's gap
                 end
                 h.text(lines[key], textPoint)
+                -- B-28: the travel spell's or the hearthstone's picture in
+                -- the quest arrow's place (Flow b657e6e5
+                -- Modules/Nav/TravelIcon.lua). The client is asked for the
+                -- picture; with none the arrow stays as it was. Under a
+                -- picture the arrow's own art is not drawn.
+                local pictured = nil
+                if key == "quest" and type(src.picture) == "table" and not ops.bare then
+                    local okPic, got = false, nil
+                    if type(src.picture.spell) == "number" and type(client.spellTexture) == "function" then
+                        okPic, got = pcall(client.spellTexture, src.picture.spell)
+                    elseif src.picture.item ~= nil and type(client.itemTexture) == "function" then
+                        okPic, got = pcall(client.itemTexture, src.picture.item)
+                    end
+                    if okPic and (type(got) == "number" or type(got) == "string") then pictured = got end
+                end
+                if type(h.picture) == "function" then h.picture(pictured) end
                 -- Direction unknown, or a needle that is off: the art is
                 -- not drawn (D2). The faded frame and the text stay.
                 N.ArrowAim(motion[key], { turn = src.turns[key], colour = ops.colour,
                                           arrived = ops.mode == "ring",
-                                          bare = (lost or ops.bare or (key == "quest" and saying)) and true or false })
+                                          bare = (lost or ops.bare or pictured ~= nil
+                                                  or (key == "quest" and saying)) and true or false })
             else
                 -- A frame taken down says nothing: its last lines do not
                 -- stay on it (the needle's own lines, with the profession
@@ -1517,6 +1541,9 @@ function Arrow.Start(k, diag, own)
             if ok and type(current) == "table" and type(current.stops) == "table" then out.on = current.stops end
         end
         if k.settings and k.settings:row(M.SUGGEST_SETTING) then out.suggest = k.settings:get(M.SUGGEST_SETTING) == true end
+        -- A1-26: the saved route kinds, for the include rows' ticks.
+        local TR = ns.Nav and ns.Nav.TripRoute
+        if type(TR) == "table" and type(TR.Kinds) == "function" then out.kinds = TR.Kinds(k.store) end
         -- FLOW-PARITY B-50: the prepared dungeon run, for the Dungeon run
         -- level (its line and its choices).
         local dungeonRun = k.use and k.use("dungeonRun")
@@ -1711,6 +1738,15 @@ function Arrow.Start(k, diag, own)
             else
                 say("feedback is not ready.")
             end
+        elseif action.include then
+            -- A1-26: a route kind on or off, through the route word's own
+            -- include part (Nav/TripRoute.lua api.Word), so the save, the
+            -- line said and the new plan are the word's. The level stays open.
+            local onOff = "off"
+            if action.on == true then onOff = "on" end
+            run("the route", using("tripRoute", "Word"), "include " .. tostring(action.include) .. " " .. onOff)
+            relayout()
+            if h and type(h.menu) == "function" then showMenu(h, M.ROUTE) end
         elseif action.setting then
             -- Lead section 387 R3: the Suggest dungeons switch; the level stays open.
             local ok, why = k.settings:set(action.setting, action.on)

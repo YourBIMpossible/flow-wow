@@ -126,8 +126,16 @@ function N.TravelVia(step, ways, skipped)
         local action = N.TravelAction(ways.spell, ways.hearth, false)
         if action then
             -- B-35: the hearth cue is the arrow's hint line (UI/Arrow.lua).
+            -- B-28: picture says whose picture stands in the arrow's place
+            -- ({ spell = id } or { item = id }); nil: none is known.
+            local picture = nil
+            if action.kind == "hearth" then
+                picture = { item = N.HEARTH_ITEM }
+            elseif type(action.id) == "number" then
+                picture = { spell = action.id }
+            end
             return { label = action.text, still = true, detail = thenLine(step), via = action.kind,
-                     hint = action.cue }, action.kind
+                     hint = action.cue, picture = picture }, action.kind
         end
         local ride = ways.ride
         if type(ride) == "table" and type(ride.label) == "string" then

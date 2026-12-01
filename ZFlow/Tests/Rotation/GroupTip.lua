@@ -221,8 +221,8 @@ tests["group tip module: header first, then one line per rule, colours by tone"]
     t.eq(api.hooked(), true)
     t.eq(c.showUnitTooltip("mouseover"), {
         { text = "Your buffs for them:", r = 1, g = 0.82, b = 0.25 },
-        { text = "  Mark of the Wild: has Gift of the Wild (2 min)", r = 0.45, g = 1, b = 0.45 },
-        { text = "  Thorns: MISSING", r = 1, g = 0.35, b = 0.35 },
+        { text = "  Mark of the Wild: has Gift of the Wild (2 min)", r = 0.3, g = 1, b = 0.4 },
+        { text = "  Thorns: MISSING", r = 1, g = 0.25, b = 0.25 },
     })
     t.eq(k.use(T.NAME).Hooked(), true, "others ask by name")
 end
