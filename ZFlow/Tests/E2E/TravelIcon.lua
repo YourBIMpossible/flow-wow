@@ -100,14 +100,15 @@ end
 
 -- FLOW-PARITY B-28 (Flow b657e6e5 Modules/Nav/TravelIcon.lua): the
 -- spell's own picture stands in the arrow's place while the cast is the
--- step, and the arrow's own art is not drawn under it.
+-- step. B-28 r2: the arrow stays, drawn beside it (half size on the real
+-- client).
 tests["travel icon: the spell's picture takes the arrow's place; walking takes it down"] = function(t)
     local c = boot({ known = true })
     c.setSpellTexture(SPELL_ID, 136222)
     c.advance(10, 40)
     local a = c.arrows[1]
     t.eq(a.pictureIs, 136222)
-    t.eq(a.drawn and a.drawn.body, 0, "no arrow art under the picture")
+    t.ok(a.drawn and a.drawn.body ~= 0, "the arrow's art is still drawn, beside the picture")
     c.slashes[ns.id.slash](Travel.WORD)
     c.advance(10, 40)
     t.eq(a.pictureIs, nil, "walking: the arrow again")

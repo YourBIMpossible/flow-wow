@@ -1272,8 +1272,10 @@ function Arrow.Start(k, diag, own)
                 -- B-28: the travel spell's or the hearthstone's picture in
                 -- the quest arrow's place (Flow b657e6e5
                 -- Modules/Nav/TravelIcon.lua). The client is asked for the
-                -- picture; with none the arrow stays as it was. Under a
-                -- picture the arrow's own art is not drawn.
+                -- picture; with none the arrow stays as it was. r2: the
+                -- arrow stays beside the picture when the client says it
+                -- can (h.picture gives true); when not, its art is not
+                -- drawn under the picture.
                 local pictured = nil
                 if key == "quest" and type(src.picture) == "table" and not ops.bare then
                     local okPic, got = false, nil
@@ -1284,13 +1286,18 @@ function Arrow.Start(k, diag, own)
                     end
                     if okPic and (type(got) == "number" or type(got) == "string") then pictured = got end
                 end
-                if type(h.picture) == "function" then h.picture(pictured) end
+                local bare = false
+                if lost or ops.bare or (key == "quest" and saying) then bare = true end
+                if type(h.picture) == "function" then
+                    if h.picture(pictured) ~= true and pictured ~= nil then bare = true end
+                elseif pictured ~= nil then
+                    bare = true
+                end
                 -- Direction unknown, or a needle that is off: the art is
                 -- not drawn (D2). The faded frame and the text stay.
                 N.ArrowAim(motion[key], { turn = src.turns[key], colour = ops.colour,
                                           arrived = ops.mode == "ring",
-                                          bare = (lost or ops.bare or pictured ~= nil
-                                                  or (key == "quest" and saying)) and true or false })
+                                          bare = bare })
             else
                 -- A frame taken down says nothing: its last lines do not
                 -- stay on it (the needle's own lines, with the profession
