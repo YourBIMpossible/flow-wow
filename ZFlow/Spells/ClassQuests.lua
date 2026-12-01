@@ -33,6 +33,19 @@ local _, ns = ...
 --                               ClassQuestList's L.Quests rows not done and
 --                               not in the log, at your level or below,
 --                               newest for your level first
+--   M.StateLine(spell, kept, read, inLog, level)  FLOW-PARITY A2-04 (b)
+--                               (lead section 1125; Flow ClassQuests.lua
+--                               b657e6e5): one line saying where the
+--                               spell's quest stands, in our own words. The
+--                               quest is the one kept for the spell; read(id)
+--                               gives ClassQuestList's L.Row for a quest
+--                               (nil with no Questie), whose preGroup (every
+--                               one first) and preSingle (one of them first)
+--                               lead back along Questie's chain. The first
+--                               step not done says: pick up (from its giver),
+--                               in your log, or needs level N; all done says
+--                               done. No quest kept: not known yet.
+--   M.StateLines(spells, kept, read, inLog, level)  one line per spell
 --
 -- Saved data: account "learned.classQuests" = { [CLASS] = { [questId] =
 -- { title, spell } } }.
@@ -65,6 +78,16 @@ M.OPEN = "%s may come from a class quest; one you have not done: %s"
 M.MAYBE_FROM_IN = "%s may come from a class quest; one that may still be open for you: %s from %s (%s)"
 M.MAYBE_FROM = "%s may come from a class quest; one that may still be open for you: %s from %s"
 M.MAYBE = "%s may come from a class quest; one that may still be open for you: %s"
+-- A2-04 (b), our own words.
+M.PICK_UP_FROM = '%s: pick up "%s" from %s'
+M.PICK_UP = '%s: pick up "%s"'
+M.STATE_IN_LOG = '%s: "%s" is in your log'
+M.STATE_DONE = "%s: done"
+M.NEEDS_LEVEL = '%s: "%s" needs level %d'
+M.NOT_KNOWN = "%s: its quest is not known yet"
+M.UNSURE = " (not known whether you handed it in)"
+-- The most quests a chain is followed back through.
+M.MAX_CHAIN = 20
 
 function M.Spells(pack)
     local out = {}
@@ -150,6 +173,111 @@ function M.Text(spell, kept, inLog, open, zoneOf)
         return plain:format(spell.name, name), id
     end
     return M.ASK_LEVEL:format(spell.name, spell.level)
+end
+
+local function finite(v)
+    return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function readRow(read, id)
+    if type(read) ~= "function" then return nil end
+    local ok, row = pcall(read, id)
+    if ok and type(row) == "table" then return row end
+    return nil
+end
+
+local function idList(v)
+    local out = {}
+    if type(v) ~= "table" then return out end
+    for _, id in ipairs(v) do
+        if type(id) == "number" then out[#out + 1] = id end
+    end
+    table.sort(out)
+    return out
+end
+
+-- A2-04 (b) r2 (lead section 1134, Twin's CH1 and N1; Flow b657e6e5
+-- Modules/Quests/QuestData.lua:635-664 Q.ChainStep): the step before a
+-- quest that is still to do, or nil when none is. Every one of a preGroup
+-- comes first; of a preSingle, none done, one is needed: the first for
+-- your race or class (row.mine, L.Row), else the lowest id.
+local function before(read, row)
+    for _, p in ipairs(idList(row.preGroup)) do
+        local r = readRow(read, p)
+        if r == nil or r.state ~= "done" then return p end
+    end
+    local single = idList(row.preSingle)
+    if #single == 0 then return nil end
+    for _, p in ipairs(single) do
+        local r = readRow(read, p)
+        if r ~= nil and r.state == "done" then return nil end
+    end
+    for _, p in ipairs(single) do
+        local r = readRow(read, p)
+        if r ~= nil and r.mine == true then return p end
+    end
+    return single[1]
+end
+
+-- The line for one quest to pick up (or to wait for).
+local function pickUp(spell, name, row, level)
+    local state, min, giver = nil, nil, nil
+    if row ~= nil then
+        state, min = row.state, row.minLevel
+        if nonEmpty(row.giver) then giver = row.giver end
+    end
+    if finite(level) and finite(min) and min > level then return M.NEEDS_LEVEL:format(spell, name, min) end
+    local unsure = ""
+    if state ~= "not done" then unsure = M.UNSURE end
+    if giver then return M.PICK_UP_FROM:format(spell, name, giver) .. unsure end
+    return M.PICK_UP:format(spell, name) .. unsure
+end
+
+function M.StateLine(spell, kept, read, inLog, level)
+    if type(spell) ~= "table" or type(spell.name) ~= "string" then return nil end
+    if type(inLog) ~= "table" then inLog = {} end
+    local keptId, title = nil, nil
+    if type(kept) == "table" then
+        for id, q in pairs(kept) do
+            if type(id) == "number" and type(q) == "table" and q.spell == spell.name and nonEmpty(q.title)
+                and (keptId == nil or id < keptId) then
+                keptId, title = id, q.title
+            end
+        end
+    end
+    if keptId == nil then return M.NOT_KNOWN:format(spell.name) end
+    -- The teaching quest first: done, then in your log.
+    local row = readRow(read, keptId)
+    local state = nil
+    if row ~= nil then state = row.state end
+    if state == "done" then return M.STATE_DONE:format(spell.name) end
+    if inLog[keptId] or state == "in log" then return M.STATE_IN_LOG:format(spell.name, title) end
+    -- Then back along the chain to the step to do now.
+    local id, name, seen = keptId, title, { [keptId] = true }
+    for _ = 1, M.MAX_CHAIN do
+        if row == nil then break end
+        local prev = before(read, row)
+        if prev == nil or seen[prev] then break end
+        seen[prev] = true
+        local prevRow = readRow(read, prev)
+        id, row = prev, prevRow
+        name = "Quest " .. prev
+        if prevRow ~= nil and nonEmpty(prevRow.name) then name = prevRow.name end
+        if inLog[id] or (row ~= nil and row.state == "in log") then
+            return M.STATE_IN_LOG:format(spell.name, name)
+        end
+    end
+    return pickUp(spell.name, name, row, level)
+end
+
+function M.StateLines(spells, kept, read, inLog, level)
+    local out = {}
+    if type(spells) ~= "table" then return out end
+    for _, s in ipairs(spells) do
+        local line = M.StateLine(s, kept, read, inLog, level)
+        if line then out[#out + 1] = line end
+    end
+    return out
 end
 
 local function ask(client, read, ...)

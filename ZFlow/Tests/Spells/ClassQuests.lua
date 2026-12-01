@@ -101,4 +101,138 @@ tests["class quests C-07: a quest not known to be done has its own lead-in"] = f
     t.eq(M().Text(spell, {}, {}, { sure }, nil), M().OPEN:format("Bear Form", "Test Bear Quest"))
 end
 
+-- FLOW-PARITY A2-04 (b) (lead section 1125; Flow ClassQuests.lua
+-- b657e6e5): one line per class-quest spell saying where its quest stands,
+-- in our own words, from the quest kept for the spell (learned.classQuests),
+-- Questie's chain before it (preQuestSingle, preQuestGroup), the log and
+-- your level. Red before: M.StateLine does not exist.
+local function chainRead(rows)
+    return function(id) return rows[id] end
+end
+
+local function chainRows()
+    return {
+        [10] = { id = 10, name = "First Step", minLevel = 10, giver = "Test Giver", state = "done" },
+        [11] = { id = 11, name = "Second Step", minLevel = 10, giver = "Test Giver", state = "not done",
+                 preSingle = { 10 } },
+        [12] = { id = 12, name = "Last Step", minLevel = 14, giver = "Other Giver", state = "not done",
+                 preSingle = { 11 } },
+    }
+end
+
+tests["class quests A2-04 (b): the state line walks the chain to the first step not done"] = function(t)
+    if type(M().StateLine) ~= "function" then return t.ok(false, "no M.StateLine") end
+    local line = M().StateLine
+    local bear = { name = "Bear Form", level = 10 }
+    local kept = { [12] = { title = "Last Step", spell = "Bear Form" } }
+    local rows = chainRows()
+    t.eq(line(bear, kept, chainRead(rows), {}, 12), 'Bear Form: pick up "Second Step" from Test Giver',
+        "the first step not done, from its giver")
+    rows[11].state = "in log"
+    t.eq(line(bear, kept, chainRead(rows), { [11] = true }, 12), 'Bear Form: "Second Step" is in your log')
+    rows[11].state = "done"
+    t.eq(line(bear, kept, chainRead(rows), {}, 12), 'Bear Form: "Last Step" needs level 14', "above your level")
+    t.eq(line(bear, kept, chainRead(rows), {}, 14), 'Bear Form: pick up "Last Step" from Other Giver')
+    t.eq(line(bear, kept, chainRead(rows), {}, nil), 'Bear Form: pick up "Last Step" from Other Giver',
+        "your level not known: no level said")
+    rows[12].state = "done"
+    t.eq(line(bear, kept, chainRead(rows), {}, 14), "Bear Form: done")
+    t.eq(line({ name = "Aquatic Form", level = 16 }, kept, chainRead(rows), {}, 20),
+        "Aquatic Form: its quest is not known yet", "no quest kept for the spell")
+    t.eq(line(bear, {}, chainRead(rows), {}, 20), "Bear Form: its quest is not known yet")
+end
+
+tests["class quests A2-04 (b): a state line with no Questie, a group before it, a loop"] = function(t)
+    if type(M().StateLine) ~= "function" then return t.ok(false, "no M.StateLine") end
+    local line = M().StateLine
+    local bear = { name = "Bear Form", level = 10 }
+    local kept = { [12] = { title = "Last Step", spell = "Bear Form" } }
+    t.eq(line(bear, kept, nil, {}, 20), 'Bear Form: pick up "Last Step"' .. M().UNSURE,
+        "no Questie: the kept title, not known whether handed in")
+    t.eq(line(bear, kept, nil, { [12] = true }, 20), 'Bear Form: "Last Step" is in your log')
+    local rows = {
+        [20] = { id = 20, name = "Left", state = "done" },
+        [21] = { id = 21, name = "Right", giver = "Test Giver", state = "not known" },
+        [22] = { id = 22, name = "Joined", state = "not done", preGroup = { 20, 21 } },
+    }
+    local joined = { [22] = { title = "Joined", spell = "Bear Form" } }
+    t.eq(line(bear, joined, chainRead(rows), {}, 20), 'Bear Form: pick up "Right" from Test Giver' .. M().UNSURE,
+        "every one of a group comes first")
+    local single = {
+        [30] = { id = 30, name = "One Way", state = "done" },
+        [31] = { id = 31, name = "Other Way", state = "not done" },
+        [32] = { id = 32, name = "After", state = "not done", preSingle = { 31, 30 } },
+    }
+    local after = { [32] = { title = "After", spell = "Bear Form" } }
+    t.eq(line(bear, after, chainRead(single), {}, 20), 'Bear Form: pick up "After"', "one of a single list is enough")
+    local loop = {
+        [40] = { id = 40, name = "Loop A", state = "not done", preSingle = { 41 } },
+        [41] = { id = 41, name = "Loop B", state = "not done", preSingle = { 40 } },
+    }
+    local looped = { [40] = { title = "Loop A", spell = "Bear Form" } }
+    t.eq(line(bear, looped, chainRead(loop), {}, 20), 'Bear Form: pick up "Loop B"', "a loop in the chain ends")
+    t.eq(line(bear, kept, function() error("questie not ready") end, {}, 20), 'Bear Form: pick up "Last Step"' .. M().UNSURE,
+        "a read that raises is as no Questie")
+end
+
+tests["class quests A2-04 (b): one line per spell, in our own words"] = function(t)
+    if type(M().StateLines) ~= "function" then return t.ok(false, "no M.StateLines") end
+    local spells = { { name = "Bear Form", level = 10 }, { name = "Aquatic Form", level = 16 } }
+    local kept = { [12] = { title = "Last Step", spell = "Bear Form" } }
+    t.eq(M().StateLines(spells, kept, chainRead(chainRows()), {}, 12), {
+        'Bear Form: pick up "Second Step" from Test Giver',
+        "Aquatic Form: its quest is not known yet",
+    })
+    t.eq(M().StateLines(nil, kept, nil, {}, 12), {})
+    for _, f in ipairs({ M().PICK_UP_FROM, M().PICK_UP, M().STATE_IN_LOG, M().STATE_DONE, M().NEEDS_LEVEL,
+                         M().NOT_KNOWN, M().UNSURE }) do
+        t.ok(type(f) == "string" and not f:find("Flow", 1, true), "no line names the add-on: " .. tostring(f))
+        t.ok(type(f) == "string" and not f:lower():find("teach", 1, true), "never says it teaches: " .. tostring(f))
+    end
+end
+
+-- A2-04 (b) r2 (lead section 1134, Twin's CH1 and N1; Flow b657e6e5
+-- Modules/Quests/QuestData.lua:635-664 Q.ChainStep): the quest that teaches
+-- the spell is checked first (done, then in your log) before any step
+-- before it; a single list's step for your race or class is preferred,
+-- the lowest id only when none is. Red before: an earlier step not done
+-- was named though the teaching quest was done or in the log, and the
+-- lowest id was always taken.
+tests["class quests A2-04 (b) r2: the teaching quest is checked first"] = function(t)
+    if type(M().StateLine) ~= "function" then return t.ok(false, "no M.StateLine") end
+    local bear = { name = "Bear Form", level = 10 }
+    local kept = { [2] = { title = "B", spell = "Bear Form" } }
+    local rows = {
+        [1] = { id = 1, name = "A", giver = "G", state = "not done" },
+        [2] = { id = 2, name = "B", state = "done", preGroup = { 1 } },
+    }
+    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), "Bear Form: done", "done, whatever came before")
+    rows[2].state = "in log"
+    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), 'Bear Form: "B" is in your log',
+        "in the log, whatever came before")
+    rows[2].state = "not done"
+    t.eq(M().StateLine(bear, kept, chainRead(rows), { [2] = true }, 20), 'Bear Form: "B" is in your log',
+        "in the log as the log says")
+    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), 'Bear Form: pick up "A" from G', "else the step before")
+end
+
+tests["class quests A2-04 (b) r2: a single list's step for your race or class first"] = function(t)
+    if type(M().StateLine) ~= "function" then return t.ok(false, "no M.StateLine") end
+    local bear = { name = "Bear Form", level = 10 }
+    local kept = { [52] = { title = "Teach", spell = "Bear Form" } }
+    local rows = {
+        [50] = { id = 50, name = "Other Race", state = "not done", mine = false },
+        [51] = { id = 51, name = "My Race", state = "not done", mine = true },
+        [52] = { id = 52, name = "Teach", state = "not done", preSingle = { 50, 51 } },
+    }
+    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), 'Bear Form: pick up "My Race"', "yours first")
+    rows[51].mine = nil
+    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), 'Bear Form: pick up "Other Race"',
+        "none known to be yours: the lowest id")
+end
+
+tests["class quests A2-04 (b) r2: one string for a hand-in not known"] = function(t)
+    t.eq(ns.ClassQuestList.UNKNOWN_DONE, M().UNSURE)
+end
+
 return tests

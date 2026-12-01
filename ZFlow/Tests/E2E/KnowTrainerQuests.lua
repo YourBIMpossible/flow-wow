@@ -162,7 +162,14 @@ for _, class in ipairs(CLASSES) do
         t.ok(has(lines, ns.id.title .. ": class quests for your class not done: 1 (done: 1)"), "the count")
         t.ok(has(lines, "  [5001] Test class quest (level 10), from Test Giver in Test City 45.2, 61.0: not done"),
             "the quest, its giver and place")
-        t.eq(#lines, 2, "the done quest and the other class's quest are not listed")
+        -- A2-04 (b): a class with class-quest spells also gets a heading
+        -- and one line per spell after the list.
+        local M = ns.ClassQuests or {}
+        local spells = {}
+        if type(M.Spells) == "function" and type(ns.Packs) == "table" then spells = M.Spells(ns.Packs[class]) end
+        local extra = 0
+        if #spells > 0 then extra = 1 + #spells end
+        t.eq(#lines, 2 + extra, "the done quest and the other class's quest are not listed")
         t.eq(addon.problems:count(), base, "no new problem")
     end
 end
@@ -291,6 +298,32 @@ tests["know 1: after a reload the opened trainer is kept, and the list prints ag
     local a2 = stepApi(addon2)
     t.eq(a2 and a2.Step().name, "Seen Trainer", "kept over the reload")
     t.ok(has(openTrainer(c2, SERVICES), ns.id.title .. ": you can learn here:"), "the list again")
+end
+
+-- FLOW-PARITY A2-04 (b) (lead section 1125): the classquests word ends with
+-- one line per class-quest spell (a Druid's Bear Form and Aquatic Form).
+-- Red before: no such lines.
+tests["know 1: classquests says where each class-quest spell's quest stands"] = function(t)
+    local account = { learned = { classQuests = { DRUID = { [Q_OPEN] = { title = "Test class quest",
+                                                                          spell = "Bear Form" } } } } }
+    local c, addon, base = boot({ class = "DRUID", account = account })
+    local lines = typed(c, "classquests")
+    t.ok(has(lines, "  " .. ns.ClassQuestList.SPELLS_HEAD), "the heading")
+    t.ok(has(lines, '  Bear Form: pick up "Test class quest" from Test Giver'), "the kept quest, from its giver")
+    t.ok(has(lines, "  Aquatic Form: its quest is not known yet"), "no quest kept")
+    c.setQuestLog({ { id = Q_OPEN, title = "Test class quest", complete = false, objectives = {} } })
+    t.ok(has(typed(c, "classquests"), '  Bear Form: "Test class quest" is in your log'), "in the log")
+    t.eq(addon.problems:count(), base, "no new problem")
+end
+
+tests["know 1: classquests with no Questie still says where each spell's quest stands"] = function(t)
+    local account = { learned = { classQuests = { DRUID = { [Q_OPEN] = { title = "Test class quest",
+                                                                          spell = "Bear Form" } } } } }
+    local c = boot({ class = "DRUID", account = account, questie = false })
+    local lines = typed(c, "classquests")
+    t.ok(has(lines, ns.id.title .. ": the class quest list needs the Questie add-on; none is loaded."), "missing")
+    t.ok(has(lines, '  Bear Form: pick up "Test class quest"' .. ns.ClassQuests.UNSURE), "the kept title only")
+    t.ok(has(lines, "  Aquatic Form: its quest is not known yet"), "no quest kept")
 end
 
 return tests
