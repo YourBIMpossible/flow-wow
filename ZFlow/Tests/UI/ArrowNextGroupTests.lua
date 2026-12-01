@@ -2,7 +2,9 @@
 -- game.
 --   1. A2-25: under a kill step that hops between mob groups
 --      (Nav/MobHopStep.lua hop.next), one line with the next group's
---      distance. No next group, no line.
+--      distance. No next group, no line. A group that is another open
+--      objective's is named by it (hop.title, hop.next.title), and in a
+--      group the last line says the area, not "you're here".
 --   2. A2-23: the arrow provides StepKind() -> the step's family and its
 --      label, for the minimap pin's hover words.
 local _, ns = ...
@@ -66,6 +68,48 @@ return {
         t.eq(got[2], "More 84 yd away")
         local without = A.GuideSource(c, {}, { quest = kill(nil) }).lines.quest
         t.eq(without[2] == "More 84 yd away", false, "no line without it")
+    end,
+
+    ["arrow next group: a group of another objective is named by it"] = function(t)
+        local step = kill({ n = 1, of = 3, yards = 40, title = "Wolf slain: 0/5" })
+        local out = A.NextGroup(step)
+        t.eq(out.hopFor, "This group: Wolf slain: 0/5")
+        t.eq(out.nextGroup, nil, "no next group, no distance line")
+        t.eq(step.hopFor, nil, "the step handed in is not changed")
+        local both = A.NextGroup(kill({ n = 1, of = 3, yards = 40, title = "Wolf slain: 0/5",
+            next = { n = 2, yards = 84.7, title = "Boar Tusk: 1/4" } }))
+        t.eq(both.hopFor, "This group: Wolf slain: 0/5")
+        t.eq(both.nextGroup, "More 84 yd away: Boar Tusk: 1/4")
+        local own = A.NextGroup(kill({ n = 1, of = 3, yards = 40, next = { n = 2, yards = 84.7, title = "" } }))
+        t.eq(own.hopFor, nil, "the step's own group has no name line")
+        t.eq(own.nextGroup, "More 84 yd away", "an empty title is no title")
+        local odd = kill({ n = 1, of = 3, title = 7 })
+        t.ok(A.NextGroup(odd) == odd, "a title that is not words: the same step")
+    end,
+
+    ["arrow next group: the group's name stands between the label and the distance"] = function(t)
+        local _, c = start()
+        local step = kill(nil)
+        step.hopFor = "This group: Wolf slain: 0/5"
+        step.nextGroup = "More 84 yd away"
+        local got = A.GuideSource(c, {}, { quest = step }).lines.quest
+        t.eq(got[1], "Kill boars")
+        t.eq(got[2], "This group: Wolf slain: 0/5")
+        t.eq(got[3], "More 84 yd away")
+    end,
+
+    ["arrow next group: in a group the last line says the area"] = function(t)
+        local _, c = start()
+        local function last(step)
+            local got = A.GuideSource(c, {}, { quest = step }).lines.quest
+            return got[#got]
+        end
+        local inGroup = kill({ n = 1, of = 3, yards = 0 })
+        inGroup.place = { cont = 1, map = 1411, x = 0.5, y = 0.5 }
+        t.eq(last(inGroup), A.AREA_TEXT)
+        local plain = kill(nil)
+        plain.place = { cont = 1, map = 1411, x = 0.5, y = 0.5 }
+        t.eq(last(plain), A.HERE_TEXT, "a step with no groups keeps its words")
     end,
 
     ["arrow step kind: provided, the family and the label"] = function(t)
