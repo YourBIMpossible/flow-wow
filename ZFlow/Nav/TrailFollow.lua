@@ -50,7 +50,9 @@ local _, ns = ...
 --     first (G.Thin; into's thinned copy is the graph handed back). When
 --     they still would not fit under G.MAX_NODES nothing is merged and ok
 --     is false: the caller keeps the source as it was. ok is true only
---     when every point of the source landed.
+--     when every point of the thinned source landed (Lazy's N1, lead
+--     section 1094): a point G.Thin took off a straight run is not one
+--     the walk needs, so the source counts as moved whole.
 --
 -- Following: P.Route(step) via Route (Nav/Trails.lua asks it after its
 -- cave rule). A target on the player's map at least G.STRAIGHT yards off,
@@ -183,6 +185,11 @@ function P.Declare(k)
         refused[key] = untilAt
     end
 
+    -- Was the graph under `key` thinned this session (tests; Lazy's N2)?
+    function api.thinned(key)
+        return thinned[key] == true
+    end
+
     -- How many targets are held now (tests).
     function api.held()
         local n = 0
@@ -276,8 +283,12 @@ function P.Declare(k)
                     local ok, _, now = P.Merge(into, grid, all[map],
                         function(x, y) return P.Yards(f, x / size.w, y / size.h) end)
                     if now ~= into then
+                        -- P.Merge thinned the continent graph to make room:
+                        -- it counts as thinned this session, as a look's
+                        -- thinning does (Lazy's N2, lead section 1094).
                         store[f.key] = now
                         grids[f.key] = nil
+                        thinned[f.key] = true
                     end
                     -- Only a graph that landed whole is dropped (Lazy's CH1).
                     if ok then
