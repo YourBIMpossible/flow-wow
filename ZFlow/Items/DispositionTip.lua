@@ -21,10 +21,18 @@ DT.NAME = "dispositionTip"
 DT.SETTING = "items.dispositionTip"
 DT.RESERVE_FOR = 2   -- seconds; a first guess
 DT.COLOUR = {
-    good = { 0.1, 1, 0.1 },
     same = { 1, 1, 1 },
     none = { 0.6, 0.6, 0.6 },
 }
+
+-- F-23: a tone's r, g, b. Good and bad are the theme's (blue and orange with
+-- the colour-blind setting); the others are this file's.
+function DT.Colour(tone, store)
+    local r, g, b = ns.KitTheme.Tone(tone, store)
+    if r then return r, g, b end
+    local c = DT.COLOUR[tone] or DT.COLOUR.none
+    return c[1], c[2], c[3]
+end
 
 local function isCount(n)
     return type(n) == "number" and n == n and n >= 0 and n < math.huge
@@ -97,8 +105,8 @@ function DT.Declare(k)
                 if type(read) ~= "function" then read = nil end
                 local lines = DT.Lines(link, read, context)
                 for _, l in ipairs(lines or {}) do
-                    local col = DT.COLOUR[l.tone] or DT.COLOUR.none
-                    add(l.text, col[1], col[2], col[3])
+                    local r, g, b = DT.Colour(l.tone, ctx.store)
+                    add(l.text, r, g, b)
                 end
             end)
             if type(got) == "function" then cancel, hooked = got, true end
