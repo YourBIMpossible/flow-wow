@@ -288,6 +288,7 @@ UI\Chat.lua
 Nav\PartyRoute.lua
 Nav\PartyProgress.lua
 Nav\PartyPlaces.lua
+Nav\PartyFollow.lua
 Core\AutoEvidence.lua
 Nav\Trip.lua
 UI\RouteTracker.lua
