@@ -15,6 +15,12 @@ local _, ns = ...
 --                                its key (Gear/SetRecipes.lua): what to put
 --                                on and what comes off, or what is missing
 --                                (SR.Swaps), and whether you have its skill
+--   <slash> set for <role> <set> C-42 (lead sections 1034, 1037; Flow
+--                                Sets.lua :1-10, S:Link :84, Score.lua:276):
+--                                that role's gear is held up to one of
+--                                your own saved sets; "none" clears it.
+--                                Saved in char ROLE_OF_PATH, apart from the
+--                                game-set roles (ROLES_PATH).
 --
 -- LOOK ONLY. Nothing is equipped, moved, sold or clicked; equipping a set is
 -- not here. It writes only the character's own saved data.
@@ -81,6 +87,12 @@ Sets.GAME_HEAD = "Your game sets: "
 Sets.NO_GAME = "The game's equipment sets can't be read right now."
 Sets.NO_SUCH = "You have no game set named %s."
 Sets.ROLE_USAGE = "Say %s set role <game set name> <dps, heal, tank or none>."
+-- C-42: a role tied to one of your own saved sets. Our own words.
+Sets.ROLE_OF_PATH = "state.gearSetRoleOf"   -- char: { [role] = your set's name }
+Sets.ROLE_SET = "Your %s gear is now held up to your %s set."
+Sets.ROLE_NONE = "Your %s gear is held up to what you wear again."
+Sets.NO_OWN = "You have no saved set named %s."
+Sets.FOR_USAGE = "Say %s set for <dps, heal or tank> <your set's name>, or none."
 
 function Sets.Game(list, roles)
     if type(list) ~= "table" then return nil end
@@ -168,6 +180,51 @@ function Sets.Saved(store)
         end
     end
     return out
+end
+
+-- C-42 (lead section 1037): each role tied to one of your own saved sets,
+-- { [role] = set as Saved gives it }; a name no longer saved is none.
+function Sets.RoleSets(store)
+    local out = {}
+    local ok, map, saved = pcall(function()
+        return get(store, "char", Sets.ROLE_OF_PATH), Sets.Saved(store)
+    end)
+    if not ok or type(map) ~= "table" or type(saved) ~= "table" then return out end
+    for role in pairs(Sets.ROLES) do
+        local name = map[role]
+        if type(name) == "string" then
+            for _, s in ipairs(saved) do
+                if s.name == name then out[role] = s end
+            end
+        end
+    end
+    return out
+end
+
+-- C-42, pure: the worn table a role's verdict reads (slot -> { kind, stats }
+-- or false, as client.gear(link).worn) with the set's pieces in their
+-- slots. pieceOf(key, slot) -> { kind, stats } or nil (not found or not
+-- read); such a slot stays as worn and is listed in missing. A set saved
+-- with no slots changes nothing.
+function Sets.RoleWorn(set, worn, pieceOf)
+    if type(set) ~= "table" then return worn, {} end
+    local out, missing = {}, {}
+    if type(worn) == "table" then
+        for slot, e in pairs(worn) do out[slot] = e end
+    end
+    if type(set.items) ~= "table" or type(set.slots) ~= "table" then return out, missing end
+    for i, key in ipairs(set.items) do
+        local slot = set.slots[i]
+        if slot ~= nil then
+            local e = nil
+            if type(pieceOf) == "function" then
+                local okP, v = pcall(pieceOf, key, slot)
+                if okP and type(v) == "table" then e = v end
+            end
+            if e then out[slot] = e else missing[#missing + 1] = slot end
+        end
+    end
+    return out, missing
 end
 
 -- C-42-keep (lead section 791): the client each store's module started
@@ -397,6 +454,27 @@ function Sets.Run(k, rest)
             for _, line in ipairs(swaps.lines) do lines[#lines + 1] = line end
         end
         return lines, false
+    end
+
+    -- C-42: a role held up to one of your own saved sets.
+    if word == "for" then
+        local role, name = more:match("^(%S+)%s*(.-)$")
+        name = trim(name)
+        if not role or not Sets.ROLES[role] or name == "" then
+            return { Sets.FOR_USAGE:format(tostring(slash or "")) }, false
+        end
+        if not loaded(k) then return { Sets.NOT_LOADED }, false end
+        if name ~= "none" and not find(Sets.Saved(k.store), name) then return { Sets.NO_OWN:format(name) }, false end
+        local map = {}
+        local was = get(k.store, "char", Sets.ROLE_OF_PATH)
+        if type(was) == "table" then
+            for r, n in pairs(was) do map[r] = n end
+        end
+        if name == "none" then map[role] = nil else map[role] = name end
+        local okSet, done = pcall(k.store.set, k.store, "char", Sets.ROLE_OF_PATH, map)
+        if not okSet or done ~= true then return { Sets.FAILED }, false end
+        if name == "none" then return { Sets.ROLE_NONE:format(role) }, true end
+        return { Sets.ROLE_SET:format(role, name) }, true
     end
     if word ~= "save" and word ~= "forget" then return { usage(slash) }, false end
     if more == "" then return { usage(slash) }, false end
