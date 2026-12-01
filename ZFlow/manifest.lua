@@ -498,6 +498,8 @@ return {
     "Nav/WhereWord.lua",
     -- FLOW-PARITY A2-24: the notice for a zone with no quests in your level range, data only (after WhereNext, ZoneLeft).
     "Nav/ZoneNotice.lua",
+    -- FLOW-PARITY A2-24 (lead section 1075): the zone notice said in chat, zone here / zone no (after ZoneNotice, ZoneLeft).
+    "Nav/ZoneNoticeWords.lua",
     "Items/BankTakeOut.lua", -- E-19: the bank take out list, data only (after HaveTip, Reservations, BankList, Banker).
     "Items/BankPutAway.lua", -- E-21: the bank put away route step, data only (after BankTakeOut, BankList, QuestBags, ServiceNearest).
     },
