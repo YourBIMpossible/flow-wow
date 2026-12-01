@@ -20,7 +20,9 @@ local _, ns = ...
 -- reaches it.
 --
 -- Pure:
---   T.Stops(rows, places, here) -> stops, left
+--   T.Stops(rows, places, here[, frees]) -> stops, left
+--     frees(quest) -> line or nil: C-10 slice 2 (lead section 1025), added
+--     after a turn-in stop's own words; a failing reader adds nothing
 --   T.Plan(rows, places, here, legs) -> route or nil, why
 --   T.Live(stop, rows) -> bool
 --   T.Held(stop, rows) -> why or nil   (lead section 372) a turn-in stop
@@ -43,7 +45,7 @@ local _, ns = ...
 -- when on the way (N.RoutePlan's optional rule, TN-2), else listed as
 -- skipped. A pick-up stop drops out once its quest is in the log. Why
 -- there are none (no Questie) is one line under the route.
---   T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh)   keep: B-42 T.PartyKeep
+--   T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh, frees)   keep: B-42 T.PartyKeep
 --     lines: T.FocusLines(k), the custom route (DISPATCH 966)
 --     weigh: A2-15/A2-16, weights for the planner (T.Weights), XP order only
 --     store (optional): the steps hidden there stay off (T.Unhidden, A1-28)
@@ -325,7 +327,7 @@ function T.First(stops, at, n)
     return true
 end
 
-function T.Stops(rows, places, here)
+function T.Stops(rows, places, here, frees)
     local Q = N.QuestSource
     local stops, left = {}, {}
     here = type(here) == "table" and here or {}
@@ -354,7 +356,14 @@ function T.Stops(rows, places, here)
                 left[#left + 1] = { quest = row.id, label = row.title, detail = line, why = line }
             elseif row.complete == true then
                 local spot = spotOf(places, row.id, nil)
-                add(row, nil, Q.TurnInLine(type(spot) == "table" and spot.name or nil))
+                local detail = Q.TurnInLine(type(spot) == "table" and spot.name or nil)
+                if type(frees) == "function" then
+                    local okF, line = pcall(frees, row.id)
+                    if okF and type(line) == "string" and line ~= "" then
+                        if type(detail) == "string" then detail = detail .. " " .. line else detail = line end
+                    end
+                end
+                add(row, nil, detail)
             else
                 for i, o in ipairs(type(row.objectives) == "table" and row.objectives or {}) do
                     if type(o) == "table" and o.done ~= true then
@@ -872,6 +881,15 @@ function T.WaitingStops(list)
     return out
 end
 
+-- C-10 slice 2 (lead section 1025): the quest bags module's frees line
+-- reader (Items/QuestBags.lua FreesFor), or nil when it is not there.
+function T.FreesOf(k)
+    if type(k) ~= "table" or type(k.use) ~= "function" then return nil end
+    local okU, qb = pcall(k.use, "questBags")
+    if not okU or type(qb) ~= "table" or type(qb.FreesFor) ~= "function" then return nil end
+    return qb.FreesFor
+end
+
 -- DISPATCH 966 item 1 (Zen's option b): the custom route's quests
 -- ({ [quest] = true }, Nav/Focus.lua Quests()) while one is on, else nil.
 function T.FocusLines(k)
@@ -946,10 +964,10 @@ end
 
 -- A2-15 + A2-16: weigh(stops, here, size) -> weights by stop (T.Weights),
 -- or nil: the shortest walk.
-function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh)
+function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh, frees)
     here = type(here) == "table" and here or {}
     if here.map == nil then return nil, T.WHY_NO_MAP end
-    local stops, left = T.Stops(rows, places, here)
+    local stops, left = T.Stops(rows, places, here, frees)
     stops = T.Unhidden(stops, store)
     -- B-42: only the steps the party route keeps.
     if type(keep) == "function" then stops = keep(stops) end
@@ -1595,7 +1613,8 @@ function T.Declare(k, diag)
         end
         local keep = T.PartyKeep(k)
         local lines = T.FocusLines(k)
-        local r, why = T.Plan(rows, places or {}, here, legs, extrasOf(town), note, store, keep, lines, weigh)
+        local frees = T.FreesOf(k)
+        local r, why = T.Plan(rows, places or {}, here, legs, extrasOf(town), note, store, keep, lines, weigh, frees)
         if not r then return nil, why, note end
         -- A route planned by the player: the one planned by itself may come
         -- back once this one ends.
@@ -1606,7 +1625,7 @@ function T.Declare(k, diag)
             if type(p) == "table" and p.kind == "hearth" then hasInn = true end
         end
         if hasInn then
-            local again = T.Plan(rows, places or {}, here, legs, extrasOf(withInn), note, store, keep, lines, weigh)
+            local again = T.Plan(rows, places or {}, here, legs, extrasOf(withInn), note, store, keep, lines, weigh, frees)
             if again then r, aside = again, asideInn end
         end
         -- A1-47: once, when the custom route has nothing to do here.
