@@ -87,4 +87,42 @@ tests["plan: Questie spawns on the player's map, grouped and ordered; other maps
     t.ok(near(out[2].x, 0.50))
 end
 
+-- A2-25 part (b), lead section 1009: groups of several objectives at once
+-- (Flow AreaHop.lua H.Groups :51-78, a step's spots grouped by themselves).
+tests["mob hop: groups of several objectives keep their key and title, not merged"] = function(t)
+    local size = { w = 1000, h = 1000 }
+    local sets = {
+        { key = "401:1", title = "Boars", spots = { { map = 1, x = 0.10, y = 0.10 }, { map = 1, x = 0.11, y = 0.10 } } },
+        { key = "402:2", title = "Boar Hides", spots = { { map = 1, x = 0.10, y = 0.10 } } },
+    }
+    local out = ns.Nav.MobHop.Sets(sets, size)
+    t.eq(#out, 2, "the same place in two objectives is two groups")
+    t.eq(out[1].key, "401:1")
+    t.eq(out[1].title, "Boars")
+    t.eq(out[1].n, 2)
+    t.eq(out[2].key, "402:2")
+    t.eq(out[2].title, "Boar Hides")
+end
+
+tests["mob hop: spots of all objectives together stop at MAX_SPOTS"] = function(t)
+    local MH = ns.Nav.MobHop
+    local size = { w = 1000, h = 1000 }
+    local a, b = {}, {}
+    for i = 1, MH.MAX_SPOTS do a[i] = { map = 1, x = 0.5, y = 0.5 } end
+    b[1] = { map = 1, x = 0.9, y = 0.9 }
+    local out = MH.Sets({ { key = "a", spots = a }, { key = "b", spots = b } }, size)
+    t.eq(#out, 1, "the second objective's spot is past the cap")
+end
+
+tests["mob hop: a group's id is its key and a 20-yard cell"] = function(t)
+    local MH = ns.Nav.MobHop
+    local size = { w = 1000, h = 1000 }
+    t.eq(MH.GroupId({ key = "401:1", x = 0.105, y = 0.0 }, size), "401:1:5:0")
+    t.eq(MH.GroupId({ key = "401:1", x = 0.119, y = 0.0 }, size), "401:1:5:0", "same cell")
+    t.eq(MH.GroupId({ key = "401:1", x = 0.121, y = 0.0 }, size), "401:1:6:0")
+    t.eq(MH.CELL, 20)
+    t.eq(MH.AHEAD, 12)
+    t.eq(MH.REFRESH, 30)
+end
+
 return tests
