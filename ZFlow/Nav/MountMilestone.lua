@@ -69,7 +69,7 @@ M.LEARN_UNKNOWN = "Learn riding (price not seen yet)"
 -- A2-08, our own words.
 M.CLASS_MOUNT = "Next: your mount comes from your class: learn %s from your class trainer."
 M.BUY = "Buy your first mount (%s)"
-M.LISTED = "That vendor's name is from Flow's list for your race, which is approximate and may be out of date."
+M.LISTED = "That vendor's name is from a list kept for your race, which is approximate and may be out of date."
 M.RADIUS = 10
 
 local function finite(v)
