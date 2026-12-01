@@ -52,6 +52,15 @@
 --           boss; false: targets were read and none was; nil: none was read
 --   rec:sawRank(rank)      the rank word of the target you have now, as the
 --                          client gave it. Counts only while a fight is open.
+--   rec:sawCast(name, suggested, viaKey)   C-51(b) (lead sections 1040,
+--                          1042): a cast of yours and what was suggested
+--                          when it was sent. viaKey true: sent through
+--                          Flow's key (keyed + 1, never compared); false:
+--                          you chose it (chosen + 1, followed + 1 when it is
+--                          the suggestion); nil, or no name or suggestion:
+--                          not counted. Only while a fight is open. Each
+--                          fight carries chosen, followed and keyed, 0 at
+--                          its start.
 --   Fights.Kind(f) -> "group" | "elite" | "solo" | "unknown"
 --     group wins over elite. "solo" is said only when both were read; a
 --     fight whose group or target rank was not read is "unknown".
@@ -165,13 +174,14 @@ local function parse(sub, a12, a13, a15, a16)
 end
 
 local function newFight(at)
-    local f = { open = true, started = at }
+    local f = { open = true, started = at, chosen = 0, followed = 0, keyed = 0 }
     for i = 1, #SIDES do f[SIDES[i]] = bucket() end
     return f
 end
 
 local function copyFight(f)
-    local out = { open = f.open, started = f.started, ended = f.ended, group = f.group, elite = f.elite }
+    local out = { open = f.open, started = f.started, ended = f.ended, group = f.group, elite = f.elite,
+                  chosen = f.chosen, followed = f.followed, keyed = f.keyed }
     for i = 1, #SIDES do
         local b = f[SIDES[i]]
         local spells = {}
@@ -237,6 +247,19 @@ function Fights.New(keep)
         elseif PLAIN[rank] and open.elite == nil then
             open.elite = false
         end
+    end
+
+    -- C-51(b): a cast and the suggestion it was sent under. A key cast
+    -- always matches, so it is only counted apart.
+    function rec:sawCast(name, suggested, viaKey)
+        if not open or type(name) ~= "string" or type(suggested) ~= "string" then return end
+        if viaKey == true then
+            open.keyed = open.keyed + 1
+            return
+        end
+        if viaKey ~= false then return end
+        open.chosen = open.chosen + 1
+        if name == suggested then open.followed = open.followed + 1 end
     end
 
     -- The values of one event, in the order the client gives them. `at` is

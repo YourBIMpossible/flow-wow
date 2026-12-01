@@ -32,7 +32,18 @@
 -- Your id and your pet's are read when a fight starts. A pet called or
 -- changed in the middle of a fight is counted from the next fight on.
 --
---   FightLog.Start(k, diag) -> { fights = fn, feed = fn, death = fn, recorder = rec }
+-- C-51(b) (lead sections 1040, 1042): while the feed is taken, each cast of
+-- yours is held up to what the rotation driver suggested when it was sent
+-- (UNIT_SPELLCAST_SENT, joined to UNIT_SPELLCAST_SUCCEEDED by its cast id;
+-- rec:sawCast). Only a spell of the class pack (the view's snapshot.spells)
+-- with a fresh suggestion counts. A cast sent within Rotation/Audit.lua's
+-- Au.WINDOW after a press of Flow's key (client.onKeyPress) is a key cast;
+-- while the presses cannot be followed, no cast is said to be chosen. A
+-- secret or missing cast id or spell id: not counted.
+--   viewOf() -> the driver's last view; left out: the "rotationDriver"
+--   module's View().
+--
+--   FightLog.Start(k, diag[, viewOf]) -> { fights = fn, feed = fn, death = fn, recorder = rec }
 --     fights()  the kept fights, newest first, as fresh copies
 --     death()   the last death, nil before any
 --     feed()    true when the client's combat-log read was taken
@@ -48,6 +59,8 @@ L.NO_FEED = "this client build has no combat-log read yet, so no fight can be re
 L.NO_LOG = "the client gives add-ons no combat log, so no fight can be recorded."
 L.PROBE = "probe"
 L.NO_ME = "the client did not say who you are, so nothing in these fights could be counted as yours."
+L.DRIVER = "rotationDriver"
+L.PENDING_MAX = 16    -- casts sent and not yet done, held at once
 
 local function read(fn)
     if type(fn) ~= "function" then return nil end
@@ -57,7 +70,7 @@ end
 
 -- Starts the recording on kernel k and adds the word to the slash command.
 -- diag (optional) is what Diag.Start returned.
-function L.Start(k, diag)
+function L.Start(k, diag, viewOf)
     local client = k.client
     local rec = ns.Fights.New()
     local feed = false
@@ -97,15 +110,74 @@ function L.Start(k, diag)
         feed = taken == true
         noLog = not feed and why == "no log"
     end
+    -- C-51(b): the casts sent and not yet done, by cast id, with what was
+    -- suggested then and whether it came through the key.
+    local pending, pendingN = {}, 0
+    local keyAt = nil
+    local keyHooked = false
+    local function hookKey()
+        if keyHooked or type(client.onKeyPress) ~= "function" then return end
+        local ok, cancel = pcall(client.onKeyPress, function() keyAt = now() end)
+        if ok and type(cancel) == "function" then keyHooked = true end
+    end
+    local function driverView()
+        local ok, v
+        if type(viewOf) == "function" then
+            ok, v = pcall(viewOf)
+        elseif type(k.use) == "function" then
+            local okU, driver = pcall(k.use, L.DRIVER)
+            if not okU or type(driver) ~= "table" or type(driver.View) ~= "function" then return nil end
+            ok, v = pcall(driver.View)
+        end
+        if ok and type(v) == "table" then return v end
+        return nil
+    end
+    local function sent(unit, _, castId, spellId)
+        if unit ~= "player" or type(castId) ~= "string" or castId == "" or type(spellId) ~= "number" then return end
+        if not keyHooked then return end
+        local view = driverView()
+        if not view or view.stale == true or type(view.suggestion) ~= "table"
+            or type(view.suggestion.spell) ~= "string" or type(view.snapshot) ~= "table"
+            or type(view.snapshot.spells) ~= "table" then
+            return
+        end
+        local t = now()
+        if t == nil then return end
+        local viaKey = false
+        if keyAt ~= nil and t >= keyAt and t - keyAt <= ns.Audit.WINDOW then viaKey = true end
+        if pending[castId] == nil then pendingN = pendingN + 1 end
+        if pendingN > L.PENDING_MAX then
+            pending, pendingN = {}, 1
+        end
+        pending[castId] = { suggested = view.suggestion.spell, spells = view.snapshot.spells, viaKey = viaKey }
+    end
+    local function succeeded(unit, castId, spellId)
+        if unit ~= "player" or type(castId) ~= "string" then return end
+        local p = pending[castId]
+        if p == nil then return end
+        pending[castId] = nil
+        pendingN = pendingN - 1
+        if type(spellId) ~= "number" or type(client.spellName) ~= "function" then return end
+        local ok, name = pcall(client.spellName, spellId)
+        if not ok or type(name) ~= "string" or p.spells[name] == nil then return end
+        rec:sawCast(name, p.suggested, p.viaKey)
+    end
+
     if feed then
+        hookKey()
         client.listen("PLAYER_REGEN_DISABLED", function()
             who()
             rec:enter(now())
             rank()
+            -- The key's button may not have been made at the first try.
+            hookKey()
         end)
         client.listen("PLAYER_REGEN_ENABLED", function()
             rec:leave(now())
+            pending, pendingN = {}, 0
         end)
+        client.listen("UNIT_SPELLCAST_SENT", sent)
+        client.listen("UNIT_SPELLCAST_SUCCEEDED", succeeded)
         client.listen("PLAYER_TARGET_CHANGED", rank)
         client.listen("PLAYER_DEAD", function()
             local lines = ns.Fights.DeathLines(rec:died(now()))
