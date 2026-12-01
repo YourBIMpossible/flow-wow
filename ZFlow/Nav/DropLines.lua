@@ -26,7 +26,8 @@ local _, ns = ...
 --   DL.Lines(rows, levelOf, rateOf): a row with your own share (from
 --     Drops.MIN_SAMPLES loots) says it as before; below that, with a
 --     rateOf: DL.QUESTIE (DL.QUESTIE_UNDER under 1%), or DL.UNKNOWN when
---     Questie has no rate; with no rateOf, the counts as before.
+--     Questie has no rate, each followed by your own counts (DL.COUNTS,
+--     lead section 1104); with no rateOf, the counts as before.
 --   Each row carries `item`, the item id it matched, for the rate.
 -- Pure. Showing the lines on the words-only step (Nav/QuestSource.lua's
 -- worded step, shown by UI/Arrow.lua) needs the store and the item read
@@ -48,6 +49,8 @@ DL.LEVEL = " (level %d)"
 DL.QUESTIE = ": Questie says about %d%%"
 DL.QUESTIE_UNDER = ": Questie says under 1%"
 DL.UNKNOWN = ": drop chance not known yet"
+-- Lead section 1104: the player's own counts stay after those words.
+DL.COUNTS = " (%d of %d looted)"
 
 local function count(v) return type(v) == "number" and v == v and v >= 0 and v ~= math.huge end
 
@@ -159,11 +162,11 @@ function DL.Lines(rows, levelOf, rateOf)
         elseif type(rateOf) == "function" then
             local okR, rate = pcall(rateOf, r.item, r.npc)
             if not okR or not percent(rate) then
-                line = name .. DL.UNKNOWN
+                line = name .. DL.UNKNOWN .. DL.COUNTS:format(r.times, r.looted)
             elseif rate > 0 and rate < 1 then
-                line = name .. DL.QUESTIE_UNDER
+                line = name .. DL.QUESTIE_UNDER .. DL.COUNTS:format(r.times, r.looted)
             else
-                line = name .. DL.QUESTIE:format(math.floor(rate + 0.5))
+                line = name .. DL.QUESTIE:format(math.floor(rate + 0.5)) .. DL.COUNTS:format(r.times, r.looted)
             end
         end
         out[#out + 1] = line
