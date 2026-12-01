@@ -240,8 +240,9 @@ end
 
 -- Lead section 967: whether a log quest is held now, and why: a hard or
 -- elite quest (C-12, Nav/QuestHold) first, else a battleground quest while
--- that setting is off (A2-06, Nav/BattlegroundQuests). Each guarded.
-local function holdOf(quest)
+-- that setting is off and the route mode (bgMode) does not take them
+-- (A2-06, Nav/BattlegroundQuests). Each guarded.
+local function holdOf(quest, bgMode)
     local H = N.QuestHold
     if type(H) == "table" and type(H.ForQuest) == "function" then
         local ok, why = pcall(H.ForQuest, quest)
@@ -249,7 +250,7 @@ local function holdOf(quest)
     end
     local B = N.BattlegroundQuests
     if type(B) == "table" and type(B.ForQuest) == "function" then
-        local ok, why = pcall(B.ForQuest, quest)
+        local ok, why = pcall(B.ForQuest, quest, bgMode)
         if ok and type(why) == "string" and why ~= "" then return why end
     end
     return nil
@@ -1582,7 +1583,9 @@ function T.Declare(k, diag)
                     if not T.Live(s, rows) then
                         s.gone = true
                     else
-                        s.held = T.Held(s, rows, holdOf)
+                        -- A2-06: the route mode's battleground flag, as the pick-ups.
+                        local bgMode = T.ModeFlags(mode()).battleground == true
+                        s.held = T.Held(s, rows, function(q) return holdOf(q, bgMode) end)
                         if not s.turnIn then s.need = needOf(s, rows) end
                     end
                 end

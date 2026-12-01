@@ -20,8 +20,11 @@ local _, ns = ...
 --   B.Why(isBg, on) -> B.WHY when isBg is true and on is not true, else nil
 -- With the add-on running:
 --   B.On() -> the setting (false unless turned on)
---   B.ForQuest(id) -> B.WHY or nil: a quest of the log held now; the kind
---     is kept for the session once Questie knew it
+--   B.ForQuest(id[, modeOn]) -> B.WHY or nil: a quest of the log held now;
+--     the kind is kept for the session once Questie knew it. Not held when
+--     the setting is on OR modeOn (the route mode's battleground flag, the
+--     "Everything" route): the same OR as RoutePickups P.BattlegroundsOn, so
+--     a quest offered as a pick-up is not then held in the log.
 -- Not tested in game.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
@@ -63,8 +66,8 @@ function B.On()
     return ok and v == true
 end
 
-function B.ForQuest(id)
-    if id == nil or B.On() then return nil end
+function B.ForQuest(id, modeOn)
+    if id == nil or modeOn == true or B.On() then return nil end
     local isBg = kinds[id]
     if isBg == nil then
         local c = nil
