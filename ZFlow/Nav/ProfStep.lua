@@ -433,6 +433,9 @@ N.PROF_BANK_NOTE = "Its mats are in your bank: visit the banker first."
 N.PROF_WHY_READ = "Open your %s window once to read your skill"
 N.PROF_WHY_TRAINER = "%s capped at %d: open a %s trainer once to mark it"
 N.PROF_WHY_TRAIN = "%s capped at %d: train the next rank when you can"
+-- E-60 (lead sections 1046, 1048; Flow SkillPlan.lua :1525-1529): capped,
+-- and the trainer said the next rank needs a level you are not yet. Ours.
+N.PROF_WHY_LEVEL = "%s capped at %d: the next rank needs level %d"
 N.PROF_WHY_GM_ABSENT = "No known %s node here: GatherMate2 gives nodes"
 N.PROF_WHY_GM_OFF = "No known %s node here: turn on Read GatherMate2 nodes"
 N.PROF_WHY_NODE = "No known %s node on this map"
@@ -724,6 +727,15 @@ textNext = function(input, names, here)
             if why == "visited" or why == "unavailable" then
                 return N.PROF_WHY_TRAIN:format(prof, r.max)
             end
+            -- E-60: the trainer said the next rank needs a level you are
+            -- not yet (tierSeen at this cap, the same rule notDue uses).
+            if why == "level" then
+                local said = nil
+                if type(input.tierSeen) == "table" then said = input.tierSeen[prof] end
+                if type(said) == "table" and finite(said.level) then
+                    return N.PROF_WHY_LEVEL:format(prof, r.max, said.level)
+                end
+            end
             return N.PROF_WHY_TRAINER:format(prof, r.max, prof)
         elseif N.PROF_GATHER[prof] then
             return nodeWhy(prof, input.nodeState)
@@ -796,6 +808,8 @@ function N.ProfNextFrom(client, store, nodeSource)
             zone = ask(client, "zone"),
             faction = ask(client, "faction"),
             mapSize = function(map) return ask(client, "mapSize", map) end,
+            -- E-60: the player's level, for the "next rank needs level" rule.
+            level = ask(client, "level"),
         },
         nodes = nodes,
         nodeState = state or "absent",
