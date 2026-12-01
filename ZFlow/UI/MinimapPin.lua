@@ -45,6 +45,9 @@ local _, ns = ...
 --       either may carry hoverStep = { x, y, edge } and prof = { x, y, edge }
 --       (lead DISPATCH section 1010 M1, M3, M4: Pin.Shape, Pin.Spot below)
 --       reason: "no waypoint", "no pin frame", or a reason of N.MinimapPin
+--       extra.area (places) gives area = { { x, y }... } from the minimap's
+--       middle, on this map, drawn as a closed client.minimapStrip; prof
+--       has its own pin (A2-23 wiring, section 1023).
 --   MinimapPin.Declare(k) -> api    declares the module and its setting
 --     Pin.SETTING (on at first; lead section 519 slice 2): off, the pin is
 --     hidden and no look reads the client; the report's reason is Pin.OFF.
@@ -258,7 +261,89 @@ local function update(client, store, state, heading, followed, shade, step)
     local out = { shown = true, x = pin.x, y = pin.y, edge = pin.edge, distance = pin.distance,
         source = source, r = r, g = g, b = b }
     Pin.Shape(out)
+    Pin.Marks(handle, out)
     return out
+end
+
+-- A2-23 wiring (lead DISPATCH section 1023): the look drawn through the
+-- client's handles. In view the pin is a ring: h.marks gets the ring's
+-- raw offsets from the pin's own middle ({ [1] = dx, [2] = dy } each);
+-- at the rim, or on a handle that has no marks, the marks are cleared
+-- and the dot is back. A handle without marks keeps its dot.
+Pin.MARK = 3           -- how wide one ring mark is. A first guess.
+Pin.AREA_WIDTH = 2     -- the area strip's line. A first guess.
+Pin.AREA_ALPHA = 0.6   -- the area strip's alpha. A first guess.
+
+function Pin.Marks(handle, out)
+    if type(handle) ~= "table" or type(handle.marks) ~= "function" then return end
+    local points = {}
+    local look
+    if type(out) == "table" and type(out.pin) == "table" then look = out.pin.look end
+    if look == "ring" then
+        for i, p in ipairs(N.MinimapRingPoints(N.MINIMAP_RING_DOTS, N.MINIMAP_RING_RADIUS)) do
+            points[i] = { p.x, p.y }
+        end
+    end
+    handle.marks(points, Pin.MARK, out.r, out.g, out.b)
+end
+
+-- The profession place's own pin (a second client.minimapPin, its own
+-- name), in the profession colour; hidden when there is no place. Made
+-- once; a client that gives none is not asked again.
+local function profHandle(client, state)
+    if state.profHandle or state.profTried then return state.profHandle end
+    state.profTried = true
+    local spec = { name = tostring(ns.id.addon) .. "MinimapProf", size = Pin.SIZE }
+    local RC = ns.RouteColor
+    if type(RC) == "table" and type(RC.Of) == "function" then
+        spec.r, spec.g, spec.b = RC.Of({ family = "profession" })
+    end
+    local h = ask(client, "minimapPin", spec)
+    if type(h) == "table" and type(h.place) == "function" and type(h.hide) == "function" then
+        state.profHandle = h
+    end
+    return state.profHandle
+end
+
+function Pin.DrawProf(client, state, prof)
+    if type(prof) ~= "table" then
+        if state.profHandle and state.profShown then state.profHandle.hide() end
+        state.profShown = false
+        return
+    end
+    local h = profHandle(client, state)
+    if not h then return end
+    h.place(prof.x, prof.y, prof.edge)
+    state.profShown = true
+end
+
+-- The area outline: a closed strip (client.minimapStrip), its points
+-- from the minimap's middle; hidden with under two points. A client
+-- with no lines gives no strip and is not asked again.
+local function stripOf(client, state)
+    if state.strip or state.stripTried then return state.strip end
+    state.stripTried = true
+    local spec = { name = tostring(ns.id.addon) .. "MinimapArea", width = Pin.AREA_WIDTH, alpha = Pin.AREA_ALPHA }
+    local h = ask(client, "minimapStrip", spec)
+    if type(h) == "table" and type(h.draw) == "function" and type(h.hide) == "function" then
+        state.strip = h
+    end
+    return state.strip
+end
+
+function Pin.DrawArea(client, state, area)
+    if type(area) ~= "table" or #area < 2 then
+        if state.strip and state.stripShown then state.strip.hide() end
+        state.stripShown = false
+        return
+    end
+    local h = stripOf(client, state)
+    if not h then return end
+    local points = {}
+    for i, p in ipairs(area) do points[i] = { p.x, p.y } end
+    points[#points + 1] = { area[1].x, area[1].y }
+    h.draw(points)
+    state.stripShown = true
 end
 
 -- Lead DISPATCH section 1010 M3: a second target, the profession step
@@ -307,6 +392,19 @@ function Pin.Update(client, store, state, heading, followed, shade, step, extra)
         out.hoverStep = Pin.Spot(client, hover)
     end
     if type(extra.prof) == "table" then out.prof = Pin.Spot(client, extra.prof.place) end
+    -- The area: its places on this map, from the minimap's middle.
+    if type(extra.area) == "table" then
+        local area = {}
+        for _, place in ipairs(extra.area) do
+            local spot = Pin.Spot(client, place)
+            if spot then area[#area + 1] = { x = spot.x, y = spot.y } end
+        end
+        if #area >= 2 then out.area = area end
+    end
+    if type(state) == "table" then
+        Pin.DrawProf(client, state, out.prof)
+        Pin.DrawArea(client, state, out.area)
+    end
     return out
 end
 
@@ -401,6 +499,8 @@ function Pin.Declare(k)
         stop = function()
             look = nil
             last = hidden(state, "stopped")
+            Pin.DrawProf(nil, state, nil)
+            Pin.DrawArea(nil, state, nil)
         end,
     })
     return api
