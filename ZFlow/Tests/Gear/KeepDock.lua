@@ -12,8 +12,13 @@ local _, ns = ...
 -- r2 (lead section 1134): no tick while the bags are shut. The bag window
 -- is read on the client's bag-redraw call (client.onBagRedraw) and, while
 -- the strip shows, on a tick that stops once the bags close. The fake's
--- onBagRedraw keeps no callback (a LEAD NEED), so these tests stand in for
--- it on the fake client object: redraw(c) calls what was handed in.
+-- onBagRedraw keeps no callback (a LEAD NEED), so these tests stood in for
+-- it on the fake client object.
+-- r3 (lead section 1140, Lazy's CHANGES on 2ee620da): the strip is placed
+-- from client.bagAnchor() ({ frame, l, r, b, t, moneyBottom }; nil: no bag
+-- window), never frameRect; the tests use the fake's own c.setBagAnchor and
+-- c.fireBagRedraw (the stand-ins are gone), and boot() declares GearOffSpec
+-- (CH1: its setting row was read with no module declaring it).
 local tests = {}
 
 local function D() return ns.GearKeepDock or {} end
@@ -21,18 +26,15 @@ local function D() return ns.GearKeepDock or {} end
 local BAG = { l = 100, r = 400, b = 200, t = 600 }
 local COMBINED = { l = 50, r = 450, b = 150, t = 650 }
 
+-- The fake's bag anchor for a rect, on the backpack unless frame is given.
+local function anchor(rect, frame)
+    return { frame = frame or "ContainerFrame1", l = rect.l, r = rect.r, b = rect.b, t = rect.t,
+             moneyBottom = rect.moneyBottom }
+end
+
 local function boot(char, account, noRedraw)
     local c = ns.make.fakeClient()
-    c.redraws = {}
-    if noRedraw then
-        c.onBagRedraw = nil
-    else
-        c.onBagRedraw = function(fn)
-            if type(fn) ~= "function" then return nil end
-            c.redraws[#c.redraws + 1] = fn
-            return true
-        end
-    end
+    if noRedraw then c.onBagRedraw = nil end
     c.setSaved(ns.id.accountDB, account or {})
     c.setSaved(ns.id.charDB, char or {})
     c.setClass("WARRIOR")
@@ -40,6 +42,7 @@ local function boot(char, account, noRedraw)
     ns.Diag.Start(k)
     ns.Reservations.Declare(k)
     ns.SellList.Declare(k)
+    ns.GearOffSpec.Declare(k)
     local api = D().Declare(k)
     k:Boot()
     c.fire("ADDON_LOADED", ns.id.addon)
@@ -51,7 +54,7 @@ end
 
 -- The bag window redrawn, as the game's ContainerFrame_Update hook does.
 local function redraw(c)
-    for _, fn in ipairs(c.redraws) do fn() end
+    return c.fireBagRedraw()
 end
 
 local function names(state)
@@ -93,17 +96,16 @@ tests["keep dock C-32 (c): it follows the bag window, combined first, one strip"
     if type(D().Declare) ~= "function" then return t.ok(false, "no GearKeepDock.Declare") end
     local _, c, api = boot()
     t.eq(api.State().shown, false, "no bag window open")
-    c.setFrameRect("ContainerFrame1", BAG)
+    c.setBagAnchor(anchor(BAG))
     redraw(c)
     local s = api.State()
     t.eq(s.shown, true, "the backpack open")
     t.eq(s.place and s.place.under, "ContainerFrame1")
     t.eq(s.place and s.place.t, BAG.b, "hard against its bottom edge")
-    c.setFrameRect("ContainerFrameCombinedBags", COMBINED)
+    c.setBagAnchor(anchor(COMBINED, "ContainerFrameCombinedBags"))
     redraw(c)
-    t.eq(api.State().place.under, "ContainerFrameCombinedBags", "the combined frame first")
-    c.setFrameRect("ContainerFrameCombinedBags", nil)
-    c.setFrameRect("ContainerFrame1", nil)
+    t.eq(api.State().place.under, "ContainerFrameCombinedBags", "the frame the anchor names")
+    c.setBagAnchor(nil)
     c.advance(1, 5)
     t.eq(api.State().shown, false, "hidden with the bags")
 end
@@ -111,7 +113,7 @@ end
 tests["keep dock C-32 (c): a click writes the Seller's tick; not in combat or greyed"] = function(t)
     if type(D().Declare) ~= "function" then return t.ok(false, "no GearKeepDock.Declare") end
     local k, c, api = boot()
-    c.setFrameRect("ContainerFrame1", BAG)
+    c.setBagAnchor(anchor(BAG))
     redraw(c)
     local O = ns.GearOffSpec
     local ok = pcall(api.Click, "tank", true)
@@ -139,32 +141,32 @@ tests["keep dock C-32 (c): its setting sits with the keep rows; off hides it; no
     local row = k.settings:row(D().SETTING)
     t.eq(row and row.group, k.settings:row(ns.GearOffSpec.SETTING).group, "beside the keep-gear switch")
     t.eq(row and row.default, true)
-    c.setFrameRect("ContainerFrame1", BAG)
+    c.setBagAnchor(anchor(BAG))
     k.settings:set(D().SETTING, false)
     c.advance(1, 5)
     t.eq(api.State().shown, false, "the setting off")
     t.eq(api.Click("tank", true), false)
     k.settings:set(D().SETTING, true)
-    c.frameRect = nil
+    c.bagAnchor = nil
     redraw(c)
-    t.eq(api.State().shown, false, "no rect read: no strip, no error")
+    t.eq(api.State().shown, false, "no anchor read: no strip, no error")
 end
 
 tests["keep dock C-32 (c) r2: no tick while the bags are shut; the redraw starts it, closing stops it"] = function(t)
     if type(D().Declare) ~= "function" then return t.ok(false, "no GearKeepDock.Declare") end
     local _, c, api = boot()
     if type(api.Following) ~= "function" then return t.ok(false, "no api.Following") end
-    t.eq(#c.redraws, 1, "the bag-redraw call was handed one function")
+    t.ok(redraw(c) >= 1, "the bag-redraw call was handed a function")
     c.advance(2, 20)
     t.eq(api.Following(), false, "bags shut: no tick")
-    c.setFrameRect("ContainerFrame1", BAG)
+    c.setBagAnchor(anchor(BAG))
     t.eq(api.Following(), false, "nothing reads the bags until they redraw")
     redraw(c)
     t.eq(api.Following(), true, "the bags drawn: the strip shows and follows them")
-    c.setFrameRect("ContainerFrame1", { l = 120, r = 420, b = 180, t = 580 })
+    c.setBagAnchor(anchor({ l = 120, r = 420, b = 180, t = 580 }))
     c.advance(1, 10)
     t.eq(api.State().place.t, 180, "moved with the bags while shown")
-    c.setFrameRect("ContainerFrame1", nil)
+    c.setBagAnchor(nil)
     c.advance(1, 10)
     t.eq(api.Following(), false, "the bags closed: the tick stopped")
     redraw(c)
@@ -175,10 +177,24 @@ tests["keep dock C-32 (c) r2: a client with no bag-redraw call never follows, an
     if type(D().Declare) ~= "function" then return t.ok(false, "no GearKeepDock.Declare") end
     local k, c, api = boot(nil, nil, true)
     if type(api.Following) ~= "function" then return t.ok(false, "no api.Following") end
-    c.setFrameRect("ContainerFrame1", BAG)
+    c.setBagAnchor(anchor(BAG))
     c.advance(2, 20)
     t.eq(api.Following(), false, "no tick")
     t.eq(k.problems:count(), 0, "no problem")
+end
+
+tests["keep dock C-32 (c) r3: the strip is placed from the bag anchor, never the frame rect"] = function(t)
+    if type(D().Declare) ~= "function" then return t.ok(false, "no GearKeepDock.Declare") end
+    local _, c, api = boot()
+    c.setFrameRect("ContainerFrame1", BAG)
+    redraw(c)
+    t.eq(api.State().shown, false, "a frame rect alone is not the bag window")
+    c.setBagAnchor(anchor({ l = 100, r = 400, b = 200, t = 600, moneyBottom = 230 }))
+    redraw(c)
+    local s = api.State()
+    t.eq(s.shown, true)
+    t.eq(s.place and s.place.moneyBottom, 230, "the money line's bottom, for the drawing")
+    t.eq(s.place and s.place.t, 200, "hard against the bag window's bottom edge")
 end
 
 return tests
