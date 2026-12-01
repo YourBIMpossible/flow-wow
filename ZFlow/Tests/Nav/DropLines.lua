@@ -108,13 +108,15 @@ tests["drop lines A2-12b: Questie's rate below your samples, yours once enough, 
     local db = questie({ ["3001>101"] = { 30 }, ["3001>102"] = { 12.4 } })
     local lines = DL().Lines(rows, nil, DL().RateFrom(db))
     t.eq(lines[1], "Gnoll Brute: 4 of your 40 loots (10%)", "40 loots: your own share wins")
-    t.eq(lines[2], "Gnoll Runt" .. DL().QUESTIE:format(12), "12 loots: Questie says")
+    -- Lead section 1104: the player's own counts stay beside the new words.
+    t.eq(lines[2], "Gnoll Runt: Questie says about 12% (3 of 12 looted)", "12 loots: Questie says, and yours")
     t.eq(DL().QUESTIE, ": Questie says about %d%%")
+    t.eq(DL().COUNTS, " (%d of %d looted)")
     local none = DL().Lines(rows, nil, DL().RateFrom(questie({})))
-    t.eq(none[2], "Gnoll Runt" .. DL().UNKNOWN, "Questie has no rate")
+    t.eq(none[2], "Gnoll Runt: drop chance not known yet (3 of 12 looted)", "Questie has no rate")
     t.eq(DL().UNKNOWN, ": drop chance not known yet")
     local under = DL().Lines(rows, nil, DL().RateFrom(questie({ ["3001>102"] = { 0.4 } })))
-    t.eq(under[2], "Gnoll Runt" .. DL().QUESTIE_UNDER)
+    t.eq(under[2], "Gnoll Runt" .. DL().QUESTIE_UNDER .. DL().COUNTS:format(3, 12))
     -- Never Flow's bare "<mob>: N%".
     for _, l in ipairs({ lines[2], none[2], under[2] }) do
         t.ok(not l:match("^[^:]+: %d+%%$"), "not Flow's form: " .. l)
