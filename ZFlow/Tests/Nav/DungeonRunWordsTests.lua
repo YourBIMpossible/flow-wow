@@ -107,9 +107,11 @@ tests["dungeon run words B-50: another word gives the usage; dungeon and dungeon
     if type(DRW()) ~= "table" then return t.ok(false, "no Nav/DungeonRunWords.lua") end
     local c, addon = boot()
     local slash = ns.id.slash
-    local V = ns.DungeonVisit
-    -- No run yet: "dungeon ask" is DungeonVisit's own answer.
-    t.ok(has(said(c, "dungeon ask"), V.ASK_NONE:format(slash)), "dungeon ask is DungeonVisit's")
+    -- No run yet: "dungeon ask" is DungeonVisit's own answer (api.AskLines).
+    -- Lazy's CH1 (lead section 1095): this boot has no Questie, so that
+    -- answer is DungeonStates' no-Questie line, not V.ASK_NONE.
+    local asked = said(c, "dungeon ask")
+    t.ok(has(asked, ns.DungeonStates.WHY.noQuestie[1]), "dungeon ask is DungeonVisit's: " .. table.concat(asked, " | "))
     addon.use("dungeonRun").Prepared("testcaverns", "Test Caverns", nil, 3)
     t.eq(said(c, "dungeon run nonsense"), { DRW().USAGE:format(slash, slash) })
     t.eq(said(c, "dungeon run ask"), { DRW().USAGE:format(slash, slash) }, "ask is not one of these choices")
