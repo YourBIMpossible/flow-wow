@@ -68,7 +68,7 @@ tests["quest level C-13: the module reads Questie's level, the game's colour and
     c.fire("PLAYER_LOGIN")
     t.eq(api.Tag(10), " |cffffff00[16]|r")
     t.eq(api.Tag(99), "", "Questie gives no level")
-    c.putGameSetting(Q().SHOW_SETTING, "0")
+    c.putGameSetting(Q().SHOW_GAME_KEY, "0")
     t.eq(api.Tag(10), "", "the game hides quest levels")
     t.eq(Q().TagFor(k, 10), "")
     t.eq(Q().TagFor(nil, 10), "", "no kernel: no tag, no error")

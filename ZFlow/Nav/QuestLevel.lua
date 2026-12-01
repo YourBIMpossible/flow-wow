@@ -10,7 +10,7 @@ local _, ns = ...
 --   * the colour is the game's own (client.questDifficultyColor(level):
 --     GetQuestDifficultyColor, Core/Client.lua); when the game gives no
 --     colour the tag is plain, never a colour of ours;
---   * shown or not is the game's setting SHOW_SETTING (client.gameSetting):
+--   * shown or not is the game's setting SHOW_GAME_KEY (client.gameSetting):
 --     hidden only when the game says "0"; not known: shown.
 -- Words only: nothing is planned, marked or changed.
 --
@@ -28,7 +28,8 @@ local Q = {}
 ns.Nav.QuestLevel = Q
 
 Q.NAME = "questLevel"
-Q.SHOW_SETTING = "showQuestLevel"
+-- The game's own setting, not one of ours (so not named _SETTING: no row).
+Q.SHOW_GAME_KEY = "showQuestLevel"
 
 local function unit(v)
     return type(v) == "number" and v == v and v >= 0 and v <= 1
@@ -106,7 +107,7 @@ function Q.Declare(k)
     function api.Tag(quest)
         if not ctx or type(quest) ~= "number" then return "" end
         local client = ctx.client
-        if not Q.Shown(ask(client, "gameSetting", Q.SHOW_SETTING)) then return "" end
+        if not Q.Shown(ask(client, "gameSetting", Q.SHOW_GAME_KEY)) then return "" end
         local level = levelOf(client, quest)
         if not level then return "" end
         return Q.Tag(level, ask(client, "questDifficultyColor", level), true)
