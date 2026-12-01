@@ -2573,6 +2573,10 @@ function ns.make.fakeClient(opts)
     function c.gameSettingLimit(name, most) cvarMost[name] = most end
     function c.setGameSettingFails(why) cvarFail = why end
     function c.gameSetting(name) return cvars[name] end
+    -- F-12: the game's default, unknown (nil) until set.
+    local cvarDefaults = {}
+    function c.gameSettingDefault(name) return cvarDefaults[name] end
+    function c.setGameSettingDefault(name, v) cvarDefaults[name] = v end
     function c.setGameSetting(name, v)
         if s.combat ~= false then return nil, "combat" end   -- as the client: not asked in a fight
         c.gameSettingWrites[#c.gameSettingWrites + 1] = { name, v }

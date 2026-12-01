@@ -2681,6 +2681,24 @@ function ns.make.client(env)
         if v == nil then v = text(call(env.GetCVar, name)) end
         return v
     end
+    -- F-12: the game's own default for a setting, as text, or nil when
+    -- no call answers: not known is never a value. A read only. Flow
+    -- b657e6e5 Modules/Setup.lua:22 asks GetCVarDefault(name). First
+    -- guesses, not seen on 16001: C_CVar.GetCVarDefault(name) and the
+    -- older GetCVarDefault(name).
+    function c.gameSettingDefault(name)
+        if type(name) ~= "string" or name == "" then return nil end
+        local function text(ok, v)
+            if not ok or hidden(v) then return nil end
+            if type(v) == "string" then return v end
+            if type(v) == "number" and v == v then return tostring(v) end
+            return nil
+        end
+        local v
+        if type(env.C_CVar) == "table" then v = text(call(env.C_CVar.GetCVarDefault, name)) end
+        if v == nil then v = text(call(env.GetCVarDefault, name)) end
+        return v
+    end
 
     -- G59: whether the game writes the combat log to its file. LoggingCombat
     -- called with no value only reads (docs: it answers the state). Older

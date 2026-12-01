@@ -207,7 +207,7 @@ local READS = {
     -- G59: a game setting by name and the combat log file, read by
     -- UI/GameOptions.lua only, on the player choice. The names they ask
     -- (C_CVar.GetCVar, GetCVar, LoggingCombat) are in Diag.NAMES.
-    gameSetting = false, combatLogFile = false,
+    gameSetting = false, gameSettingDefault = false, combatLogFile = false,
     -- C-13 (lead section 967): read by Nav/QuestLevel.lua only. Its name
     -- (GetQuestDifficultyColor) is in Diag.NAMES.
     questDifficultyColor = false,
