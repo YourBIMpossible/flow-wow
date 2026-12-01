@@ -1795,9 +1795,19 @@ function T.Declare(k, diag)
                 say({ line })
                 return
             end
+            -- Lead section 995: the kinds are saved first. When the store
+            -- won't save them the word says NOT_KEPT and stops before the
+            -- low-level write, so nothing has changed and the line is true.
+            -- (The kinds' own lowQuests is never read as the truth: the
+            -- setting is, T.Include reads it over the saved one.)
+            if not keep(T.KINDS_PATH, now) then
+                say({ T.NOT_KEPT })
+                return
+            end
             -- A2-05: low-level quests are the setting nav.lowQuests, written
-            -- only when the word changes it. A write that fails leaves them
-            -- as they were: the summary says them so, then that it failed.
+            -- only when the word changes it, and only once the kinds are
+            -- saved. A write that fails leaves them as they were: the summary
+            -- says them so, then that it failed.
             local settings = nil
             if ctx then settings = ctx.settings end
             local saved = T.SaveLow(settings, now.lowQuests, lowOn)
@@ -1805,15 +1815,6 @@ function T.Declare(k, diag)
             if not saved then
                 now.lowQuests = lowOn
                 if type(RK) == "table" then line = T.KINDS_SAID:format(RK.Summary(now)) end
-            end
-            -- Lead section 995: the kinds and the low-level setting are two saves,
-            -- each said when it fails; with the kinds not saved there is no
-            -- summary (it would say a choice the route doesn't have) and no
-            -- new plan.
-            if not keep(T.KINDS_PATH, now) then
-                say({ T.NOT_KEPT })
-                if not saved then say({ T.LOW_NOT_SAVED }) end
-                return
             end
             say({ line })
             if not saved then say({ T.LOW_NOT_SAVED }) end
