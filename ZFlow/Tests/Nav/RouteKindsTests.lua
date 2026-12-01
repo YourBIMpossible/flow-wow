@@ -57,4 +57,29 @@ tests["route kinds: Set turns down bad words and leaves the input alone"] = func
     t.eq(before.quests, false)
 end
 
+tests["route kinds: town, training and professions stops"] = function(t)
+    local RK = ns.Nav.RouteKinds
+    t.eq(RK.KindOf({ kind = "sell" }), "town")
+    t.eq(RK.KindOf({ kind = "repair" }), "town")
+    t.eq(RK.KindOf({ kind = "hearth" }), "town")
+    t.eq(RK.KindOf({ kind = "riding" }), "training")
+    t.eq(RK.KindOf({ kind = "weaponMaster" }), "training")
+    t.eq(RK.KindOf({ kind = "profTrainer" }), "professions")
+    t.eq(RK.Includes(nil, "town"), true)
+    t.eq(RK.Summary({ town = false }), "all but town")
+    t.eq(RK.Summary({ training = false, professions = false }), "3 of 5 kinds")
+end
+
+tests["route kinds: the menu rows for the town kinds say on or off"] = function(t)
+    local rows = ns.ArrowMenuRows.Rows({ kinds = { town = false } })
+    local byKey = {}
+    for _, r in ipairs(rows) do byKey[r.key] = r end
+    t.eq(byKey["route.include.training"].text, "Trainers")
+    t.eq(byKey["route.include.training"].checked, true)
+    t.eq(byKey["route.include.professions"].text, "Professions")
+    t.eq(byKey["route.include.town"].text, "Town stops")
+    t.eq(byKey["route.include.town"].checked, false)
+    t.eq(ns.ArrowMenuRows.Action("route.include.town"), { include = "town" })
+end
+
 return tests
