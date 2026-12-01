@@ -39,7 +39,14 @@ local _, ns = ...
 --     Place, RidingStep.ASK: your faction, this map, then the continent).
 --     No vendor name for the race: no step, the words as before. No place
 --     found: the step names the vendor with no place.
---   (b) the mount's price is not built.
+--   (b) lead sections 1144, 1148 (Flow Mounts.lua :107-138): the mount line
+--     says the lowest price the named vendor's own window showed:
+--     M.MountPrice(wares, book, npc) over Items/VendorWares.lua ByVendor
+--     (char learned.vendorWares) and the price book's "vendor" kind (account
+--     learned.prices, Items/PriceObserve.lua); none seen: M.MOUNT as before.
+--     CLIENT GUESS: that a mount vendor's window lists only mounts. The one
+--     in-game read is the mount word (M.WORD): it prints the vendor's seen
+--     items and their prices, so the guess is checked at once.
 -- Module "mountMilestone" provides Next, Lines, Step. The arrow call (not
 -- wired here; UI/Arrow.lua is not leased): ns.use("mountMilestone").Step().
 -- Not tested in game.
@@ -64,6 +71,14 @@ M.SAVE_SHORT = "Riding at level %d costs about %s; you have it."
 M.SAVE_UNKNOWN = "Riding at level %d (price not seen yet): start saving for it."
 M.SAVE_NO_MONEY = "Riding at level %d costs about %s (money not readable): start saving for it."
 M.MOUNT = "Next: buy your first mount from a mount vendor (price not seen yet)."
+-- A2-08 (b), our own words.
+M.MOUNT_PRICE = "Next: buy your first mount from %s; the cheapest their window showed costs %s."
+M.WORD = "mount"
+M.HELP = "the mount vendor for your race, and what their window showed, with prices"
+M.WORD_HEAD = "Mount vendor for your race: %s. What their window showed:"
+M.NOT_SEEN = "That vendor's window has not been seen yet."
+M.NO_VENDOR = "No mount vendor is named for your race."
+M.NO_PRICE = "price not seen"
 M.LEARN = "Learn riding (%s)"
 M.LEARN_UNKNOWN = "Learn riding (price not seen yet)"
 -- A2-08, our own words.
@@ -149,8 +164,30 @@ function M.MountStep(vendor, place)
     return step
 end
 
--- classMount: the class mount's name, for "classMount".
-function M.Lines(next, cost, money, classMount)
+-- A2-08 (b) delta (lead section 1148, §611): only a price a window showed
+-- (Prices.OBSERVED) counts, never an estimate.
+local function shownPrice(book, key)
+    local P = ns.Prices
+    if type(P) ~= "table" then return nil end
+    local price = P.Get(book, key, "vendor")
+    if price.basis ~= P.OBSERVED or not finite(price.value) or price.value <= 0 then return nil end
+    return price.value
+end
+
+function M.MountPrice(wares, book, npc)
+    local VW = ns.VendorWares
+    if type(npc) ~= "string" or type(VW) ~= "table" then return nil end
+    local best = nil
+    for _, key in ipairs(VW.ByVendor(wares, npc)) do
+        local value = shownPrice(book, key)
+        if value ~= nil and (best == nil or value < best) then best = value end
+    end
+    return best
+end
+
+-- classMount: the class mount's name, for "classMount"; mountPrice and
+-- vendorName (A2-08 (b)): the lowest price the vendor's window showed.
+function M.Lines(next, cost, money, classMount, mountPrice, vendorName)
     if next == "save" then
         local price, have = coin(cost), coin(money)
         if not price then return { M.SAVE_UNKNOWN:format(M.LEVEL) } end
@@ -158,7 +195,13 @@ function M.Lines(next, cost, money, classMount)
         if have then return { M.SAVE:format(M.LEVEL, price, have) } end
         return { M.SAVE_NO_MONEY:format(M.LEVEL, price) }
     end
-    if next == "mount" then return { M.MOUNT } end
+    if next == "mount" then
+        local price = coin(mountPrice)
+        if price and type(vendorName) == "string" and vendorName ~= "" then
+            return { M.MOUNT_PRICE:format(vendorName, price) }
+        end
+        return { M.MOUNT }
+    end
     if next == "classMount" and type(classMount) == "string" then return { M.CLASS_MOUNT:format(classMount) } end
     return {}
 end
@@ -171,7 +214,7 @@ function M.Step(next, riding, cost)
              place = { map = p.map, x = p.x, y = p.y } }
 end
 
-function M.Declare(k)
+function M.Declare(k, diag)
     local api = {}
     local ctx
     local shown
@@ -239,10 +282,49 @@ function M.Declare(k)
         return M.Next(state())
     end
 
+    -- A2-08 (b): the race's mount vendor, the wares it showed and the price book.
+    local function vendorSeen()
+        local vendor = M.Vendor(ask("raceId"))
+        local VW = ns.VendorWares
+        local wares = nil
+        if type(VW) == "table" then wares = get("char", VW.PATH) end
+        return vendor, wares, get("account", "learned.prices")
+    end
+
     function api.lines()
         if not ctx or not on() then return {} end
         local s = state()
-        return M.Lines(M.Next(s), M.Cost(get("account", M.NPCS)), ask("money"), s.classMount)
+        local vendor, wares, book = vendorSeen()
+        local name = nil
+        if vendor then name = vendor.name end
+        return M.Lines(M.Next(s), M.Cost(get("account", M.NPCS)), ask("money"), s.classMount,
+            M.MountPrice(wares, book, name), name)
+    end
+
+    -- A2-08 (b): the mount word, the one in-game read of the client guess.
+    function api.word()
+        if not ctx then return end
+        local c = ctx.client
+        local idt = k.id or ns.id
+        local function say(line) c.print(line) end
+        local vendor, wares, book = vendorSeen()
+        if vendor == nil then return say(idt.title .. ": " .. M.NO_VENDOR) end
+        say(idt.title .. ": " .. M.WORD_HEAD:format(vendor.name))
+        local items = ns.VendorWares.ByVendor(wares, vendor.name)
+        if #items == 0 then return say("  " .. M.NOT_SEEN) end
+        local IP = ns.ItemPresent
+        local names = nil
+        if type(c.itemInfo) == "function" then names = IP.Names(c.itemInfo) end
+        for _, key in ipairs(items) do
+            local price = coin(shownPrice(book, key))
+            if price == nil then price = M.NO_PRICE end
+            say("  " .. IP.Name(key, names) .. ": " .. price)
+        end
+    end
+
+    if diag and type(diag.commands) == "table" then
+        diag.commands[M.WORD] = function() pcall(api.word) end
+        if type(diag.help) == "table" then diag.help[M.WORD] = M.HELP end
     end
 
     -- A2-08 (a): the buy step at "mount", placed by the profession feed.
@@ -309,4 +391,4 @@ function M.Declare(k)
 end
 
 -- The addon's own: declared when this file loads, started at login.
-ns.mountMilestone = M.Declare(ns)
+ns.mountMilestone = M.Declare(ns, ns.diag)
