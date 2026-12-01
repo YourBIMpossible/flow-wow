@@ -189,4 +189,38 @@ tests["focus e2e: the done and finished lines are our own words"] = function(t)
     t.eq(F.FINISHED:find("Custom route finished", 1, true), nil, "not Flow's \"Custom route finished: back to ...\"")
 end
 
+-- A1-45 (lead sections 1058, 1059; Flow Modules/Nav/Focus.lua b657e6e5:345-350
+-- F.RemoveLine, offered from its menus at b657e6e5:360-370): the no-window
+-- way to take a line off, "focus remove <n>", n as the focus word numbers
+-- the lines. It says what went, and that the list is empty when it was the
+-- last. Typed in any case. Fails before: the word only lists.
+tests["focus e2e A1-45: focus remove <n> takes that line off and says so"] = function(t)
+    local F = ns.Nav.Focus
+    if type(F.REMOVED) ~= "string" then return t.ok(false, "no Focus.REMOVED") end
+    local c, addon = boot({ { quest = 702 }, { quest = 801 } })
+    local focus = focusOf(t, addon)
+    t.eq(said(c, "Focus REMOVE 2"), { F.REMOVED:format("Lone Errand") })
+    t.eq(F.REMOVED:format("Lone Errand"), "Custom route: Lone Errand is off your list.")
+    t.eq(focus.Quests()[801], nil, "the second line is gone")
+    t.eq(focus.Quests()[702], true, "the first stays")
+    local kept = addon.store:get("char", F.PATH)
+    local n = 0
+    if type(kept) == "table" then n = #kept end
+    t.eq(n, 1, "saved: one line")
+    t.eq(said(c, "focus remove 1"), { F.REMOVED:format("Last Steps"), F.FINISHED }, "the last one: the list is empty")
+    t.eq(focus.Active(), false)
+end
+
+tests["focus e2e A1-45: focus remove with no such line, or no number, says how"] = function(t)
+    local F = ns.Nav.Focus
+    if type(F.NO_LINE) ~= "string" then return t.ok(false, "no Focus.NO_LINE") end
+    local c, addon = boot({ { quest = 702 } })
+    local slash = ns.id.slash
+    t.eq(said(c, "focus remove 9"), { F.NO_LINE:format("9", slash) })
+    t.eq(said(c, "focus remove"), { F.REMOVE_USAGE:format(slash, slash) })
+    t.eq(said(c, "focus remove x"), { F.NO_LINE:format("x", slash) })
+    t.eq(focusOf(t, addon).Quests()[702], true, "nothing taken off")
+    t.ok(F.HELP:find("focus remove <n>", 1, true) ~= nil, "the help names it: " .. F.HELP)
+end
+
 return tests
