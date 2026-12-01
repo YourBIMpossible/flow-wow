@@ -224,8 +224,8 @@ Advisor.USAGE = "Say advice, advice list, advice hide <n>, advice hidden, advice
 -- Lead section 408: the window is as tall as its lines. The client fits it
 -- at every draw (a wrapped line is taller); this is where it starts.
 -- Parity row C-43, the data half (lead sections 715, 1055), as Flow's
--- Modules/Advisor/Advisor.lua (:270-277 the "!" button's hover, :144-157
--- Adv.TipLines, :289 the count on the button): the hover list for a button
+-- Modules/Advisor/Advisor.lua at the fork's main d78839f7 (:153-160 the
+-- "!" button's hover, :174-175 the count on it): the hover list for a button
 -- the drawing lane makes. Pure: list is api.List()'s, title the first line;
 -- then each prompt numbered in shown order, at most TIP_MAX (the rest are
 -- not counted out, as Flow's); then HIDDEN_COUNT when hidden (how many of
@@ -245,7 +245,7 @@ function Advisor.TipLines(list, title, hidden)
     return out
 end
 
--- C-43 (Lazy's N1; Flow :289): the count on the button, "99+" above 99.
+-- C-43 (Lazy's N1; Flow d78839f7 :174-175): the count on the button, "99+" above 99.
 function Advisor.CountText(n)
     if type(n) ~= "number" or n < 0 then n = 0 end
     if n > 99 then return "99+" end

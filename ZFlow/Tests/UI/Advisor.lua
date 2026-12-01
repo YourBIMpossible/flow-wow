@@ -479,7 +479,7 @@ tests["advisor hide: no more than the cap is kept"] = function(t)
 end
 
 -- Parity row C-43, the data half (lead section 715), as Flow's
--- Modules/Advisor/Advisor.lua (:274 the button's hover, :140-156 TipLines):
+-- Modules/Advisor/Advisor.lua at d78839f7 (:153-160 the button's hover, :174-175 the count):
 -- how many prompts are open, and the hover list: the title, then each
 -- prompt numbered in shown order, at most TIP_MAX, then "and N more".
 -- The "!" button itself is the drawing lane's. Fails before: no count, no list.
@@ -497,7 +497,7 @@ tests["advisor button data: the count and the hover list, in shown order"] = fun
     t.eq(api.Count(), 1, "a prompt taken back")
 end
 
--- Lazy's CH2 (lead section 1055; Flow Advisor.lua Adv.TipLines :144-157):
+-- Lazy's CH2 (lead section 1055; Flow Advisor.lua d78839f7 :153-160):
 -- at most TIP_MAX shown rows, then "(N hidden)" for the prompts you hid
 -- that would show now; no "and N more". Fails before: "and 2 more".
 tests["advisor button data: none open, at most ten rows, and how many you hid"] = function(t)
@@ -515,7 +515,7 @@ tests["advisor button data: none open, at most ten rows, and how many you hid"] 
     t.eq(A.TipLines(nil, "T"), { "T", A.NONE }, "no list")
 end
 
--- Lazy's N1 (Flow Advisor.lua Adv:Refresh :289): the count on the button.
+-- Lazy's N1 (Flow Advisor.lua d78839f7 Adv:Refresh :174-175): the count on the button.
 -- Fails before: no CountText.
 tests["advisor button data: the count text, 99+ above 99"] = function(t)
     if type(A.CountText) ~= "function" then return t.ok(false, "no Advisor.CountText") end
