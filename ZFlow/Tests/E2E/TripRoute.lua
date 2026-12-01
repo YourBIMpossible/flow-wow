@@ -623,4 +623,23 @@ tests["trip route A2-09: a profession trainer on another map is said once, plain
     t.eq(said(c, ". Mining trainer"), nil, "no numbered stop for it")
 end
 
+-- Rank price (lead section 1011): the profession trainer stop says the
+-- price read at the trainer, and carries it (goal.cost), only when one was
+-- read for this cap. Fails before: no price on the stop.
+tests["trip route rank price: the profession trainer stop says the price read for this cap"] = function(t)
+    local T = ns.Nav.TripRoute
+    if type(T.PROF_DETAIL_COST) ~= "string" then return t.ok(false, "no T.PROF_DETAIL_COST") end
+    local char = { learned = { facts = { profSkill = { Mining = { skill = 75, max = 75 } },
+        tierSeen = { Mining = { cap = 75, skill = 50, cost = 500 } } } } }
+    local c = boot({ account = MINER, char = char })
+    c.slashes[ns.id.slash]("route"); c.advance(1, 5)
+    local price = ns.Prices.Coin(500)
+    t.ok(said(c, "Mining trainer - " .. T.PROF_DETAIL_COST:format("Mining", price)) ~= nil, "the price is said")
+    local stops = T.Town({ map = MAP, profTrainer = { prof = "Mining", cost = 500, place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(stops[1].cost, 500, "and carried")
+    local plain = T.Town({ map = MAP, profTrainer = { prof = "Mining", place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(plain[1].cost, nil, "none read: none carried")
+    t.eq(plain[1].detail, T.PROF_DETAIL:format("Mining"))
+end
+
 return tests
