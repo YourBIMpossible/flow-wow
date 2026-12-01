@@ -1767,6 +1767,23 @@ function ns.make.fakeClient(opts)
     function c.setDamageMeter(rows) s.damageMeter = meterRows(rows) end
     function c.groupThreat() return meterRows(s.groupThreat) end
     function c.damageMeter() return meterRows(s.damageMeter) end
+    -- E-36: watchAuctionPosts(fn) -> true, or nil after
+    -- setAuctionHouse(false); auctionPost(id, deposit, count[, kind]) plays
+    -- one of the player's own posts (kind "item" when not given; deposit
+    -- nil: the game would not say). A watcher's error stays here.
+    -- F-07: addonMemory(), unknown (nil) until setAddonMemory(kb).
+    function c.watchAuctionPosts(fn)
+        if s.noAuctionHouse or type(fn) ~= "function" then return nil end
+        s.auctionPostFns = s.auctionPostFns or {}
+        table.insert(s.auctionPostFns, fn)
+        return true
+    end
+    function c.auctionPost(id, deposit, count, kind)
+        kind = kind or "item"
+        for _, fn in ipairs({ unpack(s.auctionPostFns or {}) }) do pcall(fn, id, deposit, count, kind) end
+    end
+    function c.setAddonMemory(kb) s.addonMemory = kb end
+    function c.addonMemory() return s.addonMemory end
     -- A1-20: flying(), unknown (nil) until set.
     function c.flying() return s.flying end
     function c.setFlying(v)

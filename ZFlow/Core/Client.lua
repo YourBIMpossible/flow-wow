@@ -16079,6 +16079,94 @@ function ns.make.client(env)
         local ok = call(env.Screenshot)
         return ok == true
     end
+
+    -- FLOW-PARITY E-36 (Items/Posting.lua; Flow b657e6e5
+    -- Modules/Items/Posting.lua :145-185, which posted itself and so knew
+    -- the deposit). Z-Flow never posts: this reads the deposit of the
+    -- player's own post. LOOK ONLY: nothing is posted, confirmed, cancelled
+    -- or priced here.
+    --   c.watchAuctionPosts(fn) -> true | nil
+    --     fn(id, deposit, count, kind) after each of the player's own post
+    --     calls. Post-hooks (hooksecurefunc: the game's call runs first and
+    --     untouched) on C_AuctionHouse.PostItem(item, duration, quantity,
+    --     bid, buyout) and PostCommodity(item, duration, quantity, unit).
+    --     id: C_Item.GetItemID(item); a post whose ID is hidden or odd is
+    --     not told. deposit: copper, from CalculateItemDeposit(item,
+    --     duration, quantity) or CalculateCommodityDeposit(id, duration,
+    --     quantity); nil when the game will not say (never made up).
+    --     count: how many, nil when no whole count above zero. kind:
+    --     "item" or "commodity". The call is told, not its outcome: a post
+    --     the game refuses or the player does not confirm is told too.
+    --     nil when the client has no hooksecurefunc, no auction house
+    --     calls, or the hook could not be put on. fn's errors stay here.
+    -- Docs (warcraft.wiki.gg): C_AuctionHouse.PostItem, PostCommodity,
+    -- CalculateItemDeposit, CalculateCommodityDeposit. First guesses, not
+    -- seen in game on 16001.
+    -- In a called function, not a do block: make.client is at Lua 5.1's
+    -- 200 locals.
+    c.watchAuctionPosts = (function()
+        local postFns, postsHooked = {}, false
+        local function postTold(kind, item, duration, quantity)
+            local house = env.C_AuctionHouse
+            local items = env.C_Item
+            if type(house) ~= "table" or type(items) ~= "table" then return end
+            local okId, id = call(items.GetItemID, item)
+            if not okId or hidden(id) or type(id) ~= "number" or id ~= id or id <= 0 then return end
+            local count = nil
+            if not hidden(quantity) and type(quantity) == "number" and quantity >= 1
+                and quantity == math.floor(quantity) then
+                count = quantity
+            end
+            local okD, deposit
+            if kind == "commodity" then
+                okD, deposit = call(house.CalculateCommodityDeposit, id, duration, quantity)
+            else
+                okD, deposit = call(house.CalculateItemDeposit, item, duration, quantity)
+            end
+            if not okD or hidden(deposit) or type(deposit) ~= "number" or deposit ~= deposit or deposit < 0 then
+                deposit = nil
+            end
+            for _, fn in ipairs({ unpack(postFns) }) do pcall(fn, id, deposit, count, kind) end
+        end
+        return function(fn)
+            if type(fn) ~= "function" then return nil end
+            if not postsHooked then
+                local house = env.C_AuctionHouse
+                if type(env.hooksecurefunc) ~= "function" or type(house) ~= "table" then return nil end
+                local any = false
+                if type(house.PostItem) == "function" and pcall(env.hooksecurefunc, house, "PostItem",
+                    function(item, duration, quantity) postTold("item", item, duration, quantity) end) then
+                    any = true
+                end
+                if type(house.PostCommodity) == "function" and pcall(env.hooksecurefunc, house, "PostCommodity",
+                    function(item, duration, quantity) postTold("commodity", item, duration, quantity) end) then
+                    any = true
+                end
+                if not any then return nil end
+                postsHooked = true
+            end
+            postFns[#postFns + 1] = fn
+            return true
+        end
+    end)()
+
+    -- FLOW-PARITY F-07 (the performance report; Flow b657e6e5
+    -- Modules/Perf.lua :91-99): this add-on's memory in KB, counted afresh
+    -- at the ask (UpdateAddOnMemoryUsage, then GetAddOnMemoryUsage(name);
+    -- C_AddOns or the bare globals). The count walks every add-on, so it
+    -- is for a report the player asks for, never a loop. nil when the
+    -- client has no read, it raised, or the answer is hidden or odd.
+    -- First guess, not seen in game on 16001.
+    function c.addonMemory()
+        local group = env.C_AddOns
+        if type(group) ~= "table" then group = {} end
+        local read = group.GetAddOnMemoryUsage or env.GetAddOnMemoryUsage
+        if type(read) ~= "function" then return nil end
+        call(group.UpdateAddOnMemoryUsage or env.UpdateAddOnMemoryUsage)
+        local ok, kb = call(read, ns.id.addon)
+        if not ok or hidden(kb) or type(kb) ~= "number" or kb ~= kb or kb < 0 then return nil end
+        return kb
+    end
     return c
 end
 
