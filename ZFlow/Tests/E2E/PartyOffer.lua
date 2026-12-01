@@ -162,4 +162,17 @@ tests["party offer B-36: the row, on by default; off gives the chat links only"]
     t.ok(said(d, "[" .. ns.Nav.PartyRoute.FOLLOW .. "]"), "off: the chat links still")
 end
 
+-- Lazy's N1 (lead section 1106): turning the row off while the window is
+-- open closes it; the offer stays in the chat line.
+-- Fails before: the setting was read only when an offer arrived.
+tests["party offer B-36: turning the row off closes an open window"] = function(t)
+    if type(PO()) ~= "table" then return t.ok(false, "no UI/PartyOffer.lua") end
+    local _, b, addonB = offered()
+    t.eq(win(b) and win(b).shown, true, "open")
+    addonB.settings:set(PO().SETTING, false)
+    b.advance(1, 4)
+    t.eq(win(b).shown, false, "closed once the row is off")
+    t.ok(said(b, "[" .. ns.Nav.PartyRoute.FOLLOW .. "]"), "the chat links stay")
+end
+
 return tests

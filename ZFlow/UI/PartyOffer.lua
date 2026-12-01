@@ -14,6 +14,9 @@ local _, ns = ...
 --
 -- The row PO.SETTING ("Ask in a window when a party route arrives", In a
 -- group) is on by default, as Flow's prompt; off, only the chat line asks.
+-- Turned off while the window is open, the window closes at the next look
+-- (Lazy's N1, lead section 1106; the settings tell no one of a change, so
+-- the module looks every PO.EVERY seconds while the window is open).
 --
 -- LOOK ONLY: the window sends nothing; a button only calls PartyRoute's
 -- Take or Keep, which send nothing either (Nav/PartyRoute.lua SAFETY).
@@ -32,6 +35,7 @@ PO.HEADER = "Party route offer"
 PO.LINE = "%s sent you a route of %d steps."
 PO.WIDTH = 320
 PO.HEIGHT = 110
+PO.EVERY = 0.5      -- seconds between looks at the row while the window is open
 
 function PO.Declare(k)
     local api = {}
@@ -131,6 +135,9 @@ function PO.Declare(k)
         name = PO.NAME,
         needs = { "client", "settings" },
         provides = { Show = api.Show, Close = api.Close, Shown = api.Shown },
+        ticks = { { every = PO.EVERY, when = "always", run = function()
+            if api.Shown() and not on() then api.Close() end
+        end } },
         start = function(c) ctx = c end,
         stop = function()
             api.Close()
