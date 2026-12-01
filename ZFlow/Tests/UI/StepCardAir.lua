@@ -151,4 +151,22 @@ tests["drawer air: Pick says when the flight time was the player's own"] = funct
     if type(guess) == "table" then t.eq(guess.measured, nil, "an estimate is not measured") end
 end
 
+-- A1-19: the drawer says the flights module's "Flying is quicker" line
+-- (Flights.Compare, measured times only) under the air line.
+tests["drawer air: the quicker-by-air line follows the air line"] = function(t)
+    local cur = step()
+    local view = { stops = { cur, step({ label = "Next", quest = 102 }) } }
+    local line = "Flying is quicker here: Stormwind to Sentinel Hill takes about 3 min, against about 12 min on foot."
+    local c, api = boot(view, { way = FLIGHT,
+        last = { from = "Stormwind", to = "Sentinel Hill", measured = true, quicker = line } })
+    local tree = keepTree(c)
+    api.Toggle(cur, { index = 1 })
+    local q = partOf(tree(), "dquicker")
+    t.eq(q and q.text, line)
+    local c2, api2 = boot(view, { way = FLIGHT, last = { from = "Stormwind", to = "Sentinel Hill", measured = true } })
+    local tree2 = keepTree(c2)
+    api2.Toggle(cur, { index = 1 })
+    t.eq(partOf(tree2(), "dquicker"), nil, "no comparison: no line")
+end
+
 return tests
