@@ -333,6 +333,29 @@ return {
         t.eq(ns.make.client(mapEnv({ noFrames = true })).minimapPin({}), nil)
     end,
 
+    ["client quest log size: the most quests the log holds, from C_QuestLog"] = function(t)
+        local group = { GetMaxNumQuestsCanAccept = function() return 20 end }
+        t.eq(ns.make.client({ C_QuestLog = group }).questLogMax(), 20)
+    end,
+
+    ["client quest log size: no call, a failed call or a bad answer is unknown"] = function(t)
+        t.eq(ns.make.client({}).questLogMax(), nil)
+        t.eq(ns.make.client({ C_QuestLog = {} }).questLogMax(), nil)
+        local group = { GetMaxNumQuestsCanAccept = function() error("no") end }
+        t.eq(ns.make.client({ C_QuestLog = group }).questLogMax(), nil)
+        for _, bad in ipairs({ 0, -1, 0 / 0, math.huge, "20" }) do
+            group = { GetMaxNumQuestsCanAccept = function() return bad end }
+            t.eq(ns.make.client({ C_QuestLog = group }).questLogMax(), nil, tostring(bad))
+        end
+    end,
+
+    ["fake quest reads: questLogMax answers what was set, nil until then"] = function(t)
+        local c = ns.make.fakeClient()
+        t.eq(c.questLogMax(), nil)
+        c.setQuestLogMax(25)
+        t.eq(c.questLogMax(), 25)
+    end,
+
     ["fake quest reads: nothing set is unknown"] = function(t)
         local c = ns.make.fakeClient()
         t.eq(c.questLog(), nil)

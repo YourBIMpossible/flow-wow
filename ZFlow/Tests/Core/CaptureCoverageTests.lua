@@ -162,6 +162,8 @@ local READS = {
     targetDebuffs = true, formName = true, currentSpell = true, taxiNodes = true,
     -- R4, R5: where the quest log frame stands, and a map's own name and levels.
     questLogFrame = false, mapInfo = false,
+    -- A2-03: the quest log's size, asked by the arrow's pick-up step only.
+    questLogMax = false,
     -- Lead section 197: the pet state the rotation reads.
     pet = true,
     -- Lead section 226: the craft bar reads (P-CRAFT); the capture asks none.
