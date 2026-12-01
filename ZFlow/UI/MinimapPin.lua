@@ -39,8 +39,11 @@ local _, ns = ...
 --     -> report
 --     state: a table kept between looks (the handle is made once).
 --     shade (slice 4): { palette, byDistance }, the arrow's settings.
---     report = { shown = true, x, y, edge, distance, source, r, g, b }
+--     report = { shown = true, x, y, edge, distance, source, r, g, b,
+--                pin = { x, y, edge, look, r, g, b }, ring = { { x, y }... } }
 --            or { shown = false, reason }
+--       either may carry hoverStep = { x, y, edge } and prof = { x, y, edge }
+--       (lead DISPATCH section 1010 M1, M3, M4: Pin.Shape, Pin.Spot below)
 --       reason: "no waypoint", "no pin frame", or a reason of N.MinimapPin
 --   MinimapPin.Declare(k) -> api    declares the module and its setting
 --     Pin.SETTING (on at first; lead section 519 slice 2): off, the pin is
@@ -277,11 +280,24 @@ function Pin.Spot(client, place)
     return { x = spot.x, y = spot.y, edge = spot.edge }
 end
 
--- extra (section 1010): { prof = the profession step }. The report gains
--- prof = { x, y, edge } when that step's place is on this map.
+-- extra (section 1010): { prof = the profession step, hover = the place
+-- of a step pointed at in a list (Nav/RouteHover.lua's Pointed) }. The
+-- report gains prof = { x, y, edge } when that step's place is on this
+-- map. M4: a step pointed at beats the arrow's step (your waypoint still
+-- comes first): the pin goes there, source "hover", and the report gains
+-- hoverStep = { x, y, edge }; left, the arrow's step is back.
 function Pin.Update(client, store, state, heading, followed, shade, step, extra)
     if type(extra) ~= "table" then extra = {} end
+    local hover
+    if placed(extra.hover) then hover = extra.hover end
+    if hover then heading, followed, step = hover, nil, nil end
     local out = update(client, store, state, heading, followed, shade, step)
+    if hover then
+        if out.source == "step" then
+            out.source = "hover"
+        end
+        out.hoverStep = Pin.Spot(client, hover)
+    end
     if type(extra.prof) == "table" then out.prof = Pin.Spot(client, extra.prof.place) end
     return out
 end
@@ -362,6 +378,12 @@ function Pin.Declare(k)
                         local okS, v = pcall(ps.Step)
                         if okS and type(v) == "table" then extra.prof = v end
                     end
+                end
+                -- M4: a step pointed at in a list, when one is.
+                local rh = k.use and k.use("routeHover")
+                if type(rh) == "table" and type(rh.Pointed) == "function" then
+                    local okH, place = pcall(rh.Pointed)
+                    if okH then extra.hover = place end
                 end
                 last = Pin.Update(client, ctx.store, state, heading, followed, shade, step, extra)
                 return last
