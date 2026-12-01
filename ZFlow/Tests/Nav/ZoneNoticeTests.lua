@@ -572,11 +572,16 @@ local function real(zone)
     return k, c, count
 end
 
-tests["zoneNotice with whereNext: nothing of Questie is read before the wait is over"] = function(t)
+-- A2-14 item 4 changed this: whereNext now reads ahead from login, so
+-- Questie is read during the wait, but only by that one pass; the notice
+-- itself still waits.
+tests["zoneNotice with whereNext: no notice before the wait is over; the only reads are whereNext's one pass"] = function(t)
     local k, c, count = real(BARE)
     wait(c, Z().SETTLE - Z().CHECK)
-    t.eq(count.reads, 0)
     t.eq(notice(k), nil)
+    local reads = count.reads
+    wait(c, Z().CHECK)
+    t.eq(count.reads, reads, "no second pass")
 end
 
 tests["zoneNotice with whereNext: the notice comes from whereNext's one pass, and no second pass is started"] = function(t)
