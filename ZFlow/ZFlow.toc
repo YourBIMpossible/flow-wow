@@ -307,6 +307,7 @@ Nav\HiddenSteps.lua
 Items\QuestBags.lua
 Spells\TrainAdvice.lua
 Spells\Talents.lua
+Rotation\RecoverAdvice.lua
 UI\TalentsWindow.lua
 Nav\StepNeeds.lua
 Nav\BattlegroundQuests.lua
