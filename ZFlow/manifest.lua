@@ -340,6 +340,7 @@ return {
     "Nav/TrackerList.lua",
     -- C-13 (lead section 966): the quest level tag in the game's difficulty colour (before RouteTracker).
     "Nav/QuestLevel.lua",
+    "Nav/QuestTip.lua",
     -- S37: what is still worth doing on this map before leaving (after TripRoute, Leaving).
     "Nav/ZoneLeft.lua",
     -- A2-20 (lead section 674): the tracker here mode, data half (after TripRoute).

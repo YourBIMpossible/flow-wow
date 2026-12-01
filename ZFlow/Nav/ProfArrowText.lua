@@ -15,7 +15,7 @@ PT.HIT_W, PT.HIT_H, PT.HIT_DROP = 240, 16, 2
 local LEFT = { LeftButton = true, left = true }
 local RIGHT = { RightButton = true, right = true }
 
--- state = { step = { lines = { ... } } or nil }.
+-- state = { step = { lines = { ... } } or nil, quest = { ... } or nil }.
 -- -> "open" (the step card), "menu" (the arrow menu) or nil.
 -- Flow Nav.lua:4421-4424: right always opens the menu; left only with a step.
 function PT.Click(button, state)
@@ -40,6 +40,12 @@ function PT.Tip(state, canOpen)
     local lines = state.step.lines
     if type(lines) == "table" then
         for i = 1, #lines do out[#out + 1] = tostring(lines[i]) end
+    end
+    -- A1-12: the step's quest lines (Nav/QuestTip.lua), as Flow's prof
+    -- text hover used the same FillTooltip (Nav.lua b657e6e5:4425-4430).
+    local quest = state.quest
+    if type(quest) == "table" then
+        for i = 1, #quest do out[#out + 1] = tostring(quest[i]) end
     end
     if canOpen == true then
         out[#out + 1] = PT.HINT_OPEN
