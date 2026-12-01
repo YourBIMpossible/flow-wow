@@ -51,6 +51,7 @@ tests["bar advice: known rotation spells not on the bars, once each"] = function
     t.eq(ns.BarAdvice.Missing(c, PACK), { "Arcane Explosion", "Frostbolt" })
     c.setActionSpells(nil)
     t.eq(ns.BarAdvice.Missing(c, PACK), nil, "bars not known: nil")
+    c.setActionSpells({})
     t.eq(ns.BarAdvice.Missing(c, nil), {}, "no pack: none")
 end
 

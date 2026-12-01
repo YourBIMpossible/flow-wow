@@ -147,6 +147,7 @@ return {
         "Classes/Warrior.lua",
         "Classes/Warlock.lua",
         "Rotation/GroupTip.lua",
+        "Rotation/BarAdvice.lua",
 
         -- Navigation
         "Nav/ArrowLayout.lua",
