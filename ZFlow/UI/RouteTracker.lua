@@ -25,6 +25,8 @@
 --
 -- LOOK ONLY: nothing is moved, targeted, cast, clicked or sent. The skip
 -- button skips the route's stop (Nav/TripRoute.lua Skip), nothing else.
+-- The one other button is the custom route bar's Clear (A1-46), which
+-- calls Nav/Focus.lua's own Clear and nothing else.
 --
 -- What it lists is Nav/TrackerList.lua's (A2-18): TL.Rows of the route's
 -- View (Nav/TripRoute.lua: held steps too, each with its reason), or of the
@@ -39,6 +41,9 @@
 --     item  the current stop's quest item, or nil:
 --           { id, name, count, quality, icon }; any may be absent, but not
 --           both id and name
+--   RT.CustomBar(focus) -> the custom route bar (A1-46), or nil
+--     focus  the custom route's facts, or nil when none is on:
+--           { titles = { name ... }, waiting = bool }
 --   RT.ItemLine(item[, key]) -> that item as one item line, or nil
 --     key: the part's key, "questItem" when not given
 --   RT.Declare(k, diag) -> api   api.Open(), api.Close(), api.Shown(),
@@ -114,6 +119,16 @@ RT.PIN_ROLE = "route"
 RT.ITEM_NOTE = "Use this for the quest: it is in your bags"
 RT.ITEM_PLAIN = "The quest's own item"
 RT.GATHER_NOTE = "Spots you have recorded — a node may not be there right now."
+-- A1-46 (White's spec-need, 2026-12-01): the custom route bar's words.
+-- The waiting words are the spec's own: "none of its quests can be done
+-- here" is the focusWaiting fact said plainly (Nav/TripRoute.lua's View).
+RT.CUSTOM = "Custom route"
+RT.CUSTOM_WAITING = " - waiting: none of its quests can be done here"
+RT.CLEAR = "Clear"
+RT.CUSTOM_TIP = {
+    "Your route takes only these lines' quests, plus town stops.",
+    "Clear empties the list; the arrow's menu removes one step or its line.",
+}
 
 local function whole(v) return type(v) == "number" and v >= 0 and v == math.floor(v) and v < math.huge end
 
@@ -206,6 +221,32 @@ function RT.GatherLine(counts)
     return { kind = "line", key = "gather", text = text, tooltip = table.concat(tip, "\n") }
 end
 
+-- The custom route bar (A1-46): the tracker's bottom row, standing
+-- only while a custom route is on (the facts are Nav/Focus.lua's
+-- Active / Titles and the route View's focusWaiting, read by Declare).
+-- A kit row: the picked lines' titles as its label, a Clear button as
+-- its control, and no click of its own — a stray click on the text
+-- must not clear. Its hover lists the lines and says what the custom
+-- route does. The kit's own text on the window's normal ground: no
+-- new colour (colour means distance). Nil without the facts.
+function RT.CustomBar(focus)
+    if type(focus) ~= "table" then return nil end
+    local names = {}
+    if type(focus.titles) == "table" then
+        for _, title in ipairs(focus.titles) do
+            if type(title) == "string" and title ~= "" then names[#names + 1] = title end
+        end
+    end
+    local label = RT.CUSTOM
+    if #names > 0 then label = label .. ": " .. table.concat(names, ", ") end
+    if focus.waiting == true then label = label .. RT.CUSTOM_WAITING end
+    local tip = { RT.CUSTOM }
+    for _, name in ipairs(names) do tip[#tip + 1] = name end
+    for _, line in ipairs(RT.CUSTOM_TIP) do tip[#tip + 1] = line end
+    return { kind = "row", key = "custom", label = label, tooltip = table.concat(tip, "\n"),
+        control = { kind = "button", key = "clear", text = RT.CLEAR, onClick = function() end } }
+end
+
 function RT.HereView(view, here)
     if type(view) ~= "table" then return nil end
     local RH = ns.Nav and ns.Nav.RouteHere
@@ -231,12 +272,16 @@ function RT.Title(name, nHere, total, on, nBlocked, busy)
     return title
 end
 
-function RT.Children(rows, item, more, plan, onRow, counts)
+function RT.Children(rows, item, more, plan, onRow, counts, focus)
     local icons = {}
     if ns.Kit and ns.Kit.look and type(ns.Kit.look.icon) == "table" then icons = ns.Kit.look.icon end
     local kids = { { kind = "header", key = "header", title = RT.HEADER } }
     if type(rows) ~= "table" or #rows == 0 then
         kids[#kids + 1] = { kind = "empty", key = "empty", text = RT.EMPTY[1], how = RT.EMPTY[2] }
+        -- A1-46: a custom route that is on is named even with nothing
+        -- to list (it is waiting, most likely).
+        local bar = RT.CustomBar(focus)
+        if bar then kids[#kids + 1] = bar end
         return kids
     end
     local TL = ns.Nav and ns.Nav.TrackerList
@@ -291,6 +336,9 @@ function RT.Children(rows, item, more, plan, onRow, counts)
     if gather then kids[#kids + 1] = gather end
     kids[#kids + 1] = { kind = "footer", key = "footer", text = "",
         buttons = { { kind = "button", key = "skip", text = RT.SKIP, onClick = function() end } } }
+    -- A1-46: the custom route bar is the bottom row, under the footer.
+    local bar = RT.CustomBar(focus)
+    if bar then kids[#kids + 1] = bar end
     return kids
 end
 
@@ -439,6 +487,24 @@ function RT.Declare(k, diag)
         return NN.Count(nodes, centres, NN.RADIUS, here.size, profs)
     end
 
+    -- The custom route bar's facts (A1-46): Nav/Focus.lua's Active and
+    -- Titles, and the route View's focusWaiting. Nil when no custom
+    -- route is on, or the focus module is not there.
+    local function focusFacts(v)
+        local f = k.use and k.use("focus")
+        if not (f and type(f.Active) == "function") then return nil end
+        local okA, on = pcall(f.Active)
+        if not okA or on ~= true then return nil end
+        local titles
+        if type(f.Titles) == "function" then
+            local okT, got = pcall(f.Titles)
+            if okT and type(got) == "table" then titles = got end
+        end
+        local waiting = false
+        if type(v) == "table" and v.focusWaiting == true then waiting = true end
+        return { titles = titles, waiting = waiting }
+    end
+
     local function tree(cur)
         local TL = ns.Nav and ns.Nav.TrackerList
         local here = hereNow()
@@ -474,13 +540,24 @@ function RT.Declare(k, diag)
         end
         local plan
         if TL then plan = TL.Plan(setting("nav.routeMode"), setting("nav.routeSort")) end
-        local kids = RT.Children(rows, item, more, plan, openRow, gatherCounts(cur, here))
-        local foot = kids[#kids]
-        if foot.kind == "footer" then
-            foot.buttons[1].onClick = function()
-                local r = route()
-                if r and type(r.Skip) == "function" then pcall(r.Skip) end
-                api.Refresh()
+        local kids = RT.Children(rows, item, more, plan, openRow, gatherCounts(cur, here), focusFacts(v))
+        -- The buttons' real calls, by key: the footer's Skip (the
+        -- route's own Skip) and the bar's Clear (the focus module's
+        -- own Clear). The bar stands under the footer, so neither is
+        -- found by place.
+        for _, kid in ipairs(kids) do
+            if kid.key == "footer" and kid.buttons and kid.buttons[1] then
+                kid.buttons[1].onClick = function()
+                    local r = route()
+                    if r and type(r.Skip) == "function" then pcall(r.Skip) end
+                    api.Refresh()
+                end
+            elseif kid.key == "custom" and kid.control then
+                kid.control.onClick = function()
+                    local f = k.use and k.use("focus")
+                    if f and type(f.Clear) == "function" then pcall(f.Clear) end
+                    api.Refresh()
+                end
             end
         end
         local id = k.id or ns.id
