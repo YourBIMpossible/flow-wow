@@ -537,11 +537,12 @@ end
 -- and the line to say. word: a kind, all or none; onOff: on or off.
 -- lowOn (A2-05): the setting nav.lowQuests now; when given, the lowQuests
 -- kind is read as it, so the line never says an old on/off.
--- A2-05 (Twin item 5): write the low-level setting; true when written or
--- when there is nothing to write, false when the write could not be made.
+-- A2-05 (Twin item 5; lead section 986): write the low-level setting, only
+-- when it changes (was: its value now). true when written or when there is
+-- nothing to write, false when the write could not be made.
 T.LOW_NOT_SAVED = "Low-level quests could not be saved; the setting is unchanged."
-function T.SaveLow(settings, on)
-    if type(on) ~= "boolean" then return true end
+function T.SaveLow(settings, on, was)
+    if type(on) ~= "boolean" or on == was then return true end
     local LQ = N.LowQuests
     if type(settings) ~= "table" or type(settings.set) ~= "function" or type(LQ) ~= "table" then return false end
     local ok, done = pcall(settings.set, settings, LQ.SETTING, on)
@@ -1743,15 +1744,20 @@ function T.Declare(k, diag)
                 say({ line })
                 return
             end
-            keep(T.KINDS_PATH, now)
-            -- A2-05: low-level quests are the setting nav.lowQuests.
+            -- A2-05: low-level quests are the setting nav.lowQuests, written
+            -- only when the word changes it. A write that fails leaves them
+            -- as they were: the summary says them so, then that it failed.
             local settings = nil
             if ctx then settings = ctx.settings end
-            if T.SaveLow(settings, now.lowQuests) then
-                say({ line })
-            else
-                say({ T.LOW_NOT_SAVED })
+            local saved = T.SaveLow(settings, now.lowQuests, lowOn)
+            local RK = N.RouteKinds
+            if not saved then
+                now.lowQuests = lowOn
+                if type(RK) == "table" then line = T.KINDS_SAID:format(RK.Summary(now)) end
             end
+            keep(T.KINDS_PATH, now)
+            say({ line })
+            if not saved then say({ T.LOW_NOT_SAVED }) end
             api.Plan()
             say(api.Lines() or { T.DONE })
             return
