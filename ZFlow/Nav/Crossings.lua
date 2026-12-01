@@ -58,8 +58,15 @@ local _, ns = ...
 -- The setting N.CROSSING_SETTING (lead section 187): a plain false and
 -- api.way gives nil, so a place over the sea is told as far; trips are
 -- still sampled and saved, and used once it is on again.
---   N.Crossings.Declare(k) -> api
---   ns.use("crossings") -> { Way = api.way }
+--   N.Crossings.Declare(k[, diag]) -> api
+--   ns.use("crossings") -> { Way = api.way, Waiting = api.Waiting }
+--   api.Waiting() -> steps, unjoined (B-03 (a)): the crossing steps and
+--        the cannot-be-routed lines of the ways given in the last
+--        N.Crossings.WAIT_FRESH seconds from the player's continent
+--   the word N.Crossings.WORD (B-03 (a), lead section 1094): N.CrossingLines
+--        of the saved crossings (each with the wait kept on a dock) and
+--        Waiting(); `crossings forget` sets N.CROSSING_PLACES to nothing and
+--        says how many there were (N.Crossings.FORGOT)
 --   api.sample() -> key, what or nil: one trip sample (the tick)
 --   api.way(place) -> step or nil: the step Nav/Travel.lua expects for a
 --        place on another continent, at the boarding place of the best
@@ -437,6 +444,18 @@ local function endName(p)
     return "map " .. tostring(p.map)
 end
 
+-- The wait line of a crossing, from the longest wait kept on either end;
+-- nil when none is kept or the words are not loaded.
+local function waitOf(cr)
+    if type(N.CrossingWaitLine) ~= "function" then return nil end
+    local secs = nil
+    for _, e in ipairs({ cr.a, cr.b }) do
+        if type(e) == "table" and num(e.wait) and (secs == nil or e.wait > secs) then secs = e.wait end
+    end
+    if secs == nil then return nil end
+    return N.CrossingWaitLine(cr.how, secs)
+end
+
 -- What the player is told when asking about crossings.
 function N.CrossingLines(list, steps, unjoined, on, faction)
     local usable, once = {}, {}
@@ -455,9 +474,14 @@ function N.CrossingLines(list, steps, unjoined, on, faction)
 
     local lines = { string.format("crossings you can use: %d%s", #usable, on == false and " (off)" or "") }
     for _, cr in ipairs(usable) do
-        lines[#lines + 1] = string.format("  %s: %s%s <-> %s%s", tostring(cr.key),
+        local line = string.format("  %s: %s%s <-> %s%s", tostring(cr.key),
             named(cr.how) and (cr.how .. " ") or "", endName(cr.a), endName(cr.b),
             cr.corrected and " (corrected from a trip of yours)" or "")
+        -- B-03 (a): the wait you stood through on a dock, when one was kept
+        -- (Nav/CrossingWords.lua keeps it on the end the trip left from).
+        local said = waitOf(cr)
+        if said then line = line .. ". " .. said end
+        lines[#lines + 1] = line
     end
     for _, cr in ipairs(once) do
         lines[#lines + 1] = string.format("  seen once, not yet used: %s <-> %s", endName(cr.a), endName(cr.b))
@@ -492,6 +516,14 @@ Crossings.NAME = "crossings"
 Crossings.NEAR = 10            -- yards from the boarding place that count as there
 Crossings.EVERY = 0.5          -- seconds between trip samples (a first guess, as N.Gates.EVERY)
 Crossings.BIND = "learned.places.bind"   -- char: the hearthstone home (Nav/HearthSeen.lua)
+-- B-03 (a), lead section 1094 (Flow Modules/Nav/Crossings.lua b657e6e5:333-347):
+-- the word, its help, and what forget says. Our own words.
+Crossings.WORD = "crossings"
+Crossings.HELP = "crossings: the boats and zeppelins you know from your trips, and your steps waiting over the sea; crossings forget clears them"
+Crossings.FORGOT = "forgot %d crossing(s) learned from your trips."
+-- Seconds a way given stays in Waiting(): the route asks again while it
+-- still has a step over the sea (Nav/Travel.lua), so an older one is gone.
+Crossings.WAIT_FRESH = 30
 
 -- One read of the client, or nil when it has no such read or it fails.
 local function ask(client, name, ...)
@@ -501,9 +533,13 @@ local function ask(client, name, ...)
     return v
 end
 
-function Crossings.Declare(k)
+function Crossings.Declare(k, diag)
     local api = {}
     local ctx
+    -- B-03 (a): the last way given for each continent over the sea:
+    -- { step, unjoined, at, from } (Flow C.Waiting, Crossings.lua
+    -- b657e6e5:205-225).
+    local ways = {}
 
     local function saved()
         local ok, list = pcall(ctx.store.get, ctx.store, "account", N.CROSSING_PLACES)
@@ -587,27 +623,100 @@ function Crossings.Declare(k)
             local okList, made = pcall(try.Crossings)
             if okList and type(made) == "table" then list = made end
         end
-        local steps = N.CrossingSteps({
+        local steps, unjoined = N.CrossingSteps({
             list = list, me = me, faction = ask(client, "faction"),
             apart = N.CrossingApart(function(map) return ask(client, "mapSize", map) end),
             waiting = { [target.cont] = { steps = { { place = target } }, targets = { target } } },
         })
         local step = N.CrossingStepFor(target.cont, steps)
+        ways[target.cont] = { step = step, unjoined = unjoined, at = ask(client, "now"), from = me.cont }
         if step == nil then return nil end
         step.radius = Crossings.NEAR
         return step
     end
 
+    -- B-03 (a): the steps of yours waiting over the sea, from the ways given
+    -- in the last Crossings.WAIT_FRESH seconds from the continent you are
+    -- on: steps (crossing steps) and unjoined (lines for those no crossing
+    -- joins). Both empty when nothing waits or the clock is not known.
+    function api.Waiting()
+        local steps, unjoined = {}, {}
+        if not ctx then return steps, unjoined end
+        local t = ask(ctx.client, "now")
+        local zone = ask(ctx.client, "zone")
+        local cont = nil
+        if type(zone) == "table" then cont = zone.cont end
+        if not num(t) then return steps, unjoined end
+        local conts = {}
+        for c2 in pairs(ways) do conts[#conts + 1] = c2 end
+        table.sort(conts, function(a, b) return tostring(a) < tostring(b) end)
+        for _, c2 in ipairs(conts) do
+            local w = ways[c2]
+            if num(w.at) and t - w.at <= Crossings.WAIT_FRESH and w.from == cont then
+                if type(w.step) == "table" then steps[#steps + 1] = w.step end
+                if type(w.unjoined) == "table" then
+                    for _, line in ipairs(w.unjoined) do unjoined[#unjoined + 1] = line end
+                end
+            end
+        end
+        return steps, unjoined
+    end
+
+    local function say(line)
+        if ctx then ctx.client.print((k.id or ns.id).title .. ": " .. line) end
+    end
+
+    -- crossings forget: how many were kept (nil when it could not be
+    -- saved), then none.
+    function api.forget()
+        if not ctx then return nil end
+        local list = saved()
+        local n = 0
+        if list then n = #list end
+        local ok = pcall(ctx.store.set, ctx.store, "account", N.CROSSING_PLACES, nil)
+        if not ok then return nil end
+        ways = {}
+        return n
+    end
+
+    if type(diag) == "table" and type(diag.commands) == "table" then
+        diag.commands[Crossings.WORD] = function(rest)
+            if not ctx then return end
+            local word = ""
+            if type(rest) == "string" then word = rest:match("^%s*(.-)%s*$") end
+            if word == "forget" then
+                local n = api.forget()
+                if n == nil then
+                    say("could not forget the crossings.")
+                else
+                    say(Crossings.FORGOT:format(n))
+                end
+                return
+            end
+            local okS, on = pcall(ctx.settings.get, ctx.settings, N.CROSSING_SETTING)
+            if not okS then on = nil end
+            local steps, unjoined = api.Waiting()
+            local lines = N.CrossingLines(saved(), steps, unjoined, on, ask(ctx.client, "faction"))
+            say(lines[1])
+            for i = 2, #lines do ctx.client.print(lines[i]) end
+        end
+        if type(diag.help) == "table" then diag.help[Crossings.WORD] = Crossings.HELP end
+    end
+
     k:Module({
         name = Crossings.NAME,
         needs = { "client", "store", "sched", "settings" },
-        provides = { Way = function(place) return api.way(place) end },
+        provides = { Way = function(place) return api.way(place) end,
+                     Waiting = function() return api.Waiting() end },
         ticks = { { every = Crossings.EVERY, when = "always", run = function() api.sample() end } },
         start = function(c) ctx = c end,
-        stop = function() ctx, last, lastName, still, board = nil, nil, nil, nil, nil end,
+        stop = function()
+            ctx, last, lastName, still, board = nil, nil, nil, nil, nil
+            ways = {}
+        end,
     })
     return api
 end
 
 -- The addon's own: declared when this file loads, started at login.
-ns.crossings = Crossings.Declare(ns)
+ns.crossings = Crossings.Declare(ns, ns.diag)
