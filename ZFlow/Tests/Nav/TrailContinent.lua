@@ -142,4 +142,54 @@ tests["trail continent A1-20a: on a map with no corners the graph stays per map"
     t.eq(all[P().ContKey(1)], nil, "nothing guessed into a continent")
 end
 
+-- Lazy's CH1 (lead section 1091): the cap (G.MAX_NODES) never loses points
+-- for good. A per-map graph is dropped only when every point of it landed
+-- in the continent graph; the sum is thinned first when it would pass
+-- G.MAX_NODES * P.THIN_AT. Two maps of 4000 points on one continent:
+-- the points are not joined, so thinning (which drops only points with
+-- two links) cannot make room, and the second map must stay as it was.
+-- Fails before: the second map's graph was dropped with 2000 points lost.
+local function loose(n, ox)
+    local g = { x = {}, y = {}, adj = {}, indoor = {}, t = {} }
+    for i = 1, n do
+        g.x[i], g.y[i], g.adj[i] = ox + (i % 60) * 10, 10 + math.floor(i / 60) * 10, {}
+    end
+    return g
+end
+
+local function widthOf(map)
+    if map == A then return 700 end
+    return 1000
+end
+
+tests["trail continent A1-20a CH1: two maps of 4000 on one continent lose no point at the cap"] = function(t)
+    if type(P().ContKey) ~= "function" then return t.ok(false, "no TrailFollow.ContKey") end
+    local G = ns.Nav.TrailGraph
+    local ga, gb = loose(4000, 10), loose(4000, 10)
+    local k = start({ learned = { paths = { [A] = ga, [B] = gb } } })
+    local all = graphs(k)
+    local cont = all[P().ContKey(1)]
+    t.ok(cont ~= nil, "a continent graph")
+    if not cont then return end
+    t.ok(#cont.x <= G.MAX_NODES, "never past the cap: " .. #cont.x)
+    -- Each map either moved whole, or is still saved as it was.
+    for _, map in ipairs({ A, B }) do
+        local kept = all[map]
+        if kept ~= nil then
+            t.eq(#kept.x, 4000, "map " .. map .. " kept whole")
+        else
+            local w = widthOf(map)
+            local f = P().Frame(map, CORNERS[map], { w = w, h = 1000 })
+            local src = gb
+            if map == A then src = ga end
+            for _, i in ipairs({ 1, 4000 }) do
+                local x, y = P().Yards(f, src.x[i] / w, src.y[i] / 1000)
+                local grid = G.Index(cont)
+                t.ok(G.Nearest(cont, grid, x, y, G.SNAP) ~= nil, "map " .. map .. " point " .. i .. " landed")
+            end
+        end
+    end
+    t.ok(all[A] ~= nil or all[B] ~= nil, "both cannot fit: one map stays saved per map")
+end
+
 return tests
