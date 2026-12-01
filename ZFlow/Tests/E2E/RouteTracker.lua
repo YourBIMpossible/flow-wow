@@ -230,4 +230,41 @@ tests["route tracker A2-20: the here setting's help says up to ten steps within 
     t.eq(ns.Nav.RouteHere.YARDS, 150, "and the distance")
 end
 
+-- A2-20 (lead sections 1015, 1017): the cap through the whole add-on, with
+-- more stops than the steps-shown choice. Seven spots of the route, all
+-- within RouteHere's 150 yards: in next mode at "5" (the smallest of the
+-- setting's real choices, T.SHOWN_CHOICES) the tracker lists five; in here
+-- mode it lists all seven, past the steps-shown choice, up to RT.HERE_ROWS.
+-- A guard: RT.Cap is merged, so this pins it from outside; it would fail
+-- if here mode were cut to the steps-shown count again.
+local function stopRows(c)
+    local n = 0
+    local w = window(c)
+    for _, p in ipairs(w and w.parts or {}) do
+        if p.key == "current" or (type(p.key) == "string" and p.key:match("^next%d+$")) then n = n + 1 end
+    end
+    return n
+end
+
+tests["route tracker A2-20 e2e: next mode at 5 lists five; here mode lists past it"] = function(t)
+    local RT = ns.RouteTracker
+    local choices = ns.Nav.TripRoute.SHOWN_CHOICES
+    t.eq(choices and choices[1], "5", "5 is a real choice of the setting")
+    local c, addon = boot()
+    for i = 1, 7 do
+        c.setPosition(MAP, 0.5 + i * 0.005, 0.5)
+        slash(c, "trip add here Spot " .. i)
+    end
+    c.setPosition(MAP, 0.5, 0.5)
+    slash(c, "trip go")
+    addon.settings:set("nav.routeShown", "5")
+    addon.settings:set(RT.HERE_SETTING, false)
+    c.advance(2, 10)
+    t.eq(stopRows(c), 5, "next mode: as many as chosen")
+    addon.settings:set(RT.HERE_SETTING, true)
+    c.advance(2, 10)
+    t.eq(stopRows(c), 7, "here mode: every step around you, past the choice")
+    t.ok(7 <= RT.HERE_ROWS, "within the here cap")
+end
+
 return tests
