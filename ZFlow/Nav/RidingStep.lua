@@ -17,7 +17,9 @@ local _, ns = ...
 --              holds a riding service saves that npc in account
 --              "learned.places.npcs" (the shape Nav/WeaponMasterSeen.lua
 --              writes) with roles.ridingTrainer = true, map, x, y and
---              ridingCosts[level required] = the cost the list showed.
+--              ridingCosts[level required] = the cost the list showed,
+--              factions[client.faction()] and (A2-08) races[client.raceId()]
+--              of the character that opened it.
 --   money      client.money(); short of the cost seen: "You need <n> more."
 -- No price, place or coordinate is carried here: a price not seen is "price
 -- not seen yet"; no trainer seen is "Ask a city guard for the riding
@@ -37,7 +39,18 @@ local _, ns = ...
 --
 -- Pure parts:
 --   due   = RidingStep.Due(level, ranks)             { tier, level, rank, words } or nil
---   step  = RidingStep.Of(due, here, npcs, money)    a step, or nil
+--   step  = RidingStep.Of(due, here, npcs, money[, me])   a step, or nil.
+--           me = { faction, raceId } (A2-08, lead section 1001): a saved
+--           trainer whose factions do not hold me.faction is never named
+--           (no factions saved, or no faction known: kept, as before). One
+--           saved for me.raceId comes first, then one with no race saved,
+--           then one saved only for other races; on this map the last is
+--           not pointed at yet (step.otherPlace) but kept for OtherLast.
+--           Preferred, never forbidden: no rule about other races'
+--           trainers is read from the game.
+--   step = RidingStep.OtherLast(step)   with still no place after
+--          Elsewhere (the trainer named for your race), the other race's
+--          trainer on this map after all.
 --   lines = RidingStep.Lines(step)                   what to say
 --   RidingStep.IsRiding(name) -> true | false
 --   step { kind = "riding", label, tier, level, words, name, cost, money,
@@ -145,46 +158,80 @@ local function costOf(e, level)
     return nil
 end
 
--- The trainer to name: the nearest saved riding trainer on the player's
--- map (shares of the map), else the lowest-named one anywhere (no place).
-local function pick(here, npcs)
+-- A2-08: may this character use the trainer? Only a factions list that
+-- leaves out the player's known faction says no.
+local function usable(e, me)
+    if type(me) ~= "table" or not text(me.faction) then return true end
+    if type(e.factions) ~= "table" or next(e.factions) == nil then return true end
+    return e.factions[me.faction] == true
+end
+
+-- A2-08: 0 saved for the player's race, 1 no race saved (or the player's
+-- race not known), 2 saved only for other races.
+local function rank(e, me)
+    if type(me) ~= "table" or me.raceId == nil then return 1 end
+    if type(e.races) ~= "table" or next(e.races) == nil then return 1 end
+    if e.races[me.raceId] == true then return 0 end
+    return 2
+end
+
+-- The trainer to name: the best-ranked saved riding trainer of the
+-- player's faction on the player's map, nearest first (shares of the map),
+-- else the best-ranked one anywhere, lowest name first (no place). Also
+-- gives the rank. Lazy's CHANGES (lead section 1004): when the best here
+-- is saved only for other races and one of your race (or with no race
+-- saved) is elsewhere, that one is named, with no place.
+local function pick(here, npcs, me)
     if type(npcs) ~= "table" then return nil end
     local onMap = type(here) == "table" and here.map ~= nil and share(here.x) and share(here.y)
-    local near, nearName, nearD, any, anyName
+    local near, nearName, nearD, nearRank, any, anyName, anyRank
     for name, e in pairs(npcs) do
         if type(name) == "string" and type(e) == "table" and type(e.roles) == "table"
-            and e.roles.ridingTrainer == true then
-            if anyName == nil or name < anyName then any, anyName = e, name end
+            and e.roles.ridingTrainer == true and usable(e, me) then
+            local r = rank(e, me)
+            if anyName == nil or r < anyRank or (r == anyRank and name < anyName) then
+                any, anyName, anyRank = e, name, r
+            end
             if onMap and e.map == here.map and share(e.x) and share(e.y) then
                 local dx, dy = e.x - here.x, e.y - here.y
                 local d = dx * dx + dy * dy
-                if nearD == nil or d < nearD or (d == nearD and name < nearName) then
-                    near, nearName, nearD = e, name, d
+                local better = nearD == nil or r < nearRank
+                if not better and r == nearRank then
+                    better = d < nearD or (d == nearD and name < nearName)
                 end
+                if better then near, nearName, nearD, nearRank = e, name, d, r end
             end
         end
     end
-    if near then return near, nearName, true end
-    if any then return any, anyName, false end
+    if near and nearRank == 2 and any and anyRank < 2 then return any, anyName, false, anyRank end
+    if near then return near, nearName, true, nearRank end
+    if any then return any, anyName, false, anyRank end
     return nil
 end
 
-function R.Of(due, here, npcs, money)
+function R.Of(due, here, npcs, money, me)
     if type(due) ~= "table" or not finite(due.level) or not text(due.words) then return nil end
     local step = { kind = R.KIND, label = R.LABEL, tier = due.tier, level = due.level, words = due.words,
                    radius = R.RADIUS }
     if finite(money) then step.money = money end
-    local e, name, placed = pick(here, npcs)
+    local e, name, placed, r = pick(here, npcs, me)
     if e then
         step.name = name
         step.cost = costOf(e, due.level)
-        if placed then
+        if placed and r == 2 then
+            -- A2-08: another race's trainer waits behind the one named for
+            -- your race (OtherLast).
+            step.otherPlace = { map = e.map, x = e.x, y = e.y }
+        elseif placed then
             step.place = { map = e.map, x = e.x, y = e.y }
             local long = R.LABEL .. ": " .. name
             if #long <= labelMax() then step.label = long end
         end
     end
-    if step.cost == nil and type(npcs) == "table" then
+    -- A price seen at another trainer only when no trainer is named; with
+    -- one named, only its own price is said (Lazy's CHANGES, lead section
+    -- 1004).
+    if step.cost == nil and step.name == nil and type(npcs) == "table" then
         local names = {}
         for n, other in pairs(npcs) do
             if type(n) == "string" and type(other) == "table" and type(other.roles) == "table"
@@ -200,6 +247,19 @@ function R.Of(due, here, npcs, money)
                 break
             end
         end
+    end
+    return step
+end
+
+function R.OtherLast(step)
+    if type(step) ~= "table" then return step end
+    local other = step.otherPlace
+    step.otherPlace = nil
+    if step.place ~= nil or type(other) ~= "table" then return step end
+    step.place = other
+    if text(step.name) then
+        local long = R.LABEL .. ": " .. step.name
+        if #long <= labelMax() then step.label = long end
     end
     return step
 end
@@ -224,6 +284,8 @@ function R.Elsewhere(step, name, place)
     end
     local ok, to = pcall(place, { kind = R.ASK, name = name })
     if not ok or type(to) ~= "table" or to.map == nil or not (share(to.x) and share(to.y)) then return step end
+    -- Another trainer named: the price seen at the first is not its own.
+    if step.name ~= name then step.cost = nil end
     step.name = name
     step.place = { map = to.map, x = to.x, y = to.y }
     step.listed = true
@@ -303,6 +365,14 @@ function R.Seen(client, store)
         factions[faction] = true
         e.factions = factions
     end
+    -- A2-08: the race of who opened it (client.raceId, the game's number).
+    local raceId = ask("raceId")
+    if finite(raceId) then
+        local races = {}
+        if type(e.races) == "table" then for key, v in pairs(e.races) do races[key] = v end end
+        races[raceId] = true
+        e.races = races
+    end
     npcs[tr.npc] = e
     local okSet, set = pcall(store.set, store, "account", R.NPCS, npcs)
     return okSet and set == true
@@ -334,7 +404,8 @@ function R.Declare(k)
             local ok, v = pcall(ctx.store.get, ctx.store, "account", R.NPCS)
             if ok then npcs = v end
         end
-        local step = R.Of(due, ask("position"), npcs, ask("money"))
+        local step = R.Of(due, ask("position"), npcs, ask("money"),
+            { faction = ask("faction"), raceId = ask("raceId") })
         if step and step.place == nil then
             -- No riding trainer seen on this map: the one named for the
             -- player's race, where the player's own Questie puts it. The
@@ -349,6 +420,7 @@ function R.Declare(k)
                 end
             end
         end
+        R.OtherLast(step)
         return step
     end
 
