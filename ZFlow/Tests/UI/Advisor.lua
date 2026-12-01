@@ -514,4 +514,18 @@ tests["advisor button data: reached through needs"] = function(t)
     if type(source.advisor.Count) == "function" then t.eq(source.advisor.Count(), 1) end
 end
 
+-- C-43 on C-46 (rebase onto b9f4ff5c, lead section 1054): the "!" count is
+-- what shows; a prompt you hid is not counted. Fails before: Count counted
+-- every kept prompt, hidden ones too.
+tests["advisor button data: a hidden prompt is not in the count"] = function(t)
+    local _, _, api = start({})
+    if type(api.Count) ~= "function" or type(api.Hide) ~= "function" then return t.ok(false, "no Count or Hide") end
+    api.Add("a", "One.", 2)
+    api.Add("b", "Two.", 1)
+    t.eq(api.Count(), 2)
+    api.Hide("a")
+    t.eq(api.Count(), 1, "the hidden one is left out")
+    t.eq(#api.List(), 1)
+end
+
 return tests
