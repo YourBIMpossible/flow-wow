@@ -26,12 +26,23 @@ return {
 
     ["theme tone: colour-blind good is blue and bad is orange"] = function(t)
         t.eq(rgb("good", store("colourBlind")), { 0.34, 0.71, 0.91 })
-        t.eq(rgb("bad", store("colorblind")), { 0.84, 0.37, 0 })
+        t.eq(rgb("bad", store("colourBlind")), { 0.84, 0.37, 0 })
     end,
 
     ["theme tone: any other word has no tone colour"] = function(t)
         t.eq(Theme.Tone("same", store("colourBlind")), nil)
         t.eq(Theme.Tone(nil, nil), nil)
+    end,
+
+    ["theme tone: one source with the arrow, a word the arrow does not take is standard"] = function(t)
+        -- Twin's CH2 (F-23 r2): the arrow takes only ns.Nav.ArrowPaletteKey's
+        -- words, so the tooltips do the same.
+        for _, word in ipairs({ "colorblind", "colourblind", "COLOURBLIND", "nonsense" }) do
+            t.eq(Theme.ColourBlind(store(word)), false, word)
+            t.eq(ns.Nav.ArrowPaletteKey(word), "standard", word .. " at the arrow")
+        end
+        t.eq(Theme.ColourBlind(store("colourBlind")), true)
+        t.eq(ns.Nav.ArrowPaletteKey("colourBlind"), "colourBlind")
     end,
 
     ["theme tone: a store that throws reads as standard"] = function(t)
