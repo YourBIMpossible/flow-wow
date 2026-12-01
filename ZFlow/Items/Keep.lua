@@ -5,6 +5,10 @@ local _, ns = ...
 --   <slash> keep                  the list
 --   <slash> keep <item>           put an item on it (a link, or an item ID)
 --   <slash> keep remove <item>    take it off
+--   <slash> keep roles            C-32 (b): your roles, kept or not and why,
+--                                 and their sets (Gear/OffSpec.lua KeepRun)
+--   <slash> keep <role> on|off    C-32 (b): that role's tick, as the Flow
+--                                 Seller's
 --
 -- It writes only Z-Flow's own saved data: the character's
 -- settings.sell.never, { [item key] = true }, the list Disposition's
@@ -75,6 +79,12 @@ end
 
 function Keep.Run(k, rest)
     rest = trim(rest)
+    -- C-32 (b): a role ask goes to the off-spec rule; anything else is an item.
+    local O = ns.GearOffSpec
+    if type(O) == "table" and type(O.KeepRun) == "function" then
+        local okR, roleLines, roleChanged = pcall(O.KeepRun, k, rest)
+        if okR and type(roleLines) == "table" then return roleLines, roleChanged == true end
+    end
     local list = listOf(k)
     if not list then return { Keep.NOT_LOADED }, false end
 
@@ -159,7 +169,8 @@ function Keep.Start(k, diag, sellList)
     end
     if diag and type(diag.commands) == "table" then
         diag.commands[Keep.WORD] = run
-        if type(diag.help) == "table" then diag.help[Keep.WORD] = "the never-sell list: keep <item> adds, keep remove <item> takes off" end
+        if type(diag.help) == "table" then diag.help[Keep.WORD] = "the never-sell list: keep <item> adds, keep remove <item> takes off;"
+            .. " keep roles: which roles' gear is kept; keep <role> on|off" end
     end
     return { run = run }
 end
