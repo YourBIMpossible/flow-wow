@@ -86,6 +86,19 @@ Q.HANDIN_ONE = "%s is for %s, which is ready to hand in."
 Q.HANDIN_MANY = "Quest items ready to hand in: %s."
 Q.PRIORITY = 2
 Q.QUEST_CLASS = 12
+-- C-10 slice 1 (lead section 1021): the "questbags" word lists the answers
+-- in groups. Our own words (section 757); no bank or stuck answers.
+Q.WORD = "questbags"
+Q.HELP = "lists the quest items in your bags and what to do with each: questbags"
+Q.LIST_HEAD = "quest items in your bags:"
+Q.LIST_NONE = "no quest items in your bags."
+Q.GROUP_ORDER = { "handIn", "drop", "keep", "unknown" }
+Q.HEADS = {
+    handIn = "Ready to hand in (%d %s):",
+    drop = "Left over, safe to sell or destroy (%d %s):",
+    keep = "Still needed (%d %s):",
+    unknown = "Not known (%d %s):",
+}
 Q.MAX_NAMES = 3
 
 Q.LEFT_ONE = "%s is left over from a finished quest: you can sell or destroy it."
@@ -229,6 +242,55 @@ function Q.AnswerLine(row)
     if line and quest then return line:format(row.item, quest) end
     if quest then return Q.LINE_NOT_KNOWN:format(row.item, quest) end
     return Q.LINE_NO_QUEST:format(row.item)
+end
+
+-- C-10 slice 1: the answers in Q.GROUP_ORDER, empty groups left out, each
+-- with its rows in bag order and slots = the bag's quest-item stacks (class
+-- Q.QUEST_CLASS) of its items. An unread bag counts no slots.
+function Q.Group(answers, bag)
+    local out = {}
+    if type(answers) ~= "table" then return out end
+    local stacks = {}
+    if type(bag) == "table" then
+        for _, e in ipairs(bag) do
+            if type(e) == "table" and type(e.name) == "string" and e.classID == Q.QUEST_CLASS then
+                stacks[e.name] = (stacks[e.name] or 0) + 1
+            end
+        end
+    end
+    for _, answer in ipairs(Q.GROUP_ORDER) do
+        local g = { answer = answer, slots = 0, rows = {} }
+        for _, row in ipairs(answers) do
+            if type(row) == "table" and row.answer == answer and type(row.item) == "string" then
+                g.rows[#g.rows + 1] = row
+                g.slots = g.slots + (stacks[row.item] or 0)
+            end
+        end
+        if #g.rows > 0 then out[#out + 1] = g end
+    end
+    return out
+end
+
+-- The lines for Q.Group's groups: a head with the slot count, then one
+-- AnswerLine per item; Q.LIST_NONE alone when there are none.
+function Q.ListLines(groups)
+    local out = {}
+    if type(groups) == "table" then
+        for _, g in ipairs(groups) do
+            local head = type(g) == "table" and Q.HEADS[g.answer] or nil
+            if head and type(g.rows) == "table" then
+                local unit = "slots"
+                if g.slots == 1 then unit = "slot" end
+                out[#out + 1] = head:format(g.slots or 0, unit)
+                for _, row in ipairs(g.rows) do
+                    local line = Q.AnswerLine(row)
+                    if line then out[#out + 1] = "  " .. line end
+                end
+            end
+        end
+    end
+    if #out == 0 then out[1] = Q.LIST_NONE end
+    return out
 end
 
 -- C-10 CHANGES-1 (Twin, lead section 730; owner section 563): as Flow's
@@ -381,9 +443,9 @@ end
 local EVENTS = { "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_REMOVED", "BAG_UPDATE",
                  "MERCHANT_SHOW", "MERCHANT_CLOSED" }
 
-function Q.Declare(k)
+function Q.Declare(k, diag)
     local api = {}
-    local refresh, answersNow, auctionNow
+    local refresh, answersNow, auctionNow, groupsNow
 
     -- C-10: the answers as of now, {} before the module starts.
     function api.Answers()
@@ -455,6 +517,10 @@ function Q.Declare(k)
                 return Q.Answers(owners, rows, bag(), doneOf)
             end
 
+            groupsNow = function()
+                return Q.Group(answersNow(), bag()), client
+            end
+
             -- C-11 reads: Questie's item ID for objective i, the last auction
             -- price seen here, whether a vendor price is known.
             local function itemOf(quest, i)
@@ -514,10 +580,20 @@ function Q.Declare(k)
             refresh()
         end,
         stop = function()
-            refresh, answersNow, auctionNow = nil, nil, nil
+            refresh, answersNow, auctionNow, groupsNow = nil, nil, nil, nil
         end,
     })
+    if diag and type(diag.commands) == "table" then
+        diag.commands[Q.WORD] = function()
+            if not groupsNow then return end
+            local groups, client = groupsNow()
+            if type(client) ~= "table" or type(client.print) ~= "function" then return end
+            client.print(ns.id.title .. ": " .. Q.LIST_HEAD)
+            for _, line in ipairs(Q.ListLines(groups)) do client.print(line) end
+        end
+        if type(diag.help) == "table" then diag.help[Q.WORD] = Q.HELP end
+    end
     return api
 end
 
-ns.questBags = Q.Declare(ns)
+ns.questBags = Q.Declare(ns, ns.diag)
