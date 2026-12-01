@@ -8,9 +8,10 @@ local _, ns = ...
 -- "Hearth to <place>" and "Then: <step>". Made-up quests, places and
 -- names. Not tested in game.
 --
--- Map 1411 is 1000 x 1000 yards. The wolves are at (0.9, 0.5); the player
--- at (0.1, 0.5) is 800 yards from them; the inn at (0.85, 0.5) is 50
--- yards from them: the stone saves 750 yards.
+-- Map 1411 is 10000 x 10000 yards (B-35: the stone is weighed in seconds
+-- on foot, lead section 1022). The wolves are at (0.9, 0.5); the player at
+-- (0.1, 0.5) is 8000 yards (1143 s) from them; the inn at (0.85, 0.5) is
+-- 500 yards (71 s) from them: the stone saves about 1062 s, 18 minutes.
 
 local tests = {}
 local N, Travel = ns.Nav, ns.Nav.Travel
@@ -42,7 +43,7 @@ local function boot(opts)
     c.setSaved(ns.id.accountDB, { layout = { arrowIntroSeen = true } })
     c.setSaved(ns.id.charDB, opts.char or bindAt(MAP, 0.85, 0.5))
     c.setZone(1, MAP); c.setPosition(MAP, 0.1, 0.5); c.setFacing(0)
-    c.setMapSize(MAP, 1000, 1000); c.setMapCont(MAP, 1)
+    c.setMapSize(MAP, 10000, 10000); c.setMapCont(MAP, 1)
     c.setClass("WARRIOR"); c.setFaction("Horde"); c.setLevel(20)
     c.setBindLocation(opts.bind)
     c.setHearthCooldown(opts.cooldown)
@@ -80,6 +81,12 @@ tests["hearth step: a ready stone that saves the walk says hearth to the inn, th
     t.eq(c.arrows[1] and c.arrows[1].shown, true, "the quest arrow is shown")
     t.eq(l[1], "Hearth to " .. INN)
     t.eq(l[2], Travel.THEN:format("Wolves"))
+    -- B-35: the arrow says about how much quicker (the cue, as its hint).
+    local saves = 8000 / 7 - 10 - 500 / 7
+    local cue = N.HearthAdvice.CUE:format(math.floor(saves / 60 + 0.5))
+    local found = false
+    for _, line in ipairs(l) do if line == cue then found = true end end
+    t.ok(found, "the cue: " .. table.concat(l, " | "))
 end
 
 tests["hearth step: the stone on cooldown is not offered"] = function(t)

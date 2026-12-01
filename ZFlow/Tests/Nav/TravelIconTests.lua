@@ -51,4 +51,16 @@ T["hearth: shown only when the saving is a known number (review d46a60a)"] = fun
         { kind = "hearth", text = "Hearth to Goldshire", saves = 400 })
 end
 
+-- B-35 (lead section 1022): the hearth step's cue goes with the action, and
+-- TravelVia gives it to the arrow as the step's hint (UI/Arrow.lua draws
+-- step.hint). Fails before: no cue on the action, no hint.
+T["travel icon B-35: the hearth cue goes with the action and becomes the arrow's hint"] = function(t)
+    local hearth = { label = "Hearth to Goldshire", text = true, saves = 300, cue = "about 5 min quicker than walking" }
+    local action = N.TravelAction(nil, hearth, false)
+    t.eq(action and action.cue, "about 5 min quicker than walking")
+    local via = N.TravelVia({ label = "Wolves", place = { map = 1, x = 0.5, y = 0.5 } }, { hearth = hearth }, false)
+    t.eq(via and via.hint, "about 5 min quicker than walking")
+    t.eq(via and via.label, "Hearth to Goldshire")
+end
+
 return T

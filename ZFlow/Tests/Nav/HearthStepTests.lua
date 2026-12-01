@@ -6,16 +6,21 @@ local _, ns = ...
 
 local N = ns.Nav
 
--- Map 1411 is 1000 by 500 yards. The step the guide is on is at TARGET.
+-- Map 1411 is 10000 by 5000 yards (B-35: the stone is weighed in seconds
+-- on foot, so the walks here are long ones). The step the guide is on is
+-- at TARGET.
 local TARGET = { map = 1411, x = 0.75, y = 0.5 }
-local SIZE = { [1411] = { w = 1000, h = 500 } }
+local SIZE = { [1411] = { w = 10000, h = 5000 } }
+-- From (0.25, 0.5): 5000 yd to TARGET, 714.3 s; the inn 1250 yd from it,
+-- 178.6 s; the cast 10 s: it saves 525.7 s, about 9 minutes.
+local SAVES = 5000 / 7 - 10 - 1250 / 7
 
 local function here(map, x, y, sizes)
     sizes = sizes or SIZE
     return { position = { map = map, x = x, y = y }, mapSize = function(m) return sizes[m] end }
 end
 
--- The inn is 125 yards from TARGET.
+-- The inn is 1250 yards from TARGET.
 local function inn(more)
     local b = { name = "Goldshire", map = 1411, x = 0.625, y = 0.5 }
     for key, v in pairs(more or {}) do b[key] = v end
@@ -26,16 +31,22 @@ local T = {}
 
 T["hearth step: the saved path and the first guesses are the ones agreed"] = function(t)
     t.eq(N.HEARTH_BIND, "learned.places.bind")
-    t.eq(N.HEARTH_SAVES, 300)
     t.eq(N.HEARTH_PLAIN, "Use your hearthstone")
+    -- B-35: the saving is the advice's own rule, in seconds.
+    t.eq(N.HEARTH_SAVES, nil, "no yard bar of its own any more")
 end
 
+-- B-35 (lead section 1022): how the arrow's cue reads, from the seconds.
+local function cue(seconds) return N.HearthAdvice.CUE:format(math.floor(seconds / 60 + 0.5)) end
+
 T["hearth step: it saves travel on the map of the step: hearth to the place"] = function(t)
-    -- The player is 500 yards from the step, the inn 125: 375 saved.
     local step, why = N.HearthStep(inn(), TARGET, here(1411, 0.25, 0.5), 0)
     t.eq(why, nil)
-    t.eq(step, { label = "Hearth to Goldshire", text = true,
-                 lands = { map = 1411, x = 0.625, y = 0.5 }, saves = 375 })
+    t.eq(step.label, "Hearth to Goldshire")
+    t.eq(step.text, true)
+    t.eq(step.lands, { map = 1411, x = 0.625, y = 0.5 })
+    t.near(step.saves, SAVES, 0.001, "seconds saved")
+    t.eq(step.cue, cue(SAVES), "and the cue says about how long")
 end
 
 T["hearth step: it has no place for an arrow to point at"] = function(t)
@@ -45,8 +56,8 @@ T["hearth step: it has no place for an arrow to point at"] = function(t)
 end
 
 T["hearth step: too little saved is no step"] = function(t)
-    -- 250 yards from the step, the inn 125: 125 saved.
-    local step, why = N.HearthStep(inn(), TARGET, here(1411, 0.5, 0.5), 0)
+    -- 1500 yards from the step (214 s), the inn 1250 (179 s): 25 s saved.
+    local step, why = N.HearthStep(inn(), TARGET, here(1411, 0.6, 0.5), 0)
     t.eq(step, nil)
     t.eq(why, "no saving")
     step, why = N.HearthStep(inn(), TARGET, here(1411, 0.6875, 0.5), 0)
@@ -54,11 +65,33 @@ T["hearth step: too little saved is no step"] = function(t)
     t.eq(why, "no saving")
 end
 
-T["hearth step: the player on another map, the inn on the map of the step"] = function(t)
-    local step, why = N.HearthStep(inn(), TARGET, here(1412, 0.5, 0.5), 0)
+-- B-35 (lead section 1022): the player on the next map of one continent
+-- is weighed through the maps' corners, in seconds, as on one map. With no
+-- corners how much it saves is not known: no step (it used to be a step
+-- with no saves). Fails before: the step's saves were yards, and none
+-- across maps.
+T["hearth step: the player on another map of the continent, the inn on the map of the step"] = function(t)
+    local corners = {
+        [1411] = { cont = 1, ox = 0, oy = 0, ex = 10000, ey = 0, sx = 0, sy = 5000 },
+        [1412] = { cont = 1, ox = 10000, oy = 0, ex = 20000, ey = 0, sx = 10000, sy = 5000 },
+        [1420] = { cont = 2, ox = 0, oy = 0, ex = 10000, ey = 0, sx = 0, sy = 5000 },
+    }
+    local h = here(1412, 0.5, 0.5)
+    h.corners = function(map) return corners[map] end
+    local step, why = N.HearthStep(inn(), TARGET, h, 0)
     t.eq(why, nil)
-    t.eq(step, { label = "Hearth to Goldshire", text = true, lands = { map = 1411, x = 0.625, y = 0.5 } })
-    t.eq(step.saves, nil, "how much is not known, so it is not said")
+    -- 7500 yd from the step on foot (world x 15000 to 7500), the inn 1250 yd from it.
+    local saves = 7500 / 7 - 10 - 1250 / 7
+    t.near(step and step.saves, saves, 0.001)
+    t.eq(step and step.cue, cue(saves))
+    h = here(1420, 0.5, 0.5)
+    h.corners = function(map) return corners[map] end
+    step, why = N.HearthStep(inn(), TARGET, h, 0)
+    t.eq(step, nil, "another continent")
+    t.eq(why, "other map")
+    step, why = N.HearthStep(inn(), TARGET, here(1412, 0.5, 0.5), 0)
+    t.eq(step, nil, "no corners: not known, no step")
+    t.eq(why, "other map")
 end
 
 T["hearth step: the inn on another map than the step is no step"] = function(t)
@@ -131,7 +164,7 @@ T["hearth step: a place known with no name: the plain text"] = function(t)
     local step, why = N.HearthStep({ map = 1411, x = 0.625, y = 0.5 }, TARGET, here(1411, 0.25, 0.5), 0)
     t.eq(why, nil)
     t.eq(step.label, "Use your hearthstone")
-    t.eq(step.saves, 375)
+    t.near(step.saves, SAVES, 0.001)
 end
 
 T["hearth step: a name too long for a label is not cut: the plain text"] = function(t)
@@ -187,7 +220,7 @@ local function start(opts)
     c.setSaved(ns.id.charDB, opts.char or {})
     c.setZone(1, 1411)
     c.setPosition(1411, 0.25, 0.5)
-    c.setMapSize(1411, 1000, 500)
+    c.setMapSize(1411, 10000, 5000)
     local held = { bind = opts.bind, cooldown = opts.cooldown }
     if opts.bind ~= false then c.bindLocation = function() return held.bind end end
     if opts.cooldown ~= false then c.hearthCooldown = function() return held.cooldown end end
@@ -207,8 +240,9 @@ T["hearth step: from the client and the store"] = function(t)
                          bind = "Goldshire", cooldown = 0 })
     local step, why = N.HearthStepFrom(TARGET, c, k.store)
     t.eq(why, nil)
-    t.eq(step, { label = "Hearth to Goldshire", text = true,
-                 lands = { map = 1411, x = 0.625, y = 0.5 }, saves = 375 })
+    t.eq(step and step.label, "Hearth to Goldshire")
+    t.eq(step and step.lands, { map = 1411, x = 0.625, y = 0.5 })
+    t.near(step and step.saves, SAVES, 0.001)
     t.eq(k.problems:count(), 0)
 end
 
@@ -260,14 +294,21 @@ end
 T["hearth step: follows the player"] = function(t)
     local c, k = start({ char = saved({ name = "Goldshire", map = 1411, x = 0.625, y = 0.5 }),
                          bind = "Goldshire", cooldown = 0 })
-    c.setPosition(1411, 0.5, 0.5)
+    c.setPosition(1411, 0.6, 0.5)
     local step, why = N.HearthStepFrom(TARGET, c, k.store)
     t.eq(step, nil)
     t.eq(why, "no saving")
+    -- B-35: another map with no corners read: how much is not known.
     c.setPosition(1412, 0.5, 0.5)
+    step, why = N.HearthStepFrom(TARGET, c, k.store)
+    t.eq(step, nil)
+    t.eq(why, "other map")
+    -- With the client's corners on one continent: weighed, and a step.
+    c.setMapCorners(1411, { cont = 1, ox = 0, oy = 0, ex = 10000, ey = 0, sx = 0, sy = 5000 })
+    c.setMapCorners(1412, { cont = 1, ox = 10000, oy = 0, ex = 20000, ey = 0, sx = 10000, sy = 5000 })
     step = N.HearthStepFrom(TARGET, c, k.store)
-    t.eq(step.label, "Hearth to Goldshire")
-    t.eq(step.saves, nil)
+    t.eq(step and step.label, "Hearth to Goldshire")
+    t.ok(step and type(step.saves) == "number" and step.saves > 0, "seconds saved")
 end
 
 T["hearth step: a client or a store that cannot answer is not an error"] = function(t)

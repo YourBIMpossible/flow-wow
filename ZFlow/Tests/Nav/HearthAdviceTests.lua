@@ -124,4 +124,53 @@ T["hearth advice: the inns seen are the innkeepers among the services"] = functi
     t.eq(inns, { { name = "Farley", map = 1411, x = 0.6, y = 0.5 } })
 end
 
+-- FLOW-PARITY B-35 (lead sections 1018, 1022): the one test of whether
+-- the stone saves the walk, as seconds, for the chat line and the arrow
+-- alike: H.Saving. As Flow's H.Compare (Modules/Hearth.lua:190-198) it must
+-- save at least H.SAVES seconds AND at least H.SHARE of the walk. The
+-- cooldown is the caller's (the arrow keeps "on cooldown: no step").
+-- Fails before: there was no H.Saving and no share rule.
+T["hearth advice B-35: H.Saving gives the seconds saved, or why not"] = function(t)
+    local H = N.HearthAdvice
+    if type(H.Saving) ~= "function" then return t.ok(false, "no H.Saving") end
+    t.eq(H.SHARE, 0.25)
+    local saves, why = H.Saving(ask())
+    t.eq(why, nil)
+    t.near(saves, 1500 / 7 - 10 - 150 / 7, 0.001, "214 s walked, 10 cast, 21 from the inn")
+    t.eq(select(2, H.Saving(ask({ here = { map = 1411, x = 0.6, y = 0.7 } }))), "near")
+    t.eq(select(2, H.Saving(ask({ bind = bind({ x = 0.6, y = 0.0 }) }))), "no saving")
+    t.eq(select(2, H.Saving(ask({ bind = { name = "Goldshire" } }))), "bind place unknown")
+    t.eq(select(2, H.Saving({ size = SIZE, here = HERE, bind = bind() })), "no target")
+    -- On a 10000-yard map: 9100 yd walked (1300 s), the inn 7000 yd from the
+    -- step (1000 s): it saves 290 s, more than 120 s but under a quarter of
+    -- the walk (325 s): no saving, as Flow's rule.
+    local big = { w = 10000, h = 5000 }
+    saves, why = H.Saving({ size = big, target = { map = 1, x = 0.95, y = 0.5 },
+        here = { map = 1, x = 0.04, y = 0.5 }, bind = { name = "Far Inn", map = 1, x = 0.25, y = 0.5 } })
+    t.eq(saves, nil)
+    t.eq(why, "no saving")
+    t.eq((H.Hearth({ size = big, cooldown = 0, target = { map = 1, x = 0.95, y = 0.5 },
+        here = { map = 1, x = 0.04, y = 0.5 }, bind = { name = "Far Inn", map = 1, x = 0.25, y = 0.5 } })), nil,
+        "the chat line follows the same rule")
+end
+
+-- B-35: across maps of one continent, through the maps' corners (world
+-- yards), as Flow's H:Saves (Hearth.lua:261-275).
+T["hearth advice B-35: H.Saving across two maps of one continent"] = function(t)
+    local H = N.HearthAdvice
+    if type(H.Saving) ~= "function" then return t.ok(false, "no H.Saving") end
+    local corners = {
+        [1] = { cont = 1, ox = 0, oy = 0, ex = 10000, ey = 0, sx = 0, sy = 5000 },
+        [2] = { cont = 1, ox = 10000, oy = 0, ex = 20000, ey = 0, sx = 10000, sy = 5000 },
+        [3] = { cont = 2, ox = 0, oy = 0, ex = 10000, ey = 0, sx = 0, sy = 5000 },
+    }
+    local o = { corners = function(map) return corners[map] end, size = { w = 10000, h = 5000 },
+        here = { map = 2, x = 0.9, y = 0.5 }, target = { map = 1, x = 0.5, y = 0.5 },
+        bind = { name = "Goldshire", map = 1, x = 0.55, y = 0.5 } }
+    local saves = H.Saving(o)
+    t.near(saves, 14000 / 7 - 10 - 500 / 7, 0.001, "14000 yd walked, the inn 500 yd from the step")
+    o.here = { map = 3, x = 0.9, y = 0.5 }
+    t.eq(select(2, H.Saving(o)), "far unknown", "another continent: not known")
+end
+
 return T
