@@ -26,20 +26,24 @@ local function entry(items, key)
     return nil
 end
 
-tests["tracker menu: a left click on a quest row opens that quest in the log"] = function(t)
-    t.eq(TM().Click(QUEST), { action = "selectQuest", quest = 401 })
+-- Lead section 980: the left click stays as it was, the step card, else the
+-- map, for any row with a place; picking the quest in the log is only a
+-- right-click entry (lead section 985).
+tests["tracker menu: a left click opens the step, never the quest log"] = function(t)
+    t.eq(TM().Click(QUEST), { action = "step" })
+    t.eq(TM().Click(TOWN), { action = "step" }, "a town stop with a place")
 end
 
-tests["tracker menu: a held row says why; a row with no quest does nothing"] = function(t)
+tests["tracker menu: a held row says why; a row with nothing to open does nothing"] = function(t)
     t.eq(TM().Click({ label = "X", quest = 9, held = "not ready" }), { action = "blocked", why = "not ready" })
-    t.eq(TM().Click(TOWN), { action = "none" })
+    t.eq(TM().Click({ label = "No place" }), { action = "none" })
     t.eq(TM().Click(nil), { action = "none" })
 end
 
 tests["tracker menu: the right-click entries, in order, with what each needs"] = function(t)
     local items = TM().Items(QUEST, { canHide = true, canNext = true, sort = "distance" })
     t.eq(items[1], { title = true, words = "Boars" })
-    t.eq(keys(items), "open,point,next,hide,sort:distance,sort:xp")
+    t.eq(keys(items), "questLog,point,next,hide,sort:distance,sort:xp")
     t.eq(entry(items, "questLog").action, "selectQuest")
     t.eq(entry(items, "questLog").enabled, true)
     t.eq(entry(items, "sort:distance").checked, true)
@@ -50,8 +54,8 @@ tests["tracker menu: an entry the row or the route cannot do is there, not enabl
     local items = TM().Items(TOWN, {})
     t.eq(entry(items, "questLog").enabled, false, "no quest to pick")
     t.eq(entry(items, "point").enabled, true, "it has a place")
-    t.eq(entry(items, "next").enabled, false, "the route cannot put a stop next yet")
-    t.eq(entry(items, "hide").enabled, false, "the route cannot hide a stop yet")
+    t.eq(entry(items, "next").enabled, false, "no custom route to add to")
+    t.eq(entry(items, "hide").enabled, false, "not a quest step HiddenSteps can key")
     local held = TM().Items({ label = "X", quest = 9, held = "not ready", place = QUEST.place }, { canNext = true })
     t.eq(entry(held, "next").enabled, false, "a held stop is not put next")
     t.eq(TM().Items(nil, {}), {})
@@ -94,10 +98,36 @@ tests["tracker menu A2-19: each entry acts through its own module"] = function(t
     t.eq(TM().Do({ action = "selectQuest" }, QUEST, { client = {} }), false, "no call: nothing done")
     t.eq(TM().Do({ action = "next" }, TOWN, { focus = focus }), false, "no quest: nothing added")
     t.eq(TM().Do({ action = "nope" }, QUEST, {}), false)
-    if store then
+    t.ok(type(store) == "table", "a store to save the order in")
+    do
         t.eq(TM().Do({ action = "sort", key = "sort:xp" }, QUEST, { store = store }), true)
         t.eq(store:get("account", ns.Nav.TripRoute.SORT_PATH), ns.Nav.TripRoute.SORT_LABELS.xp)
     end
+end
+
+-- Lead section 985 (Twin, Plexy): through the real tracker row, a left click
+-- never picks the quest in the log: client.selectQuest is not called. Pins
+-- section 980's call (8a70029d took the call out of openRow).
+tests["tracker menu A2-19: a left click on the tracker's row never calls selectQuest"] = function(t)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    c.setZone(1, 1436); c.setPosition(1436, 0.5, 0.5); c.setMapSize(1436, 1000, 1000)
+    local picked = 0
+    function c.selectQuest() picked = picked + 1 return true end
+    local view = { stops = { { quest = 401, objective = 1, label = "Boars", place = { map = 1436, x = 0.6, y = 0.5 } } },
+                   left = {} }
+    local k = ns.Kernel({}, c)
+    k:Module({ name = "tripRoute", provides = {
+        View = function() return view end,
+        Current = function() return view end,
+    } })
+    ns.RouteTracker.Declare(k, nil)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN")
+    c.advance(ns.RouteTracker.EVERY + 1, 5)
+    t.eq(c.kitClick(ns.RouteTracker.ID, "current"), true, "the row takes the click")
+    c.advance(1, 2)
+    t.eq(picked, 0, "selectQuest was not called")
 end
 
 return tests
