@@ -159,4 +159,27 @@ tests["mob hop step: worked groups are kept by id when the groups are planned ag
     t.eq(s.entered, false)
 end
 
+-- Zen's note (f), lead sections 1011 and 1012: yards to a group are yards to
+-- its nearest spot, not its middle (Flow H.YardsTo :80-88, H.Inside :90-).
+tests["mob hop step: yards to a group are to its nearest spot"] = function(t)
+    local size = { w = 1000, h = 1000 }
+    local g = { map = 1, x = 0.50, y = 0.50, spots = { { x = 0.45, y = 0.50 }, { x = 0.55, y = 0.50 } } }
+    local here = { map = 1, x = 0.40, y = 0.50 }
+    t.ok(math.abs(HS().YardsTo(g, here, size) - 50) < 1e-6, "to the spot at 0.45, not the middle")
+    t.ok(math.abs(HS().YardsTo({ x = 0.50, y = 0.50 }, here, size) - 100) < 1e-6, "no spots: the middle")
+    t.eq(HS().YardsTo(g, nil, size), nil)
+end
+
+tests["mob hop step: the group stood in is the nearest within INSIDE of a spot"] = function(t)
+    local size = { w = 1000, h = 1000 }
+    local far = { map = 1, x = 0.60, y = 0.50, spots = { { x = 0.53, y = 0.50 }, { x = 0.67, y = 0.50 } } }
+    local near = { map = 1, x = 0.45, y = 0.50, spots = { { x = 0.51, y = 0.50 }, { x = 0.39, y = 0.50 } } }
+    local here = { map = 1, x = 0.50, y = 0.50 }
+    local yards = {}
+    t.eq(HS().Inside({ far, near }, here, size, yards), 2, "both within a spot; the nearer one")
+    t.ok(math.abs(yards[1] - 30) < 1e-6 and math.abs(yards[2] - 10) < 1e-6, "yards to each, by spot")
+    t.eq(HS().Inside({ far }, { map = 2, x = 0.53, y = 0.50 }, size, {}), nil, "another map")
+    t.eq(HS().Inside({ { map = 1, x = 0.60, y = 0.50 } }, here, size, {}), nil, "middle 100 yd, no spots")
+end
+
 return tests
