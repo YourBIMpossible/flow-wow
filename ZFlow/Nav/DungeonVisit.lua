@@ -770,9 +770,9 @@ function V.Declare(k, diag)
 
     function api.RunSteps(key, wing)
         if key == nil or not api.Ready() then return nil end
-        local okR, run = pcall(R.Run, st, client(), key, wing)
-        if not okR or type(run) ~= "table" or type(run.steps) ~= "table" then return nil end
-        return run.steps
+        local okR, planned = pcall(R.Run, st, client(), key, wing)
+        if not okR or type(planned) ~= "table" or type(planned.steps) ~= "table" then return nil end
+        return planned.steps
     end
 
     -- The summary's lines; outside: nil; not known whether inside: nil and

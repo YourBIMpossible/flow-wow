@@ -86,7 +86,8 @@ tests["dungeon first A1-31 (a): a run kept but left leads the planned route"] = 
     local _, addon = boot({ char = kept(false) })
     local base = addon.problems:count()
     local view = plan(addon)
-    local stops = view and view.stops or {}
+    local stops = {}
+    if type(view) == "table" and type(view.stops) == "table" then stops = view.stops end
     t.eq(stops[1] and stops[1].kind, "giver", "the run's giver first")
     t.ok(stops[1] ~= nil and tostring(stops[1].label):find("Red Silk", 1, true) ~= nil, stops[1] and stops[1].label)
     t.eq(stops[2] and stops[2].kind, "entrance", "then its entrance")
@@ -98,7 +99,8 @@ end
 tests["dungeon first A1-31 (a): no run kept, or a run on its own route: the order as before"] = function(t)
     local _, addon = boot()
     local view = plan(addon)
-    local stops = view and view.stops or {}
+    local stops = {}
+    if type(view) == "table" and type(view.stops) == "table" then stops = view.stops end
     t.ok(stops[1] ~= nil and stops[1].kind ~= "giver" and stops[1].kind ~= "entrance", "no run: no run first")
     t.eq(view and view.first, nil)
     local _, addon2 = boot({ char = kept(true) })
@@ -109,7 +111,8 @@ end
 tests["dungeon first A1-31 (b): inside a dungeon with none of its quests, the whole route and why"] = function(t)
     local _, addon = boot({ instance = { inside = true, kind = "party" }, name = "The Deadmines" })
     local view = plan(addon)
-    local stops = view and view.stops or {}
+    local stops = {}
+    if type(view) == "table" and type(view.stops) == "table" then stops = view.stops end
     t.ok(#stops >= 1, "the route is kept")
     t.eq(view and view.inside, ns.Nav.DungeonFirst.NONE_HERE, "and says why")
 end
