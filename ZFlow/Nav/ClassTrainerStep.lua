@@ -15,11 +15,16 @@ local _, ns = ...
 -- a place; one on another map is named with no place; none saved: words
 -- that say what to do, and no made-up place.
 --
+-- C-56 (lead section 1150; Flow Modules/Nav/Goals.lua b657e6e5:843 says the
+-- waiting spells in one detail line): the new spells' names as lines under
+-- the count, lowest level first. No "Place all on bar" and no window.
+--
 -- LOOK ONLY. Nothing here trains, buys, clicks or opens anything.
 --
 -- Pure parts:
 --   n     = ClassTrainerStep.Count(pack, level, known)   nil: level or pack not known
---   step  = ClassTrainerStep.Of(n, class, here, npcs)    nil when n is not above 0
+--   names = ClassTrainerStep.Names(pack, level, known)   the same spells, by name
+--   step  = ClassTrainerStep.Of(n, class, here, npcs, names)  nil when n is not above 0
 --   lines = ClassTrainerStep.Lines(step)
 --   yes   = ClassTrainerStep.IsClassTrainer(trainer, pack)
 -- Module: ns.use("classTrainerStep") -> { Step, Lines }. Setting
@@ -68,6 +73,18 @@ function C.Count(pack, level, known)
     return #TA.Prompts(pack, level, known)
 end
 
+function C.Names(pack, level, known)
+    local out = {}
+    local TA = ns.TrainAdvice
+    if type(TA) ~= "table" or type(TA.Prompts) ~= "function" or type(TA.PREFIX) ~= "string" then return out end
+    for _, p in ipairs(TA.Prompts(pack, level, known)) do
+        if type(p) == "table" and type(p.id) == "string" and p.id:sub(1, #TA.PREFIX) == TA.PREFIX then
+            out[#out + 1] = p.id:sub(#TA.PREFIX + 1)
+        end
+    end
+    return out
+end
+
 function C.IsClassTrainer(trainer, pack)
     if type(trainer) ~= "table" or type(trainer.services) ~= "table" then return false end
     if type(pack) ~= "table" or type(pack.spells) ~= "table" then return false end
@@ -102,9 +119,15 @@ local function nearest(class, here, npcs)
     return nil
 end
 
-function C.Of(n, class, here, npcs)
+function C.Of(n, class, here, npcs, names)
     if not finite(n) or n <= 0 then return nil end
     local step = { kind = C.KIND, label = C.LABEL, count = n, radius = C.RADIUS }
+    if type(names) == "table" and #names > 0 then
+        step.spells = {}
+        for _, name in ipairs(names) do
+            if text(name) then step.spells[#step.spells + 1] = name end
+        end
+    end
     local name, place = nearest(class, here, npcs)
     if name then
         step.name = name
@@ -115,17 +138,25 @@ function C.Of(n, class, here, npcs)
     return step
 end
 
-function C.Lines(step)
-    if type(step) ~= "table" or not finite(step.count) or step.count <= 0 then return {} end
+local function head(step)
     if text(step.name) and type(step.place) == "table" then
-        return { "Visit your class trainer " .. step.name .. ": " .. spells(step.count) .. "." }
+        return "Visit your class trainer " .. step.name .. ": " .. spells(step.count) .. "."
     end
     if text(step.name) then
-        return { "Visit your class trainer " .. step.name .. " (on another map): " .. spells(step.count) .. "." }
+        return "Visit your class trainer " .. step.name .. " (on another map): " .. spells(step.count) .. "."
     end
     local title = ns.id and ns.id.title or "this add-on"
-    return { "You have " .. spells(step.count) .. ". Go to your class trainer in a capital city and"
-        .. " open its window once; " .. title .. " then remembers where it is." }
+    return "You have " .. spells(step.count) .. ". Go to your class trainer in a capital city and"
+        .. " open its window once; " .. title .. " then remembers where it is."
+end
+
+function C.Lines(step)
+    if type(step) ~= "table" or not finite(step.count) or step.count <= 0 then return {} end
+    local out = { head(step) }
+    if type(step.spells) == "table" then
+        for _, name in ipairs(step.spells) do out[#out + 1] = "  " .. name end
+    end
+    return out
 end
 
 function C.Declare(k)
@@ -204,7 +235,9 @@ function C.Declare(k)
     function api.step()
         if not ctx or not on() then return nil end
         local class = ask("class")
-        local n = C.Count(packOf(class), ask("level"), ns.TrainAdvice and ns.TrainAdvice.Known(ctx.client))
+        local pack, level = packOf(class), ask("level")
+        local known = ns.TrainAdvice and ns.TrainAdvice.Known(ctx.client)
+        local n = C.Count(pack, level, known)
         if not n or n <= 0 then return nil end
         local npcs
         if ctx.store and type(ctx.store.get) == "function" then
@@ -222,7 +255,7 @@ function C.Declare(k)
             for name, e in pairs(type(npcs) == "table" and npcs or {}) do all[name] = e end
             npcs = all
         end
-        return C.Of(n, class, here, npcs)
+        return C.Of(n, class, here, npcs, C.Names(pack, level, known))
     end
 
     function api.lines()

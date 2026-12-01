@@ -113,4 +113,31 @@ T["class trainer step: look only - nothing trains, buys or clicks"] = function(t
     end
 end
 
+-- C-56 (lead section 1150): the new spells as lines under the count,
+-- lowest level first. Words only: nothing places, binds or opens a window.
+T["class trainer step: the new spells listed under the count"] = function(t)
+    local M = S()
+    if type(M) ~= "table" then return t.ok(false, "no module") end
+    t.eq(M.Names(PACK, 10, none), { "Charge", "Rend", "Hamstring" }, "by level, then name; no quest spell")
+    local step = M.Of(3, "WARRIOR", HERE, NPCS, M.Names(PACK, 10, none))
+    t.eq(step.spells, { "Charge", "Rend", "Hamstring" })
+    t.eq(M.Lines(step), { "Visit your class trainer Ander Germaine: 3 new spells to learn.",
+        "  Charge", "  Rend", "  Hamstring" })
+end
+
+T["class trainer step: no names - the count line alone"] = function(t)
+    local M = S()
+    if type(M) ~= "table" then return t.ok(false, "no module") end
+    t.eq(M.Names(nil, 10, none), {})
+    t.eq(M.Lines(M.Of(3, "WARRIOR", HERE, NPCS)), { "Visit your class trainer Ander Germaine: 3 new spells to learn." })
+end
+
+T["class trainer step: the list under the no-trainer words too"] = function(t)
+    local M = S()
+    if type(M) ~= "table" then return t.ok(false, "no module") end
+    local lines = M.Lines(M.Of(1, "WARRIOR", HERE, {}, { "Charge" }))
+    t.eq(#lines, 2)
+    t.eq(lines[2], "  Charge")
+end
+
 return T
