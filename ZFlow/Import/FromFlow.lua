@@ -426,7 +426,8 @@ local MAP = {
     { "gear.keepSet", to = "settings.gear.keepSet", char = true },
     { "gear.setIcon", to = "settings.gear.setIcon", char = true },
     { "gear.setRoles", to = "settings.gear.setRoles", char = true },
-    { "hearth.off", to = "settings.hearth.off" },
+    -- Flow d78839f7 Modules/Hearth.lua:72 keeps "off"; nav.hearthStep is "on".
+    { "hearth.off", to = "settings.nav.hearthStep", as = "notBool" },
     { "invites.friends", to = "settings.invites.friends" },
     { "log.auto", to = "settings.log.auto" },
     { "loot.auto", to = "settings.loot.auto" },
@@ -690,6 +691,12 @@ end
 
 function KIND.bool(v)
     if type(v) == "boolean" then return v end
+    return nil, "expected true or false, found a " .. type(v)
+end
+
+-- A Flow switch kept here the other way round (its off is our on).
+function KIND.notBool(v)
+    if type(v) == "boolean" then return not v end
     return nil, "expected true or false, found a " .. type(v)
 end
 

@@ -20,7 +20,7 @@ local _, ns = ...
 --     FlightsShown(), SetFlights(on), RouteShown(), SetRoute(on),
 --     MenuItems(), Toggle(key) -> the new state, or nil for another key
 -- A1-33 part (1): MT.Declare(k, diag) adds "<slash> map on|off" (Flow's
--- word, Modules/Nav/MapOverlay.lua:1649): on and off SetRoute and say the
+-- word, Flow d78839f7 Modules/Nav/MapOverlay.lua:1649): on and off SetRoute and say the
 -- new state, the bare word says the state. The words are ours.
 
 local MT = {}

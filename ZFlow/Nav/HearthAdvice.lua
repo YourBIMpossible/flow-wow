@@ -55,7 +55,7 @@ local _, ns = ...
 -- hearthCooldown; the saved home (Nav/HearthSeen.lua) and services.
 -- A1-33 part (4): setting H.SETTING (bool, account, on as made); off, Step()
 -- gives no inn to the arrow. H.Declare(k, diag) adds "<slash> hearth on|off"
--- (Flow's word, Modules/Hearth.lua:72): on and off set it and say the new
+-- (Flow's word, Flow d78839f7 Modules/Hearth.lua:72): on and off set it and say the new
 -- state, the bare word says the state. The words are ours.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav

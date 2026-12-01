@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- A1-33 part (1): "<slash> map on|off" switches the route on the world map
 -- (Nav/MapToggles.lua SetRoute, the setting UI/MapRouteLines.lua reads), as
--- Flow's "map" word (Modules/Nav/MapOverlay.lua:1649). on and off set it and
+-- Flow's "map" word (Flow d78839f7 Modules/Nav/MapOverlay.lua:1649). on and off set it and
 -- say the new state; the bare word says the state. The words are ours.
 -- Fails before: MapToggles has no word. Fake client; not tested in game.
 

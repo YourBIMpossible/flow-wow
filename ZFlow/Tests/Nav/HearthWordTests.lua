@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- A1-33 part (4): "<slash> hearth on|off" switches the arrow's offer of an
 -- inn to set the hearthstone at (Nav/HearthAdvice.lua Step, B-34), as Flow's
--- "hearth" word (Modules/Hearth.lua:72) switches its hearth stops. on and
+-- "hearth" word (Flow d78839f7 Modules/Hearth.lua:72) switches its hearth stops. on and
 -- off set it and say the new state; the bare word says the state. The words
 -- are ours. Fails before: there is no hearth word. Fake client; not tested
 -- in game.

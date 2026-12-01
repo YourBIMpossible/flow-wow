@@ -223,7 +223,10 @@ return {
         -- (UI/Arrow.lua arrow.palette), not a setting nothing reads.
         t.eq(account.settings.general.colorblind, nil, "no dead setting")
         t.eq(account.layout.arrowPalette, "standard", "colour-blind off: the standard palette")
-        t.eq(account.settings.hearth.off, false)
+        -- Flow's hearth.off is nav.hearthStep here, the other way round
+        -- (Nav/HearthAdvice.lua H.SETTING): off false is the step on.
+        t.eq(account.settings.hearth, nil, "no dead setting")
+        t.eq(account.settings.nav.hearthStep, true)
         t.eq(account.settings.auction.watch, { [4306] = { name = "Silk Cloth", max = 900 } })
     end,
 
