@@ -47,7 +47,7 @@ end
 local function boot(opts)
     opts = opts or {}
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, copyOf(opts.char) or {})
+    c.setSaved(ns.id.accountDB, copyOf(opts.account) or {}); c.setSaved(ns.id.charDB, copyOf(opts.char) or {})
     if opts.bags then c.setBags(opts.bags) end
     c.setClass("WARRIOR"); c.setFaction("Alliance"); c.setLevel(opts.level or 18)
     if opts.skills then c.setSkillRanks(opts.skills); c.setMoney(500000) end
@@ -58,6 +58,7 @@ local function boot(opts)
         c.setQuestieModule("QuestieDB", db); c.setQuestieModule("ZoneDB", zones)
     end
     c.setQuestLog(opts.log or LOG)
+    if opts.before then opts.before(c) end
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(10, 40)
@@ -348,17 +349,19 @@ tests["trip route: a riding trainer seen on this map is a stop of the route"] = 
     t.eq(aside[1].why, "not on this map: Far Rider")
 end
 
--- Twin, lead section 545: the town stops row gates four stops (sell, repair,
--- riding trainer, set hearthstone); its label and help name all four. Red on
--- 3e9e8b77: the label names two.
-tests["trip route: the town stops row names all four stops it switches"] = function(t)
+-- Twin, lead section 545: the town stops row gates the town stops (sell,
+-- repair, riding trainer, set hearthstone); its label and help name them
+-- all. Red on 3e9e8b77: the label names two. A2-07 (lead section 1000): the
+-- weapon master is a town stop too, so the row names five.
+tests["trip route: the town stops row names every stop it switches"] = function(t)
     local _, addon = boot()
     local row = addon.settings:row(ns.Nav.TripRoute.TOWN_SETTING)
     t.ok(row ~= nil, "a settings row")
     if not row then return end
-    t.eq(row.label, "Add town stops: selling, repair, riding trainer and hearthstone")
+    t.eq(row.label, "Add town stops: selling, repair, riding trainer, weapon master and hearthstone")
     local help = tostring(row.help)
-    for _, word in ipairs({ "bags fill", "repair vendor", "riding trainer", "hearthstone", "nothing is done for you" }) do
+    for _, word in ipairs({ "bags fill", "repair vendor", "riding trainer", "weapon master", "hearthstone",
+                            "nothing is done for you" }) do
         t.ok(help:find(word, 1, true) ~= nil, "the help says: " .. word)
     end
     local has = {}
@@ -459,6 +462,101 @@ tests["trip route words: the route list says each quest's XP, the game's first"]
     t.ok(boars ~= nil and boars:find("450 XP", 1, true) ~= nil, "the game's answer: " .. tostring(boars))
     t.ok(herbs ~= nil and herbs:find("900 XP", 1, true) ~= nil, "Questie's: " .. tostring(herbs))
     t.ok(bandages ~= nil and bandages:find("XP", 1, true) == nil, "neither knows: no XP said: " .. tostring(bandages))
+end
+
+-- FLOW-PARITY A2-07 (lead section 1000; Flow Modules/Gear/WeaponSkills.lua
+-- navGoal "weaponskill", route kind "training", Goals.lua:957-960): the
+-- weapon master the weapon master step points at (Nav/WeaponMasterStep.lua:
+-- a weapon you were shown and have not trained) is a town stop of the
+-- planned route when its place is on this map. Elsewhere or not known, a
+-- line under the route says so and no place is made up. It trains nothing
+-- and carries no price (none is read). Fails before: TripRoute had no
+-- weapon master stop.
+local SWORD = "item:3001"
+
+local function swordShown(c)
+    c.setClass("WARRIOR")
+    c.setWeaponSkills({ "Axes", "Defense" })
+    c.setItem(SWORD, { kind = "INVTYPE_WEAPON", stats = { ITEM_MOD_STRENGTH_SHORT = 5 }, classID = 2,
+                       subclassID = 7, minLevel = 1, unmet = { "Swords" } })
+    c.setWorn(16, false); c.setWorn(17, false)
+    c.setDualWield(false)
+end
+
+local MASTER = { learned = { places = { npcs = {
+    ["Test Blade"] = { map = MAP, x = 0.52, y = 0.5, roles = { weaponMaster = true } } } } } }
+
+tests["trip route A2-07: a weapon master seen on this map is a stop of the route"] = function(t)
+    local T = ns.Nav.TripRoute
+    t.eq(type(T.WEAPON_DETAIL), "string", "the stop's words")
+    if type(T.WEAPON_DETAIL) ~= "string" then return end
+    local c = boot({ account = MASTER, before = swordShown })
+    c.showItemTooltip(SWORD)
+    c.slashes[ns.id.slash]("route"); c.advance(1, 5)
+    t.ok(said(c, "Weapon master: Test Blade - " .. T.WEAPON_DETAIL:format("Swords")) ~= nil, "the master is a stop")
+end
+
+tests["trip route A2-07: a weapon master not known is said under the route, with no place made up"] = function(t)
+    local T = ns.Nav.TripRoute
+    if type(T.WEAPON_UNSEEN) ~= "string" then return t.ok(false, "no T.WEAPON_UNSEEN") end
+    local c = boot({ before = swordShown })
+    c.showItemTooltip(SWORD)
+    c.slashes[ns.id.slash]("route"); c.advance(1, 5)
+    t.ok(said(c, "Weapon master - " .. T.WEAPON_UNSEEN) ~= nil, "the unknown place is said")
+    t.eq(said(c, ". Weapon master"), nil, "no numbered stop for it")
+end
+
+tests["trip route A2-07: no weapon shown, no weapon master"] = function(t)
+    local c = boot({ account = MASTER, before = swordShown })
+    c.slashes[ns.id.slash]("route"); c.advance(1, 5)
+    t.eq(said(c, "Weapon master"), nil)
+end
+
+tests["trip route A2-07: the town stop by hand: here, elsewhere, not known; done when no longer due"] = function(t)
+    local T = ns.Nav.TripRoute
+    if type(T.WEAPON_DETAIL) ~= "string" then return t.ok(false, "no T.WEAPON_DETAIL") end
+    local here = T.Town({ map = MAP, weaponMaster = { label = "Weapon master: Test Blade", name = "Test Blade",
+        skill = "Swords", place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(here[1], { kind = "weaponMaster", label = "Weapon master: Test Blade",
+        detail = T.WEAPON_DETAIL:format("Swords"), must = true, place = { map = MAP, x = 0.5, y = 0.4 } })
+    local none, aside = T.Town({ map = MAP, weaponMaster = { label = "Weapon master", name = "Far Blade",
+        skill = "Swords", place = { map = MAP + 1, x = 0.5, y = 0.4 } } })
+    t.eq(#none, 0, "another map: no stop")
+    t.eq(aside[1], { label = "Weapon master", why = T.WEAPON_OTHER:format("Far Blade") })
+    local _, unseen = T.Town({ map = MAP, weaponMaster = { label = "Weapon master", skill = "Swords" } })
+    t.eq(unseen[1], { label = "Weapon master", why = T.WEAPON_UNSEEN })
+    local noSkill = T.Town({ map = MAP, weaponMaster = { label = "Weapon master", place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(noSkill[1].detail, T.WEAPON_DETAIL_PLAIN, "no skill named: the plain words")
+    t.eq(T.TOWN_KINDS.weaponMaster, true)
+    t.eq(T.TownDone({ kind = "weaponMaster" }, { weaponMaster = true }), false, "still due")
+    t.eq(T.TownDone({ kind = "weaponMaster" }, { weaponMaster = false }), true, "trained, or no weapon wants it")
+    t.eq(T.TownDone({ kind = "weaponMaster" }, {}), nil, "not known")
+end
+
+-- Plexy's CHANGES-1 (lead section 1003): a weapon master the player has not
+-- visited (from Questie or Flow's list: WeaponMasterStep.Elsewhere sets
+-- unvisited and its own caution as detail) is a stop that says that
+-- caution, never "Learn <skill> from them"; the stop carries unvisited.
+-- Fails before: T.Town always said "Learn <skill> from them".
+tests["trip route A2-07: a weapon master not visited says the step's own caution"] = function(t)
+    local T = ns.Nav.TripRoute
+    local WM = ns.Nav.WeaponMasterStep
+    if type(T.WEAPON_DETAIL) ~= "string" then return t.ok(false, "no T.WEAPON_DETAIL") end
+    local caution = "You have not visited them: which weapons they teach is not known yet."
+    if type(WM) == "table" and type(WM.NOT_KNOWN) == "string" then caution = WM.NOT_KNOWN end
+    local stops = T.Town({ map = MAP, weaponMaster = { label = "Weapon master: Far Blade", name = "Far Blade",
+        skill = "Swords", unvisited = true, detail = caution, place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(stops[1], { kind = "weaponMaster", label = "Weapon master: Far Blade", detail = caution, must = true,
+        unvisited = true, place = { map = MAP, x = 0.5, y = 0.4 } })
+    local bare = T.Town({ map = MAP, weaponMaster = { label = "Weapon master", skill = "Swords", unvisited = true,
+        place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(type(T.WEAPON_UNVISITED), "string", "the stop's own words when the step has none")
+    t.eq(bare[1].detail, T.WEAPON_UNVISITED)
+    t.ok(not tostring(bare[1].detail):find("Learn", 1, true), "no promise of what they teach")
+    local seen = T.Town({ map = MAP, weaponMaster = { label = "Weapon master", skill = "Swords",
+        place = { map = MAP, x = 0.5, y = 0.4 } } })
+    t.eq(seen[1].detail, T.WEAPON_DETAIL:format("Swords"), "seen: what they teach")
+    t.eq(seen[1].unvisited, nil)
 end
 
 return tests
