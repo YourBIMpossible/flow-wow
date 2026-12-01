@@ -111,6 +111,9 @@ end
 -- Nothing happens without StepKind or handle.info.
 --   Pin.StepOf(arrow) -> { kind, label } or nil
 --   Pin.Info(handle, state, kind, label) -> true when the pin was told
+--   Pin.Unsay(handle, state) -> true when words the pin had were cleared
+--     (handle.info(nil, nil)): your waypoint has no step words, and a
+--     hidden pin keeps none (Twin N2 on a114). Nothing when none were said.
 function Pin.StepOf(arrow)
     if type(arrow) ~= "table" or type(arrow.StepKind) ~= "function" then return nil end
     local ok, kind, label = pcall(arrow.StepKind)
@@ -130,10 +133,19 @@ function Pin.Info(handle, state, kind, label)
     return true
 end
 
+function Pin.Unsay(handle, state)
+    if type(state) ~= "table" or state.info == nil then return false end
+    state.info = nil
+    if type(handle) ~= "table" or type(handle.info) ~= "function" then return false end
+    local ok = pcall(handle.info, nil, nil)
+    return ok
+end
+
 local function hidden(state, reason)
     if state.handle and state.shown then
         state.handle.hide()
     end
+    Pin.Unsay(state.handle, state)
     state.shown = false
     -- The profession pin and the area strip go with the main pin.
     if state.profHandle and state.profShown then state.profHandle.hide() end
@@ -292,10 +304,14 @@ local function update(client, store, state, heading, followed, shade, step, corp
         handle.hollow(pin.x * pin.x + pin.y * pin.y <= Pin.ON_ICON * Pin.ON_ICON)
     end
     -- A2-23: the arrow's step words, for the hover (not for your waypoint).
-    if source == "step" and type(step) == "table" then Pin.Info(handle, state, step.kind, step.label) end
-    -- A1-14: the corpse's words are the arrow's own.
-    if source == Pin.CORPSE and type(ns.Arrow) == "table" then
+    -- A1-14: the corpse's words are the arrow's own. Anything else (your
+    -- waypoint, a step with no words) clears the words the pin had.
+    if source == "step" and type(step) == "table" then
+        Pin.Info(handle, state, step.kind, step.label)
+    elseif source == Pin.CORPSE and type(ns.Arrow) == "table" then
         Pin.Info(handle, state, Pin.CORPSE, ns.Arrow.CORPSE_LABEL)
+    else
+        Pin.Unsay(handle, state)
     end
     state.shown = true
     local out = { shown = true, x = pin.x, y = pin.y, edge = pin.edge, distance = pin.distance,
