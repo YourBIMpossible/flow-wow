@@ -45,6 +45,26 @@ local _, ns = ...
 --   the map; lead section 980): picking the quest in the log is only a
 --   right-click entry. The right-click menu itself is drawn by the kit (a
 --   MUSE NEED: the tracker row has no right click yet).
+--
+-- A2-18 l2 (lead section 1010): the title bar's menu, as data (Flow's
+-- RouteTracker.lua RT.MenuItems :179-195; no docking entry, lead's call).
+--   TM.TitleState(deps) -> { shown, here, game, questie, canGame,
+--     canQuestie, canSet }   deps = { client, settings }
+--     shown/here/game/questie  the settings now (UI/RouteTracker.lua
+--       RT.SETTING, RT.HERE_SETTING; UI/QuestTrackers.lua's two rows)
+--     canGame / canQuestie  the client has the call (and Questie is
+--       loaded), as UI/QuestTrackers.lua asks
+--   TM.TitleItems(state) -> the entries, in order, each
+--     { key, words, enabled, action[, checked] }:
+--       tracker  show or hide the route tracker (nav.tracker)
+--       here     only the steps around you (nav.trackerHere), a tick
+--       game     the game's quest tracker (nav.gameTracker), a tick
+--       questie  Questie's quest tracker (nav.questieTracker), a tick
+--     An entry the client cannot do is listed with enabled = false.
+--   TM.Do(item, nil, deps) runs them: it flips that setting, and the
+--   tracker and UI/QuestTrackers.lua act on it as on the settings page.
+-- The menu is drawn by the kit (a MUSE NEED: the title bar has no right
+-- click yet).
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 local TM = {}
@@ -57,6 +77,14 @@ TM.POINT = "Set your waypoint at this step"
 TM.NEXT = "Add this step's quest line to your list"
 TM.HIDE = "Leave this step off the route"
 TM.STEP = "This step"
+TM.TRACKER_HIDE = "Hide the route tracker"
+TM.TRACKER_SHOW = "Show the route tracker"
+TM.HERE = "Only the steps around you"
+TM.GAME = "Show the game's quest tracker"
+TM.QUESTIE = "Show Questie's quest tracker"
+-- Each title action and the setting it flips.
+TM.TITLE_SETTING = { tracker = "nav.tracker", here = "nav.trackerHere",
+                     game = "nav.gameTracker", questie = "nav.questieTracker" }
 -- The order's words are Muse's (lead section 651); TripRoute's own when it
 -- has them.
 TM.SORTS = { "distance", "xp" }
@@ -116,9 +144,67 @@ function TM.State(deps, row)
     return st
 end
 
-function TM.Do(item, row, deps)
-    if type(item) ~= "table" or type(row) ~= "table" then return false end
+local function get(settings, key, default)
+    if type(settings) ~= "table" or type(settings.get) ~= "function" then return default end
+    local ok, v = pcall(settings.get, settings, key)
+    if not ok or type(v) ~= "boolean" then return default end
+    return v
+end
+
+local function questieLoaded(c)
+    if type(c.questieModule) ~= "function" then return false end
+    local ok, mod = pcall(c.questieModule, "QuestieTracker")
+    return ok and type(mod) == "table"
+end
+
+function TM.TitleState(deps)
     if type(deps) ~= "table" then deps = {} end
+    local s, c = deps.settings, deps.client
+    local st = {
+        shown = get(s, TM.TITLE_SETTING.tracker, true),
+        here = get(s, TM.TITLE_SETTING.here, false),
+        game = get(s, TM.TITLE_SETTING.game, true),
+        questie = get(s, TM.TITLE_SETTING.questie, true),
+        canGame = false, canQuestie = false,
+    }
+    if type(c) == "table" then
+        st.canGame = type(c.showQuestWatch) == "function"
+        st.canQuestie = type(c.showQuestieTracker) == "function" and questieLoaded(c)
+    end
+    return st
+end
+
+function TM.TitleItems(state)
+    if type(state) ~= "table" then state = {} end
+    local words = TM.TRACKER_HIDE
+    if state.shown == false then words = TM.TRACKER_SHOW end
+    return {
+        { key = "tracker", words = words, enabled = true, action = "title" },
+        { key = "here", words = TM.HERE, enabled = true, action = "title", checked = state.here == true },
+        { key = "game", words = TM.GAME, enabled = state.canGame == true, action = "title",
+          checked = state.game ~= false },
+        { key = "questie", words = TM.QUESTIE, enabled = state.canQuestie == true, action = "title",
+          checked = state.questie ~= false },
+    }
+end
+
+-- A title entry: flip its setting. A disabled entry does nothing.
+local function doTitle(item, deps)
+    local key = TM.TITLE_SETTING[item.key]
+    local s = deps.settings
+    if key == nil or item.enabled ~= true or type(s) ~= "table" or type(s.set) ~= "function" then
+        return false
+    end
+    local default = true
+    if item.key == "here" then default = false end
+    local ok, done = pcall(s.set, s, key, not get(s, key, default))
+    return ok and done ~= false
+end
+
+function TM.Do(item, row, deps)
+    if type(deps) ~= "table" then deps = {} end
+    if type(item) == "table" and item.action == "title" then return doTitle(item, deps) end
+    if type(item) ~= "table" or type(row) ~= "table" then return false end
     local action = item.action
     if action == "selectQuest" then
         local c = deps.client
