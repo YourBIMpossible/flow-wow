@@ -67,15 +67,17 @@ return {
     ["route: Hide this step drops what the step came from, and only what can be dropped"] = function(t)
         if not has(t) then return end
         local cases = {
-            { "your route", "route" },
-            { "an errand stop", "errand" },
-            { "a party member you point at", "follow" },
-            { "your own waypoint", "waypoint" },
-            { "your route, along a trail you walked", "route" },
+            { "your route", "route", "Leave this step off the route" },
+            { "an errand stop", "errand", "Clear this errand stop" },
+            { "a party member you point at", "follow", "Stop pointing at them" },
+            { "your own waypoint", "waypoint", "Clear your waypoint" },
+            { "your route, along a trail you walked", "route", "Leave this step off the route" },
         }
         for _, c in ipairs(cases) do
             local s = state({ step = { name = "x", from = c[1] } })
-            t.eq(row(M.Items(s), M.HIDE).text, "Leave this step off the route")
+            -- Plexy's CHANGES-1 (section 993): the row says what the click
+            -- does for this step's source (UI/Arrow.lua drops four things).
+            t.eq(row(M.Items(s), M.HIDE).text, c[3], c[1])
             t.eq(M.HIDE_TEXT, "Leave this step off the route")
             t.ok(not row(M.Items(s), M.HIDE).disabled, c[1] .. " can be hidden")
             local a = M.Action(M.HIDE, s)
@@ -83,6 +85,8 @@ return {
         end
         local quests = state({ step = { name = "x", from = "your quests" } })
         t.eq(row(M.Items(quests), M.HIDE).disabled, true, "a quest step has nothing to drop it yet")
+        t.eq(row(M.Items(quests), M.HIDE).text, M.HIDE_NONE_TEXT, "the row that does nothing promises nothing")
+        t.eq(M.HIDE_NONE_TEXT, "Drop this step")
         t.eq(M.Action(M.HIDE, quests), nil)
     end,
 
