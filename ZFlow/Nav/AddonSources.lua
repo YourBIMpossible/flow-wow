@@ -282,7 +282,16 @@ function S.Line(k)
         end
         return WORDS[state] or tostring(state)
     end)
-    return "sources: " .. gm .. "; " .. at .. "."
+    -- A2-12 (b), lead section 1101: whether the player's own Questie gives
+    -- drop rates (Nav/DropLines.lua DL.HasRate), so the install can be
+    -- checked from the diagnostics.
+    local rates = "no"
+    local DL = ns.Nav and ns.Nav.DropLines
+    if type(DL) == "table" and type(DL.HasRate) == "function" then
+        local ok, yes = pcall(DL.HasRate, k.client)
+        if ok and yes == true then rates = "yes" end
+    end
+    return "sources: " .. gm .. "; " .. at .. "; questie droprate: " .. rates .. "."
 end
 
 -- The addon's own: declared when this file loads, started at login.
