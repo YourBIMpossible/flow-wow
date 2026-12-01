@@ -25,8 +25,9 @@ end
 T["ride: out of Moonglade for a Horde druid"] = function(t)
     local step, why = N.RideStep(N.RIDES, STEP_TB, IN_MOONGLADE, "DRUID", "Horde", {})
     t.eq(why, nil)
+    -- B-26 (lead section 1102): no landing learned, so not measured.
     t.eq(step, { label = "Talk to Bunthen Plainswind", text = true, ride = "Bunthen Plainswind",
-                 detail = "he flies druids to Thunder Bluff, free" })
+                 detail = "he flies druids to Thunder Bluff, free", measured = false })
 end
 
 T["ride: the npc's place comes only from learned places on this map"] = function(t)
@@ -81,6 +82,76 @@ T["module: 'rides' provides IsRide through ns.use"] = function(t)
     t.eq(spec.name, "rides")
     t.eq(type(spec.provides.IsRide), "function")
     t.eq(spec.provides.IsRide("Bunthen Plainswind"), true)
+end
+
+-- FLOW-PARITY B-26 (lead section 1102; Zen-3's PLAN B-26, from-zen RESULTS
+-- ~:13177-13181; Flow Modules/Nav/Rides.lua b657e6e5:36-38 R.Cost, with
+-- R.SPEEDUP 4.5 and R.TALK 40): a ride is weighed against walking in world
+-- yards (client.mapCorners): to the master, the talk, the flight at 4.5
+-- times running, and on from the landing the player's own flight showed
+-- (account learned.rides). A ride that does not beat walking is not
+-- suggested; with no landing or no corners it is named as before, marked
+-- not measured. Made-up corners and landing.
+-- Fails before: there is no N.RideCost and no weighing.
+local CORNERS = {
+    [MOONGLADE] = { cont = 1, ox = 0, oy = 0, ex = 1000, ey = 0, sx = 0, sy = 1000 },
+    [TB] = { cont = 1, ox = 5000, oy = 0, ex = 5500, ey = 0, sx = 5000, sy = 500 },
+    [1420] = { cont = 1, ox = 5000, oy = 600, ex = 6000, ey = 600, sx = 5000, sy = 1600 },
+}
+local function corners(map) return CORNERS[map] end
+local NPCS = { ["Bunthen Plainswind"] = { map = MOONGLADE, x = 0.45, y = 0.5 } }
+local LANDED = { ["Bunthen Plainswind"] = { map = TB, x = 0.47, y = 0.5 } }
+
+T["ride cost B-26: to the master, the talk, the flight at 4.5, and on"] = function(t)
+    if type(N.RideCost) ~= "function" then return t.ok(false, "no N.RideCost") end
+    t.eq(N.RideCost(50, 900, 100), 50 + 40 + 900 / 4.5 + 100)
+    t.eq({ N.RIDE_SPEEDUP, N.RIDE_TALK }, { 4.5, 40 }, "Flow's numbers")
+    t.eq(N.RideCost(nil, 900, 100), nil, "a leg not known: no cost")
+    t.eq(N.RideCost(50, 0 / 0, 100), nil)
+end
+
+T["ride B-26: a long walk takes the ride, measured; a short one walks"] = function(t)
+    if type(N.RideCost) ~= "function" then return t.ok(false, "no N.RideCost") end
+    local far = { map = 1420, x = 0.5, y = 0.5 }
+    local step, why = N.RideStep(N.RIDES, far, IN_MOONGLADE, "DRUID", "Horde", NPCS, nil, LANDED, corners)
+    t.eq(why, nil)
+    t.eq(step and step.measured, true, "weighed")
+    t.ok(step ~= nil and step.cost ~= nil and step.walk ~= nil and step.cost < step.walk, "the ride is shorter")
+    -- A step just past Moonglade's edge, on a map beside it: walking wins.
+    CORNERS[1421] = { cont = 1, ox = 1000, oy = 0, ex = 2000, ey = 0, sx = 1000, sy = 1000 }
+    local near = { map = 1421, x = 0.05, y = 0.5 }
+    local none, whyNear = N.RideStep(N.RIDES, near, IN_MOONGLADE, "DRUID", "Horde", NPCS, nil, LANDED, corners)
+    t.eq({ none, whyNear }, { nil, "walking is shorter" })
+    CORNERS[1421] = nil
+end
+
+T["ride B-26: no landing, no corners or no master's place: named, not measured, no error"] = function(t)
+    if type(N.RideCost) ~= "function" then return t.ok(false, "no N.RideCost") end
+    local far = { map = 1420, x = 0.5, y = 0.5 }
+    local a = N.RideStep(N.RIDES, far, IN_MOONGLADE, "DRUID", "Horde", NPCS, nil, {}, corners)
+    t.eq(a and a.measured, false, "no landing")
+    local b = N.RideStep(N.RIDES, far, IN_MOONGLADE, "DRUID", "Horde", NPCS, nil, LANDED, function() return nil end)
+    t.eq(b and b.measured, false, "no corners")
+    local c = N.RideStep(N.RIDES, far, IN_MOONGLADE, "DRUID", "Horde", {}, nil, LANDED, corners)
+    t.eq(c and c.measured, false, "the master's place not known")
+    local d = N.RideStep(N.RIDES, far, IN_MOONGLADE, "DRUID", "Horde", NPCS, nil, LANDED, function() error("test: raises") end)
+    t.eq(d and d.measured, false, "corners that raise")
+    t.ok(not N.RIDE_NOT_MEASURED:find("Flow", 1, true), "our own words")
+end
+
+T["ride landing B-26: a flight from the master's place landing on the ride's map is learned"] = function(t)
+    if type(N.RideLanding) ~= "function" then return t.ok(false, "no N.RideLanding") end
+    local ride = N.RIDES[1]
+    local at = { map = MOONGLADE, x = 0.45, y = 0.5 }
+    local landed = { map = TB, x = 0.47, y = 0.5 }
+    local size = function() return { w = 1000, h = 1000 } end
+    t.eq(N.RideLanding(N.RIDES, at, landed, NPCS, size, "DRUID", "Horde"), ride.name)
+    t.eq(N.RideLanding(N.RIDES, { map = MOONGLADE, x = 0.9, y = 0.9 }, landed, NPCS, size, "DRUID", "Horde"), nil,
+        "boarded far from the master")
+    t.eq(N.RideLanding(N.RIDES, at, { map = 1411, x = 0.5, y = 0.5 }, NPCS, size, "DRUID", "Horde"), nil,
+        "landed on another map")
+    t.eq(N.RideLanding(N.RIDES, at, landed, {}, size, "DRUID", "Horde"), nil, "the master's place not known")
+    t.eq(N.RideLanding(N.RIDES, at, landed, NPCS, size, "MAGE", "Horde"), nil, "not this class's ride")
 end
 
 return T
