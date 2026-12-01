@@ -140,4 +140,18 @@ tests["fights deaths C-64: nothing opens at a death, and a group name is in no d
     t.eq(holds(c.saved(ns.id.charDB)), false, "not in the character's saved data")
 end
 
+-- Zen-3's plan (lead section 1056): an eleventh death drops the oldest; the
+-- list says the ten kept, newest first.
+tests["fights deaths C-64: an eleventh death drops the oldest from the list"] = function(t)
+    if type(F.DeathListLines) ~= "function" then return t.ok(false, "no Fights.DeathListLines") end
+    local rec = F.New()
+    rec:setMe(ME)
+    for i = 1, F.KEEP_DEATHS + 1 do rec:died(i) end
+    local lines = F.DeathListLines(rec:deaths(), 20)
+    t.eq(#lines, F.KEEP_DEATHS + 1, "the head and ten rows")
+    t.eq(lines[1], F.DEATHS_HEAD:format(F.KEEP_DEATHS))
+    t.eq(lines[2], F.DEATH_ROW:format(1, "9 s ago", F.DEATH_YOU), "the newest, at 11")
+    t.eq(lines[#lines], F.DEATH_ROW:format(F.KEEP_DEATHS, "18 s ago", F.DEATH_YOU), "the oldest kept, at 2")
+end
+
 return tests
