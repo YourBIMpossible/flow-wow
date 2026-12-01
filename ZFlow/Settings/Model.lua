@@ -121,6 +121,9 @@ M.ROWS = {
     -- nav.nodes: remember the nodes you gather, for the nodes word and its
     -- arrow (Nav/Nodes.lua, G22). On by default; look only.
     { key = "nav.nodes", type = "bool", default = true },
+    -- nav.gatherClouds: soft patches on the minimap where herbs or ore
+    -- grow near you (UI/NearbyClouds.lua, E-63). On by default, as Flow's.
+    { key = "nav.gatherClouds", type = "bool", default = true },
 }
 
 -- ---------------------------------------------------------------- helpers

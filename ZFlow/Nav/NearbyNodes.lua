@@ -19,6 +19,12 @@ local _, ns = ...
 --   NN.Line(counts[, max]) -> "Gather near you: ..." | nil
 --   NN.Groups(nodes, here, cloud, near, size, profs) -> { { prof, x, y, count } }
 --     spots within `near` yards of you, grouped when within `cloud` yards
+--   NN.Merge(gm, kept[, size]) -> GatherMate2's nodes, then the player's own
+--     kept spots (Nav/Nodes.lua { x, y, name, prof }) as { kind = prof, x, y,
+--     node = name }; a kept spot within NN.CLOUD yards of a GatherMate2 node
+--     of the same kind is that node and is left out (E-63, lead section
+--     1091; Flow Modules/Crafting/Nearby.lua b657e6e5:1-10 draws from the
+--     spots it knows). Without size the share is taken as 1000 yards.
 -- Pure: no client read, nothing drawn. The tracker line and the minimap
 -- clouds are the drawing lane's (two MUSE NEEDs). Not tested in game.
 ns.Nav = ns.Nav or {}
@@ -28,7 +34,8 @@ ns.Nav.NearbyNodes = NN
 NN.RADIUS = 120      -- yards, as Flow's NB.RADIUS
 NN.CLOUD = 15        -- yards, as Flow's NB.MINIMAP_YARDS
 NN.MAX = 3           -- nodes named in the line
-NN.PROF = { Mining = "Mining", ["Herb Gathering"] = "Herbalism" }
+-- GatherMate2's kinds, and the kept spots' professions (Nav/Nodes.lua X.CAST).
+NN.PROF = { Mining = "Mining", ["Herb Gathering"] = "Herbalism", Herbalism = "Herbalism" }
 NN.LINE = "Gather near you: %s"
 NN.MORE = ", and %d more"
 
@@ -122,6 +129,33 @@ function NN.Groups(nodes, here, cloud, near, size, profs)
             else
                 out[#out + 1] = { prof = prof, x = nd.x, y = nd.y, count = 1 }
             end
+        end
+    end
+    return out
+end
+
+function NN.Merge(gm, kept, size)
+    local out = {}
+    if type(gm) == "table" then
+        for _, nd in ipairs(gm) do out[#out + 1] = nd end
+    end
+    if type(kept) ~= "table" then return out end
+    if not sized(size) then size = { w = 1000, h = 1000 } end
+    local first = #out
+    for _, sp in ipairs(kept) do
+        local prof = nil
+        if type(sp) == "table" then prof = NN.PROF[sp.prof] end
+        if prof and number(sp.x) and number(sp.y) and type(sp.name) == "string" and sp.name ~= "" then
+            local same = false
+            for i = 1, first do
+                local nd = out[i]
+                if type(nd) == "table" and NN.PROF[nd.kind] == prof and number(nd.x) and number(nd.y)
+                    and yards(nd, sp, size) <= NN.CLOUD then
+                    same = true
+                    break
+                end
+            end
+            if not same then out[#out + 1] = { kind = prof, x = sp.x, y = sp.y, node = sp.name } end
         end
     end
     return out
