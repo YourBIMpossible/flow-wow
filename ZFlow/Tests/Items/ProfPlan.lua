@@ -141,6 +141,17 @@ tests["prof plan: what the bags lack and the bank holds: take it from the bank"]
     t.eq(steps[3] and steps[3].count, 3)
 end
 
+-- Lead section 1118 (E-61 gap 2): the bank's counts are from the last time
+-- it was open, and the line says so once that time is known.
+tests["prof plan: a bank step says the counts are from the last visit"] = function(t)
+    if type(P()) ~= "table" then return t.ok(false, "ns.ProfPlan") end
+    local steps = P().Plan(input({ prof = "Tailoring", bags = { [3] = 1 }, bank = { [3] = 10, [4] = 5 },
+        bankAt = 1000 }))
+    t.eq(kinds(steps), { "take_bank", "take_bank", "craft" })
+    t.eq(steps[1] and steps[1].text, "Take 5 Test Cloth from your bank, for Test Bolt (as of your last visit)")
+    t.eq(steps[1] and steps[1].count, 5, "the count is the same")
+end
+
 tests["prof plan: nothing gives a point: learn a recipe the trainer lists at this skill"] = function(t)
     if type(P()) ~= "table" then return t.ok(false, "ns.ProfPlan") end
     local lists = {

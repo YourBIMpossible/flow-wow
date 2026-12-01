@@ -148,4 +148,44 @@ tests["prof vendor recipes: a learned vendor recipe is no longer offered"] = fun
     for _, s in ipairs(steps) do t.ok(s.kind ~= "buy_recipe", "a learned recipe is not bought again") end
 end
 
+-- Lead section 1118 (E-61 gap 1): a recipe the player already has is not
+-- bought again. In the bank (as of the last visit): take it out, then use
+-- it; in the bags: use it. Look only: nothing is moved for the player.
+local function setBank(addon, counts, at)
+    addon.store:set("char", "learned.bankCounts", { at = at, counts = counts })
+end
+
+tests["prof vendor recipes: a recipe in the bank is taken out, not bought"] = function(t)
+    local c, addon = start()
+    openVendor(c)
+    setBank(addon, { [RECIPE_ITEM] = 1 }, 1000)
+    local steps = plan(addon)
+    t.eq(kindsOf(steps), { "take_bank" }, "one bank step")
+    local s = steps[1] or {}
+    t.eq(s.item, RECIPE_ITEM, "the recipe item")
+    t.eq(s.count, 1)
+    t.eq(s.npc, nil, "no vendor: the bank is the place")
+    t.eq(s.text, "Take " .. RECIPE_NAME .. " from your bank, then use it (as of your last visit)", "the line")
+end
+
+tests["prof vendor recipes: a recipe in the bags is used, not bought"] = function(t)
+    local c, addon = start()
+    openVendor(c)
+    setBank(addon, { [RECIPE_ITEM] = 1 }, 1000)
+    c.setBagItems({ { item = RECIPE_ITEM, count = 1 } })
+    local steps = plan(addon)
+    t.eq(kindsOf(steps), { "use_recipe" }, "the bags win over the bank")
+    local s = steps[1] or {}
+    t.eq(s.item, RECIPE_ITEM, "the recipe item")
+    t.eq(s.target, nil, "no place: it is in the bags")
+    t.eq(s.text, "Use " .. RECIPE_NAME .. " from your bags to learn it", "the line")
+end
+
+tests["prof vendor recipes: a bank never seen keeps the buy step"] = function(t)
+    local c, addon = start()
+    openVendor(c)
+    setBank(addon, { [LATER_ITEM] = 1 }, 1000)
+    t.eq(kindsOf((plan(addon))), { "buy_recipe" }, "only another recipe in the bank: still bought")
+end
+
 return tests

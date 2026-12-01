@@ -227,6 +227,10 @@ function D.StepText(step, input)
         return "Smelt " .. counted(n or 1, item) .. at, forRecipe
     elseif kind == "take_bank" then
         return "Take " .. counted(n or 1, item) .. " from the bank", forRecipe
+    elseif kind == "use_recipe" then
+        local what = "the recipe"
+        if text(step.recipe) then what = step.recipe end
+        return "Use " .. what .. " from your bags to learn it", nil
     elseif kind == "gather" then
         return "Gather " .. counted(n or 1, item), forRecipe
     elseif kind == "buy_vendor" then

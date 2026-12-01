@@ -108,6 +108,7 @@ F.KIND_WORDS = {
     craft = "make an item",
     make_part = "make a part",
     take_bank = "take from the bank",
+    use_recipe = "use a recipe",
     gather = "gather",
     gather_skill = "gather",
     buy_vendor = "buy from a vendor",

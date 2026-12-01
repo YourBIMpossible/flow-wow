@@ -67,7 +67,7 @@ tests["smelt first e2e: ore in the bank only: take it out, smelt, then make the 
     t.ok(make ~= nil, "the belt is made")
     if not (take and smelt and make) then return end
     t.ok(take < smelt and smelt < make, "take, smelt, make")
-    t.eq(steps[take].text, "Take 4 Test Ore from your bank, for Test Belt")
+    t.eq(steps[take].text, "Take 4 Test Ore from your bank, for Test Belt (as of your last visit)", "lead section 1118: the bank line says when")
     t.eq(steps[take].count, 4)
     t.eq(craft(steps).count, 2)
 end
