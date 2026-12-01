@@ -2865,7 +2865,70 @@ function ns.make.client(env)
             method(f, "SetAlpha", edge and 0.6 or 1)
             method(f, "Show")
         end
-        function h.hide() method(f, "Hide") end
+        -- A2-23 and A1-14: the pin's hover words. h.info(kind, label)
+        -- keeps the label (kind is kept for the drawing lane's icon, a
+        -- Muse need; nothing is drawn from it here). A pin with words
+        -- takes the pointer and shows the label in the client's own
+        -- tooltip while the pointer is on it; nil or empty words clear
+        -- them and the pin lets the minimap have the pointer again. A
+        -- soft cloud never takes the pointer. The tooltip is hidden only
+        -- when it says it is this pin's (as the arrow's is).
+        -- First guesses, not seen in game on 16001: EnableMouse on a
+        -- child of Minimap, OnEnter / OnLeave, GameTooltip SetOwner(f,
+        -- "ANCHOR_LEFT"), ClearLines, AddLine, Show, Hide, IsOwned(f).
+        local words = nil
+        local hovered = false
+        local scripted = false
+        local function tipHide()
+            local tip = env.GameTooltip
+            if tip == nil then return end
+            local okOwned, owned = method(tip, "IsOwned", f)
+            if not okOwned or owned ~= true then return end
+            method(tip, "Hide")
+        end
+        local function tipShow()
+            local tip = env.GameTooltip
+            if tip == nil or words == nil then return end
+            placeTip(tip, f, "ANCHOR_LEFT")
+            method(tip, "ClearLines")
+            method(tip, "AddLine", words, 1, 1, 1)
+            method(tip, "Show")
+        end
+        function h.info(kind, label)
+            if soft then return end
+            if type(label) ~= "string" or label == "" then
+                if words == nil then return end
+                words = nil
+                h.kind = nil
+                method(f, "EnableMouse", false)
+                if hovered then tipHide() end
+                hovered = false
+                return
+            end
+            h.kind = kind
+            if not scripted then
+                scripted = true
+                method(f, "SetScript", "OnEnter", function()
+                    hovered = true
+                    tipShow()
+                end)
+                method(f, "SetScript", "OnLeave", function()
+                    hovered = false
+                    tipHide()
+                end)
+            end
+            if words == nil then method(f, "EnableMouse", true) end
+            if words == label then return end
+            words = label
+            if hovered then tipShow() end
+        end
+        function h.hide()
+            method(f, "Hide")
+            if hovered then
+                hovered = false
+                tipHide()
+            end
+        end
         function h.colour(r, g, b) tint(colourOf(r, g, b)) end
         function h.hollow(on)
             local want = on == true
