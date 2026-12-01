@@ -60,6 +60,12 @@ N.HearthAdvice = H
 
 H.NAME = "hearthAdvice"
 H.SAVES = 120      -- seconds the stone must save before it is advised
+-- FLOW-PARITY B-35 (lead sections 1018, 1022): and at least this share of
+-- the walk, as Flow's H.Compare (Modules/Hearth.lua:190-198). H.Saving is
+-- the one rule for this chat line and the arrow's hearth step
+-- (Nav/HearthStep.lua); H.CUE is the arrow's line, in our own words.
+H.SHARE = 0.25
+H.CUE = "Saves about %d min on foot"
 H.CAST = 10        -- seconds the hearthstone takes to cast
 H.RUN = 7          -- yards a second on foot (Nav/Legs.lua L.RUN)
 H.NEAR = 300       -- yards from an inn that count as near it
@@ -121,22 +127,39 @@ local function walkOf(a, b, o)
     return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2) / H.RUN
 end
 
-function H.Hearth(o)
+-- B-35: the seconds the stone saves, the cooldown left out (the caller's):
+--   H.Saving(o) -> saves, nil, walk | nil, reason[, walk]
+--   o = { target, here, bind, size (of the target's map), legs, corners }
+--   reasons, in order: "no target", "far unknown", "near", "bind place
+--   unknown", "other map", "no saving" (under H.SAVES, or under H.SHARE of
+--   the walk).
+function H.Saving(o)
     if type(o) ~= "table" then o = {} end
     local target, here = o.target, o.here
     if not placed(target) then return nil, "no target" end
     if placed(here) and here.map == target.map and not sized(o.size) then return nil, "far unknown" end
     local walk = walkOf(here, target, o)
     if not walk then return nil, "far unknown" end
-    if walk < H.SAVES + H.CAST then return nil, "near" end
-    local bind = type(o.bind) == "table" and o.bind or {}
+    if walk < H.SAVES + H.CAST then return nil, "near", walk end
+    local bind = o.bind
+    if type(bind) ~= "table" then bind = {} end
+    if not placed(bind) then return nil, "bind place unknown", walk end
+    local fromHome = walkOf(bind, target, o)
+    if not fromHome then return nil, "other map", walk end
+    local saves = walk - H.CAST - fromHome
+    if saves < H.SAVES or saves < H.SHARE * walk then return nil, "no saving", walk end
+    return saves, nil, walk
+end
+
+function H.Hearth(o)
+    if type(o) ~= "table" then o = {} end
+    local saves, why, walk = H.Saving(o)
+    if why == "no target" or why == "far unknown" or why == "near" then return nil, why end
+    local bind = o.bind
+    if type(bind) ~= "table" then bind = {} end
     local name = named(bind.name)
     if not name then return H.NO_HOME, "no home" end
-    if not placed(bind) then return nil, "bind place unknown" end
-    local fromHome = walkOf(bind, target, o)
-    if not fromHome then return nil, "other map" end
-    local saves = walk - H.CAST - fromHome
-    if saves < H.SAVES then return nil, "no saving" end
+    if not saves then return nil, why end
     local cooldown = o.cooldown
     if not finite(cooldown) then return nil, "no stone" end
     if cooldown > 0 then

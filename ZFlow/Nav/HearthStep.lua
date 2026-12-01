@@ -9,7 +9,10 @@ local _, ns = ...
 --
 -- N.HEARTH_BIND   the saved bind place, char scope: "learned.places.bind"
 --                 = { name, map, x, y, seen }
--- N.HEARTH_SAVES  yards the stone must save on one map. A first guess.
+-- B-35 (lead sections 1018, 1022): whether the stone saves the walk is
+-- N.HearthAdvice.Saving's rule, in seconds on foot (at least 120 s and a
+-- quarter of the walk, as Flow's H.Compare), on one map or across maps of
+-- one continent through client.mapCorners; on cooldown is still no step.
 -- N.HEARTH_PLAIN  the text when the name is not known or does not fit
 --
 -- N.HearthStep(bind, target, here, cooldown) -> step, reason
@@ -17,15 +20,18 @@ local _, ns = ...
 --             is (x, y shares 0..1 of map). Any may be absent.
 --   target    { map, x, y }: the place of the step the guide is on
 --   here      { position = { map, x, y },
---               mapSize = function(map) -> { w, h } in yards, or nil }
+--               mapSize = function(map) -> { w, h } in yards, or nil,
+--               corners = function(map) -> the map's corners, or nil,
+--               legs = the trip-time read, or nil }
 --   cooldown  seconds until the stone is ready: 0 ready, nil not known
 --
---   step = { label, text = true, lands = { map, x, y }, saves }
+--   step = { label, text = true, lands = { map, x, y }, saves, cue }
 --   A text step: it has no place, so no arrow points anywhere for it.
 --   label is "Hearth to <name>"; N.HEARTH_PLAIN when the name is not known
 --   or the label would be over N.Waypoint.LABEL_MAX bytes (never cut).
 --   lands is where the stone takes the player, when known. saves is the
---   yards saved, straight lines, when both are on the map of the target.
+--   seconds on foot saved; cue the arrow's line saying about how long
+--   (N.HearthAdvice.CUE).
 --
 --   No step, and the reason, for the first of these that holds:
 --     "no target"         target has no map or no x, y in 0..1
@@ -36,12 +42,12 @@ local _, ns = ...
 --   "bind place unknown" comes with it: whether it saves travel is not
 --   known and is not claimed. The caller decides whether to show it.
 --   Then no step for:
---     "other map"         the bind place is not on the map of the target
 --     "position unknown"  the map or the x, y of the player is not known
---     "size unknown"      all on one map, and its size in yards is not known
---     "no saving"         all on one map, and less than N.HEARTH_SAVES saved
---   A player on another map than the target, with the bind place on the map
---   of the target, gets the step with no saves: how much is not known.
+--     "size unknown"      the player on the map of the target, and its size
+--                         in yards is not known
+--     "other map"         how far is not known across maps: another
+--                         continent, or no corners read
+--     "no saving"         it saves too little (N.HearthAdvice.Saving)
 --
 -- N.HearthStepFrom(target, client, store) -> the same, read from
 --   client.bindLocation(), client.hearthCooldown() (CLIENT NEED, both),
@@ -54,7 +60,6 @@ ns.Nav = ns.Nav or {}
 local N = ns.Nav
 
 N.HEARTH_BIND = "learned.places.bind"
-N.HEARTH_SAVES = 300
 N.HEARTH_PLAIN = "Use your hearthstone"
 
 local function finite(v)
@@ -91,11 +96,6 @@ local function sizeOf(here, map)
     return size
 end
 
-local function yards(a, b, size)
-    local dx, dy = (a.x - b.x) * size.w, (a.y - b.y) * size.h
-    return math.sqrt(dx * dx + dy * dy)
-end
-
 function N.HearthStep(bind, target, here, cooldown)
     if type(bind) ~= "table" then bind = {} end
     if type(here) ~= "table" then here = {} end
@@ -105,18 +105,22 @@ function N.HearthStep(bind, target, here, cooldown)
 
     local step = { label = labelOf(text(bind.name)), text = true }
     if not placed(bind) then return step, "bind place unknown" end
-    if bind.map ~= target.map then return nil, "other map" end
 
-    local at = type(here.position) == "table" and here.position or nil
-    if not at or at.map == nil then return nil, "position unknown" end
-    if at.map == target.map then
-        if not (finite(at.x) and finite(at.y)) then return nil, "position unknown" end
-        local size = sizeOf(here, target.map)
-        if not size then return nil, "size unknown" end
-        local saves = yards(at, target, size) - yards(bind, target, size)
-        if saves < N.HEARTH_SAVES then return nil, "no saving" end
-        step.saves = saves
+    local at = nil
+    if type(here.position) == "table" then at = here.position end
+    if not at or at.map == nil or not (finite(at.x) and finite(at.y)) then return nil, "position unknown" end
+    local size = sizeOf(here, target.map)
+    if at.map == target.map and not size then return nil, "size unknown" end
+    local H = N.HearthAdvice
+    if type(H) ~= "table" or type(H.Saving) ~= "function" then return nil, "no saving" end
+    local saves, why = H.Saving({ target = target, here = at, bind = bind, size = size,
+                                  legs = here.legs, corners = here.corners })
+    if not saves then
+        if why == "far unknown" or why == "other map" then return nil, "other map" end
+        return nil, "no saving"
     end
+    step.saves = saves
+    step.cue = H.CUE:format(math.floor(saves / 60 + 0.5))
     step.lands = { map = bind.map, x = bind.x, y = bind.y }
     return step
 end
@@ -149,5 +153,6 @@ function N.HearthStepFrom(target, client, store)
     return N.HearthStep(bind, target, {
         position = ask(client, "position"),
         mapSize = function(map) return ask(client, "mapSize", map) end,
+        corners = function(map) return ask(client, "mapCorners", map) end,
     }, ask(client, "hearthCooldown"))
 end
