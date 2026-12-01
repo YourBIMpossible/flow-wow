@@ -24,6 +24,18 @@ end
 
 local T = {}
 
+-- The runner has t.ok, t.eq and t.skip only (tools/offline/zflow-run.lua
+-- :367-375): a number checked to within a small error, and a field read
+-- from what may not be a table, in plain ifs.
+local function near(t, got, want, msg)
+    t.ok(type(got) == "number" and math.abs(got - want) < 0.001,
+        tostring(msg or "near") .. ": got " .. tostring(got) .. ", want " .. tostring(want))
+end
+local function field(v, key)
+    if type(v) == "table" then return v[key] end
+    return nil
+end
+
 T["hearth advice: the threshold and the words agreed"] = function(t)
     local H = N.HearthAdvice
     t.eq(H.SAVES, 120)
@@ -136,7 +148,7 @@ T["hearth advice B-35: H.Saving gives the seconds saved, or why not"] = function
     t.eq(H.SHARE, 0.25)
     local saves, why = H.Saving(ask())
     t.eq(why, nil)
-    t.near(saves, 1500 / 7 - 10 - 150 / 7, 0.001, "214 s walked, 10 cast, 21 from the inn")
+    near(t, saves, 1500 / 7 - 10 - 150 / 7, "214 s walked, 10 cast, 21 from the inn")
     t.eq(select(2, H.Saving(ask({ here = { map = 1411, x = 0.6, y = 0.7 } }))), "near")
     t.eq(select(2, H.Saving(ask({ bind = bind({ x = 0.6, y = 0.0 }) }))), "no saving")
     t.eq(select(2, H.Saving(ask({ bind = { name = "Goldshire" } }))), "bind place unknown")
@@ -168,7 +180,7 @@ T["hearth advice B-35: H.Saving across two maps of one continent"] = function(t)
         here = { map = 2, x = 0.9, y = 0.5 }, target = { map = 1, x = 0.5, y = 0.5 },
         bind = { name = "Goldshire", map = 1, x = 0.55, y = 0.5 } }
     local saves = H.Saving(o)
-    t.near(saves, 14000 / 7 - 10 - 500 / 7, 0.001, "14000 yd walked, the inn 500 yd from the step")
+    near(t, saves, 14000 / 7 - 10 - 500 / 7, "14000 yd walked, the inn 500 yd from the step")
     o.here = { map = 3, x = 0.9, y = 0.5 }
     t.eq(select(2, H.Saving(o)), "far unknown", "another continent: not known")
 end

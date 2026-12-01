@@ -34,7 +34,12 @@ local function boot(opts)
     c.setSaved(ns.id.accountDB, opts.account or { layout = { arrowIntroSeen = true } })
     c.setSaved(ns.id.charDB, opts.char or {})
     c.setZone(1, MAP); c.setPosition(MAP, 0.85, 0.5); c.setFacing(0)
-    c.setMapSize(MAP, 1000, 1000); c.setMapCont(MAP, 1)
+    -- B-35 (lead section 1025): the stone is weighed in seconds on foot (at
+    -- least 120 s and a quarter of the walk). On a 1000-yard map the walk
+    -- from (0.1, 0.5) to the wolves is 800 yd, 114 s: under two minutes, so
+    -- the stone is rightly not offered. 10000 yd: 1143 s walked, the inn
+    -- 500 yd (71 s) from the wolves: it saves about 18 minutes.
+    c.setMapSize(MAP, 10000, 10000); c.setMapCont(MAP, 1)
     c.setClass("WARRIOR"); c.setFaction("Horde"); c.setLevel(20)
     c.setClock(700)
     local db, zones = questie()
