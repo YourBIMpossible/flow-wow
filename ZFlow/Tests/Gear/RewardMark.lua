@@ -261,6 +261,7 @@ tests["reward board C-37: no upgrade, no best; the best seller still named, both
     t.eq(board.best, nil, "nothing is an upgrade")
     t.eq(board.bestSell, 2)
     c.setQuestChoices(choices(STRONG, WORN))
+    prices(c, { [13] = { sellPrice = 10 }, [11] = { sellPrice = 75 } })
     board = RM.Board(c, packs(), "dps")
     t.eq({ board.best, board.bestSell }, { 1, 2 }, "the best for you and the best to sell together")
 end
