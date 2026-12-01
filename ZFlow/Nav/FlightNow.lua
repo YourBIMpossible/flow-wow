@@ -10,9 +10,9 @@ local _, ns = ...
 --   when its from is the take-off point. The player may have picked
 --   another, so it is said as the route's flight, never as "Flying to
 --   <place>", and the time that path took last (Nav/FlightTimes.lua) is
---   said whole with "if that is yours": no countdown, which would read as
+--   said whole, as "about ... last time": no countdown, which would read as
 --   certain. A path never flown whole says no time; with no advised flight
---   from here the words are "landing time not known yet". Nothing is
+--   from here the words say no time is known for this flight. Nothing is
 --   guessed from the distance or from the way the player moves.
 -- CLIENT REQUEST (for the lead; Core/Client.lua is not edited here): a
 --   read of the destination the player picked on the flight map, giving
@@ -24,7 +24,8 @@ local _, ns = ...
 --             flight point, advised = the route's flight from there, or nil.
 --   on board  Now(nextText) -> { title, sub }; on the ground or before a
 --             take-off was seen (a flight under way at login): nil.
--- UI/Arrow.lua shows the two lines on the quest arrow (the lead-owned hook).
+-- Not on the arrow yet: UI/Arrow.lua is the lead's, and the hook that would
+-- show these two lines on the quest arrow is a pending LEAD NEED.
 -- Compared with Flow Modules/Nav/Nav.lua N.FlightWords, N.FlightNow and
 -- N.TaxiLeft: Flow knows the picked destination (its TakeTaxiNode hook) and
 -- says "Flying to <place>, landing in <time>"; it also guesses an unknown
@@ -44,22 +45,25 @@ N.FlightNow = FN
 FN.NAME = "flightNow"
 FN.EVERY = 1
 
-FN.ON = "On a flight"
+-- Our own words (lead section 989, §757). The time is the whole of that
+-- path's last flight, beside the route's flight it belongs to.
+FN.ON = "In the air"
 FN.ADVISED = "The route's flight from here goes to %s"
-FN.IF_YOURS = "%s, %s if that is yours"
-FN.UNKNOWN = "landing time not known yet"
-FN.THEN = "%s, then: %s"
+FN.LAST = "%s (about %s last time)"
+FN.UNKNOWN = "no time known for this flight yet"
+FN.THEN = "%s. Next: %s"
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
--- Flow N.FormatSeconds: "~50s", "~1m 10s", "~1h 05m".
+-- A whole number of seconds as "50s", "1m 10s", "1h 05m" (FN.LAST says
+-- "about").
 function FN.Format(sec)
     sec = math.max(1, math.floor(sec + 0.5))
-    if sec < 60 then return ("~%ds"):format(sec) end
-    if sec < 3600 then return ("~%dm %02ds"):format(math.floor(sec / 60), sec % 60) end
-    return ("~%dh %02dm"):format(math.floor(sec / 3600), math.floor(sec % 3600 / 60))
+    if sec < 60 then return ("%ds"):format(sec) end
+    if sec < 3600 then return ("%dm %02ds"):format(math.floor(sec / 60), sec % 60) end
+    return ("%dh %02dm"):format(math.floor(sec / 3600), math.floor(sec % 3600 / 60))
 end
 
 function FN.Total(times, from, to)
@@ -76,7 +80,7 @@ function FN.Words(advised, total, nextText)
     local sub = FN.UNKNOWN
     if type(advised) == "string" and advised ~= "" then
         sub = FN.ADVISED:format(advised)
-        if finite(total) then sub = FN.IF_YOURS:format(sub, FN.Format(total)) end
+        if finite(total) then sub = FN.LAST:format(sub, FN.Format(total)) end
     end
     if type(nextText) == "string" and nextText ~= "" then sub = FN.THEN:format(sub, nextText) end
     return FN.ON, sub
