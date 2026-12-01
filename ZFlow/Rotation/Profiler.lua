@@ -31,6 +31,16 @@ local _, ns = ...
 --
 -- Spells that neither deal damage nor heal are not in the records, so they
 -- get no bias and keep the written order. Not tested in game.
+--
+-- C-51(a) (lead section 1038; Flow P:Analyze :275-341, P:Insights :378-399):
+--   PR.Analyze(rows, kind, role, level) -> { count, spells = { { spell, top,
+--     bottom, bias } } } strongest lean first (a tie by name), or nil with
+--     fewer than MIN_SAMPLES: the numbers PR.Bias is made from.
+--   PR.Insights(rows, kind, role, level) -> up to INSIGHTS_MAX lines, the
+--     spells that pass Bias's filter, in our own words. Hits a minute: the
+--     records count damage and heal events, not casts.
+--   api.Insights(kind) -> those lines for your role and level now; {} when
+--     off or not enough. The profiler word says them too.
 local PR = {}
 ns.Profiler = PR
 
@@ -46,6 +56,9 @@ PR.LEVEL_SPAN = 3
 PR.MIN_BIAS = 0.25
 PR.MIN_RATE = 0.5      -- casts a minute
 PR.WAIT = 0.5          -- seconds after a fight ends before its record is read
+PR.INSIGHTS_MAX = 3
+PR.INSIGHT = "%s fights: %s hit %.1f times a minute in your best ones, %.1f in your worst."
+PR.KIND_WORD = { solo = "Solo", elite = "Elite", group = "Group" }
 
 local function finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
@@ -101,9 +114,9 @@ function PR.Keep(list, row)
     return out
 end
 
--- Pure: { [spell] = bias } for one bucket, or nil when fewer than
--- MIN_SAMPLES fights count (Relearn: stale learning is dropped).
-function PR.Bias(rows, kind, role, level)
+-- Pure: the analysis for one bucket, or nil when fewer than MIN_SAMPLES
+-- fights count.
+function PR.Analyze(rows, kind, role, level)
     if type(rows) ~= "table" or not finite(level) then return nil end
     local use = {}
     for _, r in ipairs(rows) do
@@ -127,14 +140,52 @@ function PR.Bias(rows, kind, role, level)
     end
     local spells = {}
     for _, r in ipairs(use) do
-        for spell in pairs(type(r.hits) == "table" and r.hits or {}) do spells[spell] = true end
+        if type(r.hits) == "table" then
+            for spell in pairs(r.hits) do spells[spell] = true end
+        end
     end
-    local out = {}
+    local list = {}
     for spell in pairs(spells) do
         local top, bottom = avg(1, third, spell), avg(#use - third + 1, #use, spell)
         local b = (top - bottom) / math.max(top, bottom, 0.5)
         b = math.max(-1, math.min(1, b))
-        if math.abs(b) >= PR.MIN_BIAS and (top >= PR.MIN_RATE or bottom >= PR.MIN_RATE) then out[spell] = b end
+        list[#list + 1] = { spell = spell, top = top, bottom = bottom, bias = b }
+    end
+    table.sort(list, function(x, y)
+        local ax, ay = math.abs(x.bias), math.abs(y.bias)
+        if math.abs(ax - ay) > 1e-9 then return ax > ay end
+        return tostring(x.spell) < tostring(y.spell)
+    end)
+    return { count = #use, spells = list }
+end
+
+-- Bias's filter (Flow's Insights filter): a strong enough lean, and the
+-- spell used often enough on one side.
+local function counts(d)
+    return math.abs(d.bias) >= PR.MIN_BIAS and (d.top >= PR.MIN_RATE or d.bottom >= PR.MIN_RATE)
+end
+
+-- Pure: { [spell] = bias } for one bucket, or nil when fewer than
+-- MIN_SAMPLES fights count (Relearn: stale learning is dropped).
+function PR.Bias(rows, kind, role, level)
+    local a = PR.Analyze(rows, kind, role, level)
+    if a == nil then return nil end
+    local out = {}
+    for _, d in ipairs(a.spells) do
+        if counts(d) then out[d.spell] = d.bias end
+    end
+    return out
+end
+
+function PR.Insights(rows, kind, role, level)
+    local out = {}
+    local a = PR.Analyze(rows, kind, role, level)
+    if a == nil then return out end
+    local word = PR.KIND_WORD[kind]
+    if word == nil then word = tostring(kind) end
+    for _, d in ipairs(a.spells) do
+        if #out >= PR.INSIGHTS_MAX then break end
+        if counts(d) then out[#out + 1] = PR.INSIGHT:format(word, tostring(d.spell), d.top, d.bottom) end
     end
     return out
 end
@@ -203,6 +254,14 @@ function PR.Declare(k, diag, fightsOf)
         return out
     end
 
+    -- C-51(a): the lines for this kind, your role and level now.
+    function api.Insights(kind)
+        if not ctx or not on() then return {} end
+        local lv = level()
+        if lv == nil then return {} end
+        return PR.Insights(rows(), kind, role(), lv)
+    end
+
     local function reset()
         ctx.store:set("char", PR.PATH, {})
         version, cache = version + 1, {}
@@ -211,7 +270,7 @@ function PR.Declare(k, diag, fightsOf)
     k:Module({
         name = PR.NAME,
         needs = { "client", "settings", "store", "sched", "bus" },
-        provides = { Bias = api.Bias },
+        provides = { Bias = api.Bias, Insights = api.Insights },
         settings = { {
             key = PR.SETTING, scope = "char", type = "bool", default = true,
             label = "Learn from your best fights",
@@ -245,6 +304,10 @@ function PR.Declare(k, diag, fightsOf)
             end
             local n = #rows()
             say(string.format("profiler: %s; %d fight(s) kept.", on() and "on" or "off", n))
+            -- C-51(a): what was learned, for each kind of fight.
+            for _, kind in ipairs({ "solo", "elite", "group" }) do
+                for _, line in ipairs(api.Insights(kind)) do say(line) end
+            end
         end
         if type(diag.help) == "table" then diag.help[PR.WORD] = PR.HELP end
     end
