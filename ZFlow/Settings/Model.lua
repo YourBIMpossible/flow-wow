@@ -95,6 +95,9 @@ M.ROWS = {
     -- counts toward an unfinished objective (UI/PlateQuests.lua, G51). On
     -- by default; look only.
     { key = "plateQuests.off", type = "bool", default = false },
+    -- plateQuests.icons: a picture beside that count (UI/PlateQuests.lua,
+    -- C-17/C-18, lead section 1049). On by default.
+    { key = "plateQuests.icons", type = "bool", default = true },
     -- nav.taxiMark: a ring on the open flight map at the flight master for
     -- your next step (Nav/TaxiMark.lua, S31, lead section 187). On by
     -- default, as in legacy Flow.
