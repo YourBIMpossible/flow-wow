@@ -51,8 +51,7 @@ local _, ns = ...
 --      spot has an `away` point (on another map, S44) that is its place:
 --      { quest, objective, turnIn, label, detail, place = { map, x, y } }.
 --      Else words only (no place, so no needle); its last line is
---      Q.ELSEWHERE when a place is known on another map (and the player's
---      own map is known), else Q.UNKNOWN_PLACE.
+--      Q.Why's, below.
 --   nil when the log has no such quest.
 -- With opts.zoneFirst a plain false, rules 1 to 3 are not asked: the step
 -- is that of the first quest (of the watched, then of the log) with
@@ -69,6 +68,23 @@ local _, ns = ...
 --                        lines = { title, line, why }, still = true }
 --   the shape Arrow.GuideSource takes as given.quest. detail is the
 --   objective's own text, or Q.TurnInLine(name) for a turn-in.
+--
+-- Q.Why(row, i, spot, facts, here) -> words, kind (FLOW-PARITY A2-12 (a),
+-- lead section 1094; Flow Modules/Nav/Goals.lua b657e6e5:488-524
+-- ns.quests.Unplaced, in our own words): why a step has no place, from
+-- real reads only, the first that holds:
+--   "dungeon"       facts.dungeon, the quest's dungeon as the player's own
+--                   Questie index files it (Nav/QuestRead.lua QuestiePlaces
+--                   is handed the resolver): Q.WHY_DUNGEON
+--   "battleground"  objective i's own game text names a mark of honor:
+--                   Q.WHY_BATTLEGROUND
+--   "elsewhere"     spot.elsewhere while here.map is known: Q.ELSEWHERE
+--   "needs"         facts.needs, items the quest needs first that you
+--                   carry none of and Questie has no source for: Q.WHY_NEEDS
+--   "unknown"       Q.UNKNOWN_PLACE
+--   facts is the quest's places entry (places[id]); nil is "nothing read".
+--   One Why serves the worded step here and the route's left list
+--   (Nav/TripRoute.lua T.Stops).
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 local Q = {}
@@ -81,6 +97,12 @@ Q.SETTING = "quest.arrow"
 -- Player-visible words, authored here.
 Q.UNKNOWN_PLACE = "location unknown"
 Q.ELSEWHERE = "on another map"
+-- A2-12 (a): why a step has no place, when a read says so.
+Q.WHY_DUNGEON = "inside %s: the dungeon run takes you there"
+Q.WHY_BATTLEGROUND = "won in battlegrounds, not found at a place"
+Q.WHY_NEEDS = "first get %s; where to find it is not known yet"
+-- The game's own words for a battleground mark, as an objective names it.
+Q.BG_MARK = "mark of honor"
 Q.TURN_IN = "Turn in"
 Q.TURN_IN_TO = "Turn in: %s"
 -- F-028: a turn-in that may not be ready is held, in words, and says why.
@@ -194,20 +216,61 @@ local function placed(row, i, detail, pt, here, spot)
     return step
 end
 
-local function worded(row, i, detail, spot, here)
+-- Who takes a quest in, from its turn-in spot, or nil.
+local function nameOf(spot)
+    if type(spot) == "table" then return spot.name end
+    return nil
+end
+
+-- "A", "A and B", "A, B and C".
+local function andList(list)
+    if #list == 1 then return list[1] end
+    return table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list]
+end
+
+local function names(v)
+    local out = {}
+    if type(v) ~= "table" then return out end
+    for _, n in ipairs(v) do
+        if type(n) == "string" and n ~= "" then out[#out + 1] = n end
+    end
+    return out
+end
+
+function Q.Why(row, i, spot, facts, here)
+    if type(facts) ~= "table" then facts = {} end
+    if type(here) ~= "table" then here = {} end
+    if type(facts.dungeon) == "string" and facts.dungeon ~= "" then
+        return Q.WHY_DUNGEON:format(facts.dungeon), "dungeon"
+    end
+    local o = nil
+    if i ~= nil and type(row) == "table" and type(row.objectives) == "table" then o = row.objectives[i] end
+    if type(o) == "table" and type(o.text) == "string" and o.text:lower():find(Q.BG_MARK, 1, true) then
+        return Q.WHY_BATTLEGROUND, "battleground"
+    end
+    if here.map ~= nil and type(spot) == "table" and spot.elsewhere == true then return Q.ELSEWHERE, "elsewhere" end
+    local needs = names(facts.needs)
+    if #needs > 0 then return Q.WHY_NEEDS:format(andList(needs)), "needs" end
+    return Q.UNKNOWN_PLACE, "unknown"
+end
+
+local function worded(row, i, detail, spot, here, places)
     -- S44 (lead section 173): a point on another map is the step's place,
     -- with no `still`, so the arrow can turn to it and ask for a way there
     -- (Nav/Travel.lua). Its continent is not known here and is left out.
     -- Only while the player's own map is known (section 175): with it not
     -- known, the words as before.
-    local away = here.map ~= nil and type(spot) == "table" and spot.away or nil
+    local away = nil
+    if here.map ~= nil and type(spot) == "table" then away = spot.away end
     if type(away) == "table" and away.map ~= nil and finite(away.x) and finite(away.y) then
         return { quest = row.id, objective = i, turnIn = i == nil, label = row.title, detail = detail,
                  place = { map = away.map, x = away.x, y = away.y } }
     end
-    -- Elsewhere is said only when the map the player is on is known.
-    local why = (here.map ~= nil and type(spot) == "table" and spot.elsewhere == true)
-        and Q.ELSEWHERE or Q.UNKNOWN_PLACE
+    -- Why there is no place (A2-12 (a)); elsewhere only while the map the
+    -- player is on is known.
+    local facts = nil
+    if type(places) == "table" then facts = places[row.id] end
+    local why = Q.Why(row, i, spot, facts, here)
     local lines = { row.title }
     if detail ~= nil then lines[#lines + 1] = detail end
     lines[#lines + 1] = why
@@ -225,7 +288,7 @@ local function ofQuest(row, places, here, canPoint, skip)
         local spot = spotOf(places, row.id, nil)
         local pt = canPoint and nearest(spot, here) or nil
         if pt then return placed(row, nil, Q.TurnInLine(spot.name), pt, here) end
-        return worded(row, nil, Q.TurnInLine(spot and spot.name), spot, here)
+        return worded(row, nil, Q.TurnInLine(nameOf(spot)), spot, here, places)
     end
     local todo = open(row)
     if #todo == 0 then return nil end
@@ -241,7 +304,7 @@ local function ofQuest(row, places, here, canPoint, skip)
         if best then return best end
     end
     local o = todo[1]
-    return worded(row, o.i, o.text, spotOf(places, row.id, o.i), here)
+    return worded(row, o.i, o.text, spotOf(places, row.id, o.i), here, places)
 end
 
 -- Rules 1 to 3 over these rows.
@@ -281,10 +344,10 @@ local function byRules(rows, places, here, canPoint, skip)
                 local why = Q.TurnInHold(row, places)
                 if why then return heldStep(row, why) end
                 local spot = spotOf(places, row.id, nil)
-                return worded(row, nil, Q.TurnInLine(spot and spot.name), spot, here)
+                return worded(row, nil, Q.TurnInLine(nameOf(spot)), spot, here, places)
             end
             local o = open(row)[1]
-            if o then return worded(row, o.i, o.text, spotOf(places, row.id, o.i), here) end
+            if o then return worded(row, o.i, o.text, spotOf(places, row.id, o.i), here, places) end
         end
     end
     return nil

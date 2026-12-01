@@ -725,6 +725,23 @@ function V.Declare(k, diag)
         return V.QuestLines(name, have, missing), "quests", info
     end
 
+    -- A2-12 (a), lead section 1094: the dungeon a quest is in, as the
+    -- player's own Questie index files it (DungeonRead st.dungeonOf), for
+    -- the words of a step with no place (Nav/QuestSource.lua Q.Why). nil
+    -- while the index is not ready (asking starts it), for a quest of no
+    -- dungeon, and for a dungeon whose name Questie did not give.
+    function api.DungeonOf(questId)
+        if not ctx or not R then return nil end
+        if not st or st.state ~= "ready" then index() end
+        if not st or st.state ~= "ready" or type(st.dungeonOf) ~= "table" then return nil end
+        local key = st.dungeonOf[questId]
+        if key == nil or type(st.byKey) ~= "table" then return nil end
+        local d = st.byKey[key]
+        if type(d) ~= "table" or type(d.name) ~= "string" or d.name == "" then return nil end
+        if d.name == "Dungeon " .. tostring(key) then return nil end
+        return d.name
+    end
+
     -- The summary's lines; outside: nil; not known whether inside: nil and
     -- "unknown".
     function api.Lines()
@@ -955,7 +972,7 @@ function V.Declare(k, diag)
         name = V.NAME,
         needs = { "client", "store", "settings", "bus", "sched" },
         provides = { Lines = api.Lines, AskLines = api.AskLines, LastLine = api.LastLine, RateLine = api.RateLine, Ratio = api.Ratio,
-                     Measuring = api.Measuring },
+                     Measuring = api.Measuring, DungeonOf = api.DungeonOf },
         start = function(c)
             ctx = c
             -- Inside a dungeon the index is read ahead, so the word answers
