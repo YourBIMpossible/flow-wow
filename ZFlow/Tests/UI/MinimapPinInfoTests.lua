@@ -48,6 +48,13 @@ tests["minimap pin A2-23: the arrow's StepKind is read guarded"] = function(t)
     t.eq(Pin().StepOf(nil), nil)
     t.eq(Pin().StepOf({ StepKind = function() error("x") end }), nil)
     t.eq(Pin().StepOf({ StepKind = function() return nil, "x" end }), nil, "no kind")
+    -- The lead's StepKind (lead-arrow-975 5e18510d, UI/Arrow.lua api.stepKind):
+    -- family, stepName, or nil, nil with no step: nothing to say.
+    t.eq(Pin().StepOf({ StepKind = function() return nil, nil end }), nil, "no step: nil, nil")
+    local h, state = handle(), {}
+    local step = Pin().StepOf({ StepKind = function() return nil, nil end })
+    if step then Pin().Info(h, state, step.kind, step.label) end
+    t.eq(#h.said, 0, "the pin is told nothing")
 end
 
 return tests
