@@ -155,9 +155,10 @@ function Po.List(bag, decide, seen, unsold)
                 local lost, deposit = lostOf(recordOf(unsold, item.key))
                 local verdict, left = Po.Verdict(each, vendor, count, lost, deposit)
                 if verdict == "post" or lost == 0 then
+                    local seenAt = nil
+                    if isCount(s.at) then seenAt = s.at end
                     out[#out + 1] = { id = item.key, name = item.name, quality = item.quality, count = count, each = each, seen = price,
-                                      seenAt = isCount(s.at) and s.at or nil, vendor = vendor,
-                                      gain = math.floor(left + 0.5) }
+                                      seenAt = seenAt, vendor = vendor, gain = math.floor(left + 0.5) }
                 end
             end
         end
@@ -203,7 +204,8 @@ function Po.SeenOn(store, client)
     local saved = rk and store:get("account", ns.AuctionLog.PATH .. "." .. rk)
     return function(key)
         local id = ns.Items.Id(key)
-        local e = type(saved) == "table" and id and saved[id] or nil
+        if type(saved) ~= "table" or id == nil then return nil end
+        local e = saved[id]
         if not e then return nil end
         local points = ns.PriceChart.Points(e)
         return points[#points]

@@ -234,8 +234,9 @@ tests["disposition: deciding changes neither the item nor the context"] = functi
     t.ok(c.level == 10 and c.rules == nil and next(c.choices.keep) == nil, "the context too")
     -- 17 since L6-B ported Flow's eight keep rules (nine before); 18 with
     -- the skill booster rule (lead section 337 item 2); 19 with the
-    -- outgrown food and drink rule (G5, lead section 451).
-    t.eq(#D.RULES, 19, "and the built-in list has its nineteen rules")
+    -- outgrown food and drink rule (G5, lead section 451); 20 with the
+    -- auction gave-up rule (E-36, lead section 1119).
+    t.eq(#D.RULES, 20, "and the built-in list has its twenty rules")
 end
 
 return tests
