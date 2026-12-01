@@ -812,7 +812,7 @@ return {
     ["mapping: every row maps to a named path or is dropped with a reason"] = function(t)
         local roots = {
             account = { settings = true, layout = true, learned = true },
-            char = { settings = true, layout = true, learned = true, state = true },
+            char = { settings = true, layout = true, learned = true, state = true, nav = true },   -- nav: Nav/ZoneFilter.lua ZF.PATH (A1-24)
         }
         local categories = { places = true, flights = true, prices = true, facts = true, fights = true }
         local seen, mapped, left = {}, 0, 0
