@@ -25,7 +25,9 @@ local _, ns = ...
 --   M.Gone(before, now)         the rows of before whose id is not in now
 --   M.Text(spell, kept, inLog[, open, zoneOf])  the prompt words for one
 --                               spell; with no quest kept for it, the first
---                               open class quest (C-07), else as before
+--                               open class quest (C-07), else as before;
+--                               beside the words, that open quest's id
+--                               (nil when none is named; lead section 1048)
 --   M.Open(rows, level, inLog)  C-07 (lead section 1034; Flow ClassQuests.lua
 --                               CQ.Open :38-50): the class quests of
 --                               ClassQuestList's L.Quests rows not done and
@@ -139,9 +141,13 @@ function M.Text(spell, kept, inLog, open, zoneOf)
             local okZ, z = pcall(zoneOf, q.place.map)
             if okZ and nonEmpty(z) then zone = z end
         end
-        if giver and zone then return fromIn:format(spell.name, name, giver, zone) end
-        if giver then return from:format(spell.name, name, giver) end
-        return plain:format(spell.name, name)
+        -- Lead section 1048: the open quest's number goes beside the words,
+        -- for the advisor row's quest ("advice route <n>").
+        local id = nil
+        if type(q.id) == "number" and q.id > 0 and math.floor(q.id) == q.id then id = q.id end
+        if giver and zone then return fromIn:format(spell.name, name, giver, zone), id end
+        if giver then return from:format(spell.name, name, giver), id end
+        return plain:format(spell.name, name), id
     end
     return M.ASK_LEVEL:format(spell.name, spell.level)
 end
@@ -222,7 +228,7 @@ function M.Declare(k)
 
             -- One prompt: the lowest-level class-quest spell due and not known.
             local function refresh()
-                local text
+                local text, quest
                 local level = ask(client, "level")
                 if ctx.settings:get(M.SETTING) ~= false and type(level) == "number" then
                     local inLog = {}
@@ -231,12 +237,12 @@ function M.Declare(k)
                     local mine = type(saved) == "table" and type(saved[class]) == "table" and saved[class] or {}
                     for _, s in ipairs(spells) do
                         if not text and level >= s.level and not known(s.name) then
-                            text = M.Text(s, mine, inLog, M.Open(classRows(), level, inLog), zoneOf)
+                            text, quest = M.Text(s, mine, inLog, M.Open(classRows(), level, inLog), zoneOf)
                         end
                     end
                 end
                 if type(advisor) ~= "table" or text == shown then return end
-                if text then advisor.Add(M.PROMPT, text, M.PRIORITY) else advisor.Remove(M.PROMPT) end
+                if text then advisor.Add(M.PROMPT, text, M.PRIORITY, nil, quest) else advisor.Remove(M.PROMPT) end
                 shown = text
             end
 

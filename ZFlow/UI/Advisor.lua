@@ -13,7 +13,7 @@
 -- nothing more.
 --
 -- The API (fixed; other modules code against it):
---   Advisor.Add(id, text, priority[, urgency]) -> true | false, reason
+--   Advisor.Add(id, text, priority[, urgency[, quest]]) -> true | false, reason
 --     id        non-empty string, the caller's own name for the prompt
 --               ("l6c.repair"). Adding an id that is there replaces its
 --               text and priority; it never makes a second line.
@@ -30,9 +30,12 @@
 --               here are an order, not an importance, so nothing is
 --               guessed from them. It never changes the order. Data only:
 --               the colour is the drawing lane's.
+--     quest     C-46 (lead section 1042): the quest id a prompt is about,
+--               when it is about one quest, a whole number above 0, for
+--               "advice route <n>"; anything else is left off the row.
 --     Bad arguments are refused with a reason and change nothing.
 --   Advisor.Remove(id) -> true when the prompt was there, else false
---   Advisor.List()     -> copies, in shown order: { { id, text, priority }, ... }
+--   Advisor.List()     -> copies, in shown order: { { id, text, priority[, quest] }, ... }
 --               A row said to be "soon" or "now" also has urgency; an
 --               "info" row has no such field.
 --   Advisor.Urgency(row) -> "info" | "soon" | "now"   pure: a row's level
@@ -193,7 +196,28 @@ local TONE = { now = "bad", soon = "warn" }
 Advisor.OFF = "the advice panel is turned off in the settings (Advisor panel)."
 Advisor.NOT_READY = "the advice panel is not ready yet."
 Advisor.WORD = "advice"
-Advisor.HELP = "show the advice panel, even when it has nothing to say"
+Advisor.HELP = "show the advice panel, even when it has nothing to say; advice list numbers it,"
+    .. " advice hide <n> hides one, advice hidden lists what you hid, advice show <n or key> brings one"
+    .. " back, advice route <n> adds its quest to your custom route"
+-- C-46 (lead sections 1040, 1042; Flow Advisor.lua :83-112, :436-446): the
+-- word's sub-words, in our own words. The panel's own buttons are a Muse
+-- need; these are what they would do.
+Advisor.LIST_HEAD = "Advice now:"
+Advisor.ROW = "  %d. %s"
+Advisor.HIDDEN_ONE = "Hidden: %s"
+Advisor.HIDDEN_HEAD = "Advice you hid:"
+Advisor.HIDDEN_ROW = "  %d. %s (%s)"
+Advisor.HIDDEN_NOW = " - it would show now"
+Advisor.HIDDEN_NONE = "You have hidden no advice."
+Advisor.BACK = "Brought back: %s"
+Advisor.NO_ROW = "There is no advice number %s; advice list numbers them."
+Advisor.NO_HIDDEN = "Nothing is hidden as %s; advice hidden lists them."
+Advisor.NO_QUEST = "That advice names no single quest, so it has no route step."
+Advisor.NO_ROUTE = "That quest could not be added to your custom route."
+-- Plexy's CHANGES-1 (lead section 1048): already there is not a failure.
+Advisor.ON_ROUTE = "That quest is already on your custom route: %s."
+Advisor.USAGE = "Say advice, advice list, advice hide <n>, advice hidden, advice show <n or key>"
+    .. " or advice route <n>."
 
 -- Advisor.KitHeight(lines) -> the height of a kit window of that many
 -- one-row lines: the title bar, the padding above and below, the lines.
@@ -374,7 +398,7 @@ function Advisor.Declare(k, diag)
         return nil
     end
 
-    function api.Add(id, text, priority, urgency)
+    function api.Add(id, text, priority, urgency, quest)
         local problem = checkId(id)
         if problem then return false, problem end
         if type(text) ~= "string" or not text:find("%S") then
@@ -387,14 +411,18 @@ function Advisor.Declare(k, diag)
         end
         -- "info" is the level of a prompt that says none: not kept.
         if urgency == Advisor.LEVELS[1] then urgency = nil end
+        -- C-46: the one quest a prompt is about, a whole number only.
+        if not (isFinite(quest) and quest > 0 and math.floor(quest) == quest) then quest = nil end
         local at = find(id)
         if at then
             entries[at].text = text
             entries[at].priority = priority
             entries[at].urgency = urgency
+            entries[at].quest = quest
         else
             seq = seq + 1
-            entries[#entries + 1] = { id = id, text = text, priority = priority, urgency = urgency, seq = seq }
+            entries[#entries + 1] = { id = id, text = text, priority = priority, urgency = urgency, seq = seq,
+                                      quest = quest }
             -- A new prompt opens a window the player closed; a replaced
             -- text does not, and neither does one the player hid.
             if not isHidden(id) then closed = false end
@@ -432,7 +460,7 @@ function Advisor.Declare(k, diag)
     function api.List()
         local out = {}
         for i, e in ipairs(sorted()) do
-            out[i] = { id = e.id, text = e.text, priority = e.priority, urgency = e.urgency }
+            out[i] = { id = e.id, text = e.text, priority = e.priority, urgency = e.urgency, quest = e.quest }
         end
         return out
     end
@@ -523,11 +551,107 @@ function Advisor.Declare(k, diag)
     end
 
     if diag and type(diag.commands) == "table" then
-        diag.commands[Advisor.WORD] = function()
-            local ok, why = api.Open()
-            if not ok and type(k.client) == "table" and type(k.client.print) == "function" then
-                k.client.print((k.id or ns.id).title .. ": " .. tostring(why))
+        local function say(line)
+            if type(k.client) == "table" and type(k.client.print) == "function" then
+                k.client.print((k.id or ns.id).title .. ": " .. tostring(line))
             end
+        end
+        -- C-46: list, hide, hidden, show and route. The bare word opens the
+        -- panel, as before. raw: the rest as typed (a key keeps its case).
+        local function words(sub, arg)
+            if sub == "list" then
+                local rows = api.List()
+                if #rows == 0 then return say(Advisor.NONE) end
+                say(Advisor.LIST_HEAD)
+                for i, r in ipairs(rows) do say(Advisor.ROW:format(i, r.text)) end
+                return
+            end
+            if sub == "hide" or sub == "route" then
+                local row = api.List()[tonumber(arg) or 0]
+                if not row then return say(Advisor.NO_ROW:format(arg)) end
+                if sub == "hide" then
+                    local ok, why = api.Hide(row.id)
+                    if ok then return say(Advisor.HIDDEN_ONE:format(row.text)) end
+                    return say(why)
+                end
+                if row.quest == nil then return say(Advisor.NO_QUEST) end
+                local focus = nil
+                if type(k.use) == "function" then
+                    local okU, f = pcall(k.use, "focus")
+                    if okU and type(f) == "table" then focus = f end
+                end
+                -- Already on a custom route line: said, with that line's title.
+                if focus and type(focus.TitleOf) == "function" then
+                    local okT, title = pcall(focus.TitleOf, row.quest)
+                    if okT and type(title) == "string" and title ~= "" then
+                        return say(Advisor.ON_ROUTE:format(title))
+                    end
+                end
+                local added = nil
+                if focus and type(focus.Add) == "function" then
+                    local okA, v = pcall(focus.Add, row.quest)
+                    if okA then added = v end
+                end
+                -- The custom route says its own line when it took the quest;
+                -- nil here is a real failure (no custom route, or it refused).
+                if added == nil then say(Advisor.NO_ROUTE) end
+                return
+            end
+            if sub == "hidden" then
+                local rows = api.Hidden()
+                if #rows == 0 then return say(Advisor.HIDDEN_NONE) end
+                say(Advisor.HIDDEN_HEAD)
+                for i, r in ipairs(rows) do
+                    local text = r.text
+                    if type(text) ~= "string" or text == "" then text = r.key end
+                    local line = Advisor.HIDDEN_ROW:format(i, text, r.key)
+                    if r.applies then line = line .. Advisor.HIDDEN_NOW end
+                    say(line)
+                end
+                return
+            end
+            if sub == "show" then
+                local rows = api.Hidden()
+                local pick = rows[tonumber(arg) or 0]
+                local key = arg
+                if pick then key = pick.key end
+                -- Lead section 1046: a key is matched case-blind, the one
+                -- spelt as typed first, so a key with capitals is found
+                -- however the player types it.
+                if not pick then
+                    local exact = false
+                    for _, r in ipairs(rows) do
+                        if r.key == arg then exact = true end
+                    end
+                    if not exact then
+                        for _, r in ipairs(rows) do
+                            if type(r.key) == "string" and r.key:lower() == tostring(arg):lower() then key = r.key end
+                        end
+                    end
+                end
+                local text = key
+                for _, r in ipairs(rows) do
+                    if r.key == key and type(r.text) == "string" and r.text ~= "" then text = r.text end
+                end
+                if api.Unhide(key) then return say(Advisor.BACK:format(text)) end
+                return say(Advisor.NO_HIDDEN:format(arg))
+            end
+            say(Advisor.USAGE)
+        end
+        diag.commands[Advisor.WORD] = function(rest, raw)
+            local said = rest
+            if said == nil then said = "" end
+            local sub = tostring(said):match("^%s*(%S*)")
+            if sub ~= "" then
+                local typed = raw
+                if typed == nil then typed = said end
+                local arg = tostring(typed):match("^%s*%S+%s*(.-)%s*$")
+                if arg == nil then arg = "" end
+                words(sub:lower(), arg)
+                return true
+            end
+            local ok, why = api.Open()
+            if not ok then say(why) end
             return ok
         end
         if type(diag.help) == "table" then diag.help[Advisor.WORD] = Advisor.HELP end
