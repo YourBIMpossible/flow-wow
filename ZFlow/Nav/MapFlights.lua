@@ -371,9 +371,9 @@ end
 --     roles of the flight the arrow is on (Nav/TaxiMark.lua's StepFlight).
 --     The pins on the shown map's continent and inside it (client.mapCorners
 --     and Nav/Flights.lua's ToShare) are drawn, with one line from "from"
---     to "to" when both are on it. No masters list is read yet (no Z-Flow
---     source of flight masters you have not learned), so there are no
---     "new" pins. The map closed or the setting off: cleared.
+--     to "to" when both are on it. B-08 (lead section 985): the flight
+--     masters you have not learned (k.use("flightUnknown").List()) are
+--     the masters list, drawn as "new" pins (a plain grey dot). The map closed or the setting off: cleared.
 --     api.draw() -> pins, lines as drawn, or nil
 --   B-10 + B-11 (lead sections 780, 783), as Flow's flight-master pins
 --   (Modules/Nav/MapFlights.lua: OnEnter :327-349, OnClick :352-361,
@@ -404,7 +404,8 @@ MF.EVERY = 0.5          -- seconds between looks
 MF.ROW_LABEL = "Show my flight paths on the world map"
 -- When it appears, in one line (lead section 296): its settings row and the
 -- buttons word say it, so a player who sees nothing can find out why.
-MF.WHEN = "Off by default; when on, shows on the world map for the flight paths you have learned."
+MF.WHEN = "Off by default; when on, shows on the world map the flight paths you have learned, "
+    .. "and grey dots for flight masters you have not learned yet."
 MF.ROW_HELP = "Pins on the world map for the flight paths you have, and a line for the flight your next step takes. "
     .. MF.WHEN
 
@@ -498,7 +499,15 @@ function MF.Declare(k)
         local known, flight = points()
         local air = flight and { from = flight.from, to = flight.to } or nil
         local out, at = {}, {}
-        for _, p in ipairs(MF.Pins(known or {}, {}, nil, nil, air)) do
+        -- B-08 (lead section 985): flight masters not learned yet, from
+        -- Nav/FlightUnknown.lua (a list, or nil and a reason: none drawn).
+        local masters = {}
+        local unknown = k.use and k.use("flightUnknown")
+        if type(unknown) == "table" and type(unknown.List) == "function" then
+            local okL, list = pcall(unknown.List)
+            if okL and type(list) == "table" then masters = list end
+        end
+        for _, p in ipairs(MF.Pins(known or {}, masters, nil, nil, air)) do
             if p.cont == corners.cont then
                 local x, y = Flights.ToShare(corners, p.wx, p.wy)
                 if x and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
