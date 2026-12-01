@@ -30,4 +30,17 @@ tests["757 sweep: the imported sets, places and hurt estimate words name no add-
     end
 end
 
+-- r2 (lead section 1135, Twin's CH1 and CH2): two settings help lines said
+-- "kept in Flow's own saved data". Red before: neither constant existed and
+-- both lines named the add-on.
+tests["757 sweep r2: the spells list and station help lines name no add-on"] = function(t)
+    local SK, KA = ns.SpellKeys or {}, ns.KeyActions or {}
+    t.eq(SK.LIST_HELP, "Per spell of your rotation: Key may go on the rotation key, Bar is shown but kept off the key,"
+        .. " Skip is never suggested. Set them with the spells word; kept for this character.")
+    t.eq(KA.STATION_HELP, "By a forge with ore the rotation key opens Smelting; by an anvil or forge, Blacksmithing;"
+        .. " by a fire, Cooking. Stations are learned when you open a profession window by one, and remembered"
+        .. " for all your characters.")
+    for _, line in ipairs({ SK.LIST_HELP, KA.STATION_HELP }) do t.ok(free(line), tostring(line)) end
+end
+
 return tests
