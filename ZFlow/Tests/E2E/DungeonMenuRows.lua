@@ -174,4 +174,42 @@ tests["dungeon menu e2e: longer lead-ins from the menu, and the entrance"] = fun
     t.eq(addon.problems:count(), base, "nothing went wrong")
 end
 
+tests["dungeon menu e2e: only this run turns its route off and back on"] = function(t)
+    local c, addon, base = boot()
+    local q = runLevel(c)
+    t.ok(q ~= nil, "the run's level opens")
+    if not q then return end
+    t.eq(q.pickRow(RUN .. ".prepare"), true)
+    local runs = addon.use("dungeonRun")
+    local W = ns.DungeonWindow
+    for _ = 1, 2 do
+        local was = runs.State() and runs.State().only == true
+        local want = W.MENU_BACK
+        if was then want = W.MENU_LEFT end
+        local from = #c.printed
+        t.eq(q.pickRow(RUN .. ".only"), true)
+        local state = runs.State()
+        t.eq(state and state.key, DM, "still prepared")
+        t.eq(state and state.only == true, not was, "the route flipped")
+        t.ok(printedSince(c, from):find(want, 1, true) ~= nil, printedSince(c, from))
+        t.eq(row(q, RUN .. ".only") and row(q, RUN .. ".only").checked, not was, "the tick follows")
+    end
+    t.eq(addon.problems:count(), base, "nothing went wrong")
+end
+
+tests["dungeon menu e2e: a row that no longer fits says so"] = function(t)
+    local c, addon, base = boot()
+    local q = runLevel(c)
+    t.ok(q ~= nil, "the run's level opens")
+    if not q then return end
+    local W = ns.DungeonWindow
+    local act = addon.use(W.NAME).MenuAct
+    local line = act(DM, "cancel")
+    t.ok(type(line) == "string" and line:find(W.MENU_NOT_PREPARED, 1, true) ~= nil, tostring(line))
+    t.eq(addon.use("dungeonRun").State(), nil)
+    local e = act(DM, "entrance")
+    t.ok(type(e) == "string" and e:find("nil", 1, true) == nil, tostring(e))
+    t.eq(addon.problems:count(), base, "nothing went wrong")
+end
+
 return tests
