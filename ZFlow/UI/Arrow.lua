@@ -1517,6 +1517,9 @@ function Arrow.Start(k, diag, own)
             if ok and type(current) == "table" and type(current.stops) == "table" then out.on = current.stops end
         end
         if k.settings and k.settings:row(M.SUGGEST_SETTING) then out.suggest = k.settings:get(M.SUGGEST_SETTING) == true end
+        -- A1-26: the saved route kinds, for the include rows' ticks.
+        local TR = ns.Nav and ns.Nav.TripRoute
+        if type(TR) == "table" and type(TR.Kinds) == "function" then out.kinds = TR.Kinds(k.store) end
         -- FLOW-PARITY B-50: the prepared dungeon run, for the Dungeon run
         -- level (its line and its choices).
         local dungeonRun = k.use and k.use("dungeonRun")
@@ -1711,6 +1714,15 @@ function Arrow.Start(k, diag, own)
             else
                 say("feedback is not ready.")
             end
+        elseif action.include then
+            -- A1-26: a route kind on or off, through the route word's own
+            -- include part (Nav/TripRoute.lua api.Word), so the save, the
+            -- line said and the new plan are the word's. The level stays open.
+            local onOff = "off"
+            if action.on == true then onOff = "on" end
+            run("the route", using("tripRoute", "Word"), "include " .. tostring(action.include) .. " " .. onOff)
+            relayout()
+            if h and type(h.menu) == "function" then showMenu(h, M.ROUTE) end
         elseif action.setting then
             -- Lead section 387 R3: the Suggest dungeons switch; the level stays open.
             local ok, why = k.settings:set(action.setting, action.on)

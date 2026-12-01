@@ -53,8 +53,10 @@ tests["route ticks: the Route row and its level"] = function(t)
     t.eq(route.text, "Route includes 2 of 4")
     local keys, texts = {}, {}
     for i, r in ipairs(route.children) do keys[i], texts[i] = r.key, r.text end
-    t.eq(keys, { "route.zones", "route.steps", "route.dungeons", "route.suggest" })
-    t.eq(texts, { "Zones 2 of 3", "Steps 2 of 4", "Dungeons 1 of 1", "Suggest dungeons" })
+    t.eq(keys, { "route.zones", "route.steps", "route.dungeons", "route.suggest",
+        "route.include.training", "route.include.professions", "route.include.town" })
+    t.eq(texts, { "Zones 2 of 3", "Steps 2 of 4", "Dungeons 1 of 1", "Suggest dungeons",
+        "Trainers", "Professions", "Town stops" })
     t.eq(route.children[1].checked, true)
     t.eq(route.children[1].disabled, true, "a count row is shown, not chosen")
     t.eq(route.children[4].checked, false)
@@ -80,6 +82,33 @@ tests["route ticks: count rows choose nothing; suggest flips the setting"] = fun
     t.eq(M.Action("route.suggest", { route = { suggest = false } }), { setting = M.SUGGEST_SETTING, on = true })
     t.eq(M.Action("route.suggest", { route = { suggest = true } }), { setting = M.SUGGEST_SETTING, on = false })
     t.eq(M.SUGGEST_SETTING, "nav.dungeonSuggest")
+end
+
+-- FLOW-PARITY A1-26 (Flow b657e6e5 Modules/Menu.lua RouteItems, the
+-- includes): the kinds of stop the route takes, as tick rows from
+-- Nav/ArrowMenuRows.lua. Ticked by the saved kinds (none saved: the
+-- defaults, all on); a pick asks for the other value.
+tests["route ticks: the include rows are ticked by the saved kinds"] = function(t)
+    if not has(t) then return end
+    local function row(kinds, key)
+        local route = child(child(M.Items({ route = { kinds = kinds } }), M.STEP).children, M.ROUTE)
+        return route and child(route.children, key)
+    end
+    local first = row(nil, "route.include.training")
+    if not first then return t.ok(false, "no include rows in the Route level") end
+    t.eq(first.checked, true, "nothing saved: on")
+    t.eq(first.disabled, nil)
+    t.eq(row({ training = false }, "route.include.training").checked, false)
+    t.eq(row({ training = false }, "route.include.town").checked, true)
+end
+
+tests["route ticks: an include row asks for the other value"] = function(t)
+    if not has(t) then return end
+    t.eq(M.Action("route.include.town", {}), { include = "town", on = false })
+    t.eq(M.Action("route.include.town", { route = { kinds = { town = false } } }), { include = "town", on = true })
+    t.eq(M.Action("route.include.professions", { route = { kinds = { town = false } } }),
+        { include = "professions", on = false })
+    t.eq(M.Action("route.include.nothing", {}), nil, "a kind with no row")
 end
 
 tests["route ticks: the suggest setting is a row, off at first"] = function(t)

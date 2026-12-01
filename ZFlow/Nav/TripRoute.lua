@@ -2330,6 +2330,8 @@ function T.Declare(k, diag)
                      TownParts = api.TownParts,
                      First = api.First,
                      Lines = api.Lines, Current = api.Current, View = api.View,
+                     -- A1-26: the arrow menu's include rows go through the word.
+                     Word = api.Word,
                      -- DISPATCH 969: a custom route change plans the route again.
                      Replan = function() replan() end },
         ticks = { { every = T.AUTO_EVERY, when = "always", run = function()
