@@ -1735,9 +1735,59 @@ function T.Declare(k, diag)
     -- A1-13: the n-th step shown goes first (T.First); the arrow follows it.
     -- Lead section 838 (b): each move counts in keepRoute's key, so the new
     -- order is saved at the next tick. Planning again rebuilds the order.
+    -- A1-44 (lead section 1059; Flow Modules/Nav/Focus.lua b657e6e5:514-540,
+    -- whose hook on N:Select makes every "Go here next" add the step's quest
+    -- line): one rule for every caller, no setting. A quest step's quest
+    -- also goes on your custom route (focus.Add, under pcall: it says its
+    -- own ADDED line and plans again, and refuses a quest already on a
+    -- line); the step is then found again in the route as planned and put
+    -- first. A town stop (no quest) only moves first.
+    local function sameStop(a, b)
+        return a.quest == b.quest and a.objective == b.objective and a.turnIn == b.turnIn
+            and a.kind == b.kind and a.label == b.label
+    end
+
+    local function shownAt(want)
+        local seen = 0
+        for i = at, #route.stops do
+            local s = route.stops[i]
+            if type(s) == "table" and not s.gone then
+                seen = seen + 1
+                if sameStop(s, want) then return seen end
+            end
+        end
+        return nil
+    end
+
     function api.First(n)
         if not route then return false end
-        local moved = T.First(route.stops, at, n)
+        local picked = nil
+        if type(n) == "number" and n > 1 then
+            local seen = 0
+            for i = at, #route.stops do
+                local s = route.stops[i]
+                if type(s) == "table" and not s.gone then
+                    seen = seen + 1
+                    if seen == n then picked = s break end
+                end
+            end
+        end
+        if picked == nil then return false end
+        if type(picked.quest) == "number" and type(k.use) == "function" then
+            local okU, focus = pcall(k.use, "focus")
+            if okU and type(focus) == "table" and type(focus.Add) == "function" then
+                pcall(focus.Add, picked.quest)
+            end
+        end
+        -- Planning again may have changed the route: find the step anew.
+        if not route then return false end
+        local now = shownAt(picked)
+        if now == nil then return false end
+        if now == 1 then
+            reordered = reordered + 1
+            return true
+        end
+        local moved = T.First(route.stops, at, now)
         if moved then reordered = reordered + 1 end
         return moved
     end
