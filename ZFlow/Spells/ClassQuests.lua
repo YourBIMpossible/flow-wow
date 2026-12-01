@@ -23,7 +23,14 @@ local _, ns = ...
 -- Pure parts:
 --   M.Spells(pack)              { { name, level }, ... } lowest level first
 --   M.Gone(before, now)         the rows of before whose id is not in now
---   M.Text(spell, kept, inLog)  the prompt words for one spell
+--   M.Text(spell, kept, inLog[, open, zoneOf])  the prompt words for one
+--                               spell; with no quest kept for it, the first
+--                               open class quest (C-07), else as before
+--   M.Open(rows, level, inLog)  C-07 (lead section 1034; Flow ClassQuests.lua
+--                               CQ.Open :38-50): the class quests of
+--                               ClassQuestList's L.Quests rows not done and
+--                               not in the log, at your level or below,
+--                               newest for your level first
 --
 -- Saved data: account "learned.classQuests" = { [CLASS] = { [questId] =
 -- { title, spell } } }.
@@ -45,6 +52,11 @@ M.WINDOW = 5
 M.ASK_LEVEL = "%s: ask your class trainer at level %d"
 M.ASK_QUEST = "%s: ask your class trainer for %s"
 M.IN_LOG = "%s: %s is in your quest log"
+-- C-07: the open class quest from your own Questie, its giver and zone
+-- when known. Our own words.
+M.OPEN_FROM_IN = "%s: %s from %s (%s)"
+M.OPEN_FROM = "%s: %s from %s"
+M.OPEN = "%s: the class quest %s"
 
 function M.Spells(pack)
     local out = {}
@@ -74,17 +86,54 @@ function M.Gone(before, now)
     return out
 end
 
--- kept: { [questId] = { title, spell } }; inLog: { [questId] = true }.
-function M.Text(spell, kept, inLog)
+function M.Open(rows, level, inLog)
+    local out = {}
+    if type(rows) ~= "table" or type(level) ~= "number" then return out end
+    if type(inLog) ~= "table" then inLog = {} end
+    for _, q in ipairs(rows) do
+        if type(q) == "table" and (q.state == "not done" or q.state == "not known") and not inLog[q.id]
+            and (q.minLevel or 0) <= level then
+            out[#out + 1] = q
+        end
+    end
+    table.sort(out, function(a, b)
+        local la, lb = a.minLevel or a.level or 0, b.minLevel or b.level or 0
+        if la ~= lb then return la > lb end
+        return tostring(a.name) < tostring(b.name)
+    end)
+    return out
+end
+
+local function nonEmpty(v)
+    return type(v) == "string" and v ~= ""
+end
+
+-- kept: { [questId] = { title, spell } }; inLog: { [questId] = true };
+-- open: M.Open's rows; zoneOf(map) -> the zone's name, or nil.
+function M.Text(spell, kept, inLog, open, zoneOf)
     if type(spell) ~= "table" or type(spell.name) ~= "string" then return nil end
     local found
-    for id, q in pairs(type(kept) == "table" and kept or {}) do
+    if type(kept) ~= "table" then kept = {} end
+    for id, q in pairs(kept) do
         if type(q) == "table" and q.spell == spell.name and type(q.title) == "string" then
             if type(inLog) == "table" and inLog[id] then return M.IN_LOG:format(spell.name, q.title) end
-            found = found or q.title
+            if not found then found = q.title end
         end
     end
     if found then return M.ASK_QUEST:format(spell.name, found) end
+    local q = nil
+    if type(open) == "table" then q = open[1] end
+    if type(q) == "table" and nonEmpty(q.name) then
+        local giver, zone = nil, nil
+        if nonEmpty(q.giver) then giver = q.giver end
+        if giver and type(q.place) == "table" and type(zoneOf) == "function" then
+            local okZ, z = pcall(zoneOf, q.place.map)
+            if okZ and nonEmpty(z) then zone = z end
+        end
+        if giver and zone then return M.OPEN_FROM_IN:format(spell.name, q.name, giver, zone) end
+        if giver then return M.OPEN_FROM:format(spell.name, q.name, giver) end
+        return M.OPEN:format(spell.name, q.name)
+    end
     return M.ASK_LEVEL:format(spell.name, spell.level)
 end
 
@@ -125,6 +174,27 @@ function M.Declare(k)
             local shown
 
             local function now() return tonumber(ask(client, "now")) or 0 end
+
+            -- C-07: your class's quests from your own Questie
+            -- (ClassQuestList L.Quests), read once and again after a
+            -- hand-in or a new level; none kept while Questie is not there.
+            local questRows = nil
+            local function classRows()
+                if questRows ~= nil then return questRows end
+                local L = ns.ClassQuestList
+                local db = ask(client, "questieModule", "QuestieDB")
+                if type(L) ~= "table" or type(L.Quests) ~= "function" or type(db) ~= "table" then return {} end
+                local zones = ask(client, "questieModule", "ZoneDB")
+                local ok, rows = pcall(L.Quests, db, zones, L.ClassId(class),
+                    function(id) return ask(client, "questDone", id) end, nil)
+                if ok and type(rows) == "table" then questRows = rows else questRows = {} end
+                return questRows
+            end
+            local function zoneOf(map)
+                local name = ask(client, "mapName", map)
+                if nonEmpty(name) then return name end
+                return nil
+            end
             local function fresh(x) return x ~= nil and now() - x.at <= M.WINDOW end
 
             local function keep(row, spell)
@@ -152,7 +222,7 @@ function M.Declare(k)
                     local mine = type(saved) == "table" and type(saved[class]) == "table" and saved[class] or {}
                     for _, s in ipairs(spells) do
                         if not text and level >= s.level and not known(s.name) then
-                            text = M.Text(s, mine, inLog)
+                            text = M.Text(s, mine, inLog, M.Open(classRows(), level, inLog), zoneOf)
                         end
                     end
                 end
@@ -198,11 +268,16 @@ function M.Declare(k)
 
             for _, ev in ipairs(LOG_EVENTS) do
                 ctx.bus:on(M.NAME, ev, function()
+                    -- C-07: a hand-in or a quest dropped changes what is open.
+                    if ev == "QUEST_TURNED_IN" or ev == "QUEST_REMOVED" then questRows = nil end
                     readLog()
                     refresh()
                 end)
             end
-            ctx.bus:on(M.NAME, "PLAYER_LEVEL_UP", refresh)
+            ctx.bus:on(M.NAME, "PLAYER_LEVEL_UP", function()
+                questRows = nil
+                refresh()
+            end)
             stopLearned = ask(client, "onSpellLearned", learned)
             readLog()
             refresh()
