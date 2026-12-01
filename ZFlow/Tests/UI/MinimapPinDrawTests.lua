@@ -121,12 +121,58 @@ tests["minimap pin draw: places on another map are left out"] = function(t)
     t.eq(shownStrips(c), 0, "no strip drawn")
 end
 
-tests["minimap pin draw: a group with a spot at the rim is not drawn"] = function(t)
+-- Lazy CH1: as Flow's drawAreaMini (Modules/Nav/MinimapPin.lua :218-271),
+-- a spot within radius + r is kept and the shape is clipped to the round
+-- minimap; a spot beyond that is left out.
+tests["minimap pin draw: a group with a spot at the rim is drawn, clipped"] = function(t)
     local c = client()
     local pts = { { map = MAP, x = 0.5, y = 0.5 }, { map = MAP, x = 0.5, y = 0.4 } }
     local r = Pin.Update(c, nil, {}, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil, { area = area(pts) })
+    t.eq(#(r.area or {}), 1, "one outline")
+    t.eq(shownStrips(c), 1, "one strip drawn")
+    local top, inside = -math.huge, true
+    for _, p in ipairs((r.area or {})[1] or {}) do
+        if p.x * p.x + p.y * p.y > 70 * 70 + 1e-6 then inside = false end
+        if p.y > top then top = p.y end
+    end
+    t.ok(inside, "every corner inside the minimap")
+    t.ok(top > 69, "the outline reaches the rim")
+end
+
+tests["minimap pin draw: a spot beyond radius + r is left out"] = function(t)
+    local c = client()
+    local pts = { { map = MAP, x = 0.5, y = 0.3 } }
+    local r = Pin.Update(c, nil, {}, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil, { area = area(pts) })
     t.eq(r.area, nil, "no outline")
     t.eq(shownStrips(c), 0, "no strip drawn")
+end
+
+-- Lazy N1: a slot whose strip the client refused does not stop the others.
+tests["minimap pin draw: a refused strip does not stop the next slot"] = function(t)
+    local c = client()
+    c.setMinimap({ size = 140, radius = 400, rotates = false })
+    local make = c.minimapStrip
+    c.minimapStrip = function(spec)
+        if spec.name == tostring(ns.id.addon) .. "MinimapArea" then return nil end
+        return make(spec)
+    end
+    local pts = { { map = MAP, x = 0.4, y = 0.5 }, { map = MAP, x = 0.6, y = 0.5 } }
+    local r = Pin.Update(c, nil, {}, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil, { area = area(pts) })
+    t.eq(#(r.area or {}), 2, "two outlines")
+    t.eq(shownStrips(c), 1, "the second slot still drawn")
+end
+
+-- Lazy N2: as Flow, math.max(3, ...): at a wide zoom a ring is never a dot.
+tests["minimap pin draw: the smallest ring is 3"] = function(t)
+    local c = client()
+    c.setMinimap({ size = 140, radius = 40000, rotates = false })
+    local pts = { { map = MAP, x = 0.5, y = 0.5 } }
+    local r = Pin.Update(c, nil, {}, { map = MAP, x = 0.52, y = 0.5 }, nil, nil, nil, { area = area(pts) })
+    local o = (r.area or {})[1] or {}
+    t.ok(#o >= 3, "an outline")
+    for _, p in ipairs(o) do
+        t.ok(math.abs(math.sqrt(p.x * p.x + p.y * p.y) - 3) < 0.01, "at 3 from the spot")
+    end
 end
 
 tests["minimap pin draw: no frames, no lines: nothing breaks"] = function(t)

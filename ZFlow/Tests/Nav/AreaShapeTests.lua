@@ -55,4 +55,21 @@ tests["area shape: two far groups give 2 outlines"] = function(t)
     t.eq(#AS().Outline({}, 3, 9), 0)
 end
 
+-- Lazy CH1: the outline clipped to the round minimap, as Flow fills only
+-- inside it (Modules/Nav/MinimapPin.lua :218-271, SpansInto :175-202).
+tests["area shape: clip keeps a shape inside, cuts one across the rim"] = function(t)
+    local sq = { { x = -1, y = -1 }, { x = 1, y = -1 }, { x = 1, y = 1 }, { x = -1, y = 1 } }
+    t.eq(#AS().Clip(sq, 10), 4, "inside: as it was")
+    local big = { { x = -5, y = 5 }, { x = 5, y = 5 }, { x = 5, y = 20 }, { x = -5, y = 20 } }
+    local out = AS().Clip(big, 10)
+    t.ok(type(out) == "table" and #out >= 4, "cut")
+    local top = -math.huge
+    for _, p in ipairs(out or {}) do
+        t.ok(p.x * p.x + p.y * p.y <= 100 + 1e-6, "inside the rim")
+        if p.y > top then top = p.y end
+    end
+    t.ok(top > 9.9, "follows the rim")
+    t.eq(AS().Clip({ { x = 20, y = 20 }, { x = 30, y = 20 }, { x = 30, y = 30 } }, 10), nil, "outside: nil")
+end
+
 return tests
