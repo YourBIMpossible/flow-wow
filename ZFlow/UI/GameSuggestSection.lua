@@ -60,7 +60,7 @@ S.TICK = "gameSuggest.tick."
 S.PICK = "gameSuggest.pick."
 S.PICKS_LABEL = "Tick:"
 S.PICK_WORDS = { all = "All", none = "None", suggest = "Only what would change",
-    default = "As the game comes", reset = "As set now" }
+    default = "Only where the game agrees", reset = "As set now" }
 S.NO_DEFAULT_HEAD = "The game's own value is not known for"
 S.NO_DEFAULT = S.NO_DEFAULT_HEAD .. " %s; those ticks are as they were."
 

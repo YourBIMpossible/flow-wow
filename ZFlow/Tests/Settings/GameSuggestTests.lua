@@ -157,7 +157,7 @@ return {
         t.eq((G.Pick(rows, "all", was)), { a = true, b = true, c = true })
         t.eq((G.Pick(rows, "none", was)), { a = false, b = false, c = false })
         t.eq((G.Pick(rows, "suggest", was)), { a = false, b = true, c = true }, "only what would change; unknown now counts")
-        t.eq((G.Pick(rows, "reset", was)), { a = true, b = false, c = false }, "as set now: only what already matches")
+        t.eq((G.Pick(rows, "reset", was)), { a = false, b = false, c = false }, "as set now: none, so nothing is written")
         local chosen, unknown = G.Pick(rows, "default", was)
         t.eq(chosen, { a = true, b = false, c = true }, "the game's own value where known; c as it was")
         t.eq(unknown, { "c" }, "the rows whose default is not known")

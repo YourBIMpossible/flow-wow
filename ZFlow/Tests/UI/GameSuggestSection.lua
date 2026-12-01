@@ -208,6 +208,14 @@ tests["game settings section F-12: the five picks, in our own words; the default
     local labels = {}
     for i, a in ipairs(picks) do labels[i] = a.label end
     t.eq(labels, { S.PICK_WORDS.all, S.PICK_WORDS.none, S.PICK_WORDS.suggest, S.PICK_WORDS.default, S.PICK_WORDS.reset })
+    -- Lazy's CH2: named for what it does (it ticks where the game's own
+    -- value is the suggestion; it does not restore the game's values).
+    t.eq(S.PICK_WORDS.default, "Only where the game agrees")
+    -- Lazy's N1: "As set now" ticks none, so a press writes nothing.
+    S.Pick(c, "reset")
+    for _, e in ipairs(GS.LIST) do
+        t.eq(ticks(S.Rows(c))[S.TICK .. e.name], false, "as set now: " .. e.name .. " unticked")
+    end
     for _, l in ipairs(labels) do
         t.ok(not l:find("Flow", 1, true), "no pick names Flow: " .. l)
     end
@@ -227,6 +235,12 @@ tests["game settings section F-12: click: a tick and a pick in the settings wind
     c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
     local k = ns.Kernel({}, c)
     ns.Diag.Start(k)
+    -- Lazy's CH1 (lead section 1084): the general page draws its sections
+    -- (the game settings among them) only when it holds a setting of its
+    -- own; with none it is the one "nothing here" note and nothing to click.
+    -- One setting on it, as the window-close test above has.
+    k:Setting({ key = "look.plain", scope = "account", type = "bool", default = true,
+        label = "Plain look", group = "general.windows" })
     local api = O.Declare(k)
     k:Boot()
     c.fire("ADDON_LOADED", ns.id.addon)
@@ -234,8 +248,8 @@ tests["game settings section F-12: click: a tick and a pick in the settings wind
     c.fire("PLAYER_ENTERING_WORLD")
     c.setCombat(false)
     t.eq(api.open({ topic = O.ACTIONS_TOPIC }), true)
-    local ok1 = pcall(c.kitClick, ns.SettingsWindow.ID, S.TICK .. "autoLootDefault")
-    t.eq(ok1, true, "the tick clicks")
+    local ok1, hit = pcall(c.kitClick, ns.SettingsWindow.ID, S.TICK .. "autoLootDefault")
+    t.eq({ ok1, hit }, { true, true }, "the tick is drawn and clicks")
     t.eq(ticks(S.Rows(c))[S.TICK .. "autoLootDefault"], false, "untick by a click")
     local ok2, done = pcall(c.kitClick, ns.SettingsWindow.ID, S.PICK .. "none")
     t.eq({ ok2, done }, { true, true }, "a pick clicks")
@@ -245,10 +259,10 @@ tests["game settings section F-12: click: a tick and a pick in the settings wind
     S.Clear()
 end
 
--- F-12 on the lead's read (a7c45b1a, c.gameSettingDefault): "As the game
--- comes" ticks the rows whose game default is the suggestion, unticks the
+-- F-12 on the lead's read (a7c45b1a, c.gameSettingDefault): "Only where the game
+-- agrees" ticks the rows whose game default is the suggestion, unticks the
 -- rest it knows, and names only the ones it does not.
-tests["game settings section F-12: As the game comes, with the game's own values"] = function(t)
+tests["game settings section F-12: Only where the game agrees, with the game's own values"] = function(t)
     if type(S.Pick) ~= "function" then return t.ok(false, "no S.Pick") end
     S.Clear()
     local c = client()
