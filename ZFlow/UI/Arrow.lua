@@ -776,6 +776,11 @@ function Arrow.Start(k, diag, own)
                 if not k.use then return nil end
                 return k.use("tripRoute")
             end,
+            -- A1-27: this kernel's own zone filter (Nav/ZoneFilter.lua).
+            zones = function()
+                if not k.use then return nil end
+                return k.use("zoneFilter")
+            end,
             -- S43: the spots this player learned, where Questie gives none.
             learned = function()
                 local QS = N.QuestSpots
