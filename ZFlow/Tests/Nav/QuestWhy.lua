@@ -180,4 +180,11 @@ T["quest why A2-12: with none handed in, the add-on's dungeon index is asked"] =
     t.ok(ok, tostring(err))
 end
 
+-- Lazy's N1 on 19e0a78c (lead section 1097): the dungeon words ask the
+-- player to plan the run; nothing goes there by itself.
+T["quest why A2-12: the dungeon words say to plan a run"] = function(t)
+    if type(Q().Why) ~= "function" then return t.ok(false, "no QuestSource.Why") end
+    t.eq(Q().WHY_DUNGEON, "inside %s: plan a dungeon run to go there")
+end
+
 return T
