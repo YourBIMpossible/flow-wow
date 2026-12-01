@@ -59,7 +59,11 @@ tests["minimap pin area: a step with an area draws the strip"] = function(t)
     local h = strip(c)
     t.ok(h ~= nil and h.shown == true, "the strip is shown")
     if not h then return end
-    t.eq(#h.points, 4, "three points and the first again to close it")
+    -- area-r3 outlines the group (Nav/AreaShape.lua), so more than the
+    -- three places; the outline is closed by its first point again.
+    local n = #h.points
+    t.ok(n >= 4, "an outline and its first point again")
+    if n >= 4 then t.ok(h.points[1][1] == h.points[n][1] and h.points[1][2] == h.points[n][2], "closed") end
 end
 
 tests["minimap pin area: a step without an area draws no strip and is still pinned"] = function(t)
