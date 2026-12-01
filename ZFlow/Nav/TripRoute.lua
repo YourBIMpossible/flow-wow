@@ -120,9 +120,11 @@ T.HEARTH_DETAIL = "Talk to the innkeeper and make this inn your home; nothing is
 -- fallback once the route is done.
 T.REPAIR_DETAIL = "Repair at the vendor; nothing is repaired for you."
 -- FLOW-PARITY A2-08 (Flow Goals.lua route kind "training", riding): at
--- the riding level without riding, the riding trainer is a stop when one
--- has been seen on this map (Nav/RidingStep.lua). Not seen here, its place
--- stays unknown: no stop and no needle, a line under the route that says so.
+-- the riding level without riding, the riding trainer is a stop when
+-- Nav/RidingStep.lua has its place on this map: one seen (of your faction,
+-- your race's first; lead section 1001), else the one named for your race
+-- where your Questie puts it. Elsewhere or not known: no stop and no
+-- needle, a line under the route that says so.
 T.RIDING_DETAIL = "Learn it at the trainer; nothing is trained for you."
 T.RIDING_UNSEEN = "place not seen yet: ask a city guard for the riding trainer"
 T.RIDING_OTHER = "not on this map: %s"
