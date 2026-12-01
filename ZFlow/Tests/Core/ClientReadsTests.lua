@@ -700,7 +700,7 @@ return {
         function env.GetTradeSkillReagentItemLink() return "|cffffffff|Hitem:2589::::::::|h[Linen]|h|r" end
         function env.GetTradeSkillReagentInfo() return "Linen", nil, 2, 0 end
         local c = ns.make.client(env)
-        t.eq(c.tradeSkillSchematic(2), { name = "Bolt", makes = 2996, yield = 1, mats = { [2589] = 2 } },
+        t.eq(c.tradeSkillSchematic(2), { name = "Bolt", makes = 2996, mats = { [2589] = 2 } },
             "an unknown word: the recipe read, no difficulty")
         kind = "medium"
         t.eq(c.tradeSkillSchematic(2).difficulty, "medium", "a known word kept")

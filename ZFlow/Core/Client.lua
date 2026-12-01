@@ -685,9 +685,10 @@ function ns.make.client(env)
         end
         local makes = s.outputItemID
         if not count(makes, 1) then return nil end
+        -- E-53 r3 (lead section 1124): a yield the game does not give is
+        -- nil (not read), never a guessed 1.
         local yield = s.quantityMin
-        if yield == nil then yield = 1 end
-        if not count(yield, 1) then return nil end
+        if yield ~= nil and not count(yield, 1) then return nil end
         local slots = s.reagentSlotSchematics
         if type(slots) ~= "table" then return nil end
         local mats = {}
@@ -792,13 +793,14 @@ function ns.make.client(env)
             makes = itemOf(true, link)
             if not makes then return nil end
         end
-        local yield = 1
+        -- E-53 r3 (lead section 1124): nil when the yield is not read.
+        local yield = nil
         if env.GetTradeSkillNumMade ~= nil then
             local okMade, least = call(env.GetTradeSkillNumMade, index)
             if not okMade then return nil end
-            if least ~= nil then yield = least end
+            yield = least
         end
-        if not count(yield, 1) then return nil end
+        if yield ~= nil and not count(yield, 1) then return nil end
         local okN, n = call(env.GetTradeSkillNumReagents, index)
         if not okN or not count(n, 1) then return nil end
         local mats = {}
