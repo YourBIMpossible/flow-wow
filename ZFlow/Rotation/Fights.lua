@@ -99,6 +99,7 @@ Fights.DEATH_YOU = "you"
 Fights.DEATH_GROUP = "%s (group)"
 Fights.AGO_SECONDS = "%d s ago"
 Fights.AGO_MINUTES = "%d min ago"
+Fights.AGO_HOURS = "%d h ago"   -- Lazy's N2 (lead section 1072): an hour or more
 Fights.AGO_UNKNOWN = "time not known"
 -- No player line names Flow (lead section 1057).
 Fights.NO_HITS_OTHER = "%s died in your group; no hits are read for others, so there is nothing to list."
@@ -116,7 +117,7 @@ Fights.NO_SUCH_DEATH = "there is no death %d; %d kept."
 -- The window and the health graph (C-65) are the drawing lane's.
 -- C-64 (a) (lead section 1054): the "fights deaths" word's lines, our own
 -- words. A group member's name is only ever said in chat.
---   Fights.Ago(at, now) -> "12 s ago" | "3 min ago" | AGO_UNKNOWN
+--   Fights.Ago(at, now) -> "12 s ago" | "3 min ago" | "2 h ago" | AGO_UNKNOWN
 --   Fights.DeathListLines(deaths, now) -> the head, then one row a death
 --   Fights.DeathOneLines(deaths, n) -> death n's hits (DeathLines' words),
 --     or NO_HITS_OTHER for a group member's, NO_SUCH_DEATH, NO_DEATH
@@ -423,7 +424,8 @@ function Fights.Ago(at, now)
     end
     local s = math.floor(now - at)
     if s < 60 then return Fights.AGO_SECONDS:format(s) end
-    return Fights.AGO_MINUTES:format(math.floor(s / 60))
+    if s < 3600 then return Fights.AGO_MINUTES:format(math.floor(s / 60)) end
+    return Fights.AGO_HOURS:format(math.floor(s / 3600))
 end
 
 function Fights.DeathListLines(deaths, now)
