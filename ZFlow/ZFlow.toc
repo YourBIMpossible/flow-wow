@@ -334,6 +334,8 @@ Nav\DungeonVisit.lua
 Nav\GateWords.lua
 Nav\MobHop.lua
 Nav\MobHopStep.lua
+Nav\AreaShape.lua
+Nav\PlateThere.lua
 Items\RecipeFacts.lua
 Items\VendorRecipes.lua
 Nav\CrossingWords.lua

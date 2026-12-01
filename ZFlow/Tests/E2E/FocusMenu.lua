@@ -57,8 +57,8 @@ tests["focus menu e2e: a step on a custom route line offers the two Remove rows"
     local state = { step = { name = "Wolf Pelts", quest = 702 }, focus = { has = true, title = "Last Steps" } }
     local rows = focusLevel(state)
     t.ok(not has(rows, M.FOCUS_ADD_TEXT), texts(rows))
-    t.ok(has(rows, "Remove this step and what follows it"), texts(rows))
-    t.ok(has(rows, "Remove its whole quest line: Last Steps"), texts(rows))
+    t.ok(has(rows, M.FOCUS_FROM_TEXT), texts(rows))
+    t.ok(has(rows, M.FOCUS_LINE_TEXT:format("Last Steps")), texts(rows))
     t.eq(M.Action(M.FOCUS_FROM, state), { focus = "from", quest = 702 })
     t.eq(M.Action(M.FOCUS_LINE, state), { focus = "line", quest = 702 })
     t.eq(M.Action(M.FOCUS_ADD, state), nil, "add is not offered on a line")
