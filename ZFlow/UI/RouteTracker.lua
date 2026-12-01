@@ -486,7 +486,8 @@ function RT.Declare(k, diag)
         end
         -- E-63: the skill gate and "+skill" mark (Nav/Nodes.lua NodeSkill).
         local gate = nil
-        local nd = k.use and k.use("nodes")
+        local nd = nil
+        if k.use then nd = k.use("nodes") end
         if nd and type(nd.NodeSkill) == "function" then
             local okL, learned = pcall(nd.NodeSkill)
             if okL and type(learned) == "table" then
