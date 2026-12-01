@@ -380,8 +380,8 @@ end
 -- only after N.CROSSING_SURE trips. A landing at the hearthstone place is the
 -- hearthstone, not a crossing. The list handed in is never changed.
 function N.CrossingSeen(list, before, after, opts)
-    list = type(list) == "table" and list or {}
-    opts = type(opts) == "table" and opts or {}
+    if type(list) ~= "table" then list = {} end
+    if type(opts) ~= "table" then opts = {} end
     if not whole(before) or not whole(after) or before.cont == after.cont then
         return list, nil, "no change"
     end
@@ -582,7 +582,8 @@ function Crossings.Declare(k, diag)
             last, lastName, still, board = nil, nil, nil, nil
             return nil
         end
-        local hereName = N.CrossingName and N.CrossingName(ask(client, "placeText")) or nil
+        local hereName = nil
+        if N.CrossingName then hereName = N.CrossingName(ask(client, "placeText")) end
         if N.CrossingStill then
             local ended
             still, ended = N.CrossingStill(still, here, ask(client, "now"), hereName)
@@ -603,10 +604,8 @@ function Crossings.Declare(k, diag)
         if boarded and N.CrossingBoardKept then boarded = N.CrossingBoardKept(boarded, beforeName, before, apart) end
         board = nil
         local okBind, bind = pcall(ctx.store.get, ctx.store, "char", Crossings.BIND)
-        local list, key, what = N.CrossingSeen(saved(), before, here, {
-            apart = apart,
-            bind = okBind and type(bind) == "table" and bind or nil,
-        })
+        if not okBind or type(bind) ~= "table" then bind = nil end
+        local list, key, what = N.CrossingSeen(saved(), before, here, { apart = apart, bind = bind })
         if key == nil then return nil, what end
         if N.CrossingNameTrip then
             local okName, namedList = pcall(N.CrossingNameTrip, saved(), list, key, before, boarded, hereName)
@@ -666,7 +665,10 @@ function Crossings.Declare(k, diag)
         -- saved ones and never saved (api.sample reads only saved()).
         local faction = ask(client, "faction")
         local list = withParty(saved(), faction)
-        local okTry, try = pcall(function() return k.use and k.use("try") or nil end)
+        local okTry, try = pcall(function()
+            if k.use then return k.use("try") end
+            return nil
+        end)
         if okTry and type(try) == "table" and type(try.Crossings) == "function" then
             local okList, made = pcall(try.Crossings)
             if okList and type(made) == "table" then list = made end
