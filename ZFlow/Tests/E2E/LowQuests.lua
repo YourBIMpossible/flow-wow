@@ -104,4 +104,45 @@ tests["low quests: on, sort xp stays shortest first and says why"] = function(t)
     t.ok(said(c, ns.Nav.TripRoute.SORT_LOW) ~= nil, "the route says it stays shortest first")
 end
 
+-- Lead section 986 (Twin): through the real include word, a settings write
+-- that raises. Turning low-level quests on says the summary as things are
+-- (not on) and then that it could not be saved; a word that does not change
+-- low-level quests writes nothing, so it says no such line. Fails before:
+-- the "on" summary was said, and every include word wrote the setting.
+local function failingSet(addon)
+    local real = addon.settings.set
+    addon.settings.set = function() error("store closed") end
+    return function() addon.settings.set = real end
+end
+
+tests["low quests: lowquests on with a failing write: not saved, no on summary"] = function(t)
+    local c, addon = boot()
+    local restore = failingSet(addon)
+    local before = #c.printed
+    c.slashes[ns.id.slash]("route include lowquests on")
+    c.advance(1, 5)
+    restore()
+    local said = {}
+    for i = before + 1, #c.printed do said[#said + 1] = tostring(c.printed[i]) end
+    local all = table.concat(said, " / ")
+    t.ok(all:find(ns.Nav.TripRoute.LOW_NOT_SAVED, 1, true) ~= nil, "not saved: " .. all)
+    t.ok(all:find(ns.Nav.RouteKinds.WITH_LOW, 1, true) == nil, "no on summary: " .. all)
+    t.ok(all:find(ns.Nav.TripRoute.KINDS_SAID:format("everything"), 1, true) ~= nil, "the summary as it is: " .. all)
+    t.eq(addon.settings:get(ns.Nav.LowQuests.SETTING), false, "still off")
+end
+
+tests["low quests: include quests off with a failing write: the quests summary, no not-saved line"] = function(t)
+    local c, addon = boot()
+    local restore = failingSet(addon)
+    local before = #c.printed
+    c.slashes[ns.id.slash]("route include quests off")
+    c.advance(1, 5)
+    restore()
+    local said = {}
+    for i = before + 1, #c.printed do said[#said + 1] = tostring(c.printed[i]) end
+    local all = table.concat(said, " / ")
+    t.ok(all:find(ns.Nav.TripRoute.KINDS_SAID:format("all but quests"), 1, true) ~= nil, "the quests summary: " .. all)
+    t.ok(all:find(ns.Nav.TripRoute.LOW_NOT_SAVED, 1, true) == nil, "no not-saved line: " .. all)
+end
+
 return tests

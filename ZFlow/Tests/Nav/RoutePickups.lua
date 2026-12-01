@@ -326,6 +326,11 @@ tests["trip route A2-05: a low-level setting that cannot be saved is said"] = fu
     t.eq(T.SaveLow(bad, true), false, "the write raised: not saved")
     t.eq(T.SaveLow(nil, true), false)
     t.eq(T.SaveLow(good, nil), true, "nothing to save: nothing failed")
+    -- Lead section 986 (Twin): written only when it changes.
+    wrote = nil
+    t.eq(T.SaveLow(bad, true, true), true, "unchanged: no write, nothing failed")
+    t.eq(T.SaveLow(good, false, true), true)
+    t.eq(wrote, { N.LowQuests.SETTING, false }, "a change is written")
     t.eq(type(T.LOW_NOT_SAVED), "string")
 end
 
