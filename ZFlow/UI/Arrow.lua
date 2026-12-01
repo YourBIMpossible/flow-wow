@@ -35,6 +35,8 @@ Arrow.LINE_HEIGHT = 14
 -- direction is never read as a live one.
 Arrow.LOST_ALPHA = 0.35
 Arrow.UNKNOWN_TURN = "direction unknown"
+-- Where the arrow's step came from, when it is a quest to take (A2-03).
+Arrow.PICKUP_FROM = "a new quest you can take"
 Arrow.DEMO = {
     questDistance = 300, nearDistance = 10, profDistance = 150,
     own = { 0.55, 0.8, 1 },    -- the needle's own colour while stacked
@@ -885,6 +887,17 @@ function Arrow.Start(k, diag, own)
             if step == nil and quests and Arrow.QuestArrowOn(k) then
                 step = quests.step()
                 if step then from = "your quests" end
+            end
+            -- No step of the player's own quests: a quest to take (A2-03,
+            -- Nav/PickupStep.lua; its own setting, on by default). Look
+            -- only: nothing is accepted for the player.
+            local pickupStep = k.use and k.use("pickupStep")
+            if step == nil and quests and Arrow.QuestArrowOn(k) and pickupStep and pickupStep.Step then
+                local ok, ps = pcall(pickupStep.Step)
+                if ok and type(ps) == "table" and type(ps.place) == "table" then
+                    step = ps
+                    from = Arrow.PICKUP_FROM
+                end
             end
             -- The quest's own item, named under the objective (S42,
             -- Nav/QuestItems.lua): "Use <item> (in your bags)". Words only:

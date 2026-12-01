@@ -17,7 +17,7 @@ local _, ns = ...
 -- low-level quests are off too (Flow Goals.lua:640-642: either one). With
 -- low-level quests on (Nav/LowQuests.lua), the read takes them as well.
 -- No step while the quest log has no free slot (Flow Goals.lua:634): the
--- log's size is client.questLogMax(), a LEAD NEED in Core/Client.lua; while
+-- log's size is client.questLogMax() (Core/Client.lua); while
 -- the client does not say it, the step is never held back for it. Look
 -- only: nothing is accepted for the player.
 --
@@ -28,8 +28,8 @@ local _, ns = ...
 --             place = { map, x, y } }, a copy
 --   PS.Declare(k[, reader]) -> api, module "pickupStep" providing Step()
 --     reader(client, here, log, opts) -> list: P.Read unless given (tests)
--- The arrow asks it after the player's own quest step (UI/Arrow.lua, a
--- lead patch). Not tested in game.
+-- The arrow asks it after the player's own quest step (UI/Arrow.lua).
+-- Not tested in game.
 
 ns.Nav = ns.Nav or {}
 local N = ns.Nav

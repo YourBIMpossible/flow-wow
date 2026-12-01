@@ -14195,6 +14195,18 @@ function ns.make.client(env)
     -- game has no quest log frame or it will not say. right and top are
     -- the frame's own edges (screen units, from the bottom left); they
     -- are nil while it is hidden or does not answer plain numbers.
+    -- c.questLogMax() -> the most quests the log holds, or nil when the
+    -- game will not say (FLOW-PARITY A2-03: no new quest is pointed to
+    -- while the log is full). C_QuestLog.GetMaxNumQuestsCanAccept, as the
+    -- installed Questie asks it on this client. A read only.
+    function c.questLogMax()
+        local group = env.C_QuestLog
+        if type(group) ~= "table" or type(group.GetMaxNumQuestsCanAccept) ~= "function" then return nil end
+        local ok, n = call(group.GetMaxNumQuestsCanAccept)
+        if not ok or hidden(n) or not finiteNumber(n) or n <= 0 then return nil end
+        return n
+    end
+
     function c.questLogFrame()
         local f = env.QuestLogFrame
         if f == nil then return nil end

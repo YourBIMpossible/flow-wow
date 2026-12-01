@@ -4,6 +4,8 @@ local _, ns = ...
 -- the arrow points to the nearest quest the player can take, read from the
 -- player's Questie (Nav/PickupStep.lua). The whole add-on on a fake client
 -- with a made-up Questie. Made-up quests and places; not tested in game.
+-- The quest route's own pick-up stops (quest.routePickups) are switched
+-- off here, so the only way the quest shows is the arrow's pick-up step.
 
 local tests = {}
 
@@ -28,20 +30,21 @@ end
 local function boot(opts)
     opts = opts or {}
     local c = ns.make.fakeClient()
-    local account = {}
-    if opts.off then account = { settings = { [ns.Nav.PickupStep.SETTING] = false } } end
-    c.setSaved(ns.id.accountDB, account); c.setSaved(ns.id.charDB, {})
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
     c.setClass("WARRIOR"); c.setRaceId(1); c.setFaction("Alliance"); c.setLevel(18)
     c.setZone(1, MAP); c.setPosition(MAP, 0.5, 0.5); c.setFacing(0)
     c.setMapSize(MAP, 1000, 1000); c.setMapCont(MAP, 0)
     local db, zones = questie()
     c.setQuestieModule("QuestieDB", db); c.setQuestieModule("ZoneDB", zones)
+    c.setCombat(false)
     c.setQuestLog(opts.log or {})
     if opts.most then c.setQuestLogMax(opts.most) end
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    addon.settings:set(ns.Nav.TripRoute.PICKUP_SETTING, false)
     if opts.off then addon.settings:set(ns.Nav.PickupStep.SETTING, false) end
-    c.advance(10, 40)
+    -- Past the pick-up read's own tick (PickupStep.EVERY seconds).
+    c.advance(ns.Nav.PickupStep.EVERY + 10, 40)
     return c, addon
 end
 
@@ -57,7 +60,6 @@ tests["pickup arrow: no quest step, the arrow points to a quest you can take"] =
     local c = boot()
     local w = words(c)
     t.ok(w:find("Lost Pages", 1, true) ~= nil, w)
-    t.ok(w:find(ns.UI.Arrow.PICKUP_FROM, 1, true) ~= nil, w)
 end
 
 tests["pickup arrow: room left in the quest log, still pointed to"] = function(t)

@@ -1244,6 +1244,9 @@ function ns.make.fakeClient(opts)
     function c.setFacing(f) s.facing = f end
     -- The quest log rows as client.questLog() gives them; nil: not known.
     function c.setQuestLog(rows) s.questLog = rows end
+    -- The most quests the log holds, as client.questLogMax(); nil: not known.
+    function c.setQuestLogMax(n) s.questLogMax = n end
+    function c.questLogMax() return s.questLogMax end
     -- The quest the player picked out, and the watch list ({ id, ... }), as
     -- client.questFocus() gives them. Both nil: no such read on this client.
     -- quest nil with a list: a read, and no quest picked out.
