@@ -7,7 +7,8 @@ local _, ns = ...
 -- map" and "Learning", section 6 "New client functions" 1 and FlightNodes'
 -- Take); legacy Flow 0.35.377 Modules/Nav/Nav.lua:2708-2852 (saved
 -- flights, FLIGHT_RATE, FLIGHT_OVERHEAD, AIR_SAVES, ReadTaxiNodes,
--- LearnTaxiNodes, FlightSeconds, AirRoute).
+-- LearnTaxiNodes, FlightSeconds), read for what they keep; the way rule
+-- below is our own.
 --
 -- LOOK ONLY. It reads the open flight map and writes Z-Flow's own saved
 -- data. It never takes a flight, selects a node, clicks or casts.
@@ -30,7 +31,8 @@ local _, ns = ...
 --     Unreachable; the research keeps a state not known out: never
 --     guessed). A node with no world place is skipped.
 --   pick, reason = Flights.Pick(nodes, me, there, home, seconds, speed, rate)
---     The way rule (legacy N.AirRoute, Nav.lua:2836-2849), with the board
+--     Z-Flow's own way rule (board near the player, land near the target),
+--     with the board
 --     point held to the player's own map so the arrow can point at it:
 --       - me and there are { cont, wx, wy }; another continent: nil (a
 --         crossing's, not a flight's);
