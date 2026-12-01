@@ -201,6 +201,40 @@ function PQ.MonsterKind(quest, text)
     return "kill"
 end
 
+-- C-17/C-18 (lead sections 1042, 1043; Flow Modules/QuestMarks.lua :22-23
+-- uses the same game pictures, its own choice of which): the number of the
+-- game's raid target picture for a marked plate, 1..8, as the plate
+-- label's h.icon(n) takes it (the client picks the picture). Our choice:
+-- kill the skull (8), loot the diamond (3), use the square (6); your
+-- target's marker the star (1). A quest starter has no number: its "!"
+-- text stays as it is.
+PQ.ICON_OF = { kill = 8, loot = 3, use = 6 }
+PQ.TARGET_ICON = 1
+-- The fixed order when a plate counts several ways: the first kind here
+-- that the mark has gives the number. A kill comes first (the mob itself
+-- is the objective), then a loot, then a use.
+PQ.ICON_ORDER = { "kill", "loot", "use" }
+
+-- Pure: a mark as api.markOf gives it ({ kinds, label, target }) ->
+-- icon, targetIcon. icon: a number 1..8, nil with no kind that has one.
+-- targetIcon: PQ.TARGET_ICON when mark.target is true, else nil (also
+-- when there is no icon). The draw hook (after the lead's f7c21a85) calls
+-- c.plateLabel(unit).icon(n); a handle with no icon keeps the text mark.
+function PQ.IconOf(mark)
+    if type(mark) ~= "table" or type(mark.kinds) ~= "table" then return nil end
+    local has = {}
+    for _, kind in ipairs(mark.kinds) do
+        if type(kind) == "string" then has[kind] = true end
+    end
+    local icon = nil
+    for _, kind in ipairs(PQ.ICON_ORDER) do
+        if icon == nil and has[kind] then icon = PQ.ICON_OF[kind] end
+    end
+    if icon == nil then return nil end
+    if mark.target == true then return icon, PQ.TARGET_ICON end
+    return icon
+end
+
 -- The kinds in a plate's list, each once, in PQ.KINDS order.
 function PQ.Kinds(list)
     local has = {}
