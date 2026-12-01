@@ -306,6 +306,21 @@ local function signature(rows)
     return table.concat(parts, "\n")
 end
 
+-- The picked objective's points to the nodeRest module (Nav/NodeRest.lua
+-- Watch "quest"); none for a turn-in, words, or no step.
+local function watchQuest(rest, picked, places)
+    if type(rest) ~= "table" or type(rest.Watch) ~= "function" then return end
+    local points
+    if type(picked) == "table" and picked.turnIn ~= true and picked.objective ~= nil
+        and picked.place ~= nil and type(places) == "table" then
+        local p = places[picked.quest]
+        local spot
+        if type(p) == "table" and type(p.objectives) == "table" then spot = p.objectives[picked.objective] end
+        if type(spot) == "table" and type(spot.points) == "table" then points = spot.points end
+    end
+    pcall(rest.Watch, "quest", points)
+end
+
 function N.QuestWatch(client, opts)
     local zoneFirst = type(opts) == "table" and type(opts.zoneFirst) == "function" and opts.zoneFirst or nil
     local learned = type(opts) == "table" and type(opts.learned) == "function" and opts.learned or nil
@@ -370,12 +385,22 @@ function N.QuestWatch(client, opts)
         if type(trip) == "table" and type(trip.AutoStep) == "function" then
             local okA, auto = pcall(trip.AutoStep)
             if okA and type(auto) == "table" then
+                watchQuest(ns.nodeRest, nil, nil)
                 last = { quest = auto.quest, from = "route" }
                 return auto
             end
         end
-        local picked, from = Q.Pick(rows, places, here, type(focus) == "table" and focus or nil,
-            { zoneFirst = zf })
+        -- Parity row A1-21 (Flow Modules/Nav/Nav.lua:4454-4477 at
+        -- b657e6e5): a quest point just looted at rests (Nav/NodeRest.lua)
+        -- and the pick passes it over; the picked objective's points are
+        -- handed to it, so a loot window there rests the nearest.
+        local rest = ns.nodeRest
+        local resting
+        if type(rest) == "table" and type(rest.Resting) == "function" then resting = rest.Resting end
+        if type(focus) ~= "table" then focus = nil end
+        local picked, from = Q.Pick(rows, places, here, focus,
+            { zoneFirst = zf, resting = resting })
+        watchQuest(rest, picked, places)
         last = { quest = picked and picked.quest or nil, from = from }
         return picked
     end

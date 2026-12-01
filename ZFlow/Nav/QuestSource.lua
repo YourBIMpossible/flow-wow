@@ -23,9 +23,13 @@ local _, ns = ...
 --           the quest the player picked out, and the watch list of the
 --           player, as the client says them (client.questFocus). nil, or a
 --           table with neither, is "the player picked nothing".
---   opts    { zoneFirst = bool or nil } or nil (lead section 187, the
---           setting N.LEAVING_SETTING). Only a plain false changes
---           anything: rules 1 to 3 give way to the log order, below.
+--   opts    { zoneFirst = bool or nil, resting = fn or nil } or nil.
+--           zoneFirst (lead section 187, the setting N.LEAVING_SETTING):
+--           only a plain false changes anything: rules 1 to 3 give way to
+--           the log order, below. resting(pt) (parity row A1-21, Flow
+--           Modules/Nav/Nav.lua:4454-4467 at b657e6e5 N:NearestSpot):
+--           a plain true passes that objective point over (just looted
+--           there, Nav/NodeRest.lua); turn-in points are never passed over.
 --
 -- The quest the player picked out comes first (section 131). When
 -- focus.quest is a quest in the log that is not failed and has something
@@ -153,7 +157,10 @@ end
 
 -- The nearest point of a spot on the player's map: the point and how far,
 -- squared (yards with a size, else shares).
-local function nearest(spot, here)
+-- skip(pt) a plain true: that point is passed over (resting).
+-- Every point resting: nil, and the pick moves on to another objective
+-- or quest until one grows back (Zen CHANGES-2 nit (c)).
+local function nearest(spot, here, skip)
     if type(spot) ~= "table" or type(spot.points) ~= "table" then return nil end
     local w, h = 1, 1
     if type(here.size) == "table" and finite(here.size.w) and finite(here.size.h) then
@@ -161,7 +168,12 @@ local function nearest(spot, here)
     end
     local best, bestD
     for _, pt in ipairs(spot.points) do
-        if type(pt) == "table" and pt.map == here.map and finite(pt.x) and finite(pt.y) then
+        local usable = type(pt) == "table" and pt.map == here.map and finite(pt.x) and finite(pt.y)
+        if usable and type(skip) == "function" then
+            local ok, resting = pcall(skip, pt)
+            if ok and resting == true then usable = false end
+        end
+        if usable then
             local dx, dy = (pt.x - here.x) * w, (pt.y - here.y) * h
             local d = dx * dx + dy * dy
             if not best or d < bestD then best, bestD = pt, d end
@@ -206,7 +218,7 @@ end
 -- The step of one quest alone: its nearest unfinished objective on this
 -- map, for a complete quest its nearest turn-in, else that quest in words.
 -- nil when the quest has nothing left to do.
-local function ofQuest(row, places, here, canPoint)
+local function ofQuest(row, places, here, canPoint, skip)
     if row.complete == true then
         local why = Q.TurnInHold(row, places)
         if why then return heldStep(row, why) end
@@ -221,7 +233,7 @@ local function ofQuest(row, places, here, canPoint)
         local best, bestD
         for _, o in ipairs(todo) do
             local spot = spotOf(places, row.id, o.i)
-            local pt, d = nearest(spot, here)
+            local pt, d = nearest(spot, here, skip)
             if pt and (not best or d < bestD) then
                 best, bestD = placed(row, o.i, o.text, pt, here, spot), d
             end
@@ -233,7 +245,7 @@ local function ofQuest(row, places, here, canPoint)
 end
 
 -- Rules 1 to 3 over these rows.
-local function byRules(rows, places, here, canPoint)
+local function byRules(rows, places, here, canPoint, skip)
     if canPoint then
         -- 1. the nearest unfinished objective on this map.
         local best, bestD
@@ -241,7 +253,7 @@ local function byRules(rows, places, here, canPoint)
             if usable(row) and row.complete ~= true then
                 for _, o in ipairs(open(row)) do
                     local spot = spotOf(places, row.id, o.i)
-                    local pt, d = nearest(spot, here)
+                    local pt, d = nearest(spot, here, skip)
                     if pt and (not best or d < bestD) then
                         best, bestD = placed(row, o.i, o.text, pt, here, spot), d
                     end
@@ -280,10 +292,10 @@ end
 
 -- The log order (opts.zoneFirst a plain false): the step of the first
 -- usable quest that has one.
-local function byLog(rows, places, here, canPoint)
+local function byLog(rows, places, here, canPoint, skip)
     for _, row in ipairs(rows) do
         if usable(row) then
-            local step = ofQuest(row, places, here, canPoint)
+            local step = ofQuest(row, places, here, canPoint, skip)
             if step then return step end
         end
     end
@@ -299,13 +311,15 @@ function Q.Pick(rows, places, here, focus, opts)
     local canPoint = here.map ~= nil and finite(here.x) and finite(here.y)
     local order = byRules
     if type(opts) == "table" and opts.zoneFirst == false then order = byLog end
+    local skip
+    if type(opts) == "table" and type(opts.resting) == "function" then skip = opts.resting end
 
     if type(focus) == "table" then
         -- The quest the player picked out, when it is still to be done.
         if focus.quest ~= nil then
             for _, row in ipairs(rows) do
                 if usable(row) and row.id == focus.quest then
-                    local step = ofQuest(row, places, here, canPoint)
+                    local step = ofQuest(row, places, here, canPoint, skip)
                     if step then return step, "picked" end
                     break
                 end
@@ -320,12 +334,12 @@ function Q.Pick(rows, places, here, focus, opts)
                 if type(row) == "table" and row.id ~= nil and on[row.id] then mine[#mine + 1] = row end
             end
             if #mine > 0 then
-                local step = order(mine, places, here, canPoint)
+                local step = order(mine, places, here, canPoint, skip)
                 if step then return step, "watched" end
             end
         end
     end
-    local step = order(rows, places, here, canPoint)
+    local step = order(rows, places, here, canPoint, skip)
     if step then return step, "log" end
     return nil
 end
