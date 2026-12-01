@@ -64,6 +64,10 @@ PQ.NAME = "plateQuests"
 PQ.WORD = "questmarks"
 PQ.HELP = "quest marks on enemy nameplates: what shows and why; questmarks on or questmarks off switches it"
 PQ.OFF = "plateQuests.off"
+-- C-17/C-18 (lead sections 1048, 1049): PQ.IconOf's picture beside the
+-- count on a quest mob's plate; the count stays. On by default.
+PQ.ICONS = "plateQuests.icons"
+PQ.TARGET_EVENT = "PLAYER_TARGET_CHANGED"
 -- When it appears, in one line (lead section 296): its settings row and the
 -- buttons word say it, so a player who sees nothing can find out why.
 PQ.WHEN = "Shows over an enemy that counts toward an unfinished objective in your quest log."
@@ -207,7 +211,8 @@ end
 -- label's h.icon(n) takes it (the client picks the picture). Our choice:
 -- kill the skull (8), loot the diamond (3), use the square (6); your
 -- target's marker the star (1). A quest starter has no number: its "!"
--- text stays as it is.
+-- text stays as it is. The mark's handle shows one picture: on your
+-- target's plate the marker, else the kind's.
 PQ.ICON_OF = { kill = 8, loot = 3, use = 6 }
 PQ.TARGET_ICON = 1
 -- The fixed order when a plate counts several ways: the first kind here
@@ -218,8 +223,9 @@ PQ.ICON_ORDER = { "kill", "loot", "use" }
 -- Pure: a mark as api.markOf gives it ({ kinds, label, target }) ->
 -- icon, targetIcon. icon: a number 1..8, nil with no kind that has one.
 -- targetIcon: PQ.TARGET_ICON when mark.target is true, else nil (also
--- when there is no icon). The draw hook (after the lead's f7c21a85) calls
--- c.plateLabel(unit).icon(n); a handle with no icon keeps the text mark.
+-- when there is no icon). The draw hook calls the quest mark's own
+-- h.icon(n) (client.plateQuestMark, a LEAD NEED mirroring f7c21a85's
+-- plateLabel icon); a handle with no icon keeps the text mark.
 function PQ.IconOf(mark)
     if type(mark) ~= "table" or type(mark.kinds) ~= "table" then return nil end
     local has = {}
@@ -451,10 +457,21 @@ function PQ.Declare(k, diag)
     local cancelTip
 
     local function on() return ctx ~= nil and ctx.settings:get(PQ.OFF) ~= true end
+    local function iconsOn() return ctx ~= nil and ctx.settings:get(PQ.ICONS) ~= false end
+    local iconsWere = true
+
+    -- C-17/C-18: the picture beside the count; nil clears it. A plate frame
+    -- the game hands out again keeps its picture until it is cleared here.
+    local function icon(h, n)
+        if type(h) == "table" and type(h.icon) == "function" then pcall(h.icon, n) end
+    end
 
     local function hideOne(unit)
         local h = marks[unit]
-        if h then h.show(false) end
+        if h then
+            icon(h, nil)
+            h.show(false)
+        end
         shownOn[unit] = nil
     end
 
@@ -482,6 +499,15 @@ function PQ.Declare(k, diag)
         end
         h.text(label)
         h.color(PQ.COLOR[1], PQ.COLOR[2], PQ.COLOR[3])
+        -- C-17/C-18: one picture, your target's marker over the kind's.
+        local n = nil
+        if iconsOn() then
+            local target = ask(client, "plateIsTarget", unit)
+            local kindIcon, marker = PQ.IconOf({ kinds = PQ.Kinds(list), label = label, target = target == true })
+            n = kindIcon
+            if marker ~= nil then n = marker end
+        end
+        icon(h, n)
         h.show(true)
         shownOn[unit] = true
     end
@@ -691,6 +717,12 @@ function PQ.Declare(k, diag)
     k:Setting({ key = PQ.OFF, scope = "account", type = "bool", default = false,
         label = "Hide quest marks on enemy nameplates", group = "combat.plates", help = PQ.WHEN,
         synonyms = { "quest", "nameplate", "objective", "mark", "kill" } })
+    -- C-17/C-18: one row; the picture sits beside the count, never in its place.
+    k:Setting({ key = PQ.ICONS, scope = "account", type = "bool", default = true,
+        label = "Icons on quest mobs", group = "combat.plates",
+        help = "A picture beside the count on a quest mob's nameplate: skull to kill, diamond to loot,"
+            .. " square to use an item on; a star on your target.",
+        synonyms = { "quest", "nameplate", "icon", "mark", "skull" } })
 
     k:Module({
         name = PQ.NAME,
@@ -701,12 +733,24 @@ function PQ.Declare(k, diag)
             cancelPlates = ask(c.client, "plates", onPlate)
             cancelTip = ask(c.client, "onUnitTooltip", onTip)
             for _, event in ipairs(PQ.EVENTS) do c.bus:on(PQ.NAME, event, soon) end
+            -- C-17/C-18: the marker follows your target; only the plates are
+            -- drawn again, nothing is read again.
+            c.bus:on(PQ.NAME, PQ.TARGET_EVENT, function()
+                if ctx and on() then drawAll() end
+            end)
             -- Lead section 274 PM-3: the settings tell no one of a change,
             -- so the switch alone is looked at every PQ.LOOK seconds (one
             -- setting read, no rebuild): off hides every mark, on reads again.
             wasOn = on()
+            iconsWere = iconsOn()
             cancelLook = c.sched:every(PQ.NAME, PQ.LOOK, function()
                 local now = on()
+                -- C-17/C-18: the icon row is looked at the same way.
+                local icons = iconsOn()
+                if icons ~= iconsWere then
+                    iconsWere = icons
+                    if now then drawAll() end
+                end
                 if now == wasOn then return end
                 wasOn = now
                 if now then soon() else hideAll() end
