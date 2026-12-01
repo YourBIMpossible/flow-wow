@@ -92,4 +92,21 @@ tests["set fishing: a name that is no recipe still says how to use the word"] = 
     t.ok(not has(lines, ns.GearSets.RECIPE_HEAD or "no head"), "not a recipe")
 end
 
+-- Lazy's nit (lead section 1039): the recipe word matches in any case.
+-- The slash command already hands words lower-cased (Core/Diag.lua Split),
+-- so this is asked of GearSets.Run itself, as any other caller would: the
+-- booted add-on's own (ns.offline.addon loads a fresh copy). Fails before:
+-- "Fishing" said the set word's usage line.
+tests["set fishing: the word matches in any case"] = function(t)
+    local _, addon = boot({ worn = { [16] = AXE }, bags = { POLE } })
+    local Sets = addon.GearSets
+    t.ok(type(Sets) == "table" and type(Sets.Run) == "function", "the booted add-on's GearSets")
+    if type(Sets) ~= "table" or type(Sets.Run) ~= "function" then return end
+    for _, typed in ipairs({ "Fishing", "FISHING", "fishing" }) do
+        local lines = Sets.Run(addon, typed)
+        t.ok(type(lines) == "table" and has(lines, Sets.RECIPE_HEAD:format("Fishing")),
+            typed .. ": " .. table.concat(lines or {}, " | "))
+    end
+end
+
 return tests
