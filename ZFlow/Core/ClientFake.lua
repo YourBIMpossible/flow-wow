@@ -5412,6 +5412,7 @@ end
 --   c.setPlateName(unit, text) (nil: not read); as made, no plate has one.
 --   c.setPlateDead(unit, v) (true, false, or nil: not known); as made,
 --     every plate is alive (false).
+-- As in the real client, a unit that is not nameplateN reads nil.
 do
     local make = ns.make.fakeClient
     ns.make.fakeClient = function(...)
@@ -5422,11 +5423,16 @@ do
             dead[unit] = v
             deadSet[unit] = true
         end
+        local function plate(unit)
+            return type(unit) == "string" and unit:find("^nameplate%d+$") ~= nil
+        end
         function c.plateName(unit)
+            if not plate(unit) then return nil end
             if type(names[unit]) ~= "string" or names[unit] == "" then return nil end
             return names[unit]
         end
         function c.plateDead(unit)
+            if not plate(unit) then return nil end
             if not deadSet[unit] then return false end
             return dead[unit]
         end

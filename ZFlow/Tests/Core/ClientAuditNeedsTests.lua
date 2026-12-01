@@ -183,6 +183,10 @@ return {
         t.eq(f.plateDead("nameplate1"), true)
         f.setPlateDead("nameplate1", nil)
         t.eq(f.plateDead("nameplate1"), nil, "set to not known")
+        f.setPlateName("target", "Mottled Boar")
+        f.setPlateDead("target", true)
+        t.eq(f.plateName("target"), nil, "the fake keeps the real client's unit filter")
+        t.eq(f.plateDead("target"), nil)
     end,
 
     ["client unitCreature: the npc id of any unit; a player or unread is nil"] = function(t)

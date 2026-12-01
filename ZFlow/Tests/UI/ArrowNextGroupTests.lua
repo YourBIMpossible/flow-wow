@@ -29,6 +29,42 @@ local function start()
     return k, c, a
 end
 
+-- A1-17: the arrow's own hook, with a stand-in "plateThere" module on the
+-- kernel. quest: the player has one quest with a known mob spot (made-up
+-- Questie data); false: no quest, so no step of "your quests".
+local function hooked(with, quest)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, { layout = { arrowIntroSeen = true }, settings = { nav = { routeWalk = false } } })
+    c.setSaved(ns.id.charDB, {})
+    c.setScreen(1024, 768)
+    c.setZone(1, 1411); c.setPosition(1411, 0.1, 0.5); c.setFacing(0)
+    c.setMapSize(1411, 1000, 1000); c.setMapCont(1411, 1)
+    c.setClass("WARRIOR"); c.setFaction("Horde"); c.setLevel(20)
+    if quest then
+        local db, zones = {}, {}
+        function db.GetQuest(id)
+            if id == 303 then return { ObjectiveData = { { Type = "monster", Id = 9002 } } } end
+        end
+        function db.GetNPC(id)
+            if id == 9002 then return { name = "Near Wolf", spawns = { [12] = { { 90, 50 } } } } end
+        end
+        function zones.GetUiMapIdByAreaId(area) return ({ [12] = 1411 })[area] end
+        c.setQuestieModule("QuestieDB", db); c.setQuestieModule("ZoneDB", zones)
+        c.setQuestLog({ { id = 303, title = "Wolves", objectives = { { text = "Wolves slain: 0/4" } } } })
+    end
+    local k = ns.Kernel({}, c)
+    local d = ns.Diag.Start(k)
+    k:Module({ name = "plateThere", provides = { With = with } })
+    A.Declare(k, d)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon)
+    c.fire("PLAYER_LOGIN")
+    c.fire("PLAYER_ENTERING_WORLD")
+    c.advance(10, 40)
+    local a = c.arrows[1]
+    return a and a.lines or {}
+end
+
 local function kill(hop)
     return { place = { cont = 1, map = 1411, x = 0.5, y = 0.3 }, label = "Kill boars", hop = hop }
 end
@@ -138,6 +174,33 @@ return {
         group.place = { cont = 1, map = 1411, x = 0.5, y = 0.5 }
         group.there = "Mottled Boar"
         t.eq(last(group), A.AREA_TEXT, "a mob group keeps the area's words")
+    end,
+
+    ["arrow there hook: the module is asked for a step of your quests, and its step is used"] = function(t)
+        local asked = 0
+        local got = hooked(function(step)
+            asked = asked + 1
+            local out = {}
+            for key, v in pairs(step) do out[key] = v end
+            out.label = "Named by the plate"
+            return out
+        end, true)
+        t.ok(asked > 0, "With was asked")
+        t.eq(got[1], "Named by the plate")
+    end,
+
+    ["arrow there hook: with no step of your quests the module is not asked"] = function(t)
+        local asked = 0
+        hooked(function() asked = asked + 1 end, false)
+        t.eq(asked, 0)
+    end,
+
+    ["arrow there hook: an error in the module is contained, and a result that is no table is left out"] = function(t)
+        local plain = hooked(function(step) return step end, true)
+        t.eq(plain[1], "Wolves", "the quest step as it was")
+        t.eq(hooked(function() error("boom") end, true), plain, "an error leaves the step alone")
+        t.eq(hooked(function() return "Mottled Boar" end, true), plain, "words are not a step")
+        t.eq(hooked(function() return nil end, true), plain, "nothing is not a step")
     end,
 
     ["arrow step kind: provided, the family and the label"] = function(t)
