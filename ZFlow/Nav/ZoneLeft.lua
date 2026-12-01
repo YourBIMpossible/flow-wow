@@ -26,6 +26,13 @@ local _, ns = ...
 --   Z.Lines(list, elsewhere, name) -> the word's lines
 --   Z.Notice(list, name) -> the one line on leaving, or nil with nothing left
 --     name  the zone's name, or nil when the client does not give it
+--   Z.LeaveDue(hereMap, nextMap, saidMap) -> bool (B-33, Flow Leaving.lua
+--     L.Due :43-46): the work line is due before you leave when the route's
+--     next step is on another map than yours and it was not said for this
+--     map yet. Both maps known, else not due (never guessed).
+--   Z.LeaveNotice(work, name) -> that line, said before you leave, or nil
+--   Z.WorkNotice(work, name) -> the line on crossing when it was not said
+--     before leaving (no route step elsewhere): "..., behind you"
 -- Module "zoneLeft" provides Left, Lines. Not tested in game.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
@@ -58,7 +65,12 @@ Z.LEFT_IN = "You left %d quests unfinished in %s: %s. Go back for them, or carry
 Z.MORE = "%s and %d more"
 Z.WORK_ONE_SPELL = "%s (1 new spell)"
 Z.WORK_SPELLS = "%s (%d new spells)"
-Z.WORK_IN = "Still to do in %s before you go on: %s."
+-- B-33 (lead section 982): before you leave (the route's next step is on
+-- another map) the line says "before you go on"; said only on crossing, it
+-- says what is behind you.
+Z.LEAVE_IN = "Still to do in %s before you go on: %s."
+Z.LEAVE = "Still to do here before you go on: %s."
+Z.WORK_IN = "Still to do in %s, behind you: %s."
 Z.WORK = "Still to do in the zone behind you: %s."
 Z.WORK_FROM = { "classTrainerStep", "profStep" } -- training first, as Flow lists it
 Z.EVERY = 5              -- seconds: Flow's Leaving.lua ticker
@@ -201,6 +213,19 @@ function Z.WorkNotice(work, name)
     return Z.WORK:format(said)
 end
 
+function Z.LeaveDue(hereMap, nextMap, saidMap)
+    if hereMap == nil or nextMap == nil or hereMap == nextMap then return false end
+    return saidMap ~= hereMap
+end
+
+function Z.LeaveNotice(work, name)
+    if type(work) ~= "table" or #work == 0 then return nil end
+    local said = table.concat(work, ", ")
+    name = Z.Named(name)
+    if name then return Z.LEAVE_IN:format(name, said) end
+    return Z.LEAVE:format(said)
+end
+
 function Z.Declare(k, diag)
     local api = {}
     local ctx
@@ -209,6 +234,8 @@ function Z.Declare(k, diag)
     -- { map, work }: the work on the player's map, read while still on it;
     -- once across, the trainer step no longer places a trainer left behind.
     local held
+    -- B-33: the map the before-you-leave line was last said for.
+    local saidMap
     local cancelEvery
 
     local function client() return ctx and ctx.client or k.client end
@@ -306,8 +333,11 @@ function Z.Declare(k, diag)
         if line then tell(line) end
         local work = held and held.map == was.map and held.work or Z.Work(workSteps(), was.map)
         held = nil
-        local line2 = Z.WorkNotice(work, name)
-        if line2 then tell(line2) end
+        -- B-33: said already before leaving this map: not again.
+        if saidMap ~= was.map then
+            local line2 = Z.WorkNotice(work, name)
+            if line2 then tell(line2) end
+        end
     end
 
     local function look()
@@ -316,6 +346,29 @@ function Z.Declare(k, diag)
         if type(pos) == "table" then map = pos.map end
         if map == nil then return end
         held = { map = map, work = Z.Work(workSteps(), map) }
+        -- B-33, as Flow's Leaving.lua (:43-54): the route's next step.
+        local nextMap = nil
+        local use = k.use
+        if ctx and type(ctx.use) == "function" then use = ctx.use end
+        if type(use) == "function" then
+            local okUse, route = pcall(use, "tripRoute")
+            if okUse and type(route) == "table" and type(route.Step) == "function" then
+                local ok, step = pcall(route.Step)
+                if ok then nextMap = stepMap(step) end
+            end
+        end
+        -- Back here after being elsewhere, with the next step here: it may
+        -- be said again (Flow :53-54).
+        if saidMap ~= nil and saidMap ~= map and nextMap == map then saidMap = nil end
+        if not noticeOn() or not Z.LeaveDue(map, nextMap, saidMap) then return end
+        local z = ask(client(), "zone")
+        local zone = nil
+        if type(z) == "table" then zone = z.zone end
+        local line = Z.LeaveNotice(held.work, nameOf(zone, map))
+        if line then
+            tell(line)
+            saidMap = map
+        end
     end
 
     if diag and type(diag.commands) == "table" then
@@ -342,6 +395,7 @@ function Z.Declare(k, diag)
             for _, fn in ipairs(cancels) do pcall(fn) end
             if cancelEvery then pcall(cancelEvery) end
             cancels, last, ctx, held, cancelEvery = {}, nil, nil, nil, nil
+            saidMap = nil
         end,
     })
     return api

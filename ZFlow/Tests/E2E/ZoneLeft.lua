@@ -213,8 +213,55 @@ tests["zone left: the work line keeps steps on the map left and names the zone"]
     }
     t.eq(Z.Work(steps, MAP), { "Class trainer: Ander (1 new spell)", "Cooking trainer" })
     t.eq(Z.Work(steps, nil), {})
-    t.eq(Z.WorkNotice({ "Cooking trainer" }, "Westfall"), "Still to do in Westfall before you go on: Cooking trainer.")
+    -- B-33 (lead section 982): said after crossing, so it says "behind you".
+    t.eq(Z.WorkNotice({ "Cooking trainer" }, "Westfall"), "Still to do in Westfall, behind you: Cooking trainer.")
     t.eq(Z.WorkNotice({}, "Westfall"), nil)
+end
+
+-- B-33 (lead section 982), as Flow's Leaving.lua L.Due (:43-46) and its
+-- reset (:53-54): the work line is said before you leave, when the route's
+-- next step is on another map than yours; once for that map, and again only
+-- after you have been somewhere else. Then nothing is said again on
+-- crossing. Fails before: it was said only after crossing, with words that
+-- said "before you go on".
+tests["zone left B-33: due before leaving when the next step is elsewhere, once"] = function(t)
+    local Z = ns.Nav.ZoneLeft
+    t.eq(type(Z.LeaveDue), "function")
+    if type(Z.LeaveDue) ~= "function" then return end
+    t.eq(Z.LeaveDue(MAP, NEXT, nil), true, "next step elsewhere")
+    t.eq(Z.LeaveDue(MAP, NEXT, MAP), false, "said for this map already")
+    t.eq(Z.LeaveDue(MAP, MAP, nil), false, "next step here")
+    t.eq(Z.LeaveDue(MAP, nil, nil), false, "next step not known")
+    t.eq(Z.LeaveDue(nil, NEXT, nil), false, "where you are not known")
+    t.eq(Z.LeaveNotice({ "Cooking trainer" }, "Westfall"), "Still to do in Westfall before you go on: Cooking trainer.")
+    t.eq(Z.LeaveNotice({ "Cooking trainer" }, nil), "Still to do here before you go on: Cooking trainer.")
+    t.eq(Z.LeaveNotice({}, "Westfall"), nil)
+end
+
+tests["zone left B-33: the work line is said before you leave, and not again on crossing"] = function(t)
+    local Z = ns.Nav.ZoneLeft
+    if type(Z.LeaveDue) ~= "function" then return t.ok(false, "no LeaveDue") end
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    c.setZone(1, MAP); c.setPosition(MAP, 0.5, 0.5)
+    c.setQuestLog({})
+    local k = ns.Kernel({}, c)
+    local next = { label = "Far Things", place = { map = NEXT, x = 0.5, y = 0.5 } }
+    k:Module({ name = "tripRoute", provides = { Step = function() return next end } })
+    k:Module({ name = "classTrainerStep", provides = { Step = function()
+        return { label = "Class trainer: Ander", count = 4, place = { map = MAP } } end } })
+    Z.Declare(k, nil)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN")
+    local before = #c.printed
+    c.advance(Z.EVERY + 1, 10)
+    t.ok(said(c, "before you go on: Class trainer: Ander (4 new spells).", before) ~= nil, "said before leaving")
+    local after = #c.printed
+    c.advance(Z.EVERY + 1, 10)
+    t.eq(said(c, "Still to do", after), nil, "once")
+    c.setZone(1, NEXT); c.setPosition(NEXT, 0.9, 0.5)
+    c.fire("ZONE_CHANGED_NEW_AREA"); c.advance(1, 5)
+    t.eq(said(c, "Still to do", after), nil, "not said again on crossing")
 end
 
 return tests
