@@ -111,8 +111,15 @@ tests["dungeons long e2e: the choice is kept over a reload"] = function(t)
     if type(W.LONG_ON) ~= "string" then return t.ok(false, "no W.LONG_ON") end
     local c = boot()
     asked(c, "dungeons long the deadmines")
-    local c2 = boot(c.saved(ns.id.charDB))
-    t.eq(ns.DungeonRead.LongOn(DM), true, "read back at start")
+    local c2, addon2 = boot(c.saved(ns.id.charDB))
+    -- The booted add-on's own DungeonRead: ns.offline.addon loads the whole
+    -- add-on into a fresh table (tools/offline/zflow-run.lua :78-87), so the
+    -- runner's ns.DungeonRead is another one (White, lead section 1031).
+    local R2 = nil
+    if type(addon2) == "table" then R2 = addon2.DungeonRead end
+    t.ok(type(R2) == "table" and type(R2.LongOn) == "function", "the booted add-on's DungeonRead")
+    if type(R2) ~= "table" or type(R2.LongOn) ~= "function" then return end
+    t.eq(R2.LongOn(DM), true, "read back at start")
     -- Turned off again by the word, as the player left it.
     local off = asked(c2, "dungeons long the deadmines")
     t.ok(with(off, "The Deadmines: " .. W.LONG_OFF:format(1)) ~= nil, table.concat(off, " | "))
