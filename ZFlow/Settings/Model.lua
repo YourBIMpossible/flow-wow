@@ -124,6 +124,9 @@ M.ROWS = {
     -- nav.gatherClouds: soft patches on the minimap where herbs or ore
     -- grow near you (UI/NearbyClouds.lua, E-63). On by default, as Flow's.
     { key = "nav.gatherClouds", type = "bool", default = true },
+    -- party.offerWindow: a party route offer also asks in a small window
+    -- (UI/PartyOffer.lua, B-36). On by default, as Flow's prompt.
+    { key = "party.offerWindow", type = "bool", default = true },
 }
 
 -- ---------------------------------------------------------------- helpers

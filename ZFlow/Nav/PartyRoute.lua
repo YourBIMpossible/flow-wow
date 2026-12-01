@@ -575,7 +575,17 @@ function P.Declare(k, diag)
         say(ok and P.ASKED or P.NOT_ASKED:format(why))
     end
 
+    -- B-36 (b): the offer window (UI/PartyOffer.lua), when it is there:
+    -- shown with the offer, closed once the offer is taken or dropped.
+    local function offerWindow(word, ...)
+        local okU, w = pcall(k.use, "partyOffer")
+        if not okU or type(w) ~= "table" or type(w[word]) ~= "function" then return end
+        local ok, err = pcall(w[word], ...)
+        if not ok then problem(err) end
+    end
+
     function api.Take()
+        offerWindow("Close")
         if not offer then return say(P.NO_OFFER) end
         local tr = k.use and k.use("tripRoute")
         if not tr then return say(P.NOT_SHARED:format(P.WHY_NO_TRIP)) end
@@ -658,6 +668,7 @@ function P.Declare(k, diag)
         if not offered[key] then
             offered[key] = true
             say(P.OFFER:format(sender, #run.steps, id().slash) .. " " .. P.Choices(id().addon))
+            offerWindow("Show", sender, #run.steps)
         end
     end
 
@@ -811,6 +822,7 @@ function P.Declare(k, diag)
     end
 
     function api.Keep()
+        offerWindow("Close")
         if following then
             local tr = k.use and k.use("tripRoute")
             if tr and type(tr.Off) == "function" then pcall(tr.Off) end
