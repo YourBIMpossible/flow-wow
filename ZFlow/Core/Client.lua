@@ -11095,15 +11095,15 @@ function ns.make.client(env)
         end
 
         local rewardBadges = {}
-        local function rewardBadge(i)
-            local b
+        local function rewardButton(i)
             for _, name in ipairs({ "QuestInfoRewardsFrameQuestInfoItem" .. i, "QuestRewardItem" .. i }) do
                 local okB, found = pcall(function() return env[name] end)
-                if okB and type(found) == "table" then
-                    b = found
-                    break
-                end
+                if okB and type(found) == "table" then return found end
             end
+            return nil
+        end
+        local function rewardBadge(i)
+            local b = rewardButton(i)
             if b == nil then return nil end -- not kept: it may come later
             local known = rewardBadges[b]
             if known ~= nil then return known or nil end
@@ -11132,7 +11132,14 @@ function ns.make.client(env)
                 method(t, "SetTexture", "Interface\\PetBattles\\BattleBar-AbilityBadge-Strong")
             end
         end
+        -- C-37: while markRewardBadges draws, the one mark below stays out of
+        -- the way (the badges call draws the coin and the best mark itself).
+        local badgesOn = false
         function c.markRewardChoice(index, kind)
+            if badgesOn then
+                if type(index) == "number" and rewardButton(index) ~= nil then return true end
+                return nil
+            end
             local shown = nil
             for i = 1, REWARD_BUTTONS do
                 local t = rewardBadge(i)
@@ -11147,6 +11154,164 @@ function ns.make.client(env)
                 end
             end
             return shown
+        end
+
+        -- C-37 (FLOW-PARITY C-37; Flow b657e6e5 Modules/Gear/QuestRewards.lua
+        -- :44-60, SpecBadge.lua:100-118): a row of small role badges on each
+        -- reward choice, the gold coin and the best mark.
+        --   c.markRewardBadges(rows) -> how many choices show anything; nil
+        --     when no reward button was found. rows: { [choice index] = {
+        --     { role = "dps" / "heal" / "tank", rim = { r, g, b, a }, alpha,
+        --       icon (optional: a texture to show instead of the role art) }
+        --     ..., coin = true, best = true } }. A choice left out of rows,
+        --     or rows {}, hides everything on it. Asking again settles what
+        --     is shown.
+        -- First guesses, none seen in game on 16001: the role art
+        -- (Interface\LFGFrame\UI-LFG-ICON-PORTRAITROLES and its three
+        -- places), the button's name text (.Name, else <button>Name) and its
+        -- icon (.Icon, else <button>IconTexture). The row sits at the bottom
+        -- left of the name text, never over the icon; with no name text it
+        -- sits right of the icon, else at the button's bottom right.
+        local ROLE_ART = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES"
+        local ROLE_PLACE = {
+            tank = { 0, 19 / 64, 22 / 64, 41 / 64 },
+            heal = { 20 / 64, 39 / 64, 1 / 64, 20 / 64 },
+            dps = { 20 / 64, 39 / 64, 22 / 64, 41 / 64 },
+        }
+        local BADGE, BADGES = 10, 3
+        local badgeRows = {}
+        local function partOf(b, key, suffix)
+            local okP, p = pcall(function() return b[key] end)
+            if okP and type(p) == "table" then return p end
+            local okN, name = method(b, "GetName")
+            if okN and type(name) == "string" and not hidden(name) then
+                local okG, g = pcall(function() return env[name .. suffix] end)
+                if okG and type(g) == "table" then return g end
+            end
+            return nil
+        end
+        local function badgeRow(i)
+            local b = rewardButton(i)
+            if b == nil then return nil end -- not kept: it may come later
+            local known = badgeRows[b]
+            if known ~= nil then return known or nil end
+            local okF, f = call(env.CreateFrame, "Frame", nil, b)
+            if not okF or type(f) ~= "table" then
+                badgeRows[b] = false
+                return nil
+            end
+            method(f, "SetSize", BADGE * BADGES + 2 * (BADGES - 1), BADGE)
+            local name, icon = partOf(b, "Name", "Name"), partOf(b, "Icon", "IconTexture")
+            if name ~= nil then
+                method(f, "SetPoint", "BOTTOMLEFT", name, "BOTTOMLEFT", 0, 1)
+            elseif icon ~= nil then
+                method(f, "SetPoint", "BOTTOMLEFT", icon, "BOTTOMRIGHT", 4, 1)
+            else
+                method(f, "SetPoint", "BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 1)
+            end
+            local h = { frame = f, slots = {} }
+            for r = 1, BADGES do
+                local okR, rim = method(f, "CreateTexture", nil, "BORDER")
+                local okI, pic = method(f, "CreateTexture", nil, "ARTWORK")
+                if okR and rim ~= nil and okI and pic ~= nil then
+                    local x = (r - 1) * (BADGE + 2)
+                    method(rim, "SetSize", BADGE, BADGE)
+                    method(rim, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", x, 0)
+                    method(pic, "SetSize", BADGE - 2, BADGE - 2)
+                    method(pic, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", x + 1, 1)
+                    method(rim, "Hide")
+                    method(pic, "Hide")
+                    h.slots[r] = { rim = rim, pic = pic }
+                end
+            end
+            local okC, coin = method(b, "CreateTexture", nil, "OVERLAY", nil, 7)
+            if okC and coin ~= nil then
+                method(coin, "SetSize", 14, 14)
+                method(coin, "SetPoint", "TOPRIGHT", b, "TOPRIGHT", 2, 2)
+                method(coin, "SetTexture", "Interface\\MoneyFrame\\UI-GoldIcon")
+                method(coin, "Hide")
+                h.coin = coin
+            end
+            method(f, "Hide")
+            badgeRows[b] = h
+            return h
+        end
+        local function paintBadge(slot, badge, place)
+            local alpha, rim = 1, badge.rim
+            if type(badge.alpha) == "number" and badge.alpha == badge.alpha then alpha = badge.alpha end
+            if type(rim) ~= "table" then rim = {} end
+            local function part(v, d)
+                if type(v) == "number" and v == v then return v end
+                return d
+            end
+            method(slot.rim, "SetColorTexture", part(rim[1], 0.4), part(rim[2], 0.4), part(rim[3], 0.4),
+                part(rim[4], 1))
+            if badge.icon ~= nil then
+                method(slot.pic, "SetTexture", badge.icon)
+                method(slot.pic, "SetTexCoord", 0.08, 0.92, 0.08, 0.92)
+            else
+                method(slot.pic, "SetTexture", ROLE_ART)
+                method(slot.pic, "SetTexCoord", place[1], place[2], place[3], place[4])
+            end
+            method(slot.rim, "SetAlpha", alpha)
+            method(slot.pic, "SetAlpha", alpha)
+            method(slot.rim, "Show")
+            method(slot.pic, "Show")
+        end
+        function c.markRewardBadges(rows)
+            if type(rows) ~= "table" then rows = {} end
+            badgesOn = next(rows) ~= nil
+            local n, found = 0, false
+            for i = 1, REWARD_BUTTONS do
+                local h = badgeRow(i)
+                if h then
+                    found = true
+                    local row = rows[i]
+                    if type(row) ~= "table" then row = {} end
+                    local any, drawn = false, false
+                    for r = 1, BADGES do
+                        local slot, badge = h.slots[r], row[r]
+                        if slot ~= nil then
+                            local place = nil
+                            if type(badge) == "table" then place = ROLE_PLACE[badge.role] end
+                            if type(badge) == "table" and (place ~= nil or badge.icon ~= nil) then
+                                paintBadge(slot, badge, place)
+                                drawn = true
+                            else
+                                method(slot.rim, "Hide")
+                                method(slot.pic, "Hide")
+                            end
+                        end
+                    end
+                    if drawn then
+                        method(h.frame, "Show")
+                        any = true
+                    else
+                        method(h.frame, "Hide")
+                    end
+                    if h.coin ~= nil then
+                        if row.coin == true then
+                            method(h.coin, "Show")
+                            any = true
+                        else
+                            method(h.coin, "Hide")
+                        end
+                    end
+                    local best = rewardBadge(i)
+                    if best then
+                        if row.best == true then
+                            rewardLook(best, nil)
+                            method(best, "Show")
+                            any = true
+                        else
+                            method(best, "Hide")
+                        end
+                    end
+                    if any then n = n + 1 end
+                end
+            end
+            if not found then return nil end
+            return n
         end
     end
 

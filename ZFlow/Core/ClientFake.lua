@@ -4012,6 +4012,46 @@ function ns.make.fakeClient(opts)
             return true
         end
         function c.rewardMarked() return rewardMark end
+        -- C-37: the badge rows last asked of markRewardBadges, as the real
+        -- client's call. c.rewardBadges() is a copy: { [choice index] = {
+        -- { role, rim = { r, g, b, a }, alpha, icon } ..., coin, best } },
+        -- {} before any. nil comes back while no reward window is set
+        -- (setQuestChoices), as the real client with no button; else how
+        -- many choices show anything.
+        local badgeRows = {}
+        function c.markRewardBadges(rows)
+            badgeRows = {}
+            local n = 0
+            for index, row in pairs(type(rows) == "table" and rows or {}) do
+                if type(index) == "number" and type(row) == "table" then
+                    local copy = { coin = row.coin == true, best = row.best == true }
+                    for i, b in ipairs(row) do
+                        if type(b) == "table" then
+                            local rim = nil
+                            if type(b.rim) == "table" then rim = { b.rim[1], b.rim[2], b.rim[3], b.rim[4] } end
+                            copy[i] = { role = b.role, rim = rim, alpha = b.alpha, icon = b.icon }
+                        end
+                    end
+                    badgeRows[index] = copy
+                    if #copy > 0 or copy.coin or copy.best then n = n + 1 end
+                end
+            end
+            if type(s.questChoices) ~= "table" then return nil end
+            return n
+        end
+        function c.rewardBadges()
+            local out = {}
+            for index, row in pairs(badgeRows) do
+                local copy = { coin = row.coin, best = row.best }
+                for i, b in ipairs(row) do
+                    local rim = nil
+                    if type(b.rim) == "table" then rim = { b.rim[1], b.rim[2], b.rim[3], b.rim[4] } end
+                    copy[i] = { role = b.role, rim = rim, alpha = b.alpha, icon = b.icon }
+                end
+                out[index] = copy
+            end
+            return out
+        end
         -- G14 coin: "upgrade" (the arrow) or "coin" (sell it), or nil.
         function c.rewardMarkKind() return rewardKind end
     end
