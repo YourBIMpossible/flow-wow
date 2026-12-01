@@ -152,6 +152,9 @@ local function point(p)
     return type(p) == "table" and p.cont ~= nil and finite(p.wx) and finite(p.wy)
 end
 
+-- Why no flight is given when it would not be quicker (our words, section 1003).
+Flights.NO_TIME_SAVED = "flying saves no time over walking"
+
 function Flights.Pick(nodes, me, there, home, seconds, speed, rate)
     if not point(me) or not point(there) then return nil, "not known" end
     if me.cont ~= there.cont then return nil, "another continent" end
@@ -188,13 +191,13 @@ function Flights.Pick(nodes, me, there, home, seconds, speed, rate)
     speed = finite(speed) and speed > 0 and speed or Flights.RUN
     local walk = dist(me.wx, me.wy, there.wx, there.wy)
     local sec = (d1 + d2) / speed + fly
-    if sec >= (walk / speed) * Flights.SAVES then return nil, "walking is about as quick" end
+    if sec >= (walk / speed) * Flights.SAVES then return nil, Flights.NO_TIME_SAVED end
     -- measured (A1-10, Zen CHANGES-2): the flight time was the player's own,
     -- not the straight-line estimate.
     return { from = from, to = to, x = bx, y = by, sec = sec, walk = walk, run = d2, measured = measured }
 end
 
-local NO_GAIN = { ["the same flight point"] = true, ["walking is about as quick"] = true }
+local NO_GAIN = { ["the same flight point"] = true, [Flights.NO_TIME_SAVED] = true }
 
 function Flights.Explain(nodes, me, there, reason)
     if not point(me) or not point(there) or me.cont ~= there.cont then return nil end

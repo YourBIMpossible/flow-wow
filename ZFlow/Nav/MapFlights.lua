@@ -156,24 +156,31 @@ MF.TIP_NEW = "Flight path not learned. Speak to this flight master once (it cost
 
 -- A pin's words. stepText: your next step; airText: how long it takes by
 -- air, door to door ("4 min"; nil: not known, and then none is claimed).
+-- The flight pin lines (our words, sections 757 and 1003).
+MF.TIP_FROM = "Start your flight here: it gets you to your next step sooner"
+MF.TIP_FROM_TIME = " (%s door to door)"
+MF.TIP_TO = "Get off here for your next step"
+MF.TIP_ON_ROUTE = "Your route stops here to learn this flight path."
+MF.CANT_FLY = ": not flyable until you speak to the flight master at %s"
+
 function MF.TipLines(pin, stepText, airText)
     local lines = {}
     if pin.kind == "have" then
         if pin.npc then lines[#lines + 1] = "Flight master: " .. pin.npc end
         lines[#lines + 1] = MF.TIP_HAVE
         if pin.role == "from" then
-            local line = "Fly from here: your next step is quicker by air"
-            if airText then line = line .. ", " .. airText .. " in all" end
+            local line = MF.TIP_FROM
+            if airText then line = line .. MF.TIP_FROM_TIME:format(airText) end
             lines[#lines + 1] = line .. "."
         elseif pin.role == "to" then
-            local line = "Land here for your next step"
+            local line = MF.TIP_TO
             if stepText then line = line .. ": " .. stepText end
             lines[#lines + 1] = line .. "."
         end
         return pin.name, lines
     end
     lines[#lines + 1] = MF.TIP_NEW
-    if pin.onRoute then lines[#lines + 1] = "It's a step on your route (Flight paths to learn)." end
+    if pin.onRoute then lines[#lines + 1] = MF.TIP_ON_ROUTE end
     return pin.name, lines
 end
 
@@ -181,7 +188,7 @@ end
 MF.TIP_PICK = "Click: lines to where you can fly from here."
 MF.TIP_CLEAR = "Click: take the lines away."
 MF.TIP_POINT = "Right-click: set your waypoint here; again to take it off."
-MF.TIP_UNPOINT = "Right-click: take your waypoint off it."
+MF.TIP_UNPOINT = "Right-click: clear the waypoint set here."
 MF.POINT_LABEL = "%s (flight master)"
 
 -- The label a right click gives your waypoint on a pin.
@@ -353,7 +360,7 @@ function MF.FlightText(a, b, flown, estimate, fmt)
         local need = {}
         if a.kind ~= "have" then need[#need + 1] = a.npc or MF.Short(a.name) end
         if b.kind ~= "have" then need[#need + 1] = b.npc or MF.Short(b.name) end
-        return route .. ": you can't fly it yet (learn the flight path at " .. table.concat(need, " and ") .. " first)", false
+        return route .. MF.CANT_FLY:format(table.concat(need, " and ")), false
     end
     if type(fmt) ~= "function" then
         fmt = function(s) return string.format("%.0f", math.floor(s + 0.5)) .. " s" end
