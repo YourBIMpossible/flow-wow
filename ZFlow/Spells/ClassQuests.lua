@@ -53,10 +53,13 @@ M.ASK_LEVEL = "%s: ask your class trainer at level %d"
 M.ASK_QUEST = "%s: ask your class trainer for %s"
 M.IN_LOG = "%s: %s is in your quest log"
 -- C-07: the open class quest from your own Questie, its giver and zone
--- when known. Our own words.
-M.OPEN_FROM_IN = "%s: %s from %s (%s)"
-M.OPEN_FROM = "%s: %s from %s"
-M.OPEN = "%s: the class quest %s"
+-- when known. Our own words, said as a possibility: Questie does not say
+-- which quest teaches the spell (Plexy CHANGES-1, lead section 1038). A
+-- quest the client does not say is handed in gets MAY_BE_DONE.
+M.OPEN_FROM_IN = "%s may come from a class quest; one you have not done: %s from %s (%s)"
+M.OPEN_FROM = "%s may come from a class quest; one you have not done: %s from %s"
+M.OPEN = "%s may come from a class quest; one you have not done: %s"
+M.MAY_BE_DONE = " (may be done)"
 
 function M.Spells(pack)
     local out = {}
@@ -124,15 +127,17 @@ function M.Text(spell, kept, inLog, open, zoneOf)
     local q = nil
     if type(open) == "table" then q = open[1] end
     if type(q) == "table" and nonEmpty(q.name) then
+        local name = q.name
+        if q.state == "not known" then name = name .. M.MAY_BE_DONE end
         local giver, zone = nil, nil
         if nonEmpty(q.giver) then giver = q.giver end
         if giver and type(q.place) == "table" and type(zoneOf) == "function" then
             local okZ, z = pcall(zoneOf, q.place.map)
             if okZ and nonEmpty(z) then zone = z end
         end
-        if giver and zone then return M.OPEN_FROM_IN:format(spell.name, q.name, giver, zone) end
-        if giver then return M.OPEN_FROM:format(spell.name, q.name, giver) end
-        return M.OPEN:format(spell.name, q.name)
+        if giver and zone then return M.OPEN_FROM_IN:format(spell.name, name, giver, zone) end
+        if giver then return M.OPEN_FROM:format(spell.name, name, giver) end
+        return M.OPEN:format(spell.name, name)
     end
     return M.ASK_LEVEL:format(spell.name, spell.level)
 end
