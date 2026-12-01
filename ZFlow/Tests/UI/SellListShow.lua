@@ -204,7 +204,7 @@ tests["sell list Show: it reads the bags and the item facts, draws, and does not
     -- skillRanks, itemLines: the skill boosters' reads (lead section 337 item 2).
     -- professions: the read for the materials kept for a profession (Items/ProfPlan.lua Materials).
     local readsAllowed = { bagItems = true, itemInfo = true, itemTexture = true, saved = true, bagSlots = true,
-        skillRanks = true, itemLines = true, professions = true,
+        skillRanks = true, itemLines = true, professions = true, now = true, -- now: the 2 s materials cache (E-46)
         -- class, level, gear, weaponSkills: the keep-off-spec rule's reads
         -- (P-SETS G13, Gear/OffSpec.lua; section 208), reads only.
         class = true, level = true, gear = true, weaponSkills = true }
