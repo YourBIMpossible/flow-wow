@@ -57,6 +57,11 @@ KA.CORPSE = "rotation.corpseKey"
 KA.STATION = "rotation.stationKey"
 KA.UPGRADE = "rotation.upgradeKey"
 KA.STATIONS_PATH = "learned.keyStations"
+-- Section 757 r2 (lead section 1135): the setting's help, no add-on named.
+-- The stations are account data (STATIONS_PATH is read as "account").
+KA.STATION_HELP = "By a forge with ore the rotation key opens Smelting; by an anvil or forge, Blacksmithing;"
+    .. " by a fire, Cooking. Stations are learned when you open a profession window by one, and remembered"
+    .. " for all your characters."
 KA.WEAPONS_PATH = "state.keyWeapons"
 KA.STATIONS_MAX = 200
 -- How near a station counts, as a share of the map (first guess).
@@ -496,7 +501,7 @@ function KA.Declare(k)
         }, {
             key = KA.STATION, scope = "char", type = "bool", default = true,
             label = "The key opens your profession by a station",
-            help = "By a forge with ore the rotation key opens Smelting; by an anvil or forge, Blacksmithing; by a fire, Cooking. Stations are learned when you open a profession window by one, and kept in Flow's own saved data.",
+            help = KA.STATION_HELP,
             group = "combat.rotation", synonyms = { "forge", "anvil", "smelting", "blacksmithing", "cooking", "campfire", "station", "craft", "easy key" },
         }, {
             key = KA.UPGRADE, scope = "char", type = "bool", default = true,
