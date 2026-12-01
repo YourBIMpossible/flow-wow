@@ -45,9 +45,16 @@ local _, ns = ...
 --       either may carry hoverStep = { x, y, edge } and prof = { x, y, edge }
 --       (lead DISPATCH section 1010 M1, M3, M4: Pin.Shape, Pin.Spot below)
 --       reason: "no waypoint", "no pin frame", or a reason of N.MinimapPin
---       extra.area (places) gives area = { { x, y }... } from the minimap's
---       middle, on this map, drawn as a closed client.minimapStrip; prof
---       has its own pin (A2-23 wiring, section 1023).
+--       extra.area = { points = places, yards } (lead DISPATCH, the area
+--       OUTLINE; Flow drawAreaMini, Modules/Nav/MinimapPin.lua :218-271):
+--       the places on this map, from the minimap's middle, grouped within
+--       3 rings' reach, each place a ring of yards (AREA_YARDS) and each
+--       group outlined (Nav/AreaShape.lua). area = { outline... }, each
+--       { { x, y }... }, drawn closed, one client.minimapStrip each, at
+--       most AREA_STRIPS; places past radius + r left out, each outline
+--       clipped to the round minimap, as Flow.
+--       The look reads the places from mobHopStep's Area; prof has its
+--       own pin (A2-23 wiring, section 1023).
 --   MinimapPin.Declare(k) -> api    declares the module and its setting
 --     Pin.SETTING (on at first; lead section 519 slice 2): off, the pin is
 --     hidden and no look reads the client; the report's reason is Pin.OFF.
@@ -123,8 +130,7 @@ local function hidden(state, reason)
     -- The profession pin and the area strip go with the main pin.
     if state.profHandle and state.profShown then state.profHandle.hide() end
     state.profShown = false
-    if state.strip and state.stripShown then state.strip.hide() end
-    state.stripShown = false
+    Pin.DrawArea(nil, state, nil)
     return { shown = false, reason = reason }
 end
 
@@ -278,6 +284,8 @@ end
 Pin.MARK = 3           -- how wide one ring mark is. A first guess.
 Pin.AREA_WIDTH = 2     -- the area strip's line. A first guess.
 Pin.AREA_ALPHA = 0.6   -- the area strip's alpha. A first guess.
+Pin.AREA_YARDS = 45    -- yards round each place, as Flow's minimap area
+Pin.AREA_STRIPS = 4    -- outlines drawn at most. A first guess.
 
 function Pin.Marks(handle, out)
     if type(handle) ~= "table" or type(handle.marks) ~= "function" then return end
@@ -322,33 +330,90 @@ function Pin.DrawProf(client, state, prof)
     state.profShown = true
 end
 
--- The area outline: a closed strip (client.minimapStrip), its points
--- from the minimap's middle; hidden with under two points. A client
--- with no lines gives no strip and is not asked again.
-local function stripOf(client, state)
-    if state.strip or state.stripTried then return state.strip end
-    state.stripTried = true
-    local spec = { name = tostring(ns.id.addon) .. "MinimapArea", width = Pin.AREA_WIDTH, alpha = Pin.AREA_ALPHA }
+-- The area outlines: closed strips (client.minimapStrip), their points
+-- from the minimap's middle, one strip for each outline, made as needed.
+-- A slot the client gave no strip is not asked again; the other slots
+-- still are (Lazy N1).
+local function stripOf(client, state, i)
+    state.strips = state.strips or {}
+    state.stripTried = state.stripTried or {}
+    if state.strips[i] or state.stripTried[i] then return state.strips[i] end
+    local name = tostring(ns.id.addon) .. "MinimapArea"
+    if i > 1 then name = name .. i end
+    local spec = { name = name, width = Pin.AREA_WIDTH, alpha = Pin.AREA_ALPHA }
     local h = ask(client, "minimapStrip", spec)
     if type(h) == "table" and type(h.draw) == "function" and type(h.hide) == "function" then
-        state.strip = h
+        state.strips[i] = h
+    else
+        state.stripTried[i] = true
     end
-    return state.strip
+    return state.strips[i]
 end
 
 function Pin.DrawArea(client, state, area)
-    if type(area) ~= "table" or #area < 2 then
-        if state.strip and state.stripShown then state.strip.hide() end
-        state.stripShown = false
-        return
+    if type(state) ~= "table" then return end
+    if type(area) ~= "table" then area = {} end
+    state.stripShown = state.stripShown or {}
+    for i = 1, Pin.AREA_STRIPS do
+        local outline = area[i]
+        if type(outline) == "table" and #outline >= 2 then
+            local h = stripOf(client, state, i)
+            if h then
+                local points = {}
+                for j, p in ipairs(outline) do points[j] = { p.x, p.y } end
+                points[#points + 1] = { outline[1].x, outline[1].y }
+                h.draw(points)
+                state.stripShown[i] = true
+            end
+        else
+            local h
+            if state.strips then h = state.strips[i] end
+            if h and state.stripShown[i] then h.hide() end
+            state.stripShown[i] = false
+        end
     end
-    local h = stripOf(client, state)
-    if not h then return end
-    local points = {}
-    for i, p in ipairs(area) do points[i] = { p.x, p.y } end
-    points[#points + 1] = { area[1].x, area[1].y }
-    h.draw(points)
-    state.stripShown = true
+end
+
+-- The area's outlines in minimap units, as Flow's drawAreaMini (Modules/
+-- Nav/MinimapPin.lua :218-271): each place on this map within the
+-- minimap's radius + r (not held at the rim), grouped and outlined (Nav/
+-- AreaShape.lua), each outline clipped to the round minimap. r is the
+-- place's yards on the minimap, at least Pin.AREA_MIN_R (Flow's
+-- math.max(3, ...)). nil when there is none.
+Pin.AREA_MIN_R = 3
+function Pin.Area(client, area)
+    local AS = N.AreaShape
+    if type(area) ~= "table" or type(area.points) ~= "table" or type(AS) ~= "table" then return nil end
+    local seen = ask(client, "minimap")
+    if type(seen) ~= "table" or type(seen.size) ~= "number" or type(seen.radius) ~= "number"
+        or seen.radius <= 0 then return nil end
+    local yards = Pin.AREA_YARDS
+    if type(area.yards) == "number" and area.yards > 0 then yards = area.yards end
+    local half = seen.size / 2
+    local r = math.max(Pin.AREA_MIN_R, yards * half / seen.radius)
+    local reach = (half + r) * (half + r)
+    local here = {
+        position = ask(client, "position"),
+        facing = ask(client, "facing"),
+    }
+    local mini = { size = seen.size, radius = seen.radius, rotates = seen.rotates, clamp = false }
+    local spots = {}
+    for _, place in ipairs(area.points) do
+        if placed(place) then
+            here.size = ask(client, "mapSize", place.map)
+            local spot = N.MinimapPin(place, here, mini)
+            if spot and spot.x * spot.x + spot.y * spot.y < reach then
+                spots[#spots + 1] = { x = spot.x, y = spot.y }
+            end
+        end
+    end
+    local out = {}
+    for _, hull in ipairs(AS.Outline(spots, r, 3 * r)) do
+        local clipped = AS.Clip(hull, half)
+        if clipped and #out < Pin.AREA_STRIPS then out[#out + 1] = clipped end
+    end
+    if #out == 0 then return nil end
+    return out
 end
 
 -- Lead DISPATCH section 1010 M3: a second target, the profession step
@@ -397,15 +462,8 @@ function Pin.Update(client, store, state, heading, followed, shade, step, extra)
         out.hoverStep = Pin.Spot(client, hover)
     end
     if type(extra.prof) == "table" then out.prof = Pin.Spot(client, extra.prof.place) end
-    -- The area: its places on this map, from the minimap's middle.
-    if type(extra.area) == "table" then
-        local area = {}
-        for _, place in ipairs(extra.area) do
-            local spot = Pin.Spot(client, place)
-            if spot then area[#area + 1] = { x = spot.x, y = spot.y } end
-        end
-        if #area >= 2 then out.area = area end
-    end
+    -- The area: its outlines on this map, from the minimap's middle.
+    out.area = Pin.Area(client, extra.area)
     if type(state) == "table" then
         Pin.DrawProf(client, state, out.prof)
         Pin.DrawArea(client, state, out.area)
@@ -488,6 +546,15 @@ function Pin.Declare(k)
                     if type(ps) == "table" and type(ps.Step) == "function" then
                         local okS, v = pcall(ps.Step)
                         if okS and type(v) == "table" then extra.prof = v end
+                    end
+                end
+                -- The area of the arrow's objective (Nav/MobHopStep.lua),
+                -- only while the arrow points at that step.
+                local hs = k.use and k.use("mobHopStep")
+                if type(hs) == "table" and type(hs.Area) == "function" and type(heading) == "table" then
+                    local okR, pts = pcall(hs.Area, heading)
+                    if okR and type(pts) == "table" and #pts > 0 then
+                        extra.area = { points = pts, yards = Pin.AREA_YARDS }
                     end
                 end
                 -- M4: a step pointed at in a list, when one is.

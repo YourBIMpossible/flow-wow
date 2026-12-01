@@ -16,8 +16,11 @@ local _, ns = ...
 --             radius,   yards from the middle to the edge at the zoom now
 --             rotates,  true: it turns with the player; false: north is up
 --             square,   true: a square minimap; else taken as round
---             inset }   optional: how far inside the edge a pin at the
+--             inset,    optional: how far inside the edge a pin at the
 --                       edge sits (half the pin, so it stays on the map)
+--             clamp }   optional: false leaves a place off the minimap
+--                       where it is (edge still true); the area outline
+--                       keeps spots just past the rim, as Flow does
 --
 --   pin = { x, y,      offset from the middle: x to the right, y up
 --           edge,      true: the place is off the minimap and the pin sits
@@ -99,7 +102,8 @@ function N.MinimapPin(target, here, mini)
         reach = math.sqrt(x * x + y * y)
     end
     if reach > rim then
-        x, y, edge = x * rim / reach, y * rim / reach, true
+        edge = true
+        if mini.clamp ~= false then x, y = x * rim / reach, y * rim / reach end
     end
     return { x = x, y = y, edge = edge, distance = distance }
 end
