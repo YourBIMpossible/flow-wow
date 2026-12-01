@@ -251,8 +251,12 @@ tests["route tracker A2-20 e2e: next mode at 5 lists five; here mode lists past 
     local choices = ns.Nav.TripRoute.SHOWN_CHOICES
     t.eq(choices and choices[1], "5", "5 is a real choice of the setting")
     local c, addon = boot()
+    -- 30 to 90 yards from where the player stands after: past the route's
+    -- reach (T.ARRIVE_YARDS, 10), so no stop is done by standing there,
+    -- and within RouteHere's 150 yards. (White, lead section 1020: at 5 yd
+    -- apart the first spot was reached at once and dropped, so 6, not 7.)
     for i = 1, 7 do
-        c.setPosition(MAP, 0.5 + i * 0.005, 0.5)
+        c.setPosition(MAP, 0.52 + i * 0.01, 0.5)
         slash(c, "trip add here Spot " .. i)
     end
     c.setPosition(MAP, 0.5, 0.5)
