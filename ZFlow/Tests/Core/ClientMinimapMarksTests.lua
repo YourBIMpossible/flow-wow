@@ -9,6 +9,10 @@ local function mapEnv(opts)
     opts = opts or {}
     local env = { frames = {} }
     env.Minimap = {}
+    -- The minimap is a frame: it has CreateLine where frames have it.
+    if not opts.noLines then
+        function env.Minimap:CreateLine() error("the strip draws on its own frame") end
+    end
     function env.CreateFrame(kind, name, parent)
         if opts.noFrames then error("no frames") end
         local f = { kind = kind, name = name, parent = parent, shown = true, textures = {}, lines = {} }
@@ -106,6 +110,34 @@ return {
         t.eq(mk({}).minimapStrip({}), nil)
         t.eq(mk(mapEnv({ noFrames = true })).minimapStrip({}), nil)
         t.eq(mk(mapEnv({ noLines = true })).minimapStrip({}), nil)
+    end,
+
+    ["client minimap strip: a client with no lines gets no frame made"] = function(t)
+        local env = mapEnv({ noLines = true })
+        t.eq(ns.make.client(env).minimapStrip({}), nil)
+        t.eq(#env.frames, 0, "no frame left behind")
+    end,
+
+    ["client minimap marks and strip: a point at infinity is left out, and 32 points at most"] = function(t)
+        local env = mapEnv()
+        local c = ns.make.client(env)
+        local h = c.minimapPin({ size = 12 })
+        local s = c.minimapStrip({})
+        if type(h.marks) ~= "function" or s == nil then return t.ok(false, "no marks or strip") end
+        local inf = math.huge
+        t.eq(h.marks({ { 1, 1 }, { inf, 0 }, { 0, -inf }, { 2, 2 } }, 3, 1, 1, 1), 2, "marks: infinity out")
+        t.eq(s.draw({ { 1, 1 }, { inf, 0 }, { 0, -inf }, { 2, 2 } }), 1, "strip: infinity out")
+        local many = {}
+        for i = 1, 40 do many[i] = { i, i } end
+        t.eq(h.marks(many, 3, 1, 1, 1), 32, "marks: 32 at most")
+        t.eq(s.draw(many), 31, "strip: 32 points, 31 pieces")
+        local fake = ns.make.fakeClient()
+        local fh = fake.minimapPin({ size = 12 })
+        local fs = fake.minimapStrip({})
+        t.eq(fh.marks({ { 1, 1 }, { inf, 0 } }, 3, 1, 1, 1), 1, "fake marks: infinity out")
+        t.eq(fh.marks(many, 3, 1, 1, 1), 32, "fake marks: 32 at most")
+        t.eq(fs.draw(many), 31, "fake strip: 31 pieces")
+        t.eq(fs.draw({ { 1, 1 }, { 0, -inf } }), 0, "fake strip: infinity out")
     end,
 
     ["client minimap strip: draw joins the points from the minimap's middle; hide hides"] = function(t)
