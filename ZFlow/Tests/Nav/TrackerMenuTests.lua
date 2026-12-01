@@ -65,7 +65,7 @@ end
 -- through what Z-Flow has now: hide (Nav/HiddenSteps.lua), go here next
 -- (the custom route, Nav/Focus.lua Add), point (Nav/Waypoint.lua SetAt), the
 -- order (TripRoute's saved sort), quest log (client.selectQuest: picks it
--- in the quest log; press L to see it; lead section 977: there is no
+-- in the quest log; open the log to see it; lead section 977: there is no
 -- openQuest). Fails before: no TM.Do or TM.State.
 tests["tracker menu A2-19: what the route can do now, row by row"] = function(t)
     t.eq(type(TM().State), "function")

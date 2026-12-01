@@ -5,24 +5,24 @@ local _, ns = ...
 -- lane (a MUSE NEED); this file says what they hold and what a click asks
 -- for, as plain data. Pure Lua 5.1: no client calls.
 --
---   TM.Click(row) -> what a left click does:
---     { action = "selectQuest", quest } a quest's stop: pick it in the
---       quest log (client.selectQuest; Flow selected it with
---       C_QuestLog.SetSelectedQuest, Nav.lua:3362-3368)
---     { action = "blocked", why }     a held stop says why, as Flow printed
---     { action = "none" }             anything else
+--   TM.Click(row) -> what a left click does (lead section 980: as it was):
+--     { action = "step" }         a row with a place: the step card, else
+--                                 the map (UI/RouteTracker.lua openRow)
+--     { action = "blocked", why } a held stop says why, as Flow printed
+--     { action = "none" }         anything else
 --   TM.Items(row, state) -> the right-click entries, in order:
 --     { title = true, words }, then each { key, words, enabled, action }:
---       open   open the quest in the log (a quest's stop)
---       point  point the arrow here, as your waypoint (a stop with a place)
---       next   go here next on the route (state.canNext, not a held stop)
---       hide   hide this step (state.canHide)
+--       questLog  pick the quest in the quest log (a quest's stop, while
+--                 state.canSelect is not false)
+--       point     set your waypoint at the step (a stop with a place)
+--       next      add the step's quest line to the custom route
+--                 (state.canNext, not a held stop)
+--       hide      leave the step off the route (state.canHide)
 --     then the route's order as tick rows (checked = the one in use):
 --       sort:distance, sort:xp (state.sort, "distance" unless "xp")
---     state = { canNext, canHide, sort }: what the route can do now. The
---     route (Nav/TripRoute.lua) has no call yet to put a stop next or hide
---     one, so a caller leaves those false until it does. An entry a row or
---     the route cannot do is listed, not enabled: the menu keeps its shape.
+--     state = TM.State's { canSelect, canNext, canHide } and sort. An
+--     entry a row or the route cannot do is listed, not enabled: the menu
+--     keeps its shape.
 -- Flow's focus items (custom routes) and the route menu's "what it
 -- includes" are not here: the route modes are their own surface (lead
 -- section 651).
@@ -33,9 +33,9 @@ local _, ns = ...
 --     canSelect the client can pick a quest in the quest log
 --              (client.selectQuest, Core/Client.lua; it opens no window:
 --              opening the log from add-on code taints it, and Flow did
---              not either, Nav.lua:3343-3368; press L to see it)
+--              not either, Nav.lua:3343-3368; open the quest log to see it)
 --     canNext  a custom route to add the row's quest line to (Nav/Focus.lua
---              Add: "Go here next" puts its quest line on the custom route)
+--              Add: "next" puts its quest line on the custom route)
 --     canHide  the row is a quest step HiddenSteps can key (Nav/HiddenSteps.lua)
 --   TM.Do(item, row, deps) -> true when done, false when not:
 --     selectQuest client.selectQuest(quest); point Waypoint.SetAt (your
@@ -50,10 +50,12 @@ local N = ns.Nav
 local TM = {}
 N.TrackerMenu = TM
 
-TM.QUEST_LOG = "Pick it in your quest log (press L to see it)"
-TM.POINT = "Point the arrow here (your waypoint)"
-TM.NEXT = "Go here next"
-TM.HIDE = "Hide this step"
+-- Our own words (lead section 985, §757); "next" is the arrow menu's own
+-- words for the same action (UI/ArrowMenu.lua M.FOCUS_ADD_TEXT).
+TM.QUEST_LOG = "Pick it in your quest log (open your quest log to see it)"
+TM.POINT = "Set your waypoint at this step"
+TM.NEXT = "Add this step's quest line to your list"
+TM.HIDE = "Leave this step off the route"
 TM.STEP = "This step"
 -- The order's words are Muse's (lead section 651); TripRoute's own when it
 -- has them.
@@ -76,13 +78,13 @@ end
 function TM.Click(row)
     if type(row) ~= "table" then return { action = "none" } end
     if row.held ~= nil then return { action = "blocked", why = tostring(row.held) } end
-    if row.quest ~= nil then return { action = "selectQuest", quest = row.quest } end
+    if placed(row) then return { action = "step" } end
     return { action = "none" }
 end
 
 function TM.Items(row, state)
     if type(row) ~= "table" then return {} end
-    state = type(state) == "table" and state or {}
+    if type(state) ~= "table" then state = {} end
     local words = TM.STEP
     if type(row.label) == "string" and row.label ~= "" then words = row.label end
     local items = { { title = true, words = words } }
@@ -102,7 +104,7 @@ function TM.Items(row, state)
 end
 
 function TM.State(deps, row)
-    deps = type(deps) == "table" and deps or {}
+    if type(deps) ~= "table" then deps = {} end
     local st = { canSelect = false, canNext = false, canHide = false }
     if type(deps.client) == "table" and type(deps.client.selectQuest) == "function" then st.canSelect = true end
     if type(deps.focus) == "table" and type(deps.focus.Add) == "function" then st.canNext = true end
@@ -116,7 +118,7 @@ end
 
 function TM.Do(item, row, deps)
     if type(item) ~= "table" or type(row) ~= "table" then return false end
-    deps = type(deps) == "table" and deps or {}
+    if type(deps) ~= "table" then deps = {} end
     local action = item.action
     if action == "selectQuest" then
         local c = deps.client
