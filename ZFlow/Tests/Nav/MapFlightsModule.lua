@@ -180,7 +180,7 @@ tests["mapFlights module: each pin carries its words for the tooltip"] = functio
     local p = pinNamed(c.mapPinSets[1], "Home Post")
     t.eq(p and p.title, "Home Post")
     local tip = p and p.tip or {}
-    t.eq(tip[1], "You have this flight path: you can fly here.")
+    t.eq(tip[1], MF.TIP_HAVE)
     t.eq(tip[#tip - 1], MF.TIP_PICK, "what a click does")
     t.eq(tip[#tip], MF.TIP_POINT, "what a right click does (B-12)")
 end
@@ -318,7 +318,7 @@ tests["mapFlights module: B-08 a flight master not learned yet is drawn as a new
     t.eq(names(h), "New Master:new:nil, Home Post:have:nil")
     local pin = pinNamed(h, "New Master")
     t.eq(pin.title, "New Master", "the tooltip names the master")
-    t.ok(tostring(pin.tip[1]):find("don't have this flight path yet", 1, true), "and says it is not learned")
+    t.eq(pin.tip[1], MF.TIP_NEW, "and says it is not learned")
 end
 
 tests["mapFlights module: B-08 a reason in place of a list draws no new pins"] = function(t)

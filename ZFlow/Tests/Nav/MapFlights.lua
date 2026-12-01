@@ -73,7 +73,7 @@ end
 tests["map flights: the words on a pin"] = function(t)
     local title, lines = MF.TipLines({ name = "Crossroads, The Barrens", kind = "have", npc = "Devrak" })
     t.eq(title, "Crossroads, The Barrens")
-    t.eq(lines, { "Flight master: Devrak", "You have this flight path: you can fly here." })
+    t.eq(lines, { "Flight master: Devrak", MF.TIP_HAVE })
     local _, from = MF.TipLines({ name = "A", kind = "have", role = "from" }, nil, "4 min")
     t.eq(from[2], "Fly from here: your next step is quicker by air, 4 min in all.")
     local _, plain = MF.TipLines({ name = "A", kind = "have", role = "from" })
@@ -81,10 +81,17 @@ tests["map flights: the words on a pin"] = function(t)
     local _, to = MF.TipLines({ name = "A", kind = "have", role = "to" }, "Kill 8 boars")
     t.eq(to[2], "Land here for your next step: Kill 8 boars.")
     local _, new = MF.TipLines({ name = "Karos", kind = "new", onRoute = true })
-    t.eq(new, {
-        "Flight master. You don't have this flight path yet: talk to them once (it's free), and later trips through here are shorter.",
-        "It's a step on your route (Flight paths to learn).",
-    })
+    t.eq(new, { MF.TIP_NEW, "It's a step on your route (Flight paths to learn)." })
+end
+
+-- B-08 delta (lead section 994): the two pin sentences are our own words,
+-- not Flow's (MapFlights.lua:112 and :120).
+tests["map flights: B-08 delta, the pin sentences are our own words"] = function(t)
+    t.eq(MF.TIP_HAVE, "Flight path learned: you can take a flight from here.")
+    t.eq(MF.TIP_NEW, "Flight path not learned. Speak to this flight master once (it costs nothing) "
+        .. "and later journeys through here get shorter.")
+    t.ok(MF.TIP_HAVE ~= "You have this flight path: you can fly here.", "not Flow's have line")
+    t.ok(not tostring(MF.TIP_NEW):find("don't have this flight path yet", 1, true), "not Flow's new line")
 end
 
 -- Flow :242-252.
