@@ -583,38 +583,39 @@ tests["plate quests starts pass: a failed pass answers nothing"] = function(t)
     t.eq(PQ.StartsResult({ state = "none", out = {} }), {})
 end
 
--- C-17/C-18, the pure half (lead section 1042): the icon a marked plate
--- shows. One kind gives its icon; several give the first in PQ.ICON_ORDER;
--- a quest starter alone gives PQ.MARK; your target gives the marker too.
--- Fails before: no PQ.IconOf.
-tests["plate quests C-17: one kind gives its icon"] = function(t)
+-- C-17/C-18, the pure half (lead sections 1042, 1043): the icon a marked
+-- plate shows, as the number of the game's raid target picture (1..8) the
+-- plate label's h.icon(n) takes; the client picks the picture. One kind
+-- gives its number; several give the first in PQ.ICON_ORDER; a quest
+-- starter alone gives none (its "!" text stays); your target gives the
+-- marker's number too. Fails before: IconOf gave texture paths.
+local function whole(n) return type(n) == "number" and n >= 1 and n <= 8 and math.floor(n) == n end
+
+tests["plate quests C-17: one kind gives its number, 1 to 8"] = function(t)
     if type(PQ.IconOf) ~= "function" then return t.ok(false, "no PQ.IconOf") end
-    t.eq(PQ.IconOf({ kinds = { "kill" }, label = "3/8" }), PQ.ICON:format(PQ.ICON_OF.kill))
-    t.eq(PQ.IconOf({ kinds = { "loot" }, label = "1/5" }), PQ.ICON:format(PQ.ICON_OF.loot))
-    t.eq(PQ.IconOf({ kinds = { "use" }, label = "0/5" }), PQ.ICON:format(PQ.ICON_OF.use))
-    t.eq(PQ.ICON:format(8), "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8", "the game's own icons")
-    t.ok(PQ.ICON_OF.kill ~= PQ.ICON_OF.loot and PQ.ICON_OF.loot ~= PQ.ICON_OF.use
-        and PQ.ICON_OF.kill ~= PQ.ICON_OF.use, "each kind its own icon")
+    t.eq(PQ.ICON_OF, { kill = 8, loot = 3, use = 6 })
+    t.eq(PQ.IconOf({ kinds = { "kill" }, label = "3/8" }), 8)
+    t.eq(PQ.IconOf({ kinds = { "loot" }, label = "1/5" }), 3)
+    t.eq(PQ.IconOf({ kinds = { "use" }, label = "0/5" }), 6)
+    t.ok(whole(PQ.TARGET_ICON), "the marker is a number 1..8")
+    t.eq(PQ.ICON, nil, "no texture path: the client picks the picture")
 end
 
 tests["plate quests C-17: several kinds give the first in a fixed order, whatever order they come in"] = function(t)
     if type(PQ.IconOf) ~= "function" then return t.ok(false, "no PQ.IconOf") end
-    t.eq(PQ.ICON_ORDER, { "kill", "loot", "use", "starts" })
-    local first = PQ.ICON:format(PQ.ICON_OF.kill)
-    t.eq(PQ.IconOf({ kinds = { "kill", "loot" }, label = "x" }), first)
-    t.eq(PQ.IconOf({ kinds = { "use", "loot", "kill" }, label = "x" }), first, "order given does not matter")
-    t.eq(PQ.IconOf({ kinds = { "starts", "use" }, label = "x" }), PQ.ICON:format(PQ.ICON_OF.use),
-        "an objective comes before a quest starter")
+    t.eq(PQ.ICON_ORDER, { "kill", "loot", "use" })
+    t.eq(PQ.IconOf({ kinds = { "kill", "loot" }, label = "x" }), 8)
+    t.eq(PQ.IconOf({ kinds = { "use", "loot", "kill" }, label = "x" }), 8, "order given does not matter")
+    t.eq(PQ.IconOf({ kinds = { "starts", "use" }, label = "x" }), 6, "an objective's number, not the starter's text")
 end
 
-tests["plate quests C-17: a quest starter gives the mark; your target gives the marker"] = function(t)
+tests["plate quests C-17: a quest starter alone gives no number; your target gives the marker"] = function(t)
     if type(PQ.IconOf) ~= "function" then return t.ok(false, "no PQ.IconOf") end
-    t.eq(PQ.IconOf({ kinds = { "starts" }, label = "!" }), PQ.MARK)
+    t.eq({ PQ.IconOf({ kinds = { "starts" }, label = "!", target = true }) }, {}, "the text mark stays")
     local icon, target = PQ.IconOf({ kinds = { "kill" }, label = "3/8", target = true })
-    t.eq(icon, PQ.ICON:format(PQ.ICON_OF.kill))
-    t.eq(target, PQ.ICON:format(PQ.TARGET_ICON))
+    t.eq({ icon, target }, { 8, 1 })
     t.ok(PQ.TARGET_ICON ~= PQ.ICON_OF.kill and PQ.TARGET_ICON ~= PQ.ICON_OF.loot
-        and PQ.TARGET_ICON ~= PQ.ICON_OF.use, "the marker is none of the kinds' icons")
+        and PQ.TARGET_ICON ~= PQ.ICON_OF.use, "the marker is none of the kinds' numbers")
     local _, none = PQ.IconOf({ kinds = { "kill" }, label = "3/8", target = false })
     t.eq(none, nil, "not your target: no marker")
     local _, unread = PQ.IconOf({ kinds = { "kill" }, label = "3/8" })
@@ -627,19 +628,14 @@ tests["plate quests C-17: no mark or no kinds gives nothing"] = function(t)
     t.eq(PQ.IconOf("kill"), nil)
     t.eq(PQ.IconOf({ kinds = {}, label = "x" }), nil)
     t.eq(PQ.IconOf({ label = "x" }), nil)
-    t.eq(PQ.IconOf({ kinds = { "talk" }, label = "x" }), nil, "a kind with no icon")
-    local icon, target = PQ.IconOf({ kinds = {}, target = true })
-    t.eq({ icon, target }, {}, "no kinds: no marker either")
+    t.eq(PQ.IconOf({ kinds = { "talk" }, label = "x" }), nil, "a kind with no number")
+    t.eq({ PQ.IconOf({ kinds = {}, target = true }) }, {}, "no kinds: no marker either")
 end
 
-tests["plate quests C-17: icons on quest mobs, one row, on by default, under nameplates"] = function(t)
-    if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
+tests["plate quests C-17: no settings row until something draws the icon"] = function(t)
     local k = start()
-    t.eq(k.settings:get(PQ.ICONS), true)
-    local row = k.settings:row(PQ.ICONS)
-    t.eq(row and { row.scope, row.group, row.label }, { "account", "combat.plates", "Icons on quest mobs" })
-    local model = ns.Settings.Model.Default():row(PQ.ICONS)
-    t.eq(model and { model.type, model.default }, { "bool", true }, "a row of the settings model")
+    t.eq(k.settings:row("plateQuests.icons"), nil)
+    t.eq(ns.Settings.Model.Default():row("plateQuests.icons"), nil, "not in the settings model")
 end
 
 return tests
