@@ -307,7 +307,8 @@ Arrow.RELEASE_HINT = "Release your spirit, then follow the red arrow"
 Arrow.CORPSE_ELSEWHERE = "On another map: follow the graveyard path"
 Arrow.CORPSE_HERE = "Here: resurrect"
 -- Within N.AREA_YARDS of an area step's nearest point (parity row A1-09).
-Arrow.AREA_TEXT = "You're in the area"
+-- Our own words (section 757; Flow AreaHop.lua:146 says it otherwise).
+Arrow.AREA_TEXT = "Look around here"
 -- The distance line (G40): the yards, then the compass word when there is
 -- one. Inside the arrival radius the line is HERE_TEXT and no distance.
 Arrow.DISTANCE_TEXT = "%d yd"

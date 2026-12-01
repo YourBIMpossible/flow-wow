@@ -6,7 +6,7 @@ local _, ns = ...
 --          when the corpse is elsewhere, over "Here: resurrect" at it.
 --   A1-16  quests in the log and no Questie: "No directions yet" over
 --          "Install Questie + QuestieDB for quest locations".
---   A1-09  an objective spread over several points: "You're in the area"
+--   A1-09  an objective spread over several points: "Look around here"
 --          within 45 yd of the nearest one (Flow AREA), not the yards.
 --   A1-38  the waypoint hint in chat the first two times the add-on
 --          starts for this account, never on the third.
@@ -89,12 +89,12 @@ tests["arrow words: an empty log with no Questie still says no quest tracked"] =
     t.eq(said(c), { A.NO_QUEST })
 end
 
-tests["arrow words: 30 yd from the nearest of several spawns: you're in the area"] = function(t)
+tests["arrow words: 30 yd from the nearest of several spawns: look around here"] = function(t)
     -- About the quest arrow's own pick (the nearest spawn): the route walk
     -- off (A1-24, lead section 739).
     local c = start({ log = BOARS, questie = questie({ { 53, 50 }, { 90, 50 } }),
         account = { layout = { arrowIntroSeen = true, wayTips = 2 }, settings = { nav = { routeWalk = false } } } })
-    t.eq(said(c), { "Boar Trouble", "Boars slain: 2/8", "You're in the area" })
+    t.eq(said(c), { "Boar Trouble", "Boars slain: 2/8", "Look around here" })
 end
 
 tests["arrow words: one spawn 30 yd away is a point, not an area: the yards"] = function(t)
