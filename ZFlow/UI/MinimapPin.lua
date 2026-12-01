@@ -39,8 +39,11 @@ local _, ns = ...
 --     -> report
 --     state: a table kept between looks (the handle is made once).
 --     shade (slice 4): { palette, byDistance }, the arrow's settings.
---     report = { shown = true, x, y, edge, distance, source, r, g, b }
+--     report = { shown = true, x, y, edge, distance, source, r, g, b,
+--                pin = { x, y, edge, look, r, g, b }, ring = { { x, y }... } }
 --            or { shown = false, reason }
+--       either may carry hoverStep = { x, y, edge } and prof = { x, y, edge }
+--       (lead DISPATCH section 1010 M1, M3, M4: Pin.Shape, Pin.Spot below)
 --       reason: "no waypoint", "no pin frame", or a reason of N.MinimapPin
 --   MinimapPin.Declare(k) -> api    declares the module and its setting
 --     Pin.SETTING (on at first; lead section 519 slice 2): off, the pin is
@@ -185,7 +188,24 @@ function Pin.Followed(memo, now, fight, read)
     return memo.value
 end
 
-function Pin.Update(client, store, state, heading, followed, shade, step)
+-- Lead DISPATCH section 1010 M1: the pin's look in the report, for the
+-- drawing lane (Flow's ring in view, dot at the rim: Modules/Nav/
+-- MinimapPin.lua :17-39, :403). out.pin = { x, y, edge, look, r, g, b };
+-- out.ring = the ring's marks, { x, y } each, from the minimap's middle
+-- (none at the rim). The flat x, y, edge stay for old readers.
+function Pin.Shape(out)
+    local look = N.MinimapPinLook(out.edge)
+    out.pin = { x = out.x, y = out.y, edge = out.edge, look = look, r = out.r, g = out.g, b = out.b }
+    out.ring = {}
+    if look == "ring" then
+        for i, p in ipairs(N.MinimapRingPoints(N.MINIMAP_RING_DOTS, N.MINIMAP_RING_RADIUS)) do
+            out.ring[i] = { x = out.x + p.x, y = out.y + p.y }
+        end
+    end
+    return out
+end
+
+local function update(client, store, state, heading, followed, shade, step)
     if type(state) ~= "table" then state = {} end
     local W = N.Waypoint
     local slot
@@ -235,8 +255,51 @@ function Pin.Update(client, store, state, heading, followed, shade, step)
     -- A2-23: the arrow's step words, for the hover (not for your waypoint).
     if source == "step" and type(step) == "table" then Pin.Info(handle, state, step.kind, step.label) end
     state.shown = true
-    return { shown = true, x = pin.x, y = pin.y, edge = pin.edge, distance = pin.distance,
+    local out = { shown = true, x = pin.x, y = pin.y, edge = pin.edge, distance = pin.distance,
         source = source, r = r, g = g, b = b }
+    Pin.Shape(out)
+    return out
+end
+
+-- Lead DISPATCH section 1010 M3: a second target, the profession step
+-- (Nav/ProfStep.lua's step.place), placed by the same N.MinimapPin, as
+-- Flow's P:UpdateProf (Modules/Nav/MinimapPin.lua :415-438): only on the
+-- map the player is on. Report only: the drawing is the lead's.
+--   Pin.Spot(client, place) -> { x, y, edge } or nil
+function Pin.Spot(client, place)
+    if not placed(place) then return nil end
+    local seen = ask(client, "minimap")
+    if type(seen) ~= "table" then return nil end
+    local spot = N.MinimapPin(place, {
+        position = ask(client, "position"),
+        size = ask(client, "mapSize", place.map),
+        facing = ask(client, "facing"),
+    }, { size = seen.size, radius = seen.radius, rotates = seen.rotates,
+         square = seen.square, inset = Pin.SIZE / 2 })
+    if not spot then return nil end
+    return { x = spot.x, y = spot.y, edge = spot.edge }
+end
+
+-- extra (section 1010): { prof = the profession step, hover = the place
+-- of a step pointed at in a list (Nav/RouteHover.lua's Pointed) }. The
+-- report gains prof = { x, y, edge } when that step's place is on this
+-- map. M4: a step pointed at beats the arrow's step (your waypoint still
+-- comes first): the pin goes there, source "hover", and the report gains
+-- hoverStep = { x, y, edge }; left, the arrow's step is back.
+function Pin.Update(client, store, state, heading, followed, shade, step, extra)
+    if type(extra) ~= "table" then extra = {} end
+    local hover
+    if placed(extra.hover) then hover = extra.hover end
+    if hover then heading, followed, step = hover, nil, nil end
+    local out = update(client, store, state, heading, followed, shade, step)
+    if hover then
+        if out.source == "step" then
+            out.source = "hover"
+        end
+        out.hoverStep = Pin.Spot(client, hover)
+    end
+    if type(extra.prof) == "table" then out.prof = Pin.Spot(client, extra.prof.place) end
+    return out
 end
 
 -- Declares the module on kernel k. On a client without the two reads it
@@ -306,7 +369,23 @@ function Pin.Declare(k)
                 if okP and type(p) == "string" then shade.palette = p end
                 local okB, b = pcall(ctx.settings.get, ctx.settings, "arrow.byDistance")
                 if okB and b == false then shade.byDistance = false end
-                last = Pin.Update(client, ctx.store, state, heading, followed, shade, step)
+                -- M3: the profession step, unless its arrow is off.
+                local extra = {}
+                local okA, profOn = pcall(ctx.settings.get, ctx.settings, "nav.profArrow")
+                if not (okA and profOn == false) then
+                    local ps = k.use and k.use(N.PROF_STEP or "profStep")
+                    if type(ps) == "table" and type(ps.Step) == "function" then
+                        local okS, v = pcall(ps.Step)
+                        if okS and type(v) == "table" then extra.prof = v end
+                    end
+                end
+                -- M4: a step pointed at in a list, when one is.
+                local rh = k.use and k.use("routeHover")
+                if type(rh) == "table" and type(rh.Pointed) == "function" then
+                    local okH, place = pcall(rh.Pointed)
+                    if okH then extra.hover = place end
+                end
+                last = Pin.Update(client, ctx.store, state, heading, followed, shade, step, extra)
                 return last
             end
             ctx.sched:every(Pin.NAME, Pin.EVERY, look)
