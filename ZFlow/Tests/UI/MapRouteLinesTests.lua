@@ -303,10 +303,12 @@ tests["module: one colour when the player's setting says so (N43)"] = function(t
         label = "Arrow colour by distance", group = "travel.arrow" })
     h.k.settings:set("arrow.byDistance", false)
     h.c.advance(1, 8)
-    -- one colour: the near green, whatever the distance
-    t.eq(set.lines[1].r, 0x33 / 255)
-    t.eq(set.lines[1].g, 0xF2 / 255)
-    t.eq(set.lines[1].b, 0x4D / 255)
+    -- A1-06: one colour is the route's colour (the order mode, distance
+    -- as made: Flow's Shortest path blue), not the palette's near green.
+    local rr, rg, rb = ns.RouteOrderColor.Color("distance", "standard")
+    t.eq(set.lines[1].r, rr)
+    t.eq(set.lines[1].g, rg)
+    t.eq(set.lines[1].b, rb)
     h.k.settings:set("arrow.byDistance", true)
     h.c.advance(1, 8)
     t.eq(set.lines[1].r, 0xFF / 255, "back to the distance colours")

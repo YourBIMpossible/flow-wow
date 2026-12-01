@@ -198,4 +198,45 @@ tests["route colour: every answer is three shares from 0 to 1, a family and a he
     t.eq(RC().Hex(1, 0, 0.5), "FF0080")
 end
 
+-- A1-06 (lead section 1044; Flow Modules/Nav/Nav.lua:2028-2035, :4799-4804):
+-- with the colour by distance off, the arrow and the first leg wear the
+-- route's colour (its order mode's), not one flat near colour; away, here
+-- and the corpse keep theirs.
+tests["route colour: by distance off, a route step wears the route's order colour"] = function(t)
+    local ROC = ns.RouteOrderColor
+    for _, pal in ipairs(PALETTES) do
+        for _, mode in ipairs({ "distance", "xp", "custom" }) do
+            local want = { ROC.Color(mode, pal) }
+            for _, y in ipairs(YARDS) do
+                local c = { RC().Of({ state = "zone" }, y, pal, false, mode) }
+                t.ok(apart(c, want) < 1e-6, pal .. " " .. mode .. " at " .. y)
+                t.eq(c[4], "distance")
+            end
+            local away = { RC().Of({ state = "away" }, 100, pal, false, mode) }
+            local awayRow = { N.ArrowColor("away", 100, N.ARROW_PALETTE[pal]) }
+            t.ok(apart(away, awayRow) < 1e-6, "away keeps its grey")
+            local here = { RC().Of({ state = "here" }, 5, pal, false, mode) }
+            t.ok(apart(here, { N.ArrowColor("here", 5, N.ARROW_PALETTE[pal]) }) < 1e-6, "here keeps its blue")
+            local dead = { RC().Of({ state = "corpse" }, 5, pal, false, mode) }
+            t.eq(dead[4], "corpse")
+        end
+    end
+    -- No mode: the near colour as before; on: the distance colours.
+    t.eq(hexOf({ state = "zone" }, 500, "standard", false), "33F24D")
+    t.ok(apart({ RC().Of(nil, 500, "standard", nil, "xp") }, { ROC.Color("xp", "standard") }) > 0.1,
+        "by distance on: the mode is not read")
+end
+
+tests["route colour: the route's palette row is flat in the order colour and named by its word"] = function(t)
+    local ROC = ns.RouteOrderColor
+    local row = N.ArrowPaletteOf("colourBlind", false, "xp")
+    local want = { ROC.Color("xp", "colourBlind") }
+    t.ok(apart(row.far, want) < 1e-6 and apart(row.near, want) < 1e-6 and apart(row.mid, want) < 1e-6)
+    t.eq(row.away, N.ARROW_PALETTE.colourBlind.away)
+    t.eq(row.here, N.ARROW_PALETTE.colourBlind.here)
+    t.eq(N.ArrowPaletteWord(row), "colourBlind")
+    t.eq(N.ArrowPaletteOf("colourBlind", false, "xp"), row, "made once")
+    t.eq(N.ArrowPaletteOf("standard", true, "xp"), N.ARROW_PALETTE.standard, "on: the mode is not read")
+end
+
 return tests
