@@ -10,9 +10,9 @@ local _, ns = ...
 --          first quest: the line goes); RemoveLine(quest): the whole line.
 --   A1-47  a line whose quests are all done (none in the log, each done)
 --          leaves with "Custom route: <title> is done."; the last one to
---          leave adds "Custom route: every line is done; the list is empty."
---          The route does not follow these lines yet (T.Plan does not
---          read them), so no line says it does (Zen CHANGES-1).
+--          leave adds "Custom route finished: back to your usual route."
+--          The route follows these lines (Nav/TripRoute.lua T.FocusLines,
+--          T.Plan; DISPATCH 966): only their quests while any can be done here.
 --   A1-48  `<slash> focus` lists the lines, with where a cut line ends and
 --          what blocks it; `<slash> focus clear` clears.
 -- A1-46's bar under the tracker reads Active() and Titles() and calls
@@ -27,8 +27,8 @@ local _, ns = ...
 -- F.Missing, F.DumpLines and `/flow focus [clear]`. Flow's class-spell
 -- line names (teach) are left out: no class quest data here. Flow's route
 -- mode words ("back to Most XP", the errand ticks) are not: Z-Flow has no
--- route mode choice. Not here: the route walking only these lines, and so
--- Flow's F.idle ("waiting: nothing to do for it here").
+-- route mode choice. The route walking only these lines is T.Plan's; when
+-- none can be done here it plans the usual route and marks it waiting.
 -- LOOK ONLY: nothing is accepted, handed in or abandoned. Not tested in game.
 --
 -- Pure:
@@ -48,15 +48,15 @@ N.Focus = F
 
 F.NAME = "focus"
 F.WORD = "focus"
-F.HELP = "the quest lines you picked (the route does not follow them yet); focus clear empties the list"
+F.HELP = "your custom route: routes take only these quest lines' quests (your usual route when none can be done here); focus clear returns to your usual route"
 F.PATH = "state.nav.focus"
 F.MAX_BACK = 12              -- Flow: F.MAX_BACK
 F.MAX_AFTER = 20             -- Flow: F.MAX_AFTER
 F.EVERY = 2                  -- seconds between looks for done lines (Flow's ticker)
 
-F.ADDED = "Custom route: %s added to your list. The route does not follow these lines yet."
+F.ADDED = "Custom route: %s added. Routes now take only your custom lines' quests, and your usual route when none can be done here."
 F.DONE = "Custom route: %s is done."
-F.FINISHED = "Custom route: every line is done; the list is empty."
+F.FINISHED = "Custom route finished: back to your usual route."
 F.HEADER = "custom route lines: %d"
 F.LINE = "  %d. %s: quests %s%s"
 F.ENDS = " (ends before %s)"
@@ -273,6 +273,18 @@ function F.Declare(k, diag)
         return nil
     end
 
+    -- DISPATCH 969 (Zen's CHANGES-2): a change to the list plans the route
+    -- again at once (Nav/TripRoute.lua Replan: the current quest route,
+    -- the player's or one planned by itself, stays what it was).
+    local function replan()
+        local use = k.use
+        if ctx and ctx.use then use = ctx.use end
+        if type(use) ~= "function" then return end
+        local okUse, route = pcall(use, "tripRoute")
+        if not okUse or type(route) ~= "table" or type(route.Replan) ~= "function" then return end
+        pcall(route.Replan)
+    end
+
     function api.Add(id)
         id = tonumber(id)
         if not id or lineOf(id) then return nil end
@@ -282,6 +294,7 @@ function F.Declare(k, diag)
         line.title = titleOf(line)
         mine[#mine + 1] = line
         tell(F.ADDED:format(line.title))
+        replan()
         return line.title
     end
 
@@ -297,6 +310,7 @@ function F.Declare(k, diag)
         else
             mine[i].stop = id
         end
+        replan()
         return true
     end
 
@@ -306,6 +320,7 @@ function F.Declare(k, diag)
         local i = lineOf(id)
         if not i then return false end
         table.remove(saved(), i)
+        replan()
         return true
     end
 
@@ -316,6 +331,7 @@ function F.Declare(k, diag)
         if not mine or #mine == 0 then return false end
         for i = #mine, 1, -1 do mine[i] = nil end
         tell(F.CLEARED)
+        replan()
         return true
     end
 
@@ -390,6 +406,7 @@ function F.Declare(k, diag)
             end
         end
         if any and #mine == 0 then tell(F.FINISHED) end
+        if any then replan() end
     end
 
     if diag and type(diag.commands) == "table" then

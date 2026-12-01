@@ -44,6 +44,7 @@ local _, ns = ...
 -- skipped. A pick-up stop drops out once its quest is in the log. Why
 -- there are none (no Questie) is one line under the route.
 --   T.Plan(rows, places, here, legs, pickups, note, store, keep)   keep: B-42 T.PartyKeep
+--     lines: T.FocusLines(k), the custom route (DISPATCH 966)
 --     store (optional): the steps hidden there stay off (T.Unhidden, A1-28)
 --   T.Need(text, done) -> line or nil   (S43, lead section 391 item 4) how
 --     many of the thing an objective still needs, read from the quest log's
@@ -702,7 +703,38 @@ function T.WaitingStops(list)
     return out
 end
 
-function T.Plan(rows, places, here, legs, pickups, note, store, keep)
+-- DISPATCH 966 item 1 (Zen's option b): the custom route's quests
+-- ({ [quest] = true }, Nav/Focus.lua Quests()) while one is on, else nil.
+function T.FocusLines(k)
+    if type(k) ~= "table" or type(k.use) ~= "function" then return nil end
+    local f = k.use("focus")
+    if type(f) ~= "table" or type(f.Active) ~= "function" or type(f.Quests) ~= "function" then return nil end
+    local okA, on = pcall(f.Active)
+    if not okA or on ~= true then return nil end
+    local okQ, quests = pcall(f.Quests)
+    if not okQ or type(quests) ~= "table" or next(quests) == nil then return nil end
+    return quests
+end
+
+-- The stops on the custom route's lines, and the stops no quest claims
+-- (town stops); any = a quest stop of the lines is among them.
+local function onLines(stops, lines)
+    local out, any = {}, false
+    for _, s in ipairs(stops) do
+        if type(s) == "table" and s.quest == nil then
+            out[#out + 1] = s
+        elseif type(s) == "table" and lines[s.quest] then
+            out[#out + 1] = s
+            any = true
+        end
+    end
+    return out, any
+end
+
+-- lines: T.FocusLines; with lines, only their quests are planned (Flow
+-- Modules/Nav/Focus.lua F.Filter): route.custom = true. None of them here:
+-- the usual route, route.focusWaiting = true (Flow's F.idle; route.waiting is A2-17's).
+function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines)
     here = type(here) == "table" and here or {}
     if here.map == nil then return nil, T.WHY_NO_MAP end
     local stops, left = T.Stops(rows, places, here)
@@ -714,6 +746,17 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep)
     local kinds = T.Kinds(store)
     stops = ofKinds(stops, kinds, false)
     pickups = ofKinds(pickups, kinds, true)
+    -- The custom route: only its lines' quests, while any can be done here.
+    local custom, focusWaiting = nil, nil
+    if type(lines) == "table" and next(lines) ~= nil then
+        local mine, anyStop = onLines(stops, lines)
+        local minePick, anyPick = onLines(pickups, lines)
+        if anyStop or anyPick then
+            stops, pickups, custom = mine, minePick, true
+        else
+            focusWaiting = true
+        end
+    end
     if #stops == 0 and #pickups == 0 then return nil, T.WHY_NONE end
     local w, h, yards = scale(here)
     -- No more than the planner takes: the nearest ones, room kept for the pick-ups.
@@ -778,7 +821,8 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep)
         end
     end
     if #ordered == 0 then return nil, T.WHY_NONE end
-    return { kind = "quests", stops = ordered, yards = yards, label = route.label, left = left, note = note }
+    return { kind = "quests", stops = ordered, yards = yards, label = route.label, left = left, note = note,
+             custom = custom, focusWaiting = focusWaiting }
 end
 
 -- Twin's plan, note 1 (lead sections 545 and 552): a town stop is done when
@@ -968,6 +1012,9 @@ function T.Keep(route, at)
     end
     if #stops == 0 then return nil end
     local keep = { kind = route.kind, label = route.label, auto = route.auto or nil, stops = stops }
+    -- DISPATCH 969: the custom route's two facts stay with the route.
+    if route.custom == true then keep.custom = true end
+    if route.focusWaiting == true then keep.focusWaiting = true end
     if finite(at) then keep.at = at end
     return keep
 end
@@ -990,8 +1037,11 @@ function T.Restore(kept)
     if #stops == 0 then return nil end
     local at = 1
     if finite(kept.at) and kept.at >= 1 and kept.at <= #stops then at = math.floor(kept.at) end
-    return { kind = kept.kind, label = kept.label, auto = kept.auto == true or nil, stops = stops, left = {},
-             yards = false }, at
+    local back = { kind = kept.kind, label = kept.label, stops = stops, left = {}, yards = false }
+    if kept.auto == true then back.auto = true end
+    if kept.custom == true then back.custom = true end
+    if kept.focusWaiting == true then back.focusWaiting = true end
+    return back, at
 end
 
 -- The quest log as far as the route's steps go: each quest, whether it is
@@ -1231,7 +1281,8 @@ function T.Declare(k, diag)
         -- more plan for each route word, never one a frame.
         local town, aside = townStops(c, here, nil)
         local keep = T.PartyKeep(k)
-        local r, why = T.Plan(rows, places or {}, here, legs, extrasOf(town), note, store, keep)
+        local lines = T.FocusLines(k)
+        local r, why = T.Plan(rows, places or {}, here, legs, extrasOf(town), note, store, keep, lines)
         if not r then return nil, why, note end
         -- A route planned by the player: the one planned by itself may come
         -- back once this one ends.
@@ -1242,7 +1293,7 @@ function T.Declare(k, diag)
             if type(p) == "table" and p.kind == "hearth" then hasInn = true end
         end
         if hasInn then
-            local again = T.Plan(rows, places or {}, here, legs, extrasOf(withInn), note, store, keep)
+            local again = T.Plan(rows, places or {}, here, legs, extrasOf(withInn), note, store, keep, lines)
             if again then r, aside = again, asideInn end
         end
         for _, a in ipairs(aside or {}) do
@@ -1516,7 +1567,10 @@ function T.Declare(k, diag)
             end
         end
         if #stops == 0 then return nil end
-        return { kind = route.kind, label = route.label, stops = stops }
+        -- DISPATCH 969: custom = the route follows the custom route;
+        -- focusWaiting = it has nothing to do here (A1-46's fact 3).
+        return { kind = route.kind, label = route.label, stops = stops,
+                 custom = route.custom, focusWaiting = route.focusWaiting }
     end
 
     -- Look only (UI/RouteList.lua, UI/MapRoute.lua): a copy of every stop from
@@ -1539,7 +1593,8 @@ function T.Declare(k, diag)
             end
         end
         for _, w in ipairs(T.WaitingStops(route.waiting)) do stops[#stops + 1] = w end
-        return { kind = route.kind, label = route.label, note = route.note, stops = stops, left = left }
+        return { kind = route.kind, label = route.label, note = route.note, stops = stops, left = left,
+                 custom = route.custom, focusWaiting = route.focusWaiting }
     end
 
     local function say(lines)
@@ -1799,7 +1854,9 @@ function T.Declare(k, diag)
         needs = { "client", "store", "settings" },
         provides = { Step = api.Step, AutoStep = api.AutoStep, Plan = api.Plan, Run = api.Run, Skip = api.Skip, Off = api.Off,
                      First = api.First,
-                     Lines = api.Lines, Current = api.Current, View = api.View },
+                     Lines = api.Lines, Current = api.Current, View = api.View,
+                     -- DISPATCH 969: a custom route change plans the route again.
+                     Replan = function() replan() end },
         ticks = { { every = T.AUTO_EVERY, when = "always", run = function()
             auto()
             keepRoute()
