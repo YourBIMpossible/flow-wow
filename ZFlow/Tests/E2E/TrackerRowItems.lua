@@ -11,7 +11,7 @@ local MAP = 1436
 local WHISTLE = 7001
 local SICKLE = 7002
 
-local function questie()
+local function questie(many)
     local quests = {
         [401] = { ObjectiveData = { { Type = "monster", Id = 9101 } } },
         [402] = { ObjectiveData = { { Type = "monster", Id = 9102 } } },
@@ -20,6 +20,19 @@ local function questie()
         [9101] = { name = "Boar", spawns = { [40] = { { 55, 50 } } } },
         [9102] = { name = "Herb Thing", spawns = { [40] = { { 20, 50 } } } },
     }
+    if many then
+        -- Boars in two places, Herbs in three (its objectives; turn-ins
+        -- are given but show only once a quest is done).
+        quests[401] = { ObjectiveData = { { Type = "monster", Id = 9101 }, { Type = "monster", Id = 9103 } },
+            finishedBy = { { 9105 } } }
+        quests[402] = { ObjectiveData = { { Type = "monster", Id = 9102 }, { Type = "monster", Id = 9104 },
+            { Type = "monster", Id = 9107 } }, finishedBy = { { 9106 } } }
+        npcs[9103] = { name = "Old Boar", spawns = { [40] = { { 60, 50 } } } }
+        npcs[9104] = { name = "Herb Root", spawns = { [40] = { { 15, 50 } } } }
+        npcs[9107] = { name = "Herb Bud", spawns = { [40] = { { 25, 50 } } } }
+        npcs[9105] = { name = "Boar Master", spawns = { [40] = { { 65, 50 } } } }
+        npcs[9106] = { name = "Herbalist", spawns = { [40] = { { 10, 50 } } } }
+    end
     local db = {}
     function db.GetQuest(id) return quests[id] end
     function db.GetNPC(id) return npcs[id] end
@@ -30,6 +43,9 @@ end
 
 local BOARS = { id = 401, title = "Boars", objectives = { { text = "Boars called: 0/4" } } }
 local HERBS = { id = 402, title = "Herbs", objectives = { { text = "Herbs: 0/5" } } }
+local BOARS2 = { id = 401, title = "Boars",
+    objectives = { { text = "Boars called: 0/4" }, { text = "Old Boar slain: 0/1" } } }
+local HERBS2 = { id = 402, title = "Herbs", objectives = { { text = "Herbs: 0/5" }, { text = "Roots: 0/2" }, { text = "Buds: 0/3" } } }
 
 -- opts: count (of the whistle in the bags), use (can it be used), item
 -- (false: the quest has no item), second (the sickle's count for the
@@ -41,9 +57,9 @@ local function boot(opts)
     c.setClass("WARRIOR"); c.setFaction("Alliance"); c.setLevel(18)
     c.setZone(1, MAP); c.setPosition(MAP, 0.5, 0.5); c.setFacing(0)
     c.setMapSize(MAP, 1000, 1000); c.setMapCont(MAP, 0)
-    local db, zones = questie()
+    local db, zones = questie(opts.many)
     c.setQuestieModule("QuestieDB", db); c.setQuestieModule("ZoneDB", zones)
-    c.setQuestLog({ BOARS, HERBS })
+    if opts.many then c.setQuestLog({ BOARS2, HERBS2 }) else c.setQuestLog({ BOARS, HERBS }) end
     if opts.item ~= false then
         c.setQuestItem(401, WHISTLE)
         c.setItemCount(WHISTLE, opts.count == nil and 1 or opts.count)
@@ -138,6 +154,36 @@ tests["tracker row items: the count is read again, and a used-up item goes"] = f
     c.advance(5, 60)
     local following = after(c, "next1")
     t.ok(following == nil or following.kind ~= "itemLine", "none left in the bags: no line")
+end
+
+-- Lead ruling (A2-18 l3): a quest's item line shows once, under the first
+-- row of that quest; its other rows share it. The current row's line is
+-- that one line for the current quest.
+tests["tracker row items: a quest with several rows shows its item line once"] = function(t)
+    local c = boot({ many = true })
+    local list = parts(c)
+    local keys, rowsOf = {}, { Boars = 0, Herbs = 0 }
+    local lines = {}
+    local firstHerbs
+    for i, p in ipairs(list) do
+        keys[#keys + 1] = tostring(p.key)
+        if p.kind == "line" and type(p.text) == "string" then
+            local name = p.text:match("^(%a+)")
+            if rowsOf[name] then
+                rowsOf[name] = rowsOf[name] + 1
+                if name == "Herbs" and firstHerbs == nil then firstHerbs = i end
+            end
+        end
+        if p.kind == "itemLine" then lines[p.name] = (lines[p.name] or 0) + 1 end
+    end
+    local seen = table.concat(keys, ",")
+    t.ok(rowsOf.Herbs >= 3, "Herbs has three rows: " .. seen)
+    t.ok(rowsOf.Boars >= 2, "Boars has several rows: " .. seen)
+    t.eq(lines["Test Sickle"], 1, "the sickle once: " .. seen)
+    t.eq(lines["Test Whistle"], 1, "the whistle once, under the current row: " .. seen)
+    t.eq(after(c, "current") and after(c, "current").name, "Test Whistle")
+    local under = firstHerbs and list[firstHerbs + 1]
+    t.eq(under and under.name, "Test Sickle", "under the first Herbs row")
 end
 
 return tests
