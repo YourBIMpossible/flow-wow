@@ -24,6 +24,22 @@ local _, ns = ...
 --   M.Lines(next, cost, money) -> { line, ... }
 --   M.Step(next, ridingStep, cost) -> { label, place } or nil: the
 --     "Learn riding" step at the trainer RidingStep found on this map.
+--
+-- FLOW-PARITY A2-08 (lead section 1125; Flow Modules/Nav/Mounts.lua
+-- b657e6e5:27, :84, :107-138), in our own words:
+--   (c) M.ClassMount(pack, nameOf) -> spell id or nil: a class whose pack
+--     (ns.Packs) holds one of Nav/TravelAdvice.lua's T.MOUNT_SPELLS, by the
+--     name the client gives (nameOf(id)); its mount comes from its class:
+--     M.Next gives "classMount" (M.CLASS_MOUNT) instead of "mount", and no
+--     buy step; with the spell known, nothing (done).
+--   (a) M.Vendor(raceId) -> { name, what } from Nav/RidingNames.lua;
+--     M.MountStep(vendor, place) -> { kind = "mount", label = M.BUY, name,
+--     place, detail = M.LISTED, radius }: the step at "mount", placed by the
+--     player's own Questie as the riding trainer is (the profession feed's
+--     Place, RidingStep.ASK: your faction, this map, then the continent).
+--     No vendor name for the race: no step, the words as before. No place
+--     found: the step names the vendor with no place.
+--   (b) the mount's price is not built.
 -- Module "mountMilestone" provides Next, Lines, Step. The arrow call (not
 -- wired here; UI/Arrow.lua is not leased): ns.use("mountMilestone").Step().
 -- Not tested in game.
@@ -50,6 +66,11 @@ M.SAVE_NO_MONEY = "Riding at level %d costs about %s (money not readable): start
 M.MOUNT = "Next: buy your first mount from a mount vendor (price not seen yet)."
 M.LEARN = "Learn riding (%s)"
 M.LEARN_UNKNOWN = "Learn riding (price not seen yet)"
+-- A2-08, our own words.
+M.CLASS_MOUNT = "Next: your mount comes from your class: learn %s from your class trainer."
+M.BUY = "Buy your first mount (%s)"
+M.LISTED = "That vendor's name is from Flow's list for your race, which is approximate and may be out of date."
+M.RADIUS = 10
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -67,6 +88,11 @@ end
 function M.Next(s)
     if type(s) ~= "table" or not finite(s.level) or not finite(s.rank) then return nil end
     if s.rank >= M.RANK then
+        -- A2-08 (c): the class's own mount, no purchase.
+        if type(s.classMount) == "string" and s.classMount ~= "" then
+            if s.classMountKnown then return nil end
+            return "classMount"
+        end
         if s.mountSeen then return nil end
         return "mount"
     end
@@ -88,7 +114,43 @@ end
 
 -- The riding line itself is RidingStep's (it names the trainer); the
 -- milestone adds the lines before and after it.
-function M.Lines(next, cost, money)
+function M.ClassMount(pack, nameOf)
+    local T = ns.TravelAdvice
+    if type(pack) ~= "table" or type(pack.spells) ~= "table" or type(nameOf) ~= "function" then return nil end
+    if type(T) ~= "table" or type(T.MOUNT_SPELLS) ~= "table" then return nil end
+    for _, id in ipairs(T.MOUNT_SPELLS) do
+        local ok, name = pcall(nameOf, id)
+        if ok and type(name) == "string" and pack.spells[name] ~= nil then return id end
+    end
+    return nil
+end
+
+function M.Vendor(raceId)
+    local names = N.RidingNames
+    if raceId == nil or type(names) ~= "table" or type(names.RACE) ~= "table" or type(names.mount) ~= "table" then
+        return nil
+    end
+    local token = names.RACE[raceId]
+    if token == nil then return nil end
+    local row = names.mount[token]
+    if type(row) ~= "table" or type(row.vendor) ~= "string" or row.vendor == "" then return nil end
+    return { name = row.vendor, what = row.what }
+end
+
+function M.MountStep(vendor, place)
+    if type(vendor) ~= "table" or type(vendor.name) ~= "string" then return nil end
+    local what = vendor.what
+    if type(what) ~= "string" or what == "" then what = "from " .. vendor.name end
+    local step = { kind = "mount", label = M.BUY:format(what), name = vendor.name, detail = M.LISTED,
+                   radius = M.RADIUS }
+    if type(place) == "table" and place.map ~= nil and finite(place.x) and finite(place.y) then
+        step.place = { map = place.map, x = place.x, y = place.y }
+    end
+    return step
+end
+
+-- classMount: the class mount's name, for "classMount".
+function M.Lines(next, cost, money, classMount)
     if next == "save" then
         local price, have = coin(cost), coin(money)
         if not price then return { M.SAVE_UNKNOWN:format(M.LEVEL) } end
@@ -97,6 +159,7 @@ function M.Lines(next, cost, money)
         return { M.SAVE_NO_MONEY:format(M.LEVEL, price) }
     end
     if next == "mount" then return { M.MOUNT } end
+    if next == "classMount" and type(classMount) == "string" then return { M.CLASS_MOUNT:format(classMount) } end
     return {}
 end
 
@@ -150,17 +213,58 @@ function M.Declare(k)
         return have
     end
 
+    -- A2-08 (c): the class mount's spell id and name, from the class pack.
+    local function classMount()
+        local packs = ns.Packs
+        local class = ask("class")
+        if type(packs) ~= "table" or class == nil then return nil, nil end
+        local id = M.ClassMount(packs[class], function(sid) return ask("spellName", sid) end)
+        if id == nil then return nil, nil end
+        return id, ask("spellName", id)
+    end
+
+    local function state()
+        local s = { level = ask("level"), rank = rank(), mountSeen = get("char", M.SEEN) == true }
+        local id, name = classMount()
+        if id ~= nil then
+            s.classMount = name
+            local row = ask("spell", id)
+            s.classMountKnown = type(row) == "table" and row.known == true
+        end
+        return s
+    end
+
     function api.next()
         if not ctx or not on() then return nil end
-        return M.Next({ level = ask("level"), rank = rank(), mountSeen = get("char", M.SEEN) == true })
+        return M.Next(state())
     end
 
     function api.lines()
-        return M.Lines(api.next(), M.Cost(get("account", M.NPCS)), ask("money"))
+        if not ctx or not on() then return {} end
+        local s = state()
+        return M.Lines(M.Next(s), M.Cost(get("account", M.NPCS)), ask("money"), s.classMount)
+    end
+
+    -- A2-08 (a): the buy step at "mount", placed by the profession feed.
+    local function mountStep()
+        local vendor = M.Vendor(ask("raceId"))
+        if vendor == nil then return nil end
+        local place = nil
+        local feedName = type(N.ProfFeed) == "table" and N.ProfFeed.NAME or nil
+        local R = ns.RidingStep
+        if feedName ~= nil and type(ctx.use) == "function" and type(R) == "table" then
+            local okUse, feed = pcall(ctx.use, feedName)
+            if okUse and type(feed) == "table" and type(feed.Place) == "function" then
+                local ok, to = pcall(feed.Place, { kind = R.ASK, name = vendor.name })
+                if ok then place = to end
+            end
+        end
+        return M.MountStep(vendor, place)
     end
 
     function api.step()
         local nx = api.next()
+        if nx == "mount" then return mountStep() end
         if nx ~= "riding" then return nil end
         local rs = ctx.use and ctx.use("ridingStep")
         local riding
