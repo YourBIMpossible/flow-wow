@@ -3845,6 +3845,10 @@ function ns.make.client(env)
             -- frame, and a click or drag there must reach that frame.
             method(textFrame, "EnableMouse", false)
         end
+        -- B-28: the picture's parts (h.picture below). scale is the
+        -- arrow's own, as h.scale was told.
+        local pic = { size = 38, scale = 1 }
+        if type(spec.picture) == "number" and spec.picture > 0 then pic.size = spec.picture end
         -- The levels for the placed frame at `to`: the holder one up, the
         -- text frame one above the holder.
         local function levels(to)
@@ -3854,6 +3858,7 @@ function ns.make.client(env)
                 top = to + 1
                 method(holder, "SetFrameLevel", top)
             end
+            if pic.frame ~= nil and pic.frame ~= f then method(pic.frame, "SetFrameLevel", top) end
             if textFrame ~= f then method(textFrame, "SetFrameLevel", top + 1) end
         end
         levels(level)
@@ -4199,55 +4204,95 @@ function ns.make.client(env)
         function h.scale(n)
             if type(n) ~= "number" or n <= 0 then return end
             -- The frame keeps its size: resizing it would move a point
-            -- saved on one of its corners.
+            -- saved on one of its corners. Beside a picture (B-28 r2) the
+            -- art is half the arrow's scale and the picture takes the scale.
+            pic.scale = n
+            if pic.beside then n = n * 0.5 end
             method(holder, "SetScale", n)
+            if pic.frame ~= nil and pic.frame ~= f then method(pic.frame, "SetScale", pic.scale) end
         end
         -- FLOW-PARITY B-28 (Flow b657e6e5 Modules/Nav/TravelIcon.lua
         -- :20-58): a picture in the arrow's place, for a step that is a
         -- cast or the hearthstone. h.picture(texture): a file number or a
-        -- path; nil (or anything else) takes it down. It is on the holder,
-        -- so it grows with the arrow's scale, and it is a texture: it
-        -- takes no mouse and nothing is cast from it. Round where the
-        -- client has mask textures, square where it has none. The ring is
-        -- the same disc a little larger, in the route's gold, under it.
-        -- Size (spec.picture, else 38), 0.85 strength and the gold are
-        -- Flow's. The caller leaves the arrow's own art undrawn. First
-        -- guess, not seen in game on 16001.
-        local pic = { size = 38 }
-        if type(spec.picture) == "number" and spec.picture > 0 then pic.size = spec.picture end
+        -- path; nil (or anything else) takes it down. It gives true when
+        -- the arrow stays beside the picture, false when not.
+        -- r2 (lead section 1132): as Flow's N.ShowTravel, the picture is
+        -- where the arrow was and the arrow is half size on its right, 6
+        -- apart. The picture is on its own frame on the placed frame, at
+        -- the arrow's scale; the holder is made half and anchored to it,
+        -- and goes back when the picture is taken down. With no holder of
+        -- its own the art cannot move: the picture is on the frame and
+        -- the caller leaves the art undrawn. It takes no mouse and nothing
+        -- is cast from it. Round where the client has mask textures,
+        -- square where it has none. The ring is the same disc a little
+        -- larger, in the route's gold, under it. Size (spec.picture, else
+        -- 38), 0.85 strength and the gold are Flow's. First guess, not
+        -- seen in game on 16001.
+        local function beside(on)
+            if holder == f or pic.frame == nil or pic.frame == f then
+                pic.beside = false
+                return
+            end
+            pic.beside = on
+            method(holder, "ClearAllPoints")
+            if on then
+                method(holder, "SetScale", pic.scale * 0.5)
+                method(holder, "SetPoint", "LEFT", pic.frame, "RIGHT", 6, 0)
+            else
+                method(holder, "SetScale", pic.scale)
+                method(holder, "SetPoint", "CENTER", f, "CENTER", 0, 0)
+            end
+        end
         function h.picture(texture)
             local good = (type(texture) == "number" and texture > 0)
                 or (type(texture) == "string" and texture ~= "")
             if not good then texture = nil end
-            if texture == pic.is then return end
+            if texture == pic.is then return pic.beside == true end
             pic.is = texture
             if texture == nil then
                 if pic.ring then fast(pic.ring, "Hide") end
                 if pic.art then fast(pic.art, "Hide") end
-                return
+                beside(false)
+                if pic.frame ~= nil and pic.frame ~= f then method(pic.frame, "Hide") end
+                return false
             end
             if pic.art == nil then
-                local okR, ring = method(holder, "CreateTexture", nil, "OVERLAY", nil, 1)
+                local on = f
+                if holder ~= f then
+                    local okF, made = call(env.CreateFrame, "Frame", nil, f)
+                    if okF and made ~= nil then
+                        on = made
+                        sized(on, pic.size, pic.size)
+                        method(on, "SetPoint", "CENTER", f, "CENTER", 0, 0)
+                        method(on, "EnableMouse", false)
+                        method(on, "SetScale", pic.scale)
+                        local okL, lv = method(holder, "GetFrameLevel")
+                        if okL and type(lv) == "number" then method(on, "SetFrameLevel", lv) end
+                    end
+                end
+                pic.frame = on
+                local okR, ring = method(on, "CreateTexture", nil, "OVERLAY", nil, 1)
                 if okR and ring ~= nil then
                     pic.ring = ring
                     method(ring, "SetTexture", MASK)
                     method(ring, "SetVertexColor", 1, 0.82, 0.1, 0.9)
                     sized(ring, pic.size + 3, pic.size + 3)
-                    method(ring, "SetPoint", "CENTER", holder, "CENTER", 0, 0)
+                    method(ring, "SetPoint", "CENTER", on, "CENTER", 0, 0)
                 end
-                local okA, art = method(holder, "CreateTexture", nil, "OVERLAY", nil, 2)
+                local okA, art = method(on, "CreateTexture", nil, "OVERLAY", nil, 2)
                 if not okA or art == nil then
                     pic.is = nil
                     if pic.ring then fast(pic.ring, "Hide") end
-                    return
+                    if on ~= f then method(on, "Hide") end
+                    return false
                 end
                 pic.art = art
                 sized(art, pic.size, pic.size)
-                method(art, "SetPoint", "CENTER", holder, "CENTER", 0, 0)
+                method(art, "SetPoint", "CENTER", on, "CENTER", 0, 0)
                 method(art, "SetTexCoord", 0.07, 0.93, 0.07, 0.93)
                 method(art, "SetAlpha", 0.85)
-                if lookup(holder, "CreateMaskTexture") ~= false then
-                    local okM, mask = method(holder, "CreateMaskTexture")
+                if lookup(on, "CreateMaskTexture") ~= false then
+                    local okM, mask = method(on, "CreateMaskTexture")
                     if okM and mask ~= nil then
                         method(mask, "SetTexture", MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
                         method(mask, "SetAllPoints", art)
@@ -4256,8 +4301,11 @@ function ns.make.client(env)
                 end
             end
             method(pic.art, "SetTexture", texture)
+            if pic.frame ~= f then method(pic.frame, "Show") end
             if pic.ring then fast(pic.ring, "Show") end
             fast(pic.art, "Show")
+            if not pic.beside then beside(true) end
+            return pic.beside == true
         end
         -- True while the player is dragging this arrow: it is not re-placed.
         function h.dragging()

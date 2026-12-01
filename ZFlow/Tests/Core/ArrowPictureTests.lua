@@ -42,7 +42,8 @@ local function arrow(noMask)
         return f
     end
     local h = ns.make.client(e).arrow(SPEC)
-    -- made[1] the placed frame, [2] the holder, [3] the text frame; the
+    -- made[1] the placed frame, [2] the holder, [3] the text frame, [4] the
+    -- text's hit button; the
     -- picture's frame is the next one made, at the first picture.
     return h, made
 end
@@ -58,7 +59,7 @@ end
 -- The textures the picture's frame made.
 local function extra(made)
     local out = {}
-    local box = made[4]
+    local box = made[5]
     if box == nil then return out end
     for _, o in ipairs(rawget(box, "made") or {}) do
         if o.kind == "CreateTexture" then out[#out + 1] = o end
@@ -80,7 +81,7 @@ local T = {}
 T["arrow picture: none is made until one is asked for"] = function(t)
     local h, made = arrow()
     if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
-    t.eq(#made, 3, "no picture frame yet")
+    t.eq(#made, 4, "no picture frame yet")
     t.eq(#rawget(made[2], "made"), 8, "and nothing more on the holder")
 end
 
@@ -88,7 +89,7 @@ T["arrow picture: the picture is on its own frame, centred, at Flow's size and s
     local h, made = arrow()
     if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
     h.picture(136222)
-    local box = made[4]
+    local box = made[5]
     if not box then return t.ok(false, "no picture frame") end
     t.eq(box.parent, made[1], "on the placed frame")
     local at = last(box, "SetPoint")
@@ -112,7 +113,7 @@ T["arrow picture: the arrow is half size to the right of the picture; nil puts i
     local h, made = arrow()
     if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
     t.eq(h.picture(136222), true, "the arrow is beside it")
-    local holder, box = made[2], made[4]
+    local holder, box = made[2], made[5]
     if not box then return t.ok(false, "no picture frame") end
     t.eq(last(holder, "SetScale")[1], 0.5)
     local at = last(holder, "SetPoint")
@@ -133,7 +134,7 @@ T["arrow picture: the arrow's scale is the picture's, and is kept under it"] = f
     if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
     h.scale(2)
     h.picture(136222)
-    local holder, box = made[2], made[4]
+    local holder, box = made[2], made[5]
     if not box then return t.ok(false, "no picture frame") end
     t.eq(last(box, "SetScale")[1], 2)
     t.eq(last(holder, "SetScale")[1], 1, "half of 2")
@@ -149,13 +150,13 @@ T["arrow picture: a second picture uses the same textures; nil takes it down"] =
     if type(h.picture) ~= "function" then return t.ok(false, "no h.picture") end
     h.picture(136222)
     h.picture("Interface\\Icons\\INV_Misc_Rune_01")
-    t.eq(#made, 4)
+    t.eq(#made, 5)
     t.eq(#extra(made), 2)
     local pic = given(made, "Interface\\Icons\\INV_Misc_Rune_01")
     t.ok(pic ~= nil, "the same texture, the new picture")
     h.picture(nil)
-    if not made[4] then return t.ok(false, "no picture frame") end
-    t.eq(made[4].calls[#made[4].calls].name, "Hide")
+    if not made[5] then return t.ok(false, "no picture frame") end
+    t.eq(made[5].calls[#made[5].calls].name, "Hide")
 end
 
 T["arrow picture: the same picture again touches nothing"] = function(t)
@@ -181,7 +182,7 @@ T["arrow picture: an odd picture is taken as none"] = function(t)
     h.picture(true)
     h.picture("")
     h.picture(0)
-    t.eq(#made, 3)
+    t.eq(#made, 4)
 end
 
 T["arrow picture: a client with no mask still shows the picture"] = function(t)
