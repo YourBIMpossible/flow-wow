@@ -361,7 +361,18 @@ function RT.Declare(k, diag)
         local v = view()
         local hereOn = setting(RT.HERE_SETTING) == true
         local nHere, total
-        if hereOn and v then v, nHere, total = RT.HereView(v, here) end
+        if hereOn then
+            -- What the tracker lists: the view when it has steps (or steps
+            -- that can't be placed), else the walked route (a trip, a run).
+            local src = v
+            local n = 0
+            if type(src) == "table" then
+                if type(src.stops) == "table" then n = n + #src.stops end
+                if type(src.left) == "table" then n = n + #src.left end
+            end
+            if n == 0 then src = cur end
+            if type(src) == "table" then v, nHere, total = RT.HereView(src, here) end
+        end
         local rows, more = RT.Rows(v, cur, here, max)
         local item
         if rows then item = itemOf(cur) end
