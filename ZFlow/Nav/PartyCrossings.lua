@@ -16,7 +16,8 @@ local _, ns = ...
 -- WHERE RECEIVED CROSSINGS GO: account P.STORE, keyed by the two ends, each
 -- { key = "party:<key>", how, a, b, seen = N.CROSSING_SURE, from = the
 -- member's name, source = "party", at }. Never into the player's own list.
--- Nav/Crossings.lua's way reads them after the player's own: a crossing of
+-- Nav/Crossings.lua's way reads them, while P.SETTING is on (Twin's CH1,
+-- lead section 1108), after the player's own: a crossing of
 -- your own that joins the same two maps wins; a step on a member's crossing
 -- carries sharedBy, and Nav/Travel.lua says "(from <member>)" after it.
 --
@@ -268,7 +269,8 @@ function P.Declare(k)
     end
 
     local function saved(path)
-        local st = ctx and ctx.store
+        if not ctx then return nil end
+        local st = ctx.store
         if type(st) ~= "table" or type(st.get) ~= "function" then return nil end
         local ok, v = pcall(st.get, st, "account", path)
         if ok and type(v) == "table" then return v end
@@ -308,7 +310,8 @@ function P.Declare(k)
     end
 
     local function keep(who, rows)
-        local st = ctx and ctx.store
+        if not ctx then return end
+        local st = ctx.store
         if type(st) ~= "table" or type(st.set) ~= "function" then return end
         local out, n = {}, 0
         for key, e in pairs(saved(P.STORE) or {}) do
@@ -358,8 +361,9 @@ function P.Declare(k)
     k:Setting({ key = P.SETTING, scope = "account", type = "bool", default = false,
         label = "Share learned boats and zeppelins with your party", group = "party",
         help = "While you are in a party, tells party members who use this add-on the boats and zeppelins"
-            .. " you learned on your own trips, and keeps the ones they send apart from your own."
-            .. " Add-on data only, never to chat, a raid or anyone else.",
+            .. " you learned on your own trips, and uses the ones they send, kept apart from your own"
+            .. " (a crossing of your own for the same two maps comes first). Off: nothing is sent,"
+            .. " kept or used. Add-on data only, never to chat, a raid or anyone else.",
         synonyms = { "party", "share", "boat", "zeppelin", "crossing", "group" } })
 
     k:Module({

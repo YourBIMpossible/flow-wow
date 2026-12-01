@@ -571,10 +571,13 @@ function Crossings.Declare(k)
     -- B-01 (1), lead section 1102: the crossings party members sent
     -- (Nav/PartyCrossings.lua, kept apart) after the player's own; one that
     -- joins the same two maps as a usable crossing of your own is left out
-    -- (your own wins).
+    -- (your own wins). Twin's CH1 (lead section 1108): only while the row
+    -- PC.SETTING is on; off, what was kept is not used.
     local function withParty(own, faction)
         local PC = N.PartyCrossings
-        if type(PC) ~= "table" or type(PC.STORE) ~= "string" then return own end
+        if type(PC) ~= "table" or type(PC.STORE) ~= "string" or type(PC.SETTING) ~= "string" then return own end
+        local okS, share = pcall(ctx.settings.get, ctx.settings, PC.SETTING)
+        if not okS or share ~= true then return own end
         local okP, party = pcall(ctx.store.get, ctx.store, "account", PC.STORE)
         if not okP or type(party) ~= "table" then return own end
         local function pairOf(cr)
