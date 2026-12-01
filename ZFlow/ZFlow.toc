@@ -299,6 +299,7 @@ UI\RouteTracker.lua
 UI\RouteList.lua
 UI\MapRoute.lua
 UI\StepCard.lua
+UI\PartyOffer.lua
 UI\BuffStrip.lua
 UI\QuestTrackers.lua
 Nav\QuestAdvice.lua
