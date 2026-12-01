@@ -185,6 +185,19 @@ T.NOT_KEPT = "That choice couldn't be saved, so the route keeps the one it had."
 T.CLEARED = "Route cleared."
 T.HEADER = "Route: %d stops (%s)"
 T.RUN_SAID = "Run planned: %d stops; the arrow walks it."
+-- FLOW-PARITY A1-31 (lead sections 1132, 1136; Flow b657e6e5 Nav.lua
+-- :3316-3325, Dungeons.lua:1138-1153), over Nav/DungeonFirst.lua:
+--   T.RunStops(steps) -> stops   R.Run's steps as route stops (as api.Run)
+--   T.DungeonOrder(stops, o) -> stops, first, inside
+--     o.run = { name, only, steps = route stops }: a run kept but left
+--       (only ~= true) leads the route, its givers then its entrance
+--       (DF.First); first is T.RUN_FIRST with its name.
+--     o.here (the dungeon you are in), o.ready, o.dungeonOf(quest): inside a
+--       dungeon only its quests and party stops (DF.Inside); inside is the
+--       why when the route is kept whole (DF.NONE_HERE, DF.NOT_READ).
+--   api.Plan applies it after the hub tour; the route's View carries first
+--   and inside, and the route word says them.
+T.RUN_FIRST = "Dungeon run first: %s."
 T.HELD_LINE = "Turn-in held: %s"
 T.HELD_NOT_COMPLETE = "not complete any more"
 T.LEFT = "%s left the route: its quest is no longer in your log."
@@ -318,6 +331,39 @@ end
 -- step shown from the one the route is at (gone steps are not shown, as
 -- View) moves to the front, as PartyRoute's api.First and Flow's N:Select
 -- (Modules/Nav/Nav.lua:4224 at b657e6e5). -> true when it moved.
+function T.RunStops(steps)
+    local out = {}
+    if type(steps) ~= "table" then return out end
+    for _, s in ipairs(steps) do
+        if type(s) == "table" and type(s.place) == "table" then
+            out[#out + 1] = { kind = s.kind or "run", quest = s.quest, label = s.label, detail = s.detail,
+                              optional = s.optional,
+                              place = { map = s.place.map, x = s.place.x, y = s.place.y } }
+        end
+    end
+    return out
+end
+
+function T.DungeonOrder(stops, o)
+    local DF = N.DungeonFirst
+    local out, firstLine, insideWhy = stops, nil, nil
+    if type(out) ~= "table" then out = {} end
+    if type(o) ~= "table" or type(DF) ~= "table" then return out, nil, nil end
+    local run = o.run
+    if type(run) == "table" and run.only ~= true and type(run.steps) == "table" then
+        local leads = false
+        for _, s in ipairs(run.steps) do
+            if type(s) == "table" and DF.RUN_KINDS[s.kind] and s.optional ~= true then leads = true end
+        end
+        if leads then
+            out = DF.First(out, run.steps)
+            if type(run.name) == "string" and run.name ~= "" then firstLine = T.RUN_FIRST:format(run.name) end
+        end
+    end
+    if o.here ~= nil then out, insideWhy = DF.Inside(out, o.dungeonOf, o.here, o.ready) end
+    return out, firstLine, insideWhy
+end
+
 function T.First(stops, at, n)
     if type(stops) ~= "table" or type(at) ~= "number" or type(n) ~= "number" or n <= 1 then return false end
     local seen, from = 0, nil
@@ -1328,6 +1374,9 @@ function T.Lines(route, at)
     end
     for _, line in ipairs(held) do lines[#lines + 1] = line end
     if route.note ~= nil then lines[#lines + 1] = "  " .. tostring(route.note) end
+    -- A1-31: the run first, or why the route is not cut to the dungeon.
+    if route.first ~= nil then lines[#lines + 1] = "  " .. tostring(route.first) end
+    if route.inside ~= nil then lines[#lines + 1] = "  " .. tostring(route.inside) end
     for _, l in ipairs(type(route.left) == "table" and route.left or {}) do
         local what = type(l) == "table" and (tostring(l.label) .. (l.detail and (" - " .. tostring(l.detail)) or "")
             .. " - " .. tostring(l.why or T.NOT_HERE)) or tostring(l)
@@ -1657,6 +1706,34 @@ function T.Declare(k, diag)
         return out
     end
 
+    -- A1-31: what T.DungeonOrder needs: the kept run (Nav/DungeonRun.lua)
+    -- with its steps, and the dungeon you are in (Nav/DungeonVisit.lua).
+    local function dungeonOpts()
+        local o = {}
+        local dv = k.use and k.use("dungeonVisit")
+        local runs = k.use and k.use("dungeonRun")
+        if type(runs) == "table" and type(runs.State) == "function" and type(dv) == "table"
+            and type(dv.RunSteps) == "function" then
+            local okS, state = pcall(runs.State)
+            if okS and type(state) == "table" and state.key ~= nil and state.only ~= true then
+                local okR, steps = pcall(dv.RunSteps, state.key, state.wing)
+                if okR and type(steps) == "table" then
+                    o.run = { name = state.name, only = state.only, steps = T.RunStops(steps) }
+                end
+            end
+        end
+        if type(dv) == "table" and type(dv.Here) == "function" then
+            local okH, inDungeon = pcall(dv.Here)
+            if okH and inDungeon ~= nil then
+                o.here = inDungeon
+                local okReady, ready = pcall(dv.Ready)
+                o.ready = okReady and ready == true
+                o.dungeonOf = dv.QuestDungeon
+            end
+        end
+        return o
+    end
+
     function api.Plan()
         if not on() then return nil, T.WHY_OFF end
         local c = client()
@@ -1799,9 +1876,21 @@ function T.Declare(k, diag)
         elseif T.ModeFlags(mode()).hub and known then
             moved = T.HubFirst(r.stops, here, { w = w, h = h }, T.HUB_YARDS, nil)
         end
+        -- A1-31: a run kept but left first, after the hub tour; inside a
+        -- dungeon only its quests. Read once per plan, never per frame.
+        do
+            local okO, opts = pcall(dungeonOpts)
+            if okO and type(opts) == "table" then
+                local okD, ordered, firstLine, insideWhy = pcall(T.DungeonOrder, moved or r.stops, opts)
+                if okD and type(ordered) == "table" then
+                    moved = ordered
+                    r.first, r.inside = firstLine, insideWhy
+                end
+            end
+        end
         do
             if moved then
-                local changed = false
+                local changed = #moved ~= #r.stops
                 for i, s in ipairs(moved) do
                     if s ~= r.stops[i] then changed = true end
                 end
@@ -2132,7 +2221,8 @@ function T.Declare(k, diag)
         end
         for _, w in ipairs(T.WaitingStops(route.waiting)) do stops[#stops + 1] = w end
         return { kind = route.kind, label = route.label, note = route.note, stops = stops, left = left,
-                 custom = route.custom, focusWaiting = route.focusWaiting }
+                 custom = route.custom, focusWaiting = route.focusWaiting, first = route.first,
+                 inside = route.inside }
     end
 
     local function say(lines)

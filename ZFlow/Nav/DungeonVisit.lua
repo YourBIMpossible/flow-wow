@@ -742,6 +742,39 @@ function V.Declare(k, diag)
         return d.name
     end
 
+    -- FLOW-PARITY A1-31 (lead section 1136), for the quest route
+    -- (Nav/TripRoute.lua): whether the index is read (asking starts it);
+    -- the dungeon key a quest is filed under; the dungeon key you are in
+    -- (its name while the index is not read yet; nil outside, not known,
+    -- or a dungeon Questie does not name); the steps of a run (R.Run).
+    function api.Ready()
+        if not ctx or not R then return false end
+        if not st or st.state ~= "ready" then index() end
+        return type(st) == "table" and st.state == "ready"
+    end
+
+    function api.QuestDungeon(questId)
+        if not api.Ready() or type(st.dungeonOf) ~= "table" then return nil end
+        return st.dungeonOf[questId]
+    end
+
+    function api.Here()
+        if inside() ~= true then return nil end
+        local name = ask(client(), "instanceName")
+        if type(name) ~= "string" or name == "" then return nil end
+        if not api.Ready() then return name end
+        local d = R.DungeonNamed(st, name)
+        if type(d) ~= "table" then return nil end
+        return d.key
+    end
+
+    function api.RunSteps(key, wing)
+        if key == nil or not api.Ready() then return nil end
+        local okR, planned = pcall(R.Run, st, client(), key, wing)
+        if not okR or type(planned) ~= "table" or type(planned.steps) ~= "table" then return nil end
+        return planned.steps
+    end
+
     -- The summary's lines; outside: nil; not known whether inside: nil and
     -- "unknown".
     function api.Lines()
@@ -972,7 +1005,8 @@ function V.Declare(k, diag)
         name = V.NAME,
         needs = { "client", "store", "settings", "bus", "sched" },
         provides = { Lines = api.Lines, AskLines = api.AskLines, LastLine = api.LastLine, RateLine = api.RateLine, Ratio = api.Ratio,
-                     Measuring = api.Measuring, DungeonOf = api.DungeonOf },
+                     Measuring = api.Measuring, DungeonOf = api.DungeonOf, Ready = api.Ready,
+                     QuestDungeon = api.QuestDungeon, Here = api.Here, RunSteps = api.RunSteps },
         start = function(c)
             ctx = c
             -- Inside a dungeon the index is read ahead, so the word answers
