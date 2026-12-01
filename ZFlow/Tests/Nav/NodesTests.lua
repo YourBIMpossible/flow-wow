@@ -37,6 +37,7 @@ local function start(opts)
     local k = ns.Kernel({}, c)
     local d = ns.Diag.Start(k)
     N.Nodes.Declare(k, d)
+    if opts.rest then N.NodeRest.Declare(k) end
     local a = A.Declare(k, d)
     k:Boot()
     c.fire("ADDON_LOADED", ns.id.addon)
@@ -220,6 +221,34 @@ tests["nodes: an old node saved without a profession still shows to any gatherer
         learned = { nodes = { [MAP] = { { x = 0.5, y = 0.5, name = "Old Find", n = 1, at = 0 } } } } })
     c.slashes[ns.id.slash]("nodes")
     t.eq(#shownLines(c, "Old Find"), 1)
+end
+
+-- Parity row A1-21 (b): `nodes go` takes nodeRest's Next(), so a node that
+-- rests (just looted, or found empty) is passed over for the next one.
+-- Fails before: go took Nodes' plain nearest, the resting Peacebloom.
+local function goHeading(c, a)
+    c.slashes[ns.id.slash]("nodes go")
+    c.advance(A.RELAYOUT * 2, 2)
+    local h = a.heading()
+    return type(h) == "table" and { h.map, h.x, h.y } or nil
+end
+
+tests["nodes go skips a resting node"] = function(t)
+    if not has(t) then return end
+    local _, c, a = start({ rest = true })
+    gather(c, 0.6, 0.5, LEAF, "GameObject-0-1-2-3-1617-0000")
+    gather(c, 0.5, 0.5, HERB)
+    c.setPosition(MAP, 0.52, 0.5)
+    t.eq(goHeading(c, a), { MAP, 0.6, 0.5 }, "the looted Peacebloom rests: on to Silverleaf")
+end
+
+tests["nodes go with no rest module takes the nearest"] = function(t)
+    if not has(t) then return end
+    local _, c, a = start()
+    gather(c, 0.6, 0.5, LEAF, "GameObject-0-1-2-3-1617-0000")
+    gather(c, 0.5, 0.5, HERB)
+    c.setPosition(MAP, 0.52, 0.5)
+    t.eq(goHeading(c, a), { MAP, 0.5, 0.5 })
 end
 
 return tests
