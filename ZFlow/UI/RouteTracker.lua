@@ -18,7 +18,10 @@
 -- Nav/QuestItems.lua) gets that item under the current step: its real icon,
 -- its name in its rarity colour, how many are in the bags, and RT.ITEM_NOTE.
 -- The line only names the item: it is no button and uses nothing. The
--- player uses it from the bags.
+-- player uses it from the bags. A2-18 l3 (lead section 1010): every row
+-- whose quest has such an item carries it (row.item, read again at each
+-- refresh, so its count is never stale) and gets the same line under it;
+-- a row with no item has no item field and no line.
 --
 -- LOOK ONLY: nothing is moved, targeted, cast, clicked or sent. The skip
 -- button skips the route's stop (Nav/TripRoute.lua Skip), nothing else.
@@ -36,7 +39,8 @@
 --     item  the current stop's quest item, or nil:
 --           { id, name, count, quality, icon }; any may be absent, but not
 --           both id and name
---   RT.ItemLine(item) -> that item as one item line, or nil
+--   RT.ItemLine(item[, key]) -> that item as one item line, or nil
+--     key: the part's key, "questItem" when not given
 --   RT.Declare(k, diag) -> api   api.Open(), api.Close(), api.Shown(),
 --                                api.Refresh()
 -- Not tested in game.
@@ -83,12 +87,13 @@ local function whole(v) return type(v) == "number" and v >= 0 and v == math.floo
 
 -- A value the kit would turn down is left out, so the line never costs
 -- the window.
-function RT.ItemLine(item)
+function RT.ItemLine(item, key)
     if type(item) ~= "table" then return nil end
     local name = item.name
     if type(name) ~= "string" or name == "" or name:find("[%c|]") then name = nil end
     if name == nil and item.id == nil then return nil end
-    local line = { kind = "itemLine", key = "questItem", name = name or RT.ITEM_PLAIN, note = RT.ITEM_NOTE }
+    if type(key) ~= "string" then key = "questItem" end
+    local line = { kind = "itemLine", key = key, name = name or RT.ITEM_PLAIN, note = RT.ITEM_NOTE }
     if whole(item.quality) and item.quality <= 5 then line.quality = item.quality end
     if whole(item.count) and item.count > 0 then line.count = item.count end
     if type(item.id) == "number" then line.item = item.id end
@@ -232,7 +237,11 @@ function RT.Children(rows, item, more, plan, onRow, counts)
             line.onClick = function() onRow(r) end
         end
         kids[#kids + 1] = line
-        if i == now then kids[#kids + 1] = RT.ItemLine(item) end
+        if i == now then
+            kids[#kids + 1] = RT.ItemLine(item)
+        elseif r.item ~= nil then
+            kids[#kids + 1] = RT.ItemLine(r.item, "questItem" .. i)
+        end
     end
     if whole(more) and more > 0 then
         kids[#kids + 1] = { kind = "line", key = "more", text = RT.MORE:format(more) }
@@ -290,17 +299,39 @@ function RT.Declare(k, diag)
 
     -- The current stop's quest item (Nav/QuestItems.lua), with what the
     -- client says of it; nil when the stop has no quest or no item to use.
-    local function itemOf(cur)
-        local s = type(cur) == "table" and type(cur.stops) == "table" and cur.stops[1] or nil
-        if type(s) ~= "table" or s.quest == nil then return nil end
+    local function itemFor(quest)
+        if quest == nil then return nil end
         local qi = k.use and k.use("questItems")
         if not (qi and type(qi.For) == "function") then return nil end
-        local ok, item = pcall(qi.For, s.quest)
+        local ok, item = pcall(qi.For, quest)
         if not ok or type(item) ~= "table" then return nil end
         local info = ask(client(), "itemInfo", item.id)
         info = type(info) == "table" and info or {}
         return { id = item.id, name = item.name, count = item.count, quality = info.quality,
             icon = ask(client(), "itemTexture", item.id) }
+    end
+
+    local function itemOf(cur)
+        local s = nil
+        if type(cur) == "table" and type(cur.stops) == "table" then s = cur.stops[1] end
+        if type(s) ~= "table" then return nil end
+        return itemFor(s.quest)
+    end
+
+    -- A2-18 l3: each row's quest item, read now (one read per quest).
+    local function rowItems(rows)
+        local seen = {}
+        for _, r in ipairs(rows) do
+            if r.quest ~= nil then
+                local got = seen[r.quest]
+                if got == nil then
+                    got = itemFor(r.quest)
+                    if got == nil then got = false end
+                    seen[r.quest] = got
+                end
+                if got then r.item = got end
+            end
+        end
     end
 
     local function view()
@@ -386,7 +417,10 @@ function RT.Declare(k, diag)
         if type(QL) == "table" then tagOf = function(quest) return QL.TagFor(k, quest) end end
         local rows, more = RT.Rows(v, cur, here, max, tagOf)
         local item
-        if rows then item = itemOf(cur) end
+        if rows then
+            item = itemOf(cur)
+            rowItems(rows)
+        end
         local plan
         if TL then plan = TL.Plan(setting("nav.routeMode"), setting("nav.routeSort")) end
         local kids = RT.Children(rows, item, more, plan, openRow, gatherCounts(cur, here))
