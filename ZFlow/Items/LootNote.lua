@@ -129,9 +129,12 @@ function LootNote.FromItem(client, store, item, count, r)
     local R = ns.Reservations
     if type(r) ~= "table" or r.status == R.UNAVAILABLE then return nil end
     local read = client.itemInfo
-    local text = LootNote.Note(item, count, type(read) == "function" and read or nil,
-        { choices = { never = neverOf(store) }, grants = R.HeldIn(R.Grants(r), "bags"),
-          sets = ns.GearSets and ns.GearSets.Facts(store) or nil })   -- P-SETS: set pieces kept
+    local context = { choices = { never = neverOf(store) }, grants = R.HeldIn(R.Grants(r), "bags") }
+    if ns.GearSets then context.sets = ns.GearSets.Facts(store) end   -- P-SETS: set pieces kept
+    -- E-46 (lead section 1106): profession reagents are not noted as junk.
+    if type(ns.Materials) == "table" then ns.Materials.Apply(context, client, store, nil) end
+    if type(read) ~= "function" then read = nil end
+    local text = LootNote.Note(item, count, read, context)
     if not text then return nil end
     return text, ns.Items.Key(item)
 end

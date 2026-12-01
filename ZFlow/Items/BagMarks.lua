@@ -275,31 +275,6 @@ local function gearFacts(client, slots, pack, level, roles)
     return gear
 end
 
-local function materialsOf(store)
-    if type(store) ~= "table" or type(store.get) ~= "function" then return nil end
-    local ok, book = pcall(store.get, store, "char", ns.RecipeBook.PATH)
-    if not ok or type(book) ~= "table" then return nil end
-    local names = {}
-    for name in pairs(book) do
-        if type(name) == "string" then names[#names + 1] = name end
-    end
-    table.sort(names)
-    local out = {}
-    for _, name in ipairs(names) do
-        local e = book[name]
-        if type(e) == "table" and type(e.profession) == "string" and e.profession ~= "" and type(e.mats) == "table" then
-            for item in pairs(e.mats) do
-                local key = ns.Items.Key(item)
-                if key ~= nil then
-                    out[key] = out[key] or {}
-                    out[key][#out[key] + 1] = { prof = e.profession, what = name }
-                end
-            end
-        end
-    end
-    return out
-end
-
 -- The latest look at an item in the player's own searches on this realm,
 -- as Items/Posting.lua's own (its seenOn is local to its module), so the
 -- mark and the auctions word read the same price. nil when no price is
@@ -334,7 +309,9 @@ function B.Context(client, store, settings, slots, packs, held)
     if held ~= nil then context.auctionSeen = seenOf(client, store) end
     local level = call(client, "level")
     if type(level) == "number" then context.level = level end
-    context.materials = materialsOf(store)
+    -- E-46 (lead section 1106): the recipe book, the plan and gathered
+    -- goods, the same materials every keep-or-sell reader uses.
+    if type(ns.Materials) == "table" then ns.Materials.Apply(context, client, store, nil) end
     -- G5: the same facts the sell list gives the outgrown food and drink
     -- rule, so a mark and the list agree. Not tested in game.
     if type(client) == "table" then

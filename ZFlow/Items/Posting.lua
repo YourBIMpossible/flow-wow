@@ -206,6 +206,8 @@ function Po.Declare(k, diag)
         if type(r) ~= "table" or r.status == ns.Reservations.UNAVAILABLE then return {}, false end
         local bag = ns.Bank.Entries(c.bagItems(), c.itemInfo)
         local context = ns.BankList.Context(store, ns.SellList.Held(r))
+        -- E-46 (lead section 1106): profession reagents are kept off the list.
+        if type(ns.Materials) == "table" then ns.Materials.Apply(context, c, store, nil) end
         return Po.List(bag, function(item) return ns.Disposition.Decide(item, context) end, seenOn(store, c)), true
     end
 

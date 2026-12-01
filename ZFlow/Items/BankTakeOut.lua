@@ -242,6 +242,8 @@ function T.Make(client, store, use, r)
     if type(r) ~= "table" or r.status == R.UNAVAILABLE then return nil, T.RESERVATIONS_UNKNOWN end
     local grants = R.Grants(r)
     local context = ns.BankList.Context(store, R.HeldIn(grants, "bank"))
+    -- E-46 (lead section 1106): profession reagents in the bank are kept too.
+    if type(ns.Materials) == "table" then ns.Materials.Apply(context, client, store, nil) end
     local view, route
     if type(use) == "function" then route = use("tripRoute") end
     if type(route) == "table" and type(route.View) == "function" then
