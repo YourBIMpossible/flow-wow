@@ -52,7 +52,7 @@ ns.RouteTracker = RT
 RT.NAME = "routeTracker"
 RT.ID = "routeTracker"
 RT.WORD = "tracker"
-RT.HELP = "open the route tracker window"
+RT.HELP = "open the route tracker window; tracker here: only the steps around you; tracker next: the next steps"
 RT.SETTING = "nav.tracker"
 RT.PATH = "layout.routeTracker"
 RT.HEADER = "Route"
@@ -69,7 +69,33 @@ RT.HEADER = "Route"
 --   RT.Title(name, nHere, total, on) -> the window's title; the count only
 --     while on and the route has steps (total > 0)
 RT.HERE_SETTING = "nav.trackerHere"
-RT.HERE_COUNT = "%d here, %d steps"
+-- A2-20 (lead section 1007; Flow RouteTracker.lua :626-627, :500-504): the
+-- word "tracker here" / "tracker next" switches the mode (RT.HereWord:
+-- true, false, or nil for anything else, which opens the window as
+-- before), and here mode lists up to RT.HERE_ROWS steps whatever the
+-- steps-shown setting says (RT.Cap(hereOn, routeShown)). The lines are
+-- said under the add-on's own title, in our own words.
+RT.HERE_ROWS = 10
+RT.HERE_ON = "Tracker: only the steps around you."
+RT.HERE_OFF = "Tracker: the next steps."
+RT.HERE_NOT_SAVED = "That choice couldn't be saved; the tracker stays as it was."
+
+function RT.HereWord(rest)
+    local word = tostring(rest or ""):lower():match("^%s*(%S*)")
+    if word == "here" then return true end
+    if word == "next" then return false end
+    return nil
+end
+
+function RT.Cap(hereOn, routeShown)
+    if hereOn == true then return RT.HERE_ROWS end
+    local TL = ns.Nav and ns.Nav.TrackerList
+    if TL and type(TL.MaxShown) == "function" then return TL.MaxShown(routeShown) end
+    return nil
+end
+-- In our own words (Plexy, lead section 1009); Flow's title said "%d here,
+-- %d steps" (RouteTracker.lua:479).
+RT.HERE_COUNT = "%d around you of %d steps"
 RT.EMPTY = { "No route planned.", "Plan one with the trip or route word." }
 RT.SKIP = "Skip this stop"
 RT.MORE = "and %d more"
@@ -400,12 +426,12 @@ function RT.Declare(k, diag)
 
     local function tree(cur)
         local TL = ns.Nav and ns.Nav.TrackerList
-        local max
-        if TL then max = TL.MaxShown(setting("nav.routeShown")) end
         local here = hereNow()
-        -- A2-20: only the steps around you, while the setting is on.
+        -- A2-20: only the steps around you, while the setting is on; then
+        -- up to RT.HERE_ROWS of them (RT.Cap).
         local v = view()
         local hereOn = setting(RT.HERE_SETTING) == true
+        local max = RT.Cap(hereOn, setting("nav.routeShown"))
         local nHere, total
         if hereOn then
             -- What the tracker lists (RT.Source), filtered to the steps here.
@@ -538,12 +564,28 @@ function RT.Declare(k, diag)
     end
 
     if diag and type(diag.commands) == "table" then
-        diag.commands[RT.WORD] = function()
-            -- Lead section 375: nothing planned says so in one line.
+        diag.commands[RT.WORD] = function(rest)
             local c = client()
-            if current() == nil and type(c) == "table" and type(c.print) == "function" then
-                c.print((k.id or ns.id).title .. ": " .. RT.EMPTY[1])
+            local function say(text)
+                if type(c) == "table" and type(c.print) == "function" then
+                    c.print((k.id or ns.id).title .. ": " .. text)
+                end
             end
+            -- A2-20: tracker here / tracker next switch the mode first.
+            local on = RT.HereWord(rest)
+            if on ~= nil then
+                local s = ctx and ctx.settings
+                local okSet, done = false, false
+                if type(s) == "table" and type(s.set) == "function" then okSet, done = pcall(s.set, s, RT.HERE_SETTING, on) end
+                if not okSet or done == false then
+                    say(RT.HERE_NOT_SAVED)
+                    return
+                end
+                if on then say(RT.HERE_ON) else say(RT.HERE_OFF) end
+                api.Refresh()
+            end
+            -- Lead section 375: nothing planned says so in one line.
+            if current() == nil then say(RT.EMPTY[1]) end
             api.Open()
         end
         if type(diag.help) == "table" then diag.help[RT.WORD] = RT.HELP end
@@ -556,8 +598,10 @@ function RT.Declare(k, diag)
 
     k:Setting({ key = RT.HERE_SETTING, scope = "account", type = "bool", default = false,
         label = "Route tracker: only the steps around you", group = "travel.route",
-        help = "The tracker lists the next step and every step of the route within 150 yards of you or of it,"
-            .. " and counts them in its title. Off: the next steps, as many as you chose.",
+        -- Plexy's CHANGES-1 (lead section 1012): the words say the cap
+        -- (RT.HERE_ROWS) and the distance (RouteHere RH.YARDS).
+        help = "The tracker lists up to ten steps of the route within 150 yards of you or of the next step,"
+            .. " the next step first, and counts them in its title. Off: the next steps, as many as you chose.",
         synonyms = { "route", "tracker", "here", "area", "near", "steps" } })
 
     k:Module({
