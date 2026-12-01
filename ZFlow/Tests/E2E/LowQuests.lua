@@ -79,4 +79,27 @@ tests["low quests: on, the grey pick-up is on the route"] = function(t)
     t.ok(said(c, "Pick up: Fresh Task (Marshal)") ~= nil, "on: the usual quest still is")
 end
 
+-- A2-05 wiring (Zen builder 1, lead sections 969, 978): the route word's
+-- include part for low-level quests is the setting nav.lowQuests
+-- (TripRoute's include word), and with them on an XP sort plans shortest
+-- first and says T.SORT_LOW. Fails before: lowquests was no kind of the word.
+tests["low quests: the include word turns the setting on and off, and says it"] = function(t)
+    local c, addon = boot()
+    c.slashes[ns.id.slash]("route include lowquests on")
+    c.advance(1, 5)
+    t.eq(addon.settings:get(ns.Nav.LowQuests.SETTING), true, "the word turned the setting on")
+    t.ok(said(c, ns.Nav.RouteKinds.WITH_LOW) ~= nil, "the summary says low-level quests are on")
+    c.slashes[ns.id.slash]("route include lowquests off")
+    c.advance(1, 5)
+    t.eq(addon.settings:get(ns.Nav.LowQuests.SETTING), false, "and off again")
+end
+
+tests["low quests: on, sort xp stays shortest first and says why"] = function(t)
+    local c, addon = boot()
+    addon.settings:set(ns.Nav.LowQuests.SETTING, true)
+    c.slashes[ns.id.slash]("route sort xp")
+    c.advance(1, 5)
+    t.ok(said(c, ns.Nav.TripRoute.SORT_LOW) ~= nil, "the route says it stays shortest first")
+end
+
 return tests
