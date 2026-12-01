@@ -220,9 +220,7 @@ D.MARKS = {
 local RR = ns.RotationReader
 
 -- Is an enemy targeted? Yes or no only from what the target read gave.
-local function hostileOf(client)
-    if type(client.target) ~= "function" then return nil end
-    local target = client.target()
+local function hostileOf(target)
     if type(target) ~= "table" then return nil end
     if target.exists == false or target.hostile == false or target.dead == true then return false end
     if target.exists == true and target.hostile == true and target.dead == false then return true end
@@ -571,6 +569,35 @@ local function finisherOf(client, pack, counted)
     return due
 end
 
+-- FLOW-PARITY D-28: the fight type (Rotation/FightType.lua) from the
+-- client's reads. A read that is missing, raises or gives another shape is
+-- not read (nil), and the classifier then says nil where it matters.
+local function asked(client, name)
+    if type(client[name]) ~= "function" then return false, nil end
+    local ok, a, b, c = pcall(client[name])
+    if not ok then return false, nil end
+    return true, a, b, c
+end
+
+-- The target and the enemies on you come from the step's own reads
+-- (D.Read: target is its answer, onYou its once-a-read getter).
+local function fightTypeOf(client, target, onYou)
+    if type(ns.FightType) ~= "table" then return nil end
+    local info = {}
+    if type(target) == "table" and type(target.exists) == "boolean" then info.target = target.exists end
+    local okB, boss = asked(client, "bossUnit")
+    if okB and type(boss) == "table" and type(boss.exists) == "boolean" then info.bossUnit = boss.exists end
+    local okR, rank = asked(client, "targetRank")
+    if okR and type(rank) == "string" then info.rank = rank end
+    local okL, level = asked(client, "targetLevel")
+    if okL and type(level) == "number" then info.level = level end
+    local okI, inst = asked(client, "instance")
+    if okI and type(inst) == "table" and type(inst.inside) == "boolean" then info.inside = inst.inside end
+    local near = onYou()
+    if type(near) == "number" then info.onYou = near end
+    return ns.FightType.Classify(info)
+end
+
 function D.Read(client, pack, ids, role, extra)
     local food = type(extra) == "table" and extra.food or nil
     local heal = type(extra) == "table" and extra.heal or nil
@@ -616,9 +643,30 @@ function D.Read(client, pack, ids, role, extra)
         end
         return closeValue
     end
+    -- D-28: the target and the enemies near you are each asked of the
+    -- client once for a read, on first need; hostile and fightType share
+    -- the target answer (nil, not known, kept too).
+    local targetRead, targetValue = false, nil
+    local function target()
+        if not targetRead then
+            targetRead = true
+            if type(client.target) == "function" then targetValue = client.target() end
+        end
+        return targetValue
+    end
+    local nearRead, nearOnYou = false, nil
+    local function onYou()
+        if not nearRead then
+            nearRead = true
+            local ok, _, _, n = asked(client, "enemiesNear")
+            if ok then nearOnYou = n end
+        end
+        return nearOnYou
+    end
     return function(field)
         if field == "role" then return roleIn(pack, role) end
         if field == "tree" then return treeOf(client, pack, ids) end
+        if field == "fightType" then return fightTypeOf(client, target(), onYou) end
         -- PRIEST-3: your own debuffs by name; a read that raises is not known.
         if field == "debuffs" then
             if type(client.playerDebuffs) ~= "function" then return nil end
@@ -633,7 +681,7 @@ function D.Read(client, pack, ids, role, extra)
             if type(client.stealthed) ~= "function" then return nil end
             return client.stealthed()
         end
-        if field == "hostile" then return hostileOf(client) end
+        if field == "hostile" then return hostileOf(target()) end
         if field == "spells" then return spellRows(client, pack, ids) end
         if field == "buffs" then
             if type(client.playerBuffs) ~= "function" then return nil end

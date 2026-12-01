@@ -19,7 +19,7 @@ local _, ns = ...
 --       starting the attack, no top-up heal, nothing a pack keeps for out
 --       of a fight (R.OutOfFight is a known "no" only); an interrupt is
 --       allowed.
---   role, tree, fightType                 "dps" / "heal" / "tank"; talent tree name; "aoe" or nil
+--   role, tree, fightType                 "dps" / "heal" / "tank"; talent tree name; "boss" / "aoe" / "elite" / "normal" or nil (Rotation/FightType.lua)
 --   form, stealthed                       shapeshift form name or nil; boolean
 --   formKnown                             true when form was read (form nil is then no form)
 --   finisherReady                         true when the reader can tell a finisher is due

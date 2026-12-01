@@ -477,7 +477,10 @@ tests["rotation driver RD11: a step presses nothing and asks only its seventeen 
         -- D-03 (lead section 729): and the game's one-button assistant
         -- (assistantSpell, Driver.lua D.Assistant), looked for after the
         -- choice; this client has none, so the look is all.
-        t.eq(other, { "targetClose", "hitOnYouAge", "heldBy", "lowHealth", "unitDebuffTypes", "playerDebuffs", "weaponEnchant", "fishingPole", "bagItems", "mounted", "onTaxi", "bagItems", "tracking", "tracking",
+        -- D-28: the fight type's reads (bossUnit, targetRank, targetLevel,
+        -- instance, enemiesNear); this client has none, so the look is all,
+        -- once each. The target is the step's own read, asked once.
+        t.eq(other, { "bossUnit", "targetRank", "targetLevel", "instance", "enemiesNear", "targetClose", "hitOnYouAge", "heldBy", "lowHealth", "unitDebuffTypes", "playerDebuffs", "weaponEnchant", "fishingPole", "bagItems", "mounted", "onTaxi", "bagItems", "tracking", "tracking",
             "professions", "anyTracking", "ownBuffs", "grouped", "party", "plateEnemies", "plateCasts",
             "assistantSpell" },
             "nothing else asked of the client but the warning, debuff, weapon enchant, pole, bag, tracking, profession, gather-guard, grouped, group and one-button assistant reads it lacks")
