@@ -9,8 +9,8 @@ local _, ns = ...
 --   A1-45  RemoveFrom(quest): the line now ends before that quest (its
 --          first quest: the line goes); RemoveLine(quest): the whole line.
 --   A1-47  a line whose quests are all done (none in the log, each done)
---          leaves with "Custom route: <title> is done."; the last one to
---          leave adds "Custom route finished: back to your usual route."
+--          leaves with F.DONE; the last one to leave adds F.FINISHED
+--          (our own words, DISPATCH 982).
 --          The route follows these lines (Nav/TripRoute.lua T.FocusLines,
 --          T.Plan; DISPATCH 966): only their quests while any can be done here.
 --   A1-48  `<slash> focus` lists the lines, with where a cut line ends and
@@ -55,8 +55,8 @@ F.MAX_AFTER = 20             -- Flow: F.MAX_AFTER
 F.EVERY = 2                  -- seconds between looks for done lines (Flow's ticker)
 
 F.ADDED = "Custom route: %s added. Routes now take only your custom lines' quests, and your usual route when none can be done here."
-F.DONE = "Custom route: %s is done."
-F.FINISHED = "Custom route finished: back to your usual route."
+F.DONE = "Custom route: every quest of %s is handed in, so it leaves your list."
+F.FINISHED = "Your custom route list is empty; the route is your usual one again."
 F.HEADER = "custom route lines: %d"
 F.LINE = "  %d. %s: quests %s%s"
 F.ENDS = " (ends before %s)"

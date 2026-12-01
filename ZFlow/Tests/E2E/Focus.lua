@@ -108,7 +108,8 @@ tests["focus e2e: a line whose quests are all done leaves with a chat line"] = f
     c.printed = {}
     c.setQuestDone(801, true)
     c.advance(3, 6)
-    t.eq(said(c), { "Custom route: Lone Errand is done.", "Custom route finished: back to your usual route." })
+    t.eq(said(c), { "Custom route: every quest of Lone Errand is handed in, so it leaves your list.",
+        "Your custom route list is empty; the route is your usual one again." })
 end
 
 tests["focus e2e: a line needing a quest the data lacks says it is blocked"] = function(t)
@@ -172,10 +173,20 @@ tests["focus e2e: with the route following the custom route, the lines say so"] 
     local got = said(c)
     t.eq(#got, 3, "added, done, and finished")
     t.ok(tostring(got[1]):find("Routes now take only your custom lines", 1, true) ~= nil, "adding says the route follows")
-    t.eq(got[3], "Custom route finished: back to your usual route.")
+    t.eq(got[3], "Your custom route list is empty; the route is your usual one again.")
     t.ok(ns.Nav.Focus.HELP:find("routes take only these quest lines", 1, true) ~= nil, "the help says the route follows")
     t.eq(ns.Nav.Focus.HELP:find("does not follow", 1, true), nil, "no line says it does not")
     t.eq(tostring(got[1]):find("does not follow", 1, true), nil)
+end
+
+-- DISPATCH 982 (§757): the done and finished lines are our own words, not
+-- Flow's sentences.
+tests["focus e2e: the done and finished lines are our own words"] = function(t)
+    local F = ns.Nav.Focus
+    t.eq(F.DONE, "Custom route: every quest of %s is handed in, so it leaves your list.")
+    t.eq(F.FINISHED, "Your custom route list is empty; the route is your usual one again.")
+    t.eq(F.DONE:find("is done.", 1, true), nil, "not Flow's \"... is done.\"")
+    t.eq(F.FINISHED:find("Custom route finished", 1, true), nil, "not Flow's \"Custom route finished: back to ...\"")
 end
 
 return tests
