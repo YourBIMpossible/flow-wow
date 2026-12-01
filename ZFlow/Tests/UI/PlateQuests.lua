@@ -632,10 +632,134 @@ tests["plate quests C-17: no mark or no kinds gives nothing"] = function(t)
     t.eq({ PQ.IconOf({ kinds = {}, target = true }) }, {}, "no kinds: no marker either")
 end
 
-tests["plate quests C-17: no settings row until something draws the icon"] = function(t)
+-- C-17/C-18, the draw hook (lead sections 1048, 1049): the quest mark's own
+-- handle (client.plateQuestMark) shows PQ.IconOf's number beside its text
+-- through h.icon(n); h.icon(nil) clears it when the plate is handed out
+-- again, the mark goes, or the row is off. A handle with no h.icon keeps
+-- the text as before. The fake's quest mark has no h.icon yet (the lead's
+-- to add, with the real one), so these tests give the handles one here.
+-- Fails before: no PQ.ICONS row, no icon drawn.
+local function iconStart(withIcon)
+    local c = ns.make.fakeClient()
+    local handles = {}
+    if withIcon then
+        local made = c.plateQuestMark
+        c.plateQuestMark = function(unit)
+            local h = made(unit)
+            if type(h) ~= "table" then return h end
+            h.iconCalls = {}
+            function h.icon(n)
+                h.iconCalls[#h.iconCalls + 1] = n or false
+                if type(n) == "number" and n >= 1 and n <= 8 and math.floor(n) == n then
+                    h.iconNow = n
+                    return true
+                end
+                h.iconNow = nil
+                return false
+            end
+            handles[#handles + 1] = h
+            return h
+        end
+    end
+    local k = ns.Kernel({}, c)
+    local d = ns.Diag.Start(k)
+    PQ.Declare(k, d)
+    c.setQuestLog(log())
+    c.setQuestieModule("QuestieDB", questie())
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon)
+    c.fire("PLAYER_LOGIN")
+    c.fire("PLAYER_ENTERING_WORLD")
+    c.advance(1, 2)
+    return k, c, handles
+end
+
+local function handleOf(handles, unit)
+    for i = #handles, 1, -1 do
+        if handles[i].unit == unit then return handles[i] end
+    end
+    return nil
+end
+
+tests["plate quests C-17: icons on quest mobs, one row, on by default, under nameplates"] = function(t)
+    if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
     local k = start()
-    t.eq(k.settings:row("plateQuests.icons"), nil)
-    t.eq(ns.Settings.Model.Default():row("plateQuests.icons"), nil, "not in the settings model")
+    t.eq(k.settings:get(PQ.ICONS), true)
+    local row = k.settings:row(PQ.ICONS)
+    t.eq(row and { row.scope, row.group, row.label }, { "account", "combat.plates", "Icons on quest mobs" })
+    local model = ns.Settings.Model.Default():row(PQ.ICONS)
+    t.eq(model and { model.type, model.default }, { "bool", true }, "a row of the settings model")
+end
+
+tests["plate quests C-17 draw: a kill mob's plate shows the skull beside its count; a loot mob the diamond"] = function(t)
+    if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
+    local k, c, handles = iconStart(true)
+    mob(c, "nameplate1", VERMIN)
+    mob(c, "nameplate2", GNOLL)
+    local h = handleOf(handles, "nameplate1")
+    t.eq(h and h.iconNow, 8, "the skull")
+    t.eq(h and { h.shown, h.says }, { true, "3/8" }, "the text is kept beside it")
+    local g = handleOf(handles, "nameplate2")
+    t.eq(g and g.iconNow, 3, "the diamond")
+    t.eq(k.problems:count(), 0)
+end
+
+tests["plate quests C-17 draw: your target's plate shows the marker, and goes back when it is not"] = function(t)
+    if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
+    local _, c, handles = iconStart(true)
+    mob(c, "nameplate1", VERMIN)
+    c.setPlateIsTarget("nameplate1", true)
+    c.fire("PLAYER_TARGET_CHANGED")
+    t.eq(handleOf(handles, "nameplate1").iconNow, PQ.TARGET_ICON, "the marker")
+    c.setPlateIsTarget("nameplate1", false)
+    c.fire("PLAYER_TARGET_CHANGED")
+    t.eq(handleOf(handles, "nameplate1").iconNow, 8, "the skull again")
+end
+
+tests["plate quests C-17 draw: the row off clears the icon and keeps the text; on draws it again"] = function(t)
+    if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
+    local k, c, handles = iconStart(true)
+    mob(c, "nameplate1", VERMIN)
+    k.settings:set(PQ.ICONS, false)
+    c.advance(PQ.LOOK + 0.1, 2)
+    local h = handleOf(handles, "nameplate1")
+    t.eq(h.iconNow, nil, "cleared")
+    t.eq(h.iconCalls[#h.iconCalls], false, "by h.icon(nil)")
+    t.eq({ h.shown, h.says }, { true, "3/8" }, "the text stays")
+    k.settings:set(PQ.ICONS, true)
+    c.advance(PQ.LOOK + 0.1, 2)
+    t.eq(handleOf(handles, "nameplate1").iconNow, 8, "back")
+end
+
+tests["plate quests C-17 draw: a plate handed out again, or a mark gone, has its icon cleared"] = function(t)
+    if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
+    local _, c, handles = iconStart(true)
+    mob(c, "nameplate1", VERMIN)
+    local h = handleOf(handles, "nameplate1")
+    t.eq(h.iconNow, 8)
+    c.removePlate("nameplate1")
+    t.eq(h.iconNow, nil, "the plate frame goes back to the game: its icon cleared")
+    mob(c, "nameplate2", VERMIN)
+    local h2 = handleOf(handles, "nameplate2")
+    t.eq(h2.iconNow, 8)
+    c.setQuestLog(log({ killsDone = true }))
+    c.fire("QUEST_LOG_UPDATE")
+    c.advance(PQ.WAIT + 0.1, 4)
+    t.eq(h2.iconNow, nil, "the objective is done: the mark and its icon go")
+    t.eq(h2.shown, false)
+end
+
+tests["plate quests C-17 draw: with no h.icon the text mark is as before; no mark, no icon"] = function(t)
+    if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
+    local k, c = iconStart(false)
+    mob(c, "nameplate1", VERMIN)
+    local m = markOf(c, "nameplate1")
+    t.eq(m and { m.shown, m.says }, { true, "3/8" })
+    t.eq(k.problems:count(), 0, "no h.icon is no problem")
+    local _, c2, handles = iconStart(true)
+    mob(c2, "nameplate3", STRANGER)
+    local h = handleOf(handles, "nameplate3")
+    t.ok(h == nil or h.iconNow == nil, "a creature of no objective gets no icon")
 end
 
 return tests
