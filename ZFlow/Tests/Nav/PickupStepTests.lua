@@ -55,4 +55,49 @@ tests["pickup step A2-03: the module reads Questie's pick-ups on its own tick an
     t.eq(api.Step(), nil, "pick-ups off: no step")
 end
 
+-- A2-03 CHANGES (Twin, lead section 980): as Flow's Goals.lua:634-642, the
+-- read takes low-level quests when that setting is on (low), and there is no
+-- step while the quest log has no free slot (client.questLogMax, a LEAD
+-- NEED: a log size not known never holds the step back). Fails before: opts
+-- was always {} and a full log still gave a step.
+local function boot(opts)
+    local c = ns.make.fakeClient()
+    c.setPosition(MAP, 0.5, 0.5)
+    c.setQuestLog(opts.log or {})
+    if opts.max then function c.questLogMax() return opts.max end end
+    local seen = {}
+    local function reader(_, _, _, o) seen[#seen + 1] = o return LIST end
+    local k = ns.Kernel({}, c)
+    if ns.Nav.LowQuests and ns.Nav.LowQuests.Declare then ns.Nav.LowQuests.Declare(k) end
+    local api = PS().Declare(k, reader)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon)
+    c.fire("PLAYER_LOGIN")
+    return c, k, api, seen
+end
+
+tests["pickup step A2-03: low-level quests on: the read takes them"] = function(t)
+    if type(PS()) ~= "table" then return t.ok(false, "no PickupStep") end
+    local c, k, _, seen = boot({})
+    if ns.Nav.LowQuests then k.settings:set(ns.Nav.LowQuests.SETTING, true) end
+    c.advance(PS().EVERY + 1, 3)
+    local last = seen[#seen]
+    t.ok(type(last) == "table", "read with options")
+    if ns.Nav.LowQuests then t.eq(last and last.low, true, "low passed on") end
+end
+
+tests["pickup step A2-03: no step while the quest log is full"] = function(t)
+    if type(PS()) ~= "table" then return t.ok(false, "no PickupStep") end
+    local log = { { id = 1, title = "A", objectives = {} }, { id = 2, title = "B", objectives = {} } }
+    local c, _, api = boot({ log = log, max = 2 })
+    c.advance(PS().EVERY + 1, 3)
+    t.eq(api.Step(), nil, "two of two: full")
+    local c2, _, api2 = boot({ log = log, max = 3 })
+    c2.advance(PS().EVERY + 1, 3)
+    t.ok(type(api2.Step()) == "table", "a free slot: a step")
+    local c3, _, api3 = boot({ log = log })
+    c3.advance(PS().EVERY + 1, 3)
+    t.ok(type(api3.Step()) == "table", "log size not known: not held back")
+end
+
 return tests
