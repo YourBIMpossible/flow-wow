@@ -142,6 +142,12 @@ M.STEP = "step"
 M.STEP_NONE = "No step now"
 M.OPEN = "step.open"
 M.HIDE = "step.hide"
+-- Our own words for the row (section 757). HIDE_TEXT is the route step's
+-- wording (the tracker row menu's rows are route steps only); the arrow's
+-- row says what the click does for the step's source (M.HIDE_BY), and
+-- HIDE_NONE_TEXT is the greyed row for a step nothing drops.
+M.HIDE_TEXT = "Leave this step off the route"
+M.HIDE_NONE_TEXT = "Drop this step"
 M.NEAREST = "nearest"
 M.WAYPOINT = "waypoint"
 -- Parity A1-40 (lead section 864.3): the waypoint box (Nav/WayWords.lua
@@ -163,17 +169,17 @@ M.NEAREST_KINDS = {
 -- Hide this step drops. A step from elsewhere (the player's quests) has
 -- nothing that drops it, so the row is off for it.
 M.HIDE_BY = {
-    { from = "your route", hide = "route" },
-    { from = "an errand stop", hide = "errand" },
-    { from = "a party member you point at", hide = "follow" },
-    { from = "your own waypoint", hide = "waypoint" },
+    { from = "your route", hide = "route", text = M.HIDE_TEXT },
+    { from = "an errand stop", hide = "errand", text = "Clear this errand stop" },
+    { from = "a party member you point at", hide = "follow", text = "Stop pointing at them" },
+    { from = "your own waypoint", hide = "waypoint", text = "Clear your waypoint" },
 }
 
 local function hideOf(step)
     if type(step.from) ~= "string" then return nil end
     for i = 1, #M.HIDE_BY do
         local by = M.HIDE_BY[i]
-        if step.from:sub(1, #by.from) == by.from then return by.hide end
+        if step.from:sub(1, #by.from) == by.from then return by.hide, by.text end
     end
     return nil
 end
@@ -250,9 +256,20 @@ function M.StepRow(state)
     local has = named(s.step)
     local text = M.STEP_NONE
     if has then text = s.step.name end
+    local hideText = M.HIDE_NONE_TEXT
+    local canHide = false
+    if has then
+        local what, words = hideOf(s.step)
+        if what then
+            canHide = true
+            hideText = words
+        end
+    end
+    local hideOff = nil
+    if not canHide then hideOff = true end
     local rows = {
         { key = M.OPEN, text = "Open it", disabled = (not (has and s.step.open == true)) or nil },
-        { key = M.HIDE, text = "Hide this step", disabled = (not (has and hideOf(s.step))) or nil },
+        { key = M.HIDE, text = hideText, disabled = hideOff },
         { key = M.NEAREST, text = "Go to the nearest...", children = nearest },
         { key = M.WAYPOINT, text = "Your waypoint", disabled = (not s.waypoint) or nil },
         { key = M.WAY_SET, text = M.WAY_SET_TEXT },
