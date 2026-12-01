@@ -93,4 +93,13 @@ tests["where word A2-14: the word prints whereNext's answer in chat"] = function
     t.eq(type(d.help[WW().WORD]), "string", "listed in help")
 end
 
+-- A2-14 (lead section 992 item 1): a zone with a known XP total says it.
+tests["where word A2-14: a zone's XP is said when known"] = function(t)
+    if type(WW()) ~= "table" then return t.ok(false, "no WhereWord") end
+    local list = { { map = 1, name = "Westfall", count = 7, xp = 4200 }, { map = 2, name = "Duskwood", count = 3 } }
+    local lines = WW().Lines(list, nil, { level = 20 })
+    t.eq(lines[2], WW().ROW_XP:format("Westfall", 7, 4200))
+    t.eq(lines[3], WW().ROW:format("Duskwood", 3), "no total known: the count alone")
+end
+
 return tests
