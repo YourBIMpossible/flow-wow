@@ -33,7 +33,7 @@ local _, ns = ...
 -- Compared with Flow Modules/Nav/Nav.lua steerTo / N.Carrot /
 -- N.TrailWorthIt: the same 35 yd and the same 20x Flow allows a step
 -- inside. Flow's outdoor rules (1.5x, 60 degrees, straight under 80 yd)
--- are not here: Z-Flow learns cave trails only.
+-- are in Nav/TrailGraph.lua and Nav/TrailFollow.lua.
 --
 --   T.Next(pts, here, there) -> index or nil     pure, yards
 --   T.Hint(pts, here, there) -> line or nil      pure, yards
@@ -41,6 +41,8 @@ local _, ns = ...
 -- trail T.ON_TRAIL; with the target on a trail but the player not on it,
 -- T.TO_ENTRANCE (a far player keeps the straight arrow to the target).
 --   T.Declare(k, diag) -> api
+-- Outdoors, a step the cave rule leaves as it was is asked of the walked
+-- paths (Nav/TrailFollow.lua, A1-20).
 -- Not tested in game: client.indoors() is a first guess.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
@@ -258,8 +260,8 @@ function T.Declare(k, diag)
         end
     end
 
-    -- The step pointed at the next trail point, or the step as it was.
-    function api.refine(step)
+    -- The step pointed at the next cave trail point, or the step as it was.
+    local function cave(step)
         if not ctx or not on() or type(step) ~= "table" or type(step.place) ~= "table" then return step end
         local place = step.place
         if place.map == nil or not finite(place.x) or not finite(place.y) then return step end
@@ -302,6 +304,18 @@ function T.Declare(k, diag)
         out.place = { cont = place.cont, map = place.map, x = pick.x / size.w, y = pick.y / size.h }
         out.trail = true
         return out
+    end
+
+    -- The cave rule first; then the paths walked outdoors (A1-20,
+    -- Nav/TrailFollow.lua), when the cave rule left the step as it was.
+    function api.refine(step)
+        local out = cave(step)
+        if out ~= step or not ctx or type(ctx.use) ~= "function" then return out end
+        local paths = ctx.use("trailPaths")
+        if not paths or type(paths.Route) ~= "function" then return step end
+        local ok, routed = pcall(paths.Route, step)
+        if ok and type(routed) == "table" then return routed end
+        return step
     end
 
     function api.count(map)

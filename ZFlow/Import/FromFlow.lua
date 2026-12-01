@@ -207,6 +207,8 @@ local MAP = {
     { "mailboxes", to = "learned.places.mailboxes", as = "spots" },
     { "learnedSpots", to = "learned.places.questSpots", as = "questSpots" },
     { "hearth.binds", to = "learned.places.innBinds" },
+    -- Imported but not read: Flow keeps one graph per continent, Z-Flow one
+    -- per map (Nav/TrailFollow.lua, learned.paths); no converter (A1-20, lead Q2).
     { "nav.graphs", to = "learned.places.trails" },
     { "nav.entrances", to = "learned.places.entrances", as = "worldList" },
     { "nav.gates", to = "learned.places.gates", as = "worldList" },
