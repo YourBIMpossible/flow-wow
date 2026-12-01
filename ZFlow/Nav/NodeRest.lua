@@ -29,13 +29,18 @@ local _, ns = ...
 -- LOOK ONLY: nothing is looted, cast or moved. Not tested in game.
 --
 -- Pure:
---   NR.Key(spot, map) -> "map:x:y" (x, y in hundredths of a share); map
---     the spot's own, else the one given; nil without a place
+--   NR.Key(spot, map, size) -> "map:x:y"; map the spot's own, else the one
+--     given; x, y in whole yards when size { w, h } is known (Flow spotKey,
+--     Nav.lua b657e6e5:4453, floors world yards; rounded here so one place
+--     read by two sources does not split at a yard's edge), else in
+--     thousandths of a share (~5 yd); nil without a place (Zen CHANGES-2 1)
 --   NR.Resting(rests, key, now) -> true while it rests
 --   NR.Empty(d, since, now) -> true once the spot turned out empty
---   NR.Next(list, rests, now, map) -> the first { node, d } not resting
+--   NR.Next(list, rests, now, map, size) -> the first { node, d } not resting
 --   NR.Nearest(p, spots, size, rests, now) -> the nearest spot on p's map
---     that is not resting, and its yards (shares times 1000 without a size)
+--     that is not resting, and its yards; nil when the map's size is not
+--     known (unknown stays unknown: nothing rests by a guessed distance,
+--     Zen CHANGES-2 2)
 -- Module "nodeRest" provides Next(), Resting(spot), RestNear(p, spots),
 -- Watch(source, spots).
 ns.Nav = ns.Nav or {}
@@ -59,13 +64,22 @@ local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
-function NR.Key(spot, map)
+local function sized(size)
+    if type(size) == "table" and finite(size.w) and finite(size.h) and size.w > 0 and size.h > 0 then
+        return size.w, size.h
+    end
+    return nil
+end
+
+function NR.Key(spot, map, size)
     if type(spot) ~= "table" or not finite(spot.x) or not finite(spot.y) then return nil end
     local m = spot.map
     if m == nil then m = map end
     if m == nil then return nil end
+    local w, h = sized(size)
+    if not w then w, h = 1000, 1000 end
     return string.format("%s:%d:%d", tostring(m),
-        math.floor(spot.x * 100 + 0.5), math.floor(spot.y * 100 + 0.5))
+        math.floor(spot.x * w + 0.5), math.floor(spot.y * h + 0.5))
 end
 
 function NR.Resting(rests, key, now)
@@ -80,10 +94,10 @@ function NR.Empty(d, since, now)
     return d < NR.EMPTY_YARDS and now - since >= NR.EMPTY_SECONDS
 end
 
-function NR.Next(list, rests, now, map)
+function NR.Next(list, rests, now, map, size)
     if type(list) ~= "table" then return nil end
     for _, r in ipairs(list) do
-        if type(r) == "table" and not NR.Resting(rests, NR.Key(r.node, map), now) then return r end
+        if type(r) == "table" and not NR.Resting(rests, NR.Key(r.node, map, size), now) then return r end
     end
     return nil
 end
@@ -91,14 +105,12 @@ end
 function NR.Nearest(p, spots, size, rests, now)
     if type(p) ~= "table" or p.map == nil or not finite(p.x) or not finite(p.y) then return nil end
     if type(spots) ~= "table" then return nil end
-    local w, h = 1000, 1000
-    if type(size) == "table" and finite(size.w) and finite(size.h) and size.w > 0 and size.h > 0 then
-        w, h = size.w, size.h
-    end
+    local w, h = sized(size)
+    if not w then return nil end
     local best, bestD
     for _, s in ipairs(spots) do
         if type(s) == "table" and (s.map == nil or s.map == p.map) and finite(s.x) and finite(s.y)
-            and not NR.Resting(rests, NR.Key(s, p.map), now) then
+            and not NR.Resting(rests, NR.Key(s, p.map, size), now) then
             local dx, dy = (s.x - p.x) * w, (s.y - p.y) * h
             local d = math.sqrt(dx * dx + dy * dy)
             if not bestD or d < bestD then best, bestD = s, d end
@@ -174,9 +186,10 @@ function NR.Declare(k)
         if type(p) ~= "table" then return false end
         local t = now()
         if not finite(t) then return false end
-        local s, d = NR.Nearest(p, spots, sizeOf(p.map), rests, t)
+        local size = sizeOf(p.map)
+        local s, d = NR.Nearest(p, spots, size, rests, t)
         if not (s and d < NR.LOOT_YARDS) then return false end
-        local key = NR.Key(s, p.map)
+        local key = NR.Key(s, p.map, size)
         if key == nil then return false end
         rests[key] = t
         return true
@@ -200,9 +213,10 @@ function NR.Declare(k)
         if fighting() then atKey, atSince = nil, nil return end
         local p, t = here(), now()
         if not (p and finite(t)) then atKey, atSince = nil, nil return end
-        local s, d = NR.Nearest(p, candidates(false), sizeOf(p.map), rests, t)
+        local size = sizeOf(p.map)
+        local s, d = NR.Nearest(p, candidates(false), size, rests, t)
         if not (s and d < NR.EMPTY_YARDS) then atKey, atSince = nil, nil return end
-        local key = NR.Key(s, p.map)
+        local key = NR.Key(s, p.map, size)
         if atKey ~= key then atKey, atSince = key, t return end
         if NR.Empty(d, atSince, t) then
             rests[key] = t
@@ -217,7 +231,7 @@ function NR.Declare(k)
         local p = here()
         local map
         if p then map = p.map end
-        return NR.Next(list, rests, now(), map)
+        return NR.Next(list, rests, now(), map, sizeOf(map))
     end
 
     -- A spot with no map of its own is taken on the player's map (a kept node).
@@ -225,7 +239,9 @@ function NR.Declare(k)
         local p = here()
         local map
         if p then map = p.map end
-        return NR.Resting(rests, NR.Key(spot, map), now())
+        local m = map
+        if type(spot) == "table" and spot.map ~= nil then m = spot.map end
+        return NR.Resting(rests, NR.Key(spot, map, sizeOf(m)), now())
     end
 
     -- The spots the current step of a source points between ("questie",

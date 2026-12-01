@@ -198,6 +198,11 @@ local function covers(step, prof)
     return step
 end
 
+-- Zen CHANGES-2 nit (a): the gather-node steps (nodeStep), kept beside the
+-- step as COVERS is, so the nodeRest watch of GatherMate2's nodes is
+-- cleared when the step shown is not one (Flow watches the current goal).
+local NODE_STEPS = setmetatable({}, { __mode = "k" })
+
 -- N.ProfCovers(step) -> the one profession an older step (N.ProfStep,
 -- N.ProfNext) is about, or nil (a why step names every profession).
 function N.ProfCovers(step)
@@ -552,6 +557,7 @@ local function nodeStep(input, names, here)
     local max = N.Waypoint and N.Waypoint.LABEL_MAX or 40
     local label = type(best.node) == "string" and #best.node <= max and best.node or (bestProf .. " node")
     if #label <= max then step.label = label end
+    NODE_STEPS[step] = true
     return covers(step, bestProf)
 end
 
@@ -813,7 +819,7 @@ function N.ProfNextFrom(client, store, nodeSource, rest)
             nodes = awake
         end
     end
-    return N.ProfNext({
+    local step = N.ProfNext({
         professions = ask(client, "professions"),
         readings = readingsNow(client, store),
         npcs = saved(store, "account", "learned.places.npcs"),
@@ -834,6 +840,13 @@ function N.ProfNextFrom(client, store, nodeSource, rest)
         bags = bagCounts(client),
         bank = bankCounts(store),
     })
+    -- Zen CHANGES-2 nit (a): nodes read but the step is not one of them
+    -- (trainer, station, words): GatherMate2's nodes are not watched.
+    if type(rest) == "table" and type(rest.Watch) == "function" and type(nodes) == "table"
+        and not (type(step) == "table" and NODE_STEPS[step]) then
+        pcall(rest.Watch, "gatherMate", nil)
+    end
+    return step
 end
 
 -- Profession place (N.ProfPlace): the place a profession step in words can be
@@ -1586,6 +1599,12 @@ function PP.From(client, store, use, kind, reads)
         end
     end
     if kind == "station" then known.stations = call(stationsSeen, store) end
+    if kind ~= "node" and type(use) == "function" then
+        -- Zen CHANGES-2 nit (a): a step that is not gathering watches no
+        -- Questie spots (Flow watches only the current goal).
+        local rest = call(use, PP.REST_MODULE)
+        if type(rest) == "table" then call(rest.Watch, "questie", nil) end
+    end
     if kind == "node" then
         local mod = call(use, PP.NODE_MODULE)
         local list
@@ -1600,6 +1619,9 @@ function PP.From(client, store, use, kind, reads)
             resting = rest.Resting
             watch = rest.Watch
         end
+        -- Zen CHANGES-2 nit (a): the old step's Questie spots are dropped;
+        -- this step's are watched once read (known.spots).
+        call(watch, "questie", nil)
         if type(list) == "table" then
             known.nodes = {}
             for _, r in ipairs(list) do
@@ -1726,6 +1748,12 @@ function N.ProfStepDeclare(k)
         end
         local older = N.ProfNextFrom(ctx.client, ctx.store, source, rest)
         local chosen = N.ProfChoose(picked, pick, older)
+        -- Zen CHANGES-2 nit (a): a picked step that is not gathering shows
+        -- instead of the older one: GatherMate2's nodes are not watched.
+        if chosen ~= older and type(chosen) == "table" and chosen.gather == nil
+            and type(rest) == "table" and type(rest.Watch) == "function" then
+            pcall(rest.Watch, "gatherMate", nil)
+        end
         -- Lead section 418 item 6: the older step shown, the other
         -- professions still get their lines, none for the one it covers
         -- (a why step covers them all: no line added).

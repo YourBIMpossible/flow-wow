@@ -158,6 +158,8 @@ end
 -- The nearest point of a spot on the player's map: the point and how far,
 -- squared (yards with a size, else shares).
 -- skip(pt) a plain true: that point is passed over (resting).
+-- Every point resting: nil, and the pick moves on to another objective
+-- or quest until one grows back (Zen CHANGES-2 nit (c)).
 local function nearest(spot, here, skip)
     if type(spot) ~= "table" or type(spot.points) ~= "table" then return nil end
     local w, h = 1, 1
