@@ -210,7 +210,9 @@ end
 -- visit: everything it says is taken, and the sighting is not counted
 -- again.
 -- A2-27: one entry into the account copy, with the faction; false when
--- the account would not save it.
+-- the account would not save it. The new entry is in the table handed to
+-- store:set (a new table: what get gave is not changed before the set;
+-- Lazy's CHANGES, lead section 997).
 local function share(store, key, e, faction)
     local ok, shared = pcall(store.get, store, "account", ServiceSeen.PLACES)
     if not ok or (shared ~= nil and type(shared) ~= "table") then return false end
@@ -223,9 +225,11 @@ local function share(store, key, e, faction)
         for k2, v in pairs(e.kinds) do copy.kinds[k2] = v end
     end
     if type(faction) == "string" and faction ~= "" then copy.faction = faction end
-    local okSet, done = pcall(store.set, store, "account", ServiceSeen.PLACES, shared)
+    local nextShared = {}
+    for k2, v in pairs(shared) do nextShared[k2] = v end
+    nextShared[key] = copy
+    local okSet, done = pcall(store.set, store, "account", ServiceSeen.PLACES, nextShared)
     if not okSet or done ~= true then return false end
-    shared[key] = copy
     return true
 end
 
