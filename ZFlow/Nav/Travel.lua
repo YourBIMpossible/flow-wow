@@ -132,6 +132,8 @@ function N.TravelVia(step, ways, skipped)
         local ride = ways.ride
         if type(ride) == "table" and type(ride.label) == "string" then
             local out = { label = ride.label, detail = ride.detail, via = "ride" }
+            -- B-26: a ride not weighed against walking says so.
+            if ride.measured == false then out.hint = N.RIDE_NOT_MEASURED end
             local p = ride.point
             if type(p) == "table" and p.map ~= nil and type(p.x) == "number" and type(p.y) == "number" then
                 out.place = { cont = ways.cont, map = p.map, x = p.x, y = p.y }
@@ -289,8 +291,15 @@ function Travel.Declare(k, diag)
         local okHearth, hearth = pcall(N.HearthStepFrom, target, client, ctx.store)
         if okHearth then ways.hearth = hearth end
         local okNpcs, npcs = pcall(ctx.store.get, ctx.store, "account", "learned.places.npcs")
+        if not okNpcs then npcs = nil end
+        -- B-26: the master's place also from the player's own sightings, the
+        -- landings from the player's own rides, the corners to weigh by.
+        local okSeen, seen = pcall(ctx.store.get, ctx.store, "account", "learned.places.services")
+        if not okSeen then seen = nil end
+        local okLand, landings = pcall(ctx.store.get, ctx.store, "account", N.RIDE_LANDINGS)
+        if not okLand then landings = nil end
         local okRide, ride = pcall(N.RideStep, N.RIDES, target, here, ask(client, "class"), ask(client, "faction"),
-            okNpcs and npcs or nil, mapSize)
+            N.RideNpcs(npcs, seen), mapSize, landings, function(map) return ask(client, "mapCorners", map) end)
         if okRide then ways.ride = ride end
         local gates = k.use and k.use(N.Gates and N.Gates.NAME or "gates")
         if type(gates) == "table" and type(gates.Step) == "function" then

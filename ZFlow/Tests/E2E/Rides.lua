@@ -110,4 +110,57 @@ tests["rides: unknown data says nothing wrong"] = function(t)
     t.ok(not hasPrefix(lines(c), "50 yd"), "no distance")
 end
 
+-- FLOW-PARITY B-26 (lead section 1102): the landing is learned from the
+-- player's own ride (a flight from where the master stands that lands on
+-- the ride's map), kept in account learned.rides; with no landing the step
+-- says it is not measured against walking.
+-- Fails before: no landing was learned and nothing said not measured.
+tests["rides B-26: no landing learned: the step says it is not measured"] = function(t)
+    if type(N.RIDE_NOT_MEASURED) ~= "string" then return t.ok(false, "no N.RIDE_NOT_MEASURED") end
+    local c = boot()
+    t.eq(lines(c)[1], "Talk to " .. RIDE.name)
+    local found = false
+    for _, l in ipairs(lines(c)) do if l == N.RIDE_NOT_MEASURED then found = true end end
+    t.ok(found, "not measured: " .. table.concat(lines(c), " | "))
+end
+
+tests["rides B-26: your own ride from the master teaches the landing"] = function(t)
+    if type(N.RIDE_NOT_MEASURED) ~= "string" then return t.ok(false, "no N.RIDE_NOT_MEASURED") end
+    local account = { learned = { places = { services = {
+        [RIDE.name] = { name = RIDE.name, map = MOONGLADE, x = 0.45, y = 0.5, kinds = { flight = true },
+            faction = "Horde" } } } } }
+    local c = boot({ account = account })
+    c.setOnTaxi(false); c.setPosition(MOONGLADE, 0.45, 0.5); c.advance(1, 4)
+    c.setOnTaxi(true); c.advance(1, 4)
+    c.setZone(1, RIDE.to); c.setPosition(RIDE.to, 0.47, 0.5); c.advance(1, 4)
+    c.setOnTaxi(false); c.advance(1, 4)
+    local acc = c.saved(ns.id.accountDB)
+    local got = nil
+    if type(acc.learned) == "table" and type(acc.learned.rides) == "table" then got = acc.learned.rides[RIDE.name] end
+    t.ok(type(got) == "table", "learned")
+    if type(got) == "table" then t.eq({ got.map, got.x, got.y }, { RIDE.to, 0.47, 0.5 }) end
+end
+
+-- Twin's N3 (lead section 1108): a position the client does not give while
+-- in the air does not forget where the ride was boarded.
+tests["rides B-26 r2: a missing position read in the air keeps the boarding"] = function(t)
+    if type(N.RIDE_NOT_MEASURED) ~= "string" then return t.ok(false, "no N.RIDE_NOT_MEASURED") end
+    local account = { learned = { places = { services = {
+        [RIDE.name] = { name = RIDE.name, map = MOONGLADE, x = 0.45, y = 0.5, kinds = { flight = true },
+            faction = "Horde" } } } } }
+    local c = boot({ account = account })
+    c.setOnTaxi(false); c.setPosition(MOONGLADE, 0.45, 0.5); c.advance(1, 4)
+    c.setOnTaxi(true); c.advance(1, 4)
+    local position = c.position
+    c.position = function() return nil end
+    c.advance(1, 4)
+    c.position = position
+    c.setZone(1, RIDE.to); c.setPosition(RIDE.to, 0.47, 0.5); c.advance(1, 4)
+    c.setOnTaxi(false); c.advance(1, 4)
+    local acc = c.saved(ns.id.accountDB)
+    local got = nil
+    if type(acc.learned) == "table" and type(acc.learned.rides) == "table" then got = acc.learned.rides[RIDE.name] end
+    t.ok(type(got) == "table", "still learned")
+end
+
 return tests
