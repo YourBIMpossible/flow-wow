@@ -564,8 +564,10 @@ function RT.Declare(k, diag)
 
     k:Setting({ key = RT.HERE_SETTING, scope = "account", type = "bool", default = false,
         label = "Route tracker: only the steps around you", group = "travel.route",
-        help = "The tracker lists the next step and every step of the route within 150 yards of you or of it,"
-            .. " and counts them in its title. Off: the next steps, as many as you chose.",
+        -- Plexy's CHANGES-1 (lead section 1012): the words say the cap
+        -- (RT.HERE_ROWS) and the distance (RouteHere RH.YARDS).
+        help = "The tracker lists up to ten steps of the route within 150 yards of you or of the next step,"
+            .. " the next step first, and counts them in its title. Off: the next steps, as many as you chose.",
         synonyms = { "route", "tracker", "here", "area", "near", "steps" } })
 
     k:Module({
