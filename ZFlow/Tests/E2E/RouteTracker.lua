@@ -240,7 +240,9 @@ end
 local function stopRows(c)
     local n = 0
     local w = window(c)
-    for _, p in ipairs(w and w.parts or {}) do
+    local parts = {}
+    if type(w) == "table" and type(w.parts) == "table" then parts = w.parts end
+    for _, p in ipairs(parts) do
         if p.key == "current" or (type(p.key) == "string" and p.key:match("^next%d+$")) then n = n + 1 end
     end
     return n
