@@ -57,4 +57,48 @@ tests["route include menu e2e: a click turns the kind off, the next one on"] = f
     t.eq(kinds(c).training, nil, "the other kinds are not touched")
 end
 
+-- Twin's review of bc0ad3a6, F2: the click goes through the route word, so
+-- the word's own summary is said and the route is planned again (its
+-- lines, or "Route done.", follow the summary).
+tests["route include menu e2e: the click says what the route takes and plans again"] = function(t)
+    local M = ns.ArrowMenu
+    local TR, RK = ns.Nav.TripRoute, ns.Nav.RouteKinds
+    local c = boot()
+    local q = c.arrows[1]
+    if not q then return t.ok(false, "no quest arrow") end
+    q.click("right")
+    q.enter(M.STEP); q.enter(M.ROUTE)
+    c.printed = {}
+    t.eq(q.pickRow("route.include.town"), true)
+    local want = TR.KINDS_SAID:format(RK.Summary(kinds(c)))
+    local at = nil
+    for i, line in ipairs(c.printed) do
+        if not at and tostring(line):find(want, 1, true) then at = i end
+    end
+    t.ok(at ~= nil, "the summary is said: " .. table.concat(c.printed, " | "))
+    t.ok(at ~= nil and #c.printed > at, "and the new plan's lines follow it")
+end
+
+-- F3: with no route word to call, the click says so, saves nothing and
+-- the Route level is still open with the row as it was.
+tests["route include menu e2e: no route word says not ready and changes nothing"] = function(t)
+    local M = ns.ArrowMenu
+    local c, addon = boot()
+    local q = c.arrows[1]
+    if not q then return t.ok(false, "no quest arrow") end
+    local route = addon.use("tripRoute")
+    if type(route) ~= "table" then return t.ok(false, "no tripRoute") end
+    route.Word = nil
+    q.click("right")
+    q.enter(M.STEP); q.enter(M.ROUTE)
+    c.printed = {}
+    q.pickRow("route.include.town")
+    local all = table.concat(c.printed, " | ")
+    t.ok(all:find("the route is not ready.", 1, true) ~= nil, "said: " .. all)
+    t.eq(kinds(c).town, nil, "nothing saved")
+    local row = shownRow(q, "route.include.town")
+    t.ok(row ~= nil, "the Route level is still open")
+    t.eq(row and row.checked, true, "and the row is as it was")
+end
+
 return tests
