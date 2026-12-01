@@ -5328,6 +5328,93 @@ function ns.make.client(env)
         end
         return type(v) == "function" or type(v) == "table"
     end
+
+    -- FLOW-PARITY D-33 (Zen's Rotation/Meters.lua; Flow b657e6e5
+    -- Modules/Meters.lua): the two lists the meters word says. Both are
+    -- first guesses, not seen in game on 16001.
+    --   c.groupThreat() -> { { name, value, me, hidden } } | nil
+    --     you, then each group member (the order c.party() gives), against
+    --     your target: UnitDetailedThreatSituation(unit, "target"), its third
+    --     answer (the share of the tank's threat, in percent). Someone with
+    --     no place on the list is left out; no target: an empty list.
+    --   c.damageMeter() -> { { name, value, me, hidden } } | nil
+    --     C_DamageMeter.GetCombatSessionFromType(Enum.DamageMeterSessionType
+    --     .Current, Enum.DamageMeterType.DamageDone).combatSources, in the
+    --     game's order: name, amountPerSecond, isLocalPlayer.
+    --   nil: the read is not on this client, or failed. hidden = true: the
+    --   value (or the name) is a secret; it is handed on as it is, never
+    --   compared, added or looked into here. Nothing is saved.
+    do
+        local function meterRow(name, value, me)
+            local row = { me = me == true }
+            local secret = false
+            if hidden(value) then
+                secret = true
+            elseif type(value) ~= "number" or value ~= value then
+                return nil
+            end
+            if hidden(name) then
+                secret = true
+            elseif type(name) ~= "string" then
+                name = nil
+            end
+            row.name = name
+            row.value = value
+            row.hidden = secret
+            return row
+        end
+
+        function c.groupThreat()
+            if type(env.UnitDetailedThreatSituation) ~= "function" then return nil end
+            local target = yesNo(call(env.UnitExists, "target"))
+            if target == nil then return nil end
+            local out = {}
+            if not target then return out end
+            local units = { "player" }
+            local party = c.party()
+            if party == nil then return nil end
+            for i = 1, #party do units[#units + 1] = party[i].unit end
+            for i = 1, #units do
+                local unit = units[i]
+                local ok, _, _, scaled = call(env.UnitDetailedThreatSituation, unit, "target")
+                if not ok then return nil end
+                if scaled ~= nil then
+                    local okName, name = call(env.UnitName, unit)
+                    if not okName then name = nil end
+                    local row = meterRow(name, scaled, unit == "player")
+                    if row then out[#out + 1] = row end
+                end
+            end
+            return out
+        end
+
+        function c.damageMeter()
+            local meter, enum = env.C_DamageMeter, env.Enum
+            if type(meter) ~= "table" or type(enum) ~= "table" then return nil end
+            local sessions, kinds = enum.DamageMeterSessionType, enum.DamageMeterType
+            if type(sessions) ~= "table" or type(kinds) ~= "table" then return nil end
+            local current, done = sessions.Current, kinds.DamageDone
+            if current == nil or done == nil then return nil end
+            local ok, session = call(meter.GetCombatSessionFromType, current, done)
+            if not ok then return nil end
+            local out = {}
+            if session == nil then return out end
+            if hidden(session) or type(session) ~= "table" then return nil end
+            local sources = session.combatSources
+            if sources == nil then return out end
+            if hidden(sources) or type(sources) ~= "table" then return nil end
+            for i = 1, #sources do
+                local src = sources[i]
+                if type(src) == "table" and not hidden(src) then
+                    local me = src.isLocalPlayer
+                    if hidden(me) then me = false end
+                    local row = meterRow(src.name, src.amountPerSecond, me)
+                    if row then out[#out + 1] = row end
+                end
+            end
+            return out
+        end
+    end
     function c.watchUnitCombat(fn)
         if type(fn) ~= "function" then return nil end
         return events.add("UNIT_COMBAT", function(unit, _, _, amount)

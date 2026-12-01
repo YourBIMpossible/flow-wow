@@ -1738,6 +1738,35 @@ function ns.make.fakeClient(opts)
     function c.setOnTaxi(v)
         if v == nil then s.onTaxi = nil else s.onTaxi = v and true or false end
     end
+    -- D-33: the two meter lists, as the real client's rows
+    -- { name, value, me, hidden }. nil (not on this client) until set.
+    --   c.setGroupThreat(rows) / c.setDamageMeter(rows)   rows: a list of
+    --     { name = text or c.SECRET or nil, value = a number or c.SECRET,
+    --       me = bool }; hidden is worked out here (a c.SECRET name or
+    --     value). A row whose value is neither is dropped, as the real one.
+    --     nil: the read is missing again.
+    local function meterRows(rows)
+        if type(rows) ~= "table" then return nil end
+        local out = {}
+        for i = 1, #rows do
+            local r = rows[i]
+            if type(r) == "table" then
+                local name, value = rawget(r, "name"), rawget(r, "value")
+                local secretValue = rawequal(value, c.SECRET)
+                local secretName = rawequal(name, c.SECRET)
+                if secretValue or (type(value) == "number" and value == value) then
+                    if not secretName and type(name) ~= "string" then name = nil end
+                    out[#out + 1] = { name = name, value = value, me = rawget(r, "me") == true,
+                        hidden = secretValue or secretName }
+                end
+            end
+        end
+        return out
+    end
+    function c.setGroupThreat(rows) s.groupThreat = meterRows(rows) end
+    function c.setDamageMeter(rows) s.damageMeter = meterRows(rows) end
+    function c.groupThreat() return meterRows(s.groupThreat) end
+    function c.damageMeter() return meterRows(s.damageMeter) end
     -- A1-20: flying(), unknown (nil) until set.
     function c.flying() return s.flying end
     function c.setFlying(v)

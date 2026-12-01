@@ -156,7 +156,7 @@ local READS = {
     vehicle = false, guid = false, playerGUID = false, petGUID = false, serviceNpc = false,
     merchantRepairs = false, repairCost = false, bindLocation = false, hearthCooldown = false, targetRank = false,
     frameRect = false, worldPosition = true, onTaxi = true, realm = false, modifiers = false,
-    unitInfo = false, unitBuff = true, mounted = false, flying = false, questItem = true, itemCount = true,
+    unitInfo = false, unitBuff = true, mounted = false, flying = false, groupThreat = false, damageMeter = false, questItem = true, itemCount = true,
     itemUse = false, mapCorners = true, globalText = false, plates = false, canAttack = false,
     grouped = false, plateLabel = false, combo = false, comboColor = false, playerBuffs = true,
     targetDebuffs = true, formName = true, currentSpell = true, taxiNodes = true, taxiPicked = false,
