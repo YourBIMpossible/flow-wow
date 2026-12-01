@@ -53,6 +53,7 @@ return {
         "UI/Kit/Parts.lua",
         "UI/Kit/Theme.lua",
         "UI/Kit.lua",
+        "UI/Kit/IntroName.lua",
         "UI/KitProbe.lua",
 
         -- Import
