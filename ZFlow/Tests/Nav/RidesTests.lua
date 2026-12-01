@@ -154,4 +154,39 @@ T["ride landing B-26: a flight from the master's place landing on the ride's map
     t.eq(N.RideLanding(N.RIDES, at, landed, NPCS, size, "MAGE", "Horde"), nil, "not this class's ride")
 end
 
+-- Twin's CH1 (lead section 1108): the landing sampler reads where you are only
+-- for a class and faction that has a ride; a warrior's client is never asked.
+-- Fails before: every character's position and taxi read were asked twice a
+-- second.
+T["rides B-26 r2: a class with no ride does no client reads"] = function(t)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    c.setClass("WARRIOR"); c.setFaction("Horde")
+    c.setZone(1, MOONGLADE); c.setPosition(MOONGLADE, 0.5, 0.5); c.setOnTaxi(false)
+    local reads = 0
+    local position, onTaxi = c.position, c.onTaxi
+    c.position = function(...) reads = reads + 1; return position(...) end
+    c.onTaxi = function(...) reads = reads + 1; return onTaxi(...) end
+    local k = ns.Kernel({}, c)
+    N.RidesDeclare(k)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    c.advance(3, 12)
+    t.eq(reads, 0, "no position or taxi read for a warrior")
+    -- A druid of that faction is sampled.
+    local d = ns.make.fakeClient()
+    d.setSaved(ns.id.accountDB, {}); d.setSaved(ns.id.charDB, {})
+    d.setClass("DRUID"); d.setFaction("Horde")
+    d.setZone(1, MOONGLADE); d.setPosition(MOONGLADE, 0.5, 0.5); d.setOnTaxi(false)
+    local dReads = 0
+    local dPosition = d.position
+    d.position = function(...) dReads = dReads + 1; return dPosition(...) end
+    local k2 = ns.Kernel({}, d)
+    N.RidesDeclare(k2)
+    k2:Boot()
+    d.fire("ADDON_LOADED", ns.id.addon); d.fire("PLAYER_LOGIN"); d.fire("PLAYER_ENTERING_WORLD")
+    d.advance(3, 12)
+    t.ok(dReads > 0, "a Horde druid is sampled")
+end
+
 return T
