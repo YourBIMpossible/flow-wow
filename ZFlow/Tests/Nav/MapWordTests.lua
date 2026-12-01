@@ -38,7 +38,7 @@ tests["map word: off hides the route on the world map and says so"] = function(t
 end
 
 tests["map word: on shows it again and says so"] = function(t)
-    local c, k, diag, api = boot()
+    local c, _, diag, api = boot()
     if type(word(diag)) ~= "function" then t.ok(false, "no map word"); return end
     word(diag)("off"); c.printed = {}
     word(diag)("ON")
@@ -47,7 +47,7 @@ tests["map word: on shows it again and says so"] = function(t)
 end
 
 tests["map word: bare says the state and changes nothing"] = function(t)
-    local c, k, diag, api = boot()
+    local c, _, diag, api = boot()
     if type(word(diag)) ~= "function" then t.ok(false, "no map word"); return end
     word(diag)("off"); c.printed = {}
     word(diag)("")
