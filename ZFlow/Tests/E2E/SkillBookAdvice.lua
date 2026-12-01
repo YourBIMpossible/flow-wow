@@ -83,7 +83,7 @@ end
 
 tests["skill book advice e2e: at the best rank the card says use it now"] = function(t)
     local c, addon = boot({ Fishing = { rank = 70, max = 75 } })
-    t.eq(text(addon), "Angler's Notes: Use it now: Fishing is 70, the best moment for +5")
+    t.eq(text(addon), "Angler's Notes: Use it now: at Fishing 70 every one of its +5 points counts")
     t.eq(#cards(addon), 1, "one card for the book, none for the rock")
     noneActs(t, c)
     t.eq(newProblems(addon), 0, said(addon))
@@ -91,24 +91,24 @@ end
 
 tests["skill book advice e2e: past the best rank the card still says use it now"] = function(t)
     local _, addon = boot({ Fishing = { rank = 73, max = 75 } })
-    t.eq(text(addon), "Angler's Notes: Use it now: Fishing is 73; waiting wastes more of it")
+    t.eq(text(addon), "Angler's Notes: Use it soon: Fishing is 73, past the best point; each skill-up before it is a point lost")
 end
 
 tests["skill book advice e2e: below the best rank the card says keep it, and until when"] = function(t)
     local c, addon = boot({ Fishing = { rank = 20, max = 75 } })
-    t.eq(text(addon), "Angler's Notes: Keep it until Fishing is 70 (now 20): the last points are the slow ones")
+    t.eq(text(addon), "Angler's Notes: Save it until Fishing is 70 (it is 20 now): the points near a cap are the hard ones")
     noneActs(t, c)
     t.eq(newProblems(addon), 0, said(addon))
 end
 
 tests["skill book advice e2e: a skill not learned says keep it and learn it first"] = function(t)
     local _, addon = boot({ Mining = { rank = 40, max = 75 } })
-    t.eq(text(addon), "Angler's Notes: Keep it: learn Fishing first")
+    t.eq(text(addon), "Angler's Notes: Save it: you have not learned Fishing yet")
 end
 
 tests["skill book advice e2e: at the cap the card says it does nothing"] = function(t)
     local _, addon = boot({ Fishing = { rank = 75, max = 75 } })
-    t.eq(text(addon), "Angler's Notes: It does nothing now: Fishing 75 is at its cap")
+    t.eq(text(addon), "Angler's Notes: No use now: Fishing is 75, already at its cap")
 end
 
 tests["skill book advice e2e: the card is the tooltip's own words after the item's name"] = function(t)
@@ -145,7 +145,7 @@ tests["skill book advice e2e: the card follows the skill and goes when the book 
     local c, addon = boot({ Fishing = { rank = 20, max = 75 } })
     c.setSkillRanks({ Fishing = { rank = 70, max = 75 } })
     c.advance(10, 40)
-    t.eq(text(addon), "Angler's Notes: Use it now: Fishing is 70, the best moment for +5", "the skill rose")
+    t.eq(text(addon), "Angler's Notes: Use it now: at Fishing 70 every one of its +5 points counts", "the skill rose")
     c.setSkillRanks(nil)
     c.advance(10, 40)
     t.eq(#cards(addon), 0, "skills no longer read: the card goes")
@@ -172,7 +172,7 @@ tests["skill book advice e2e: a book known by ID gets its card with no English t
         source = "test record", seen = "2026-11-24" }
     c.fire("BAG_UPDATE")
     c.advance(1, 5)
-    t.eq(text(addon), "Anglerbuch: Use it now: Fishing is 70, the best moment for +5")
+    t.eq(text(addon), "Anglerbuch: Use it now: at Fishing 70 every one of its +5 points counts")
     t.eq(newProblems(addon), 0, said(addon))
 end
 
