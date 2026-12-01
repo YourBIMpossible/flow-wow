@@ -3,9 +3,11 @@ local _, ns = ...
 -- The auction buy stop on the quest arrow (parity row C-11, lead section
 -- 966 item 2), on the whole add-on loaded on a fake client. A quest item
 -- the player saw at the auction house (logged price, no vendor price) is
--- named by the advice (Items/QuestBags.lua); the arrow then points at the
--- auctioneer this character has seen ("learned.places.services", kind
--- auction), ahead of the quest. Look only: nothing is bought or bid.
+-- named by the advice (Items/QuestBags.lua); the auctionBuyStep module then
+-- gives a step at the auctioneer this character has seen
+-- ("learned.places.services", kind auction). The arrow's call to it is a
+-- LEAD NEED (UI/Arrow.lua is lead-held, section 993), so these tests read
+-- the module's Step, not the arrow. Look only: nothing is bought or bid.
 -- Made-up realm, places and names. Not tested in game.
 --
 -- Map 1411 is 1000 x 1000 yards; the player at (0.1, 0.5), the auctioneer
@@ -48,9 +50,13 @@ local function boot(opts)
     return c, addon
 end
 
-local function lines(c)
-    local a = c.arrows[1]
-    return a and a.lines or {}
+-- The module's step label, or nil.
+local function label(addon)
+    local ok, api = pcall(addon.use, "auctionBuyStep")
+    if not ok or type(api) ~= "table" or type(api.Step) ~= "function" then return nil end
+    local s = api.Step()
+    if type(s) ~= "table" then return nil end
+    return s.label, s
 end
 
 local function has(list, text)
@@ -61,44 +67,52 @@ local function has(list, text)
 end
 
 tests["auction buy step: a quest item seen at the auction house points at the auctioneer"] = function(t)
-    local c = boot()
+    local _, addon = boot()
     local AB = ns.AuctionBuyStep
     t.ok(type(AB) == "table", "ns.AuctionBuyStep")
     if not AB then return end
-    t.eq(lines(c)[1], AB.LABEL .. ": " .. AUC)
+    local l, s = label(addon)
+    t.eq(l, AB.LABEL .. ": " .. AUC)
     local Q, coin = ns.QuestBags, ns.Prices.Coin
-    t.ok(has(lines(c), Q.AUCTION:format(5, "Gnoll Paw", "Gnoll Trouble", coin(140), coin(700))), "the buy words")
+    t.eq(s and s.detail, Q.AUCTION:format(5, "Gnoll Paw", "Gnoll Trouble", coin(140), coin(700)), "the buy words")
 end
 
 tests["auction buy step: no price logged gives the quest"] = function(t)
-    local c = boot({ price = false })
-    t.ok(lines(c)[1] ~= nil and not tostring(lines(c)[1]):find(AUC, 1, true), "no auctioneer line")
+    local _, addon = boot({ price = false })
+    t.eq(label(addon), nil, "no auction step")
 end
 
 tests["auction buy step: no auctioneer seen gives the quest"] = function(t)
-    local c = boot({ services = {} })
-    t.ok(not tostring(lines(c)[1]):find("Auction", 1, true), "no auction step")
+    local _, addon = boot({ services = {} })
+    t.eq(label(addon), nil, "no auction step")
 end
 
 tests["auction buy step: the setting off drops the step"] = function(t)
     local c, addon = boot()
     local AB = ns.AuctionBuyStep
     if not AB then return t.ok(false, "no module") end
-    t.eq(lines(c)[1], AB.LABEL .. ": " .. AUC, "on first")
+    t.eq(label(addon), AB.LABEL .. ": " .. AUC, "on first")
     addon.settings:set(AB.SETTING, false)
     c.advance(10, 40)
-    t.ok(lines(c)[1] ~= AB.LABEL .. ": " .. AUC, "off: no step")
+    t.eq(label(addon), nil, "off: no step")
+end
+
+tests["auction buy step: C-11 delta, too little money for one gives no step"] = function(t)
+    local c, addon = boot()
+    c.setMoney(100)
+    c.advance(10, 40)
+    t.eq(label(addon), nil, "100 copper, one costs 140")
 end
 
 tests["auction buy step: the objective done drops the step"] = function(t)
-    local c = boot()
+    local c, addon = boot()
     local AB = ns.AuctionBuyStep
     if not AB then return t.ok(false, "no module") end
     c.setQuestLog({ { id = GNOLL_Q, title = "Gnoll Trouble", complete = false,
                       objectives = { { text = "Gnoll Paw: 8/8", done = true } } } })
     c.fire("QUEST_LOG_UPDATE")
     c.advance(10, 40)
-    t.ok(lines(c)[1] ~= AB.LABEL .. ": " .. AUC, "nothing left to buy")
+    t.eq(label(addon), nil, "nothing left to buy")
 end
 
 return tests

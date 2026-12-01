@@ -56,4 +56,27 @@ T["auction buy step: one from Questie says so"] = function(t)
     t.ok(s and s.label:find("(Questie)", 1, true) ~= nil, "marked in the label")
 end
 
+T["auction buy step: C-11 delta, a buy you cannot pay for even once gives no step"] = function(t)
+    local AB = ns.AuctionBuyStep
+    if not AB then return t.ok(false, "no module") end
+    t.eq(AB.Of(BUYS, NEAR, coin, 139), nil, "139 copper, one costs 140")
+    t.ok(AB.Of(BUYS, NEAR, coin, 140) ~= nil, "enough for one")
+    t.ok(AB.Of(BUYS, NEAR, coin, nil) ~= nil, "money not known: the step stands")
+    local two = { { item = "A", quest = "Q", left = 1, price = 500 }, BUYS[1] }
+    local s = AB.Of(two, NEAR, coin, 200)
+    t.ok(s ~= nil, "one of two affordable")
+end
+
+T["auction buy step: C-11 delta, the help text says when the step appears"] = function(t)
+    local AB = ns.AuctionBuyStep
+    if not AB then return t.ok(false, "no module") end
+    local h = tostring(AB.HELP)
+    t.ok(h:find("auction house", 1, true) ~= nil, "seen at the auction house")
+    t.ok(h:find("vendor", 1, true) ~= nil, "no vendor sells it")
+    t.ok(h:find("this map", 1, true) ~= nil, "an auctioneer on this map")
+    t.ok(h:find("Questie", 1, true) ~= nil, "yours or Questie's")
+    t.ok(h:find("buys nothing", 1, true) ~= nil, "it buys nothing")
+    t.ok(h:find("afford", 1, true) ~= nil, "the can-pay gate")
+end
+
 return T
