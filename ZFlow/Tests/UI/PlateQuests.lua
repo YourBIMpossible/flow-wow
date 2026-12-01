@@ -10,6 +10,15 @@ local _, ns = ...
 local PQ = ns.PlateQuests
 local tests = {}
 
+-- Twin CH1 (lead section 1052): the named fields of x as a list, or nil
+-- when x is no table; in place of "x and { x.a, x.b }".
+local function fields(x, ...)
+    if type(x) ~= "table" then return nil end
+    local out = {}
+    for i = 1, select("#", ...) do out[i] = x[select(i, ...)] end
+    return out
+end
+
 local VERMIN, GNOLL, STRANGER, LEARNED = 2001, 2002, 2003, 2004
 local PAW, FANG = 3001, 3002
 
@@ -142,9 +151,9 @@ tests["plate quests module: started, its setting on by default, filed under name
     t.eq(k.problems:count(), 0)
     t.eq(k.settings:get(PQ.OFF), false)
     local row = k.settings:row(PQ.OFF)
-    t.eq(row and { row.scope, row.group }, { "account", "combat.plates" })
+    t.eq(fields(row, "scope", "group"), { "account", "combat.plates" })
     local model = ns.Settings.Model.Default():row(PQ.OFF)
-    t.eq(model and { model.type, model.default }, { "bool", false }, "a row of the settings model")
+    t.eq(fields(model, "type", "default"), { "bool", false }, "a row of the settings model")
 end
 
 tests["plate quests module: a quest mob's plate gets its count, yellow; another gets nothing"] = function(t)
@@ -354,8 +363,8 @@ tests["plate quests mark data: the kinds on a plate, and whether it is your targ
     c.setPlateIsTarget("nameplate2", true)
     c.advance(1, 2)
     local a, b = api.markOf("nameplate1"), api.markOf("nameplate2")
-    t.eq(a and { a.kinds, a.label, a.target }, { { "kill" }, "3/8", false })
-    t.eq(b and { b.kinds, b.target }, { { "loot" }, true })
+    t.eq(fields(a, "kinds", "label", "target"), { { "kill" }, "3/8", false })
+    t.eq(fields(b, "kinds", "target"), { { "loot" }, true })
     t.eq(api.markOf("nameplate3"), nil, "no plate, no mark")
     t.eq(api.markOf("target"), nil, "only nameplate units")
 end
@@ -414,8 +423,9 @@ tests["plate quests starts: a mob dropping an item that starts a quest you can t
     local got = PQ.Starts(startsDb(), startsCtx())
     local list = got[OLDBONE]
     t.eq(list and #list, 1, "only the quest you can take: not done, not too high")
-    t.eq(list and list[1] and { list[1].quest, list[1].what, list[1].label, list[1].from },
-        { 201, "starts", PQ.MARK, "questie" })
+    local first = nil
+    if type(list) == "table" then first = list[1] end
+    t.eq(fields(first, "quest", "what", "label", "from"), { 201, "starts", PQ.MARK, "questie" })
     t.eq(got[VERMIN], nil, "a kill objective is not a start")
 end
 
@@ -636,134 +646,126 @@ tests["plate quests C-17: no mark or no kinds gives nothing"] = function(t)
     t.eq({ PQ.IconOf({ kinds = {}, target = true }) }, {}, "no kinds: no marker either")
 end
 
--- C-17/C-18, the draw hook (lead sections 1048, 1049): the quest mark's own
--- handle (client.plateQuestMark) shows PQ.IconOf's number beside its text
--- through h.icon(n); h.icon(nil) clears it when the plate is handed out
--- again, the mark goes, or the row is off. A handle with no h.icon keeps
--- the text as before. The fake's quest mark has no h.icon yet (the lead's
--- to add, with the real one), so these tests give the handles one here.
+-- C-17/C-18, the draw hook (lead sections 1048, 1049, 1052): the quest
+-- mark's own handle (client.plateQuestMark) shows PQ.IconOf's number beside
+-- its text through h.icon(n); h.icon(nil) clears it when the plate is
+-- handed out again, the mark goes, or the row is off. A handle with no
+-- h.icon keeps the text as before. Run against the fake's own h.icon and
+-- h.iconNow (Core/ClientFake.lua, the lead's 2fb6c108; Twin CH2).
 -- Fails before: no PQ.ICONS row, no icon drawn.
-local function iconStart(withIcon)
-    local c = ns.make.fakeClient()
-    local handles = {}
-    if withIcon then
-        local made = c.plateQuestMark
-        c.plateQuestMark = function(unit)
-            local h = made(unit)
-            if type(h) ~= "table" then return h end
-            h.iconCalls = {}
-            function h.icon(n)
-                h.iconCalls[#h.iconCalls + 1] = n or false
-                if type(n) == "number" and n >= 1 and n <= 8 and math.floor(n) == n then
-                    h.iconNow = n
-                    return true
-                end
-                h.iconNow = nil
-                return false
-            end
-            handles[#handles + 1] = h
-            return h
-        end
-    end
-    local k = ns.Kernel({}, c)
-    local d = ns.Diag.Start(k)
-    PQ.Declare(k, d)
-    c.setQuestLog(log())
-    c.setQuestieModule("QuestieDB", questie())
-    k:Boot()
-    c.fire("ADDON_LOADED", ns.id.addon)
-    c.fire("PLAYER_LOGIN")
-    c.fire("PLAYER_ENTERING_WORLD")
-    c.advance(1, 2)
-    return k, c, handles
-end
-
-local function handleOf(handles, unit)
-    for i = #handles, 1, -1 do
-        if handles[i].unit == unit then return handles[i] end
-    end
-    return nil
-end
 
 tests["plate quests C-17: icons on quest mobs, one row, on by default, under nameplates"] = function(t)
     if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
     local k = start()
     t.eq(k.settings:get(PQ.ICONS), true)
     local row = k.settings:row(PQ.ICONS)
-    t.eq(row and { row.scope, row.group, row.label }, { "account", "combat.plates", "Icons on quest mobs" })
+    t.eq(fields(row, "scope", "group", "label"), { "account", "combat.plates", "Icons on quest mobs" })
     local model = ns.Settings.Model.Default():row(PQ.ICONS)
-    t.eq(model and { model.type, model.default }, { "bool", true }, "a row of the settings model")
+    t.eq(fields(model, "type", "default"), { "bool", true }, "a row of the settings model")
 end
 
 tests["plate quests C-17 draw: a kill mob's plate shows the skull beside its count; a loot mob the diamond"] = function(t)
     if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
-    local k, c, handles = iconStart(true)
+    local k, c = start()
     mob(c, "nameplate1", VERMIN)
     mob(c, "nameplate2", GNOLL)
-    local h = handleOf(handles, "nameplate1")
-    t.eq(h and h.iconNow, 8, "the skull")
-    t.eq(h and { h.shown, h.says }, { true, "3/8" }, "the text is kept beside it")
-    local g = handleOf(handles, "nameplate2")
-    t.eq(g and g.iconNow, 3, "the diamond")
+    t.eq(fields(markOf(c, "nameplate1"), "iconNow", "shown", "says"), { 8, true, "3/8" },
+        "the skull, the text kept beside it")
+    t.eq(fields(markOf(c, "nameplate2"), "iconNow"), { 3 }, "the diamond")
     t.eq(k.problems:count(), 0)
 end
 
 tests["plate quests C-17 draw: your target's plate shows the marker, and goes back when it is not"] = function(t)
     if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
-    local _, c, handles = iconStart(true)
+    local _, c = start()
     mob(c, "nameplate1", VERMIN)
     c.setPlateIsTarget("nameplate1", true)
     c.fire("PLAYER_TARGET_CHANGED")
-    t.eq(handleOf(handles, "nameplate1").iconNow, PQ.TARGET_ICON, "the marker")
+    t.eq(fields(markOf(c, "nameplate1"), "iconNow"), { PQ.TARGET_ICON }, "the marker")
     c.setPlateIsTarget("nameplate1", false)
     c.fire("PLAYER_TARGET_CHANGED")
-    t.eq(handleOf(handles, "nameplate1").iconNow, 8, "the skull again")
+    t.eq(fields(markOf(c, "nameplate1"), "iconNow"), { 8 }, "the skull again")
 end
 
 tests["plate quests C-17 draw: the row off clears the icon and keeps the text; on draws it again"] = function(t)
     if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
-    local k, c, handles = iconStart(true)
+    local k, c = start()
     mob(c, "nameplate1", VERMIN)
     k.settings:set(PQ.ICONS, false)
     c.advance(PQ.LOOK + 0.1, 2)
-    local h = handleOf(handles, "nameplate1")
-    t.eq(h.iconNow, nil, "cleared")
-    t.eq(h.iconCalls[#h.iconCalls], false, "by h.icon(nil)")
-    t.eq({ h.shown, h.says }, { true, "3/8" }, "the text stays")
+    t.eq(fields(markOf(c, "nameplate1"), "iconNow", "shown", "says"), { nil, true, "3/8" },
+        "cleared, the text stays")
     k.settings:set(PQ.ICONS, true)
     c.advance(PQ.LOOK + 0.1, 2)
-    t.eq(handleOf(handles, "nameplate1").iconNow, 8, "back")
+    t.eq(fields(markOf(c, "nameplate1"), "iconNow"), { 8 }, "back")
 end
 
 tests["plate quests C-17 draw: a plate handed out again, or a mark gone, has its icon cleared"] = function(t)
     if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
-    local _, c, handles = iconStart(true)
+    local _, c = start()
     mob(c, "nameplate1", VERMIN)
-    local h = handleOf(handles, "nameplate1")
-    t.eq(h.iconNow, 8)
+    local h = markOf(c, "nameplate1")
+    t.eq(fields(h, "iconNow"), { 8 })
     c.removePlate("nameplate1")
-    t.eq(h.iconNow, nil, "the plate frame goes back to the game: its icon cleared")
+    t.eq(fields(h, "iconNow", "shown"), { nil, false }, "the plate frame goes back to the game: its icon cleared")
     mob(c, "nameplate2", VERMIN)
-    local h2 = handleOf(handles, "nameplate2")
-    t.eq(h2.iconNow, 8)
+    local h2 = markOf(c, "nameplate2")
+    t.eq(fields(h2, "iconNow"), { 8 })
     c.setQuestLog(log({ killsDone = true }))
     c.fire("QUEST_LOG_UPDATE")
     c.advance(PQ.WAIT + 0.1, 4)
-    t.eq(h2.iconNow, nil, "the objective is done: the mark and its icon go")
-    t.eq(h2.shown, false)
+    t.eq(fields(h2, "iconNow", "shown"), { nil, false }, "the objective is done: the mark and its icon go")
+end
+
+-- Twin's nit (lead section 1052): the game hands a plate frame out again
+-- with whatever picture it had, shown or hidden. A handle taken for a plate
+-- starts with h.icon(nil), so an old picture never comes back with it.
+tests["plate quests C-17 draw: a handle taken again starts with its old picture cleared"] = function(t)
+    if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
+    local _, c = start()
+    local made = c.plateQuestMark
+    local first = {}
+    c.plateQuestMark = function(unit)
+        local h = made(unit)
+        if type(h) == "table" then
+            -- As a frame used before: an old picture on it.
+            h.iconNow = 6
+            local icon = h.icon
+            function h.icon(n)
+                if first[h] == nil then
+                    first[h] = false
+                    if n ~= nil then first[h] = n end
+                end
+                return icon(n)
+            end
+        end
+        return h
+    end
+    mob(c, "nameplate1", VERMIN)
+    local h = markOf(c, "nameplate1")
+    t.eq(first[h], false, "the first call clears")
+    t.eq(fields(h, "iconNow"), { 8 }, "then its own number")
+    c.removePlate("nameplate1")
+    c.setPlateCreature("nameplate1", STRANGER)
+    c.addPlate("nameplate1")
+    t.eq(fields(h, "iconNow", "shown"), { nil, false }, "a creature of no objective: nothing old shows")
 end
 
 tests["plate quests C-17 draw: with no h.icon the text mark is as before; no mark, no icon"] = function(t)
     if type(PQ.ICONS) ~= "string" then return t.ok(false, "no PQ.ICONS") end
-    local k, c = iconStart(false)
+    local k, c = start()
+    local made = c.plateQuestMark
+    c.plateQuestMark = function(unit)
+        local h = made(unit)
+        if type(h) == "table" then h.icon = nil end
+        return h
+    end
     mob(c, "nameplate1", VERMIN)
-    local m = markOf(c, "nameplate1")
-    t.eq(m and { m.shown, m.says }, { true, "3/8" })
+    t.eq(fields(markOf(c, "nameplate1"), "shown", "says", "iconNow"), { true, "3/8", nil })
     t.eq(k.problems:count(), 0, "no h.icon is no problem")
-    local _, c2, handles = iconStart(true)
+    local _, c2 = start()
     mob(c2, "nameplate3", STRANGER)
-    local h = handleOf(handles, "nameplate3")
-    t.ok(h == nil or h.iconNow == nil, "a creature of no objective gets no icon")
+    t.eq(fields(markOf(c2, "nameplate3"), "iconNow"), nil, "a creature of no objective gets no handle, no icon")
 end
 
 return tests
