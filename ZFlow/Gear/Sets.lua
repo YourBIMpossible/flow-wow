@@ -11,6 +11,10 @@ local _, ns = ...
 --                                sets imported from Flow (shown only)
 --   <slash> set save <name>      what you wear now, saved as set <name>
 --   <slash> set forget <name>    that set removed
+--   <slash> set fishing          C-41 (lead section 1034): a set recipe by
+--                                its key (Gear/SetRecipes.lua): what to put
+--                                on and what comes off, or what is missing
+--                                (SR.Swaps), and whether you have its skill
 --
 -- LOOK ONLY. Nothing is equipped, moved, sold or clicked; equipping a set is
 -- not here. It writes only the character's own saved data.
@@ -50,7 +54,10 @@ Sets.IMPORTED_PATH = "settings.gear.mySets"  -- account, imported from Flow
 Sets.MAX_NAME = 32
 Sets.MAX_SETS = 20
 Sets.HELP = "save what you wear as a named set (set save <name>), forget one (set forget <name>), "
-    .. "or list them; a set's pieces are never offered for sale"
+    .. "or list them; a set's pieces are never offered for sale; set fishing: what to put on to fish"
+-- C-41: our own words. Look only: nothing is put on.
+Sets.RECIPE_HEAD = "%s set (look only; nothing is put on for you):"
+Sets.NO_SKILL = "You have not learned %s yet; its trainer teaches it."
 Sets.NOT_LOADED = "Your saved data is not loaded yet; try again after login."
 Sets.CANT_READ = "Can't read what you wear right now, so no set was saved."
 Sets.NOTHING_WORN = "You wear nothing to save, so no set was saved."
@@ -373,6 +380,21 @@ function Sets.Run(k, rest)
         if not ok or done ~= true then return { Sets.FAILED }, false end
         if role == "none" then return { "Game set " .. name .. ": no role." }, true end
         return { "Game set " .. name .. ": " .. role .. "." }, true
+    end
+    -- C-41: a set recipe by its key, look only.
+    local SR = ns.GearSetRecipes
+    if more == "" and type(SR) == "table" and type(SR.Get) == "function" and SR.Get(word) ~= nil then
+        local recipe = SR.Get(word)
+        local lines = { Sets.RECIPE_HEAD:format(recipe.name) }
+        local set = SR.For(recipe, k.client)
+        if type(set) == "table" and set.skill == false then lines[#lines + 1] = Sets.NO_SKILL:format(recipe.skill) end
+        local swaps, why = SR.Swaps(recipe, k.client)
+        if type(swaps) ~= "table" then
+            lines[#lines + 1] = tostring(why)
+        else
+            for _, line in ipairs(swaps.lines) do lines[#lines + 1] = line end
+        end
+        return lines, false
     end
     if word ~= "save" and word ~= "forget" then return { usage(slash) }, false end
     if more == "" then return { usage(slash) }, false end
