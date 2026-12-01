@@ -223,7 +223,11 @@ foreach ($f in $files) {
     $consts = Get-Constants $scan
     $scans[$rel] = @{ Scan = $scan; Consts = $consts }
     if ($rel.StartsWith('Tests/')) { continue }
-    foreach ($m in [regex]::Matches($scan.Code, ':\s*Setting\s*[\({]|\bsettings\s*=\s*\{')) {
+    # Settings/Rows.lua declares its rows as one table (R.ROWS = { ... }) that
+    # the kernel reads at load; they are rows like any other.
+    $rowsTable = ''
+    if ($rel -eq 'Settings/Rows.lua') { $rowsTable = '|\bR\.ROWS\s*=\s*\{' }
+    foreach ($m in [regex]::Matches($scan.Code, (':\s*Setting\s*[\({]|\bsettings\s*=\s*\{' + $rowsTable))) {
         $at = $m.Index + $m.Length - 1
         $region = $scan.Code.Substring($at, (Find-Close $scan.Code $at) - $at)
         foreach ($k in (Get-KeysIn $region $scan $consts)) { if ($known.Add($k)) { $declared++ } }

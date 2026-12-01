@@ -155,7 +155,7 @@ local READS = {
     durability = false, lootWindow = false, windowState = false, form = true, petBattle = false,
     vehicle = false, guid = false, playerGUID = false, petGUID = false, serviceNpc = false,
     merchantRepairs = false, repairCost = false, bindLocation = false, hearthCooldown = false, targetRank = false, targetLevel = false,
-    frameRect = false, worldPosition = true, onTaxi = true, realm = false, modifiers = false,
+    frameRect = false, bagAnchor = false, worldPosition = true, onTaxi = true, realm = false, modifiers = false,
     unitInfo = false, unitBuff = true, mounted = false, flying = false, addonMemory = false, luaMemory = false, groupThreat = false, damageMeter = false, questItem = true, itemCount = true,
     itemUse = false, mapCorners = true, globalText = false, plates = false, canAttack = false,
     grouped = false, plateLabel = false, combo = false, comboColor = false, playerBuffs = true,
