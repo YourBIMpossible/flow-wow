@@ -977,8 +977,9 @@ function Arrow.Start(k, diag, own)
             -- On a flight (A1-18, Nav/FlightNow.lua): the quest arrow says the
             -- flight's words in place of its step, and the step it would
             -- point to is said next. Words only: no arrow, nothing clicked.
-            -- The player's pick on the flight map is not read, so no line
-            -- names where the flight lands as a fact.
+            -- Where the flight lands is named as a fact only from the
+            -- player's own pick on the flight map, read fresh by
+            -- Nav/FlightNow.lua; without it the route's flight is advice.
             local flightNow = k.use and k.use("flightNow")
             if entered and Arrow.QuestArrowOn(k) and flightNow and type(flightNow.Now) == "function" then
                 local nextText = nil
