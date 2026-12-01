@@ -130,7 +130,15 @@ function FI.Declare(k, log, prof)
                 if okI and type(lines) == "table" and type(lines[1]) == "string" then text = lines[1] end
             end
         end
-        if text then advisor.Add(FI.LEARN_PROMPT, text, FI.LEARN_PRIORITY) else advisor.Remove(FI.LEARN_PROMPT) end
+        -- Lazy's nit (lead section 1047), as Items/Repair.lua: an advisor
+        -- that is missing a call or raises costs nothing.
+        if text then
+            if type(advisor.Add) == "function" then
+                pcall(advisor.Add, FI.LEARN_PROMPT, text, FI.LEARN_PRIORITY)
+            end
+        elseif type(advisor.Remove) == "function" then
+            pcall(advisor.Remove, FI.LEARN_PROMPT)
+        end
     end
 
     local function look()

@@ -83,7 +83,7 @@ tests["gear set role: a set piece not with you falls back to what you wear, and 
     local lines = hover(c, STRONG)
     local all = table.concat(lines, " | ")
     t.ok(has(lines, "+2.8 (tank)"), "held up to the worn helm: " .. all)
-    t.ok(has(lines, ns.GearTooltipModule.SET_MISSING:format("tank", "Tank Gear", 1)), "says so: " .. all)
+    t.ok(has(lines, ns.GearTooltipModule.SET_MISSING_ONE:format("tank", "Tank Gear")), "says so: " .. all)
 end
 
 tests["gear set role: none clears it; a set you don't have is refused"] = function(t)
@@ -95,6 +95,24 @@ tests["gear set role: none clears it; a set you don't have is refused"] = functi
     t.eq(hover(c, STRONG)[1], "Upgrade for your head piece (+2.8, tank)", "as before")
     t.ok(has(said(c, "set for tank Nope"), Sets.NO_OWN:format("Nope")), "no such set of yours")
     t.ok(has(said(c, "set for wizard Tank Gear"), Sets.FOR_USAGE:format(ns.id.slash)), "not a role: how to use it")
+end
+
+-- Plexy's nits (lead section 1047): "is" for one piece, "are" for more;
+-- "set for" is in the word's help and in what a wrong word is told.
+-- Fails before: "2 of its pieces is"; neither said "set for".
+tests["gear set role: one piece is, two pieces are; set for in the help and the usage"] = function(t)
+    local M = ns.GearTooltipModule
+    if type(M.SET_MISSING_ONE) ~= "string" then return t.ok(false, "no SET_MISSING_ONE") end
+    t.eq(M.SET_MISSING_ONE:format("tank", "Tank Gear"),
+        "tank is held up to your Tank Gear set; one of its pieces is not with you or not read,"
+        .. " so what you wear is used there.")
+    t.eq(M.SET_MISSING:format("tank", "Tank Gear", 2),
+        "tank is held up to your Tank Gear set; 2 of its pieces are not with you or not read,"
+        .. " so what you wear is used in their slots.")
+    t.ok(ns.GearSets.HELP:find("set for <role> <set>", 1, true) ~= nil, "help: " .. ns.GearSets.HELP)
+    local c = boot()
+    local words = said(c, "set bogus")
+    t.ok(has(words, "set for <dps, heal or tank> <set>"), "usage: " .. table.concat(words, " | "))
 end
 
 return tests

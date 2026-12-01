@@ -152,4 +152,36 @@ tests["fight insight C-51: the profiler's first insight for the last fight's kin
     t.eq(prompt(), nil, "nothing learned now: taken back")
 end
 
+-- Lazy's nit (lead section 1047; the form of Items/Repair.lua:224-236): the
+-- learned prompt is added and taken back under pcall, so an advisor that
+-- raises costs nothing. Fails before: the raise reached the look.
+tests["fight insight C-51: an advisor that raises does not break the learned prompt"] = function(t)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {})
+    c.setSaved(ns.id.charDB, {})
+    local k = ns.Kernel({}, c)
+    local calls = 0
+    k:Module({ name = "advisor", provides = {
+        Add = function() calls = calls + 1; error("test: Add raises") end,
+        Remove = function() calls = calls + 1; error("test: Remove raises") end,
+    } })
+    local fight = { open = false, started = 100, ended = 160, group = false, elite = false }
+    local log = {}
+    function log.fights() return { fight } end
+    function log.death() return nil end
+    local said = { "a line" }
+    local prof = { Insights = function() return said end }
+    FI.Declare(k, function() return log end, function() return prof end)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    local before = k.problems:count()
+    c.fire("PLAYER_REGEN_ENABLED")
+    c.advance(FI.EVERY * 3 + 0.1, 6)
+    said = {}
+    c.fire("PLAYER_REGEN_ENABLED")
+    c.advance(FI.EVERY * 3 + 0.1, 6)
+    t.ok(calls >= 2, "Add and Remove were asked: " .. calls)
+    t.eq(k.problems:count(), before, "no problem counted")
+end
+
 return tests
