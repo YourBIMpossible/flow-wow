@@ -6246,3 +6246,43 @@ do
         return c
     end
 end
+
+-- D-07 (the cooldown sweep and the auto-attack badge on the rotation icon):
+-- the fake twins of Core/Client.lua's
+--   c.spellCooldownTimes(id) -> start, length | nil
+--   c.mainHand() -> { texture = picture or false, quality = n or nil } | nil
+-- Both are not known (nil) until a test sets them.
+--   c.setSpellCooldownTimes(id, start, length) sets one spell's times
+--     (0, 0: ready); c.setSpellCooldownTimes(id, nil): not known.
+--   c.setMainHand(row) sets the main hand row, copied; nil: not known.
+do
+    local make = ns.make.fakeClient
+    ns.make.fakeClient = function(...)
+        local c = make(...)
+        local times, hand = {}, nil
+        function c.setSpellCooldownTimes(id, start, length)
+            if type(start) ~= "number" or type(length) ~= "number" then
+                times[id] = nil
+                return
+            end
+            times[id] = { start, length }
+        end
+        function c.spellCooldownTimes(id)
+            local row = times[id]
+            if type(id) ~= "number" or row == nil then return nil end
+            return row[1], row[2]
+        end
+        function c.setMainHand(row)
+            if type(row) ~= "table" then
+                hand = nil
+                return
+            end
+            hand = { texture = row.texture, quality = row.quality }
+        end
+        function c.mainHand()
+            if hand == nil then return nil end
+            return { texture = hand.texture, quality = hand.quality }
+        end
+        return c
+    end
+end

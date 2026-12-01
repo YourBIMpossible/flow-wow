@@ -56,6 +56,52 @@ tests["cooldown left: a secret answer is nil"] = function(t)
     t.eq(ns.make.client(e).spellCooldownLeft(8921), nil)
 end
 
+tests["cooldown times: start and length, 0 and 0 when ready, nil when not known"] = function(t)
+    local c = ns.make.client(env({ [8921] = { startTime = 100, duration = 30, isOnGCD = false },
+                                   [5176] = { startTime = 0, duration = 0, isOnGCD = false } }, 110))
+    t.eq({ c.spellCooldownTimes(8921) }, { 100, 30 })
+    t.eq({ c.spellCooldownTimes(5176) }, { 0, 0 })
+    t.eq(c.spellCooldownTimes(1), nil, "no such spell")
+    t.eq(c.spellCooldownTimes("8921"), nil, "not an id")
+    c = ns.make.client(bare({ [8921] = { 90, 30 }, [5176] = { 0, 30, 0 } }, 100))
+    t.eq({ c.spellCooldownTimes(8921) }, { 90, 30 }, "through the bare global")
+    t.eq(c.spellCooldownTimes(5176), nil, "waiting to start")
+    local e = env({ [8921] = { startTime = 100, duration = 30, isOnGCD = false } }, 110)
+    e.issecretvalue = function(v) return v == 30 end
+    t.eq(ns.make.client(e).spellCooldownTimes(8921), nil, "a secret answer")
+end
+
+tests["main hand: the picture and quality, false for an empty hand, nil when not known"] = function(t)
+    local e = {}
+    e.GetInventoryItemTexture = function(unit, slot)
+        t.eq({ unit, slot }, { "player", 16 })
+        return 135274
+    end
+    e.GetInventoryItemQuality = function() return 3 end
+    t.eq(ns.make.client(e).mainHand(), { texture = 135274, quality = 3 })
+    e.GetInventoryItemQuality = nil
+    t.eq(ns.make.client(e).mainHand(), { texture = 135274 }, "no quality call: the picture alone")
+    e.GetInventoryItemTexture = function() return nil end
+    t.eq(ns.make.client(e).mainHand(), { texture = false }, "nothing in the hand")
+    t.eq(ns.make.client({}).mainHand(), nil, "no call")
+    e.GetInventoryItemTexture = function() error("boom") end
+    t.eq(ns.make.client(e).mainHand(), nil, "the call raised")
+end
+
+tests["fake: spellCooldownTimes and mainHand give what was set; never set is nil"] = function(t)
+    local c = ns.make.fakeClient()
+    t.eq(c.spellCooldownTimes(8921), nil)
+    c.setSpellCooldownTimes(8921, 100, 30)
+    t.eq({ c.spellCooldownTimes(8921) }, { 100, 30 })
+    c.setSpellCooldownTimes(8921, nil)
+    t.eq(c.spellCooldownTimes(8921), nil)
+    t.eq(c.mainHand(), nil)
+    c.setMainHand({ texture = 135274, quality = 3 })
+    t.eq(c.mainHand(), { texture = 135274, quality = 3 })
+    c.setMainHand(nil)
+    t.eq(c.mainHand(), nil)
+end
+
 tests["fake: spellCooldownLeft gives what was set; never set is nil"] = function(t)
     local c = ns.make.fakeClient()
     t.eq(c.spellCooldownLeft(8921), nil)

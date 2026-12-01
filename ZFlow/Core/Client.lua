@@ -1636,6 +1636,45 @@ function ns.make.client(env)
         return left
     end
 
+    -- D-07 (the cooldown sweep on the rotation icon): a spell's cooldown as
+    -- a sweep wants it, by spell id.
+    --   c.spellCooldownTimes(id) -> start, length | nil
+    -- start is on the game clock (GetTime, seconds), length in seconds; 0, 0
+    -- when the spell is ready. nil when not known (no such spell, no call,
+    -- an odd or secret answer, or a cooldown waiting to start). The global
+    -- cooldown is not told apart here: the sweep shows it, as Flow's does
+    -- (Flow b657e6e5 Modules/Rotation/Display.lua:454-462, the icon's
+    -- Cooldown frame given the spell's start and duration). The same client
+    -- calls as c.spellCooldown. This only reads.
+    function c.spellCooldownTimes(id)
+        if type(id) ~= "number" then return nil end
+        local ok, start, length, _, waiting = cooldownTimes(id)
+        if not ok or waiting then return nil end
+        if start <= 0 or length <= 0 then return 0, 0 end
+        return start, length
+    end
+
+    -- D-07 (the auto-attack badge beside the rotation icon): what is in the
+    -- main hand, for the badge's picture and edge colour.
+    --   c.mainHand() -> { texture = picture or false, quality = n or nil }
+    --     or nil when not known. texture false: nothing in the main hand.
+    -- GetInventoryItemTexture("player", 16) and GetInventoryItemQuality(
+    -- "player", 16), as Flow reads them (Flow b657e6e5
+    -- Modules/Rotation/Display.lua:1062, :1069). Flow has no swing timer:
+    -- its "swing" is this badge, lit while auto-attack is on
+    -- (Modules/Rotation/Compat.lua:225; here c.currentSpell). Both reads
+    -- are first guesses: never asked of 16001. This only reads.
+    function c.mainHand()
+        local ok, texture = call(env.GetInventoryItemTexture, "player", 16)
+        if not ok or hidden(texture) then return nil end
+        if texture == nil then return { texture = false } end
+        if type(texture) ~= "string" and type(texture) ~= "number" then return nil end
+        local out = { texture = texture }
+        local okQ, quality = call(env.GetInventoryItemQuality, "player", 16)
+        if okQ and not hidden(quality) and type(quality) == "number" then out.quality = quality end
+        return out
+    end
+
     local function flag(ok, v)
         if not ok or hidden(v) or type(v) ~= "boolean" then return nil end
         return v

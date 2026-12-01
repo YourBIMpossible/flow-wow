@@ -323,6 +323,12 @@ READS.areaName = false
 -- Lead section 404 item 2: seconds left on a spell's cooldown, the same
 -- client calls as spellCooldown. The capture does not ask it.
 READS.spellCooldownLeft = false
+-- D-07: a spell's cooldown start and length (the same client calls as
+-- spellCooldown) and the main hand's picture and quality
+-- (GetInventoryItemTexture, GetInventoryItemQuality, in Diag.NAMES); for
+-- the rotation icon's sweep and auto-attack badge. The capture asks neither.
+READS.spellCooldownTimes = false
+READS.mainHand = false
 -- G50 (ACTING): one quest offered to the group, only on the player's own
 -- share word (Nav/QuestShare.lua). Never the capture.
 KIND.act[#KIND.act + 1] = "shareQuest"
