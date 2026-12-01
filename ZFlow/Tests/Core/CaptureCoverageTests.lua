@@ -159,7 +159,7 @@ local READS = {
     unitInfo = false, unitBuff = true, mounted = false, questItem = true, itemCount = true,
     itemUse = false, mapCorners = true, globalText = false, plates = false, canAttack = false,
     grouped = false, plateLabel = false, combo = false, comboColor = false, playerBuffs = true,
-    targetDebuffs = true, formName = true, currentSpell = true, taxiNodes = true,
+    targetDebuffs = true, formName = true, currentSpell = true, taxiNodes = true, taxiPicked = false,
     -- R4, R5: where the quest log frame stands, and a map's own name and levels.
     questLogFrame = false, mapInfo = false,
     -- Lead section 197: the pet state the rotation reads.

@@ -4,38 +4,38 @@ local _, ns = ...
 -- zflow-route-a3, where it was parked).
 -- KNOWN: the player is on a flight (client.onTaxi()), and the saved flight
 --   point nearest where the take-off was seen (FlightTimes.Nearest).
--- ADVICE, not a fact: where the flight lands. The player picks the
---   destination on the flight map and there is no read of that pick. All
---   there is: the flight the route advised last (flights Last()), used
---   when its from is the take-off point. The player may have picked
---   another, so it is said as the route's flight, never as "Flying to
---   <place>", and the time that path took last (Nav/FlightTimes.lua) is
---   said whole, as "about ... last time": no countdown, which would read as
---   certain. A path never flown whole says no time; with no advised flight
---   from here the words say no time is known for this flight. Nothing is
---   guessed from the distance or from the way the player moves.
--- CLIENT REQUEST (for the lead; Core/Client.lua is not edited here): a
---   read of the destination the player picked on the flight map, giving
---   the node name, or nil when not known. Flow hooked TakeTaxiNode with a
---   post-hook: a read of the player's own click, nothing is clicked for
---   them. Until that read exists no words here may say "Flying to": there
---   is no such constant and FN.Words takes no known destination.
+-- KNOWN when read: the flight the player picked on the flight map
+--   (client.taxiPicked(), a post-hook read of their own click). It counts
+--   for this flight only when the click was at most FN.PICK_AGE seconds
+--   before the take-off was seen and names another point than the one
+--   left. Then the words say the pick and the time that path took last.
+-- ADVICE, not a fact, when there is no such pick (a ride with no flight
+--   map, a client without the read): the flight the route advised last
+--   (flights Last()), used when its from is the take-off point. It is said
+--   as the route's flight, never as where the player is flying. The time a
+--   path took last (Nav/FlightTimes.lua) is said whole, as "about ... last
+--   time": no countdown, which would read as certain. A path never flown
+--   whole says no time. Nothing is guessed from the distance or from the
+--   way the player moves.
 --   take-off  client.onTaxi() goes false -> true: from = the nearest saved
 --             flight point, advised = the route's flight from there, or nil.
+--             picked = the fresh pick, or nil.
 --   on board  Now(nextText) -> { title, sub }; on the ground or before a
 --             take-off was seen (a flight under way at login): nil.
 -- On the quest arrow: UI/Arrow.lua asks Now(nextText) while it builds its
 -- step and says the two lines in place of the step (words only).
 -- Compared with Flow Modules/Nav/Nav.lua N.FlightWords, N.FlightNow and
--- N.TaxiLeft: Flow knows the picked destination (its TakeTaxiNode hook) and
--- says "Flying to <place>, landing in <time>"; it also guesses an unknown
--- time from the distance (N.FlightSeconds) and finds where a ride with no
--- flight map lands (Rides.lua). None of that is done here.
+-- N.TaxiLeft: Flow reads the picked destination the same way (its
+-- TakeTaxiNode hook) and says "Flying to <place>, landing in <time>", a
+-- countdown; here the pick is said in our own words with the last whole
+-- time. Flow also guesses an unknown time from the distance
+-- (N.FlightSeconds) and finds where a ride with no flight map lands
+-- (Rides.lua). Neither is done here.
 -- LOOK ONLY: nothing is clicked, flown or targeted. Not tested in game.
 --
 -- Pure:
 --   FN.Total(times, from, to) -> seconds that path took last, or nil
---   FN.Words(advised, total, nextText) -> title, sub
+--   FN.Words(advised, total, nextText, picked) -> title, sub
 -- Module "flightNow" provides Now(nextText) -> { title, sub } or nil.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
@@ -50,7 +50,11 @@ FN.EVERY = 1
 FN.ON = "In the air"
 FN.ADVISED = "The route's flight from here goes to %s"
 FN.LAST = "%s (about %s last time)"
+FN.PICKED = "You picked %s on the flight map"
 FN.UNKNOWN = "no time known for this flight yet"
+-- A click on the flight map older than this many seconds at take-off is
+-- not this flight (the map was closed, or the flight was not bought).
+FN.PICK_AGE = 30
 FN.THEN = "%s. Next: %s"
 
 local function finite(v)
@@ -74,11 +78,15 @@ function FN.Total(times, from, to)
 end
 
 -- advised: where the route's flight from the take-off point goes, or nil;
--- total: the seconds that path took last, or nil. The title never names a
--- place, and a time is only said beside the advised flight it belongs to.
-function FN.Words(advised, total, nextText)
+-- picked: the flight the player picked, or nil (it wins over advised);
+-- total: the seconds the said path took last, or nil. The title never
+-- names a place, and a time is only said beside the flight it belongs to.
+function FN.Words(advised, total, nextText, picked)
     local sub = FN.UNKNOWN
-    if type(advised) == "string" and advised ~= "" then
+    if type(picked) == "string" and picked ~= "" then
+        sub = FN.PICKED:format(picked)
+        if finite(total) then sub = FN.LAST:format(sub, FN.Format(total)) end
+    elseif type(advised) == "string" and advised ~= "" then
         sub = FN.ADVISED:format(advised)
         if finite(total) then sub = FN.LAST:format(sub, FN.Format(total)) end
     end
@@ -126,12 +134,26 @@ function FN.Declare(k)
         return nil
     end
 
+    -- The pick that belongs to a take-off seen now, or nil.
+    local function picked(from)
+        local pick, now = ask("taxiPicked"), ask("now")
+        if type(pick) ~= "table" or type(pick.name) ~= "string" or pick.name == "" then return nil end
+        if not finite(pick.at) or not finite(now) then return nil end
+        if now - pick.at > FN.PICK_AGE or now < pick.at then return nil end
+        if pick.name == from then return nil end
+        return pick.name
+    end
+
     local function tick()
+        -- Asked on the ground too: the first ask puts the read in place,
+        -- which must be before the click.
+        local pick = ask("taxiPicked")
         local on = ask("onTaxi")
         if on == nil then return end
         if on and wasOn == false then
             local from = here()
-            trip = { from = from, advised = advised(from) }
+            pick = picked(from)
+            trip = { from = from, advised = advised(from), picked = pick }
         elseif not on then
             trip = nil
         end
@@ -146,7 +168,9 @@ function FN.Declare(k)
         if type(F) == "table" and type(F.TIMES) == "string" then path = F.TIMES end
         local ok, v = pcall(ctx.store.get, ctx.store, "account", path)
         if ok then times = v end
-        local title, sub = FN.Words(trip.advised, FN.Total(times, trip.from, trip.advised), nextText)
+        local to = trip.advised
+        if trip.picked then to = trip.picked end
+        local title, sub = FN.Words(trip.advised, FN.Total(times, trip.from, to), nextText, trip.picked)
         return { title = title, sub = sub }
     end
 
