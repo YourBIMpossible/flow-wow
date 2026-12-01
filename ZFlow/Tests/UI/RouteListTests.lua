@@ -332,11 +332,58 @@ end
 -- before you walk to it, from Questie's quest data (Flow
 -- Modules/Quests/QuestNeeds.lua Q.ApplyNeed). Fails before:
 -- the needs are TL.Needs', read by TL.Rows through the needOf it is given.
-tests["route list needs: an escort objective tags escort, with no note"] = function(t)
-    local tags, note = TL().Needs({ triggerEnd = { "Escort Perith Stormhoof out of Palemane Rock" } })
+tests["route list needs: an escort objective tags escort and says the giver may be away"] = function(t)
+    local tags, note = TL().Needs({ triggerEnd = { "Escort Perith Stormhoof out of Palemane Rock" } }, nil, "Perith Stormhoof")
     t.eq(tags, { "escort" })
-    t.eq(note, nil, "Flow's hand-written escort note is not carried (section 620)")
-    t.eq(TL().ESCORT_NOTE, nil)
+    t.eq(note, "Escort quest: Perith Stormhoof may be out on an escort with someone else and gone for a few minutes. "
+        .. "Wait where they stand, or come back soon.", "our own words")
+    local _, noGiver = TL().Needs({ triggerEnd = { "Escort the caravan" } })
+    t.ok(noGiver and noGiver:find("quest: the giver may be out", 1, true), "no giver known: the giver")
+end
+
+tests["route list needs: the per-quest table gives where and a note"] = function(t)
+    -- The shipped table has no sourced row; a test row shows the shape.
+    local rows = TL().QUEST_NEEDS
+    rows[1] = { where = "in the test cave", note = "A test note." }
+    local tags, note = TL().Needs({}, 1)
+    local both, notes = TL().Needs({ triggerEnd = { "Escort the caravan" } }, 1, "Test Giver")
+    rows[1] = nil
+    t.eq(tags, { "in the test cave" })
+    t.eq(note, "A test note.")
+    t.eq(both, { "escort", "in the test cave" }, "escort, then where")
+    t.eq(notes:sub(1, #"A test note."), "A test note.", "the table's note first, then the escort note")
+    t.ok(notes:find("Escort quest:", 1, true))
+    t.eq(TL().QUEST_NEEDS[98430], nil, "no unsourced row ships")
+end
+
+-- End to end through the real window: Questie's QuestieDB answers the
+-- quest's fields and its giver's name; the open list shows the escort tag
+-- on the row and the escort note in its line under it.
+tests["route list needs: the open window shows the escort note from Questie"] = function(t)
+    local h = start({ view = { kind = "quests", stops = {
+        { quest = 98430, kind = "pickup", label = "The Longwalkers", detail = "Pick up from Perith Stormhoof",
+          place = { map = 1, x = 0.5, y = 0.6 } } } } })
+    h.c.setQuestieModule("QuestieDB", {
+        QueryQuestSingle = function(id, field)
+            if id ~= 98430 then return nil end
+            if field == "triggerEnd" then return { "Escort Perith Stormhoof out of Palemane Rock" } end
+            if field == "startedBy" then return { { 501 } } end
+            return nil
+        end,
+        QueryNPCSingle = function(id, field)
+            if id == 501 and field == "name" then return "Perith Stormhoof" end
+            return nil
+        end,
+    })
+    h.c.setQuestLogFrame(BOX)
+    h.api.Refresh()
+    local line
+    for _, p in ipairs(window(h).parts or {}) do
+        if p.key == "current" then line = p end
+    end
+    t.eq(line and line.text, "1. The Longwalkers (escort)")
+    t.ok(line and line.sub and line.sub:find("Escort quest: Perith Stormhoof may be out", 1, true),
+        "the escort note names the giver")
 end
 
 tests["route list needs: a suggested group of 2 or more tags it"] = function(t)

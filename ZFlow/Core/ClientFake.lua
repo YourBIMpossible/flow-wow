@@ -4241,7 +4241,7 @@ function ns.make.fakeClient(opts)
             local function one(part, live)
                 local entry = { part = part, live = live and part.enabled ~= false, checked = part.checked == true }
                 local row = { kind = part.kind, path = part.path, key = part.key, text = ns.Kit.TextOf(part),
-                    note = part.note }
+                    note = part.note, sub = part.sub }
                 -- Lead section 408: a line that wraps, and the rows the
                 -- fake takes it to fill (c.KIT_LETTER wide a letter: a
                 -- count, not the game's fonts).
