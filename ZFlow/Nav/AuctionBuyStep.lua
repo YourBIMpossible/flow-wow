@@ -41,7 +41,7 @@ AB.MARK = " (Questie)"
 AB.RADIUS = 10
 AB.HELP = "Adds a step to an auctioneer when a quest needs an item you have seen at the auction house, "
     .. "no vendor sells it, you can afford at least one, and an auctioneer you have met (or one Questie "
-    .. "lists) is on this map. It buys nothing."
+    .. "lists) is on this map, and only when there is no trainer stop. It buys nothing."
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
