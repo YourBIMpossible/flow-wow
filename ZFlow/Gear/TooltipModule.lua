@@ -81,6 +81,12 @@ M.SCORE_WORD = "Score"
 M.WEARING = "You're wearing this."
 -- GT2-1: what a slot known to be empty is held up as.
 M.NOTHING_WORN = "nothing worn"
+-- C-42 (lead section 1037): a role held up to one of your own saved sets
+-- (opts.roleSets, Gear/Sets.lua RoleSets), said once per such role; a
+-- piece not with you or not read falls back to what you wear there.
+M.AGAINST_SET = "%s is held up to your %s set."
+M.SET_MISSING = "%s is held up to your %s set; %d of its pieces is not with you or not read,"
+    .. " so what you wear is used there."
 -- C-26: what a slot that was not read is held up as, and the note under
 -- scores made with weights the class pack marks FIRST_GUESS.
 M.NOT_KNOWN = "not read yet"
@@ -282,10 +288,50 @@ function M.Lines(client, packs, link, opts)
             if roles[i] == opts.role then only = opts.role end
         end
     end
+    -- C-42: a set's piece where it is now: still worn in its slot (what
+    -- the worn read gave), else in the bags, read as client.gear reads it.
+    local function pieceOf(key, slot)
+        local okW, wl = pcall(ask, client, "wornLinks")
+        if okW and type(wl) == "table" and type(wl[slot]) == "string" and ns.Items.Key(wl[slot]) == key then
+            local e = nil
+            if type(gear.worn) == "table" then e = gear.worn[slot] end
+            if type(e) == "table" then return e end
+            return nil
+        end
+        local okB, bags = pcall(ask, client, "bagItems")
+        if not okB or type(bags) ~= "table" then return nil end
+        for _, row in ipairs(bags) do
+            local item = nil
+            if type(row) == "table" then item = row.item end
+            if type(item) == "string" and ns.Items.Key(item) == key then
+                local okG, g = pcall(ask, client, "gear", item)
+                if okG and type(g) == "table" and type(g.stats) == "table" then return { kind = g.kind, stats = g.stats } end
+                return nil
+            end
+        end
+        return nil
+    end
+    local roleSets = nil
+    if type(opts) == "table" and type(opts.roleSets) == "table" then roleSets = opts.roleSets end
+    local setNotes = {}
     -- With no role to score by, one pass still says why there is no verdict.
     for i = 1, math.max(#roles, 1) do
-        local lines, detail = ns.GearVerdict.Lines(gear, { pack = pack, role = roles[i], level = level,
-                                                            skills = skills })
+        local roleGear = gear
+        local set = nil
+        if roleSets and roles[i] ~= nil then set = roleSets[roles[i]] end
+        if type(set) == "table" and ns.GearSets and type(ns.GearSets.RoleWorn) == "function" then
+            local worn, missing = ns.GearSets.RoleWorn(set, gear.worn, pieceOf)
+            roleGear = {}
+            for key, v in pairs(gear) do roleGear[key] = v end
+            roleGear.worn = worn
+            if #missing > 0 then
+                setNotes[#setNotes + 1] = { text = M.SET_MISSING:format(roles[i], set.name, #missing), tone = "info" }
+            else
+                setNotes[#setNotes + 1] = { text = M.AGAINST_SET:format(roles[i], set.name), tone = "info" }
+            end
+        end
+        local lines, detail = ns.GearVerdict.Lines(roleGear, { pack = pack, role = roles[i], level = level,
+                                                                skills = skills })
         if lines == nil then return nil end
         -- Whether you can use it does not depend on the role.
         local usable = type(detail.use) == "table" and detail.use.can == true
@@ -330,6 +376,8 @@ function M.Lines(client, packs, link, opts)
         end
         keep(scoreLines(ordered, wearing(client, link)))
     end
+    -- C-42: which roles were held up to one of your sets.
+    keep(setNotes)
     -- G15: a weapon's speed, last, with the pack's weaponSpeed preferences:
     -- the chosen role's alone (opts.role) when the pack has one for it, else
     -- every role's. An error here keeps the verdict lines and comes back as
@@ -478,6 +526,10 @@ function M.Declare(k, packs, diag)
                 local chosen = ctx.settings:get(M.ROLE)
                 local role, from = ns.GearRole.Active(chosen)
                 local opts = { role = role, dim = from ~= "chosen", speedRole = chosen or false }
+                -- C-42: roles tied to one of your own saved sets.
+                if ns.GearSets and type(ns.GearSets.RoleSets) == "function" then
+                    opts.roleSets = ns.GearSets.RoleSets(ctx.store)
+                end
                 if ctx.settings:get(M.SCORE_SETTING) == true then opts.score = true end
                 -- Every line is worked out before the first is added, so an
                 -- error leaves the tooltip as the game made it.

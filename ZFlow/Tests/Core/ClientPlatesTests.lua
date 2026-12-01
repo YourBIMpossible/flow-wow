@@ -257,6 +257,67 @@ tests["c.plateLabel: a small text at the right of the plate, made once for each 
     t.eq(ns.make.client({}).plateLabel("nameplate1"), nil, "no nameplate read")
 end
 
+-- C-17/C-18: one of the game's own eight raid target pictures after the
+-- label's text; nothing of ours is shipped for it.
+tests["c.plateLabel icon: one of the game's eight target pictures, made once, after the text"] = function(t)
+    local env, plate = labelEnv()
+    local c = ns.make.client(env)
+    local h = c.plateLabel("nameplate1")
+    if type(h) ~= "table" or type(h.icon) ~= "function" then return t.ok(false, "no h.icon") end
+    local f = madeUnder(env, plate)[1]
+    local fs = regionOf(env, "FontString", f)
+    t.eq(regionOf(env, "Texture", f), nil, "no picture made until one is asked for")
+    t.eq(h.icon(8), true)
+    local tex = regionOf(env, "Texture", f)
+    t.ok(tex ~= nil, "a picture on the label's frame")
+    if tex == nil then return end
+    t.ok(hasCall(tex, "SetTexture", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"), "the game's own file")
+    t.ok(hasCall(tex, "SetPoint", "LEFT", fs, "RIGHT", 2, 0), "after the text")
+    t.ok(hasCall(tex, "SetSize", 12, 12))
+    t.eq(tex.isShown, true)
+    t.eq(h.icon(3), true)
+    t.ok(hasCall(tex, "SetTexture", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_3"))
+    t.eq(countCalls(tex, "SetPoint"), 1, "the same picture, placed once")
+    t.eq(h.icon(nil), false)
+    t.eq(tex.isShown, false, "nil takes it away")
+    t.eq(h.icon(4), true)
+    t.eq(tex.isShown, true)
+    for _, odd in ipairs({ 0, 9, 1.5, "3", true }) do
+        t.eq(h.icon(odd), false, tostring(odd) .. " is no picture")
+        t.eq(tex.isShown, false)
+    end
+    local again = c.plateLabel("nameplate1")
+    t.eq(again.icon(2), true)
+    t.eq(countCalls(tex, "SetPoint"), 1, "the same plate: the same picture")
+end
+
+tests["c.plateLabel icon: a client that makes no picture says false, the text stays"] = function(t)
+    local env, plate = labelEnv()
+    env.refuse = { CreateTexture = true }
+    local c = ns.make.client(env)
+    local h = c.plateLabel("nameplate1")
+    if type(h) ~= "table" or type(h.icon) ~= "function" then return t.ok(false, "no h.icon") end
+    t.eq(h.icon(8), false)
+    t.eq(h.icon(nil), false)
+    h.text("3/8")
+    local fs = regionOf(env, "FontString", madeUnder(env, plate)[1])
+    t.ok(hasCall(fs, "SetText", "3/8"))
+end
+
+tests["fake c.plateLabel icon: the number kept, nil and odd values take it away"] = function(t)
+    local c = ns.make.fakeClient()
+    c.addPlate("nameplate1")
+    local h = c.plateLabel("nameplate1")
+    if type(h) ~= "table" or type(h.icon) ~= "function" then return t.ok(false, "no h.icon") end
+    t.eq(h.icon(8), true)
+    t.eq(h.iconNow, 8)
+    t.eq(h.icon(9), false)
+    t.eq(h.iconNow, nil)
+    t.eq(h.icon(1), true)
+    t.eq(h.icon(nil), false)
+    t.eq(h.iconNow, nil)
+end
+
 tests["c.plateLabel threat: a plain share is handed back and not drawn"] = function(t)
     local answer = { true, 3, 80, 85.4, 1000 }
     local env = labelEnv(function() return unpack(answer, 1, 5) end)

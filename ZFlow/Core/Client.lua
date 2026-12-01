@@ -6210,6 +6210,10 @@ function ns.make.client(env)
     --                     made the first time). nil: no nameplate unit, no
     --                     plate on screen, no frames.
     --     h.show(on), h.text(s), h.color(r, g, b), h.alpha(a)
+    --     h.icon(n) -> true | false   n whole, 1..8: the game's own raid
+    --                 target picture of that number after the text (made
+    --                 the first time); anything else takes it away. false:
+    --                 none is shown now.
     --     h.threat() -> "shown", status, pct   pct plain; not drawn here
     --                 -> "hidden", status      pct hidden; written here
     --                 -> nil                   on no threat list, or not known
@@ -6317,6 +6321,8 @@ function ns.make.client(env)
         -- again for another unit). Weak keys: a frame the game lets go is
         -- not held here. Nothing is written onto the game's own frames.
         local labels = setmetatable({}, { __mode = "k" })
+        local ICON_FILE = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
+        local ICON_SIZE, ICON_GAP = 12, 2
 
         -- As legacy Flow's label: a frame on the plate, at its right, raised
         -- clear of the level, in the game's font, 10, outlined.
@@ -6370,6 +6376,34 @@ function ns.make.client(env)
             end
             function h.alpha(a)
                 if fs ~= nil and type(a) == "number" then method(fs, "SetAlpha", a) end
+            end
+            -- C-17/C-18: the game's own picture file, by its number; the
+            -- picture is kept with the label, so a plate has one.
+            function h.icon(n)
+                local tex = made.icon
+                local good = type(n) == "number" and n == math.floor(n) and n >= 1 and n <= 8
+                if not good then
+                    if tex ~= nil then method(tex, "Hide") end
+                    return false
+                end
+                if tex == nil then
+                    local okTex, made2 = method(f, "CreateTexture", nil, "OVERLAY")
+                    if not okTex or made2 == nil then return false end
+                    tex = made2
+                    made.icon = tex
+                    sized(tex, ICON_SIZE, ICON_SIZE)
+                    if fs ~= nil then
+                        method(tex, "SetPoint", "LEFT", fs, "RIGHT", ICON_GAP, 0)
+                    else
+                        method(tex, "SetPoint", "LEFT", f, "LEFT", 0, 0)
+                    end
+                end
+                if not method(tex, "SetTexture", ICON_FILE .. n) then
+                    method(tex, "Hide")
+                    return false
+                end
+                method(tex, "Show")
+                return true
             end
             -- Your own share only ("player" against this plate's unit); the
             -- raw share first, else the scaled one (legacy Flow's P.Read).
