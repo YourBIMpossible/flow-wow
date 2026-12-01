@@ -484,7 +484,16 @@ function RT.Declare(k, diag)
         if type(s) == "table" and type(s.place) == "table" and s.place.map == here.map then
             centres[#centres + 1] = { x = s.place.x, y = s.place.y }
         end
-        return NN.Count(nodes, centres, NN.RADIUS, here.size, profs)
+        -- E-63: the skill gate and "+skill" mark (Nav/Nodes.lua NodeSkill).
+        local gate = nil
+        local nd = k.use and k.use("nodes")
+        if nd and type(nd.NodeSkill) == "function" then
+            local okL, learned = pcall(nd.NodeSkill)
+            if okL and type(learned) == "table" then
+                gate = { ranks = ask(client(), "skillRanks"), learned = learned }
+            end
+        end
+        return NN.Count(nodes, centres, NN.RADIUS, here.size, profs, gate)
     end
 
     -- The custom route bar's facts (A1-46): Nav/Focus.lua's Active and

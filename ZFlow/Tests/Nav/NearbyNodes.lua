@@ -68,4 +68,48 @@ tests["nearby nodes: clouds for the minimap, spots near each other grouped per p
     t.eq(NN().Groups(NODES, HERE, 15, 120, nil, BOTH), {}, "map size not known: none")
 end
 
+-- E-63 skill gate (option a, the lead's ruling): a node's skill is learned
+-- from the player's own client (Nav/Nodes.lua NodeSkill); nothing authored.
+-- gate = { ranks = client.skillRanks(), learned = { [prof] = { [name] = rec } } }
+local GATE = {
+    ranks = { Mining = { rank = 60, max = 75 }, Herbalism = { rank = 40, max = 75 } },
+    learned = {
+        Mining = { ["Iron Deposit"] = { low = 125 }, ["Gold Vein"] = { need = 155 } },
+        Herbalism = { Kingsblood = { low = 30, up = true } },
+    },
+}
+
+tests["nearby nodes E-63: a node above your rank is left out, a node still raising skill is marked"] = function(t)
+    if type(NN()) ~= "table" then return t.ok(false, "not loaded") end
+    t.eq(NN().Skill(GATE.learned, "Mining", "Iron Deposit"), nil, "only the lowest rank gathered at: no gate")
+    t.eq(NN().Skill(GATE.learned, "Mining", "Gold Vein"), 155, "the game's requires line")
+    t.eq(NN().Skill(GATE.learned, "Mining", "Copper Vein"), nil, "nothing learned")
+    local counts = NN().Count(NODES, { HERE }, 120, SIZE, BOTH, GATE)
+    t.eq(counts, { { name = "Iron Deposit", prof = "Mining", count = 3 },
+        { name = "Kingsblood", prof = "Herbalism", count = 2, up = true } },
+        "Iron Deposit has only low learned: kept; Kingsblood still raises skill")
+    t.eq(NN().Line(counts), "Gather near you: Iron Deposit x3, Kingsblood x2 +skill")
+    local gated = { ranks = GATE.ranks, learned = { Mining = { ["Iron Deposit"] = { need = 125 } },
+        Herbalism = GATE.learned.Herbalism } }
+    counts = NN().Count(NODES, { HERE }, 120, SIZE, BOTH, gated)
+    t.eq(counts, { { name = "Kingsblood", prof = "Herbalism", count = 2, up = true } },
+        "Iron Deposit needs 125, you have 60: gone")
+    local groups = NN().Groups(NODES, HERE, 15, 120, SIZE, BOTH, gated)
+    for _, g in ipairs(groups) do
+        t.eq(g.prof, "Herbalism", "no Mining cloud: every near vein is above your rank")
+        t.eq(g.up, true, "the cloud carries the mark")
+    end
+    t.ok(#groups >= 1, "the herb clouds stay")
+end
+
+tests["nearby nodes E-63: nothing learned or no ranks read: as before, no gate and no mark"] = function(t)
+    if type(NN()) ~= "table" then return t.ok(false, "not loaded") end
+    local before = NN().Count(NODES, { HERE }, 120, SIZE, BOTH)
+    t.eq(NN().Count(NODES, { HERE }, 120, SIZE, BOTH, { ranks = GATE.ranks, learned = {} }), before)
+    t.eq(NN().Count(NODES, { HERE }, 120, SIZE, BOTH, { learned = GATE.learned }), before, "ranks not known")
+    local rich = { ranks = { Mining = { rank = 300 }, Herbalism = { rank = 300 } }, learned = GATE.learned }
+    local counts = NN().Count(NODES, { HERE }, 120, SIZE, BOTH, rich)
+    t.eq(#counts, 2, "at or above the skill: kept")
+end
+
 return tests

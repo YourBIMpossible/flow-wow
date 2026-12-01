@@ -25,6 +25,14 @@ local _, ns = ...
 --     of the same kind is that node and is left out (E-63, lead section
 --     1091; Flow Modules/Crafting/Nearby.lua b657e6e5:1-10 draws from the
 --     spots it knows). Without size the share is taken as 1000 yards.
+-- E-63 skill gate (option a, the lead's ruling): `gate` is optional, last on
+-- Count and Groups: { ranks = client.skillRanks(), learned = Nav/Nodes.lua
+-- NodeSkill() }. A node whose learned skill (NN.Skill) is above your rank
+-- is left out; a node that still raised skill at its last gather is marked
+-- (up = true on the count and the group; "+skill" on the line). A node with
+-- nothing learned, or no ranks read, is as before: no gate, no mark.
+--   NN.Skill(learned, prof, name) -> the rank it needs, or nil: only the
+--     game's "requires" rank (need); the lowest rank gathered at does not gate
 -- Pure: no client read, nothing drawn. The tracker line and the minimap
 -- clouds are the drawing lane's (two MUSE NEEDs). Not tested in game.
 ns.Nav = ns.Nav or {}
@@ -38,6 +46,7 @@ NN.MAX = 3           -- nodes named in the line
 NN.PROF = { Mining = "Mining", ["Herb Gathering"] = "Herbalism", Herbalism = "Herbalism" }
 NN.LINE = "Gather near you: %s"
 NN.MORE = ", and %d more"
+NN.UP = " +skill"
 
 local function number(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
@@ -50,22 +59,52 @@ local function yards(a, b, size)
     return math.sqrt(dx * dx + dy * dy)
 end
 
--- The node's profession when you have it, and the node is placed.
-local function usable(nd, profs)
+local function record(learned, prof, name)
+    if type(learned) ~= "table" or type(learned[prof]) ~= "table" then return nil end
+    local rec = learned[prof][name]
+    if type(rec) ~= "table" then return nil end
+    return rec
+end
+
+function NN.Skill(learned, prof, name)
+    local rec = record(learned, prof, name)
+    if not rec then return nil end
+    -- low is only an upper bound: it is kept but never gates.
+    if number(rec.need) then return rec.need end
+    return nil
+end
+
+local function rankOf(gate, prof)
+    if type(gate) ~= "table" or type(gate.ranks) ~= "table" then return nil end
+    local r = gate.ranks[prof]
+    if type(r) ~= "table" or not number(r.rank) then return nil end
+    return r.rank
+end
+
+-- The node's profession when you have it, the node is placed and your rank
+-- is not below its learned skill; then whether it still raises skill.
+local function usable(nd, profs, gate)
     if type(nd) ~= "table" or not number(nd.x) or not number(nd.y) then return nil end
     local prof = NN.PROF[nd.kind]
     if not prof or type(profs) ~= "table" or profs[prof] ~= true then return nil end
     if type(nd.node) ~= "string" or nd.node == "" then return nil end
-    return prof
+    if type(gate) ~= "table" then return prof, false end
+    local rank = rankOf(gate, prof)
+    if rank == nil then return prof, false end
+    local need = NN.Skill(gate.learned, prof, nd.node)
+    if need ~= nil and rank < need then return nil end
+    local rec = record(gate.learned, prof, nd.node)
+    local up = rec ~= nil and rec.up == true
+    return prof, up
 end
 
-function NN.Count(nodes, centres, radius, size, profs)
+function NN.Count(nodes, centres, radius, size, profs, gate)
     local out = {}
     if type(nodes) ~= "table" or type(centres) ~= "table" or not sized(size) then return out end
     radius = tonumber(radius) or NN.RADIUS
     local by = {}
     for _, nd in ipairs(nodes) do
-        local prof = usable(nd, profs)
+        local prof, up = usable(nd, profs, gate)
         if prof then
             local near = false
             for _, c in ipairs(centres) do
@@ -82,6 +121,7 @@ function NN.Count(nodes, centres, radius, size, profs)
                     out[#out + 1] = e
                 end
                 e.count = e.count + 1
+                if up then e.up = true end
             end
         end
     end
@@ -97,14 +137,16 @@ function NN.Line(counts, max)
     max = tonumber(max) or NN.MAX
     local parts = {}
     for i = 1, math.min(#counts, max) do
-        parts[i] = tostring(counts[i].name) .. " x" .. tostring(counts[i].count)
+        local part = tostring(counts[i].name) .. " x" .. tostring(counts[i].count)
+        if counts[i].up == true then part = part .. NN.UP end
+        parts[i] = part
     end
     local text = table.concat(parts, ", ")
     if #counts > max then text = text .. NN.MORE:format(#counts - max) end
     return NN.LINE:format(text)
 end
 
-function NN.Groups(nodes, here, cloud, near, size, profs)
+function NN.Groups(nodes, here, cloud, near, size, profs, gate)
     local out = {}
     if type(nodes) ~= "table" or type(here) ~= "table" or not number(here.x) or not number(here.y)
         or not sized(size) then
@@ -113,7 +155,7 @@ function NN.Groups(nodes, here, cloud, near, size, profs)
     cloud = tonumber(cloud) or NN.CLOUD
     near = tonumber(near) or NN.RADIUS
     for _, nd in ipairs(nodes) do
-        local prof = usable(nd, profs)
+        local prof, up = usable(nd, profs, gate)
         if prof and yards(nd, here, size) <= near then
             local into = nil
             for _, g in ipairs(out) do
@@ -126,8 +168,11 @@ function NN.Groups(nodes, here, cloud, near, size, profs)
                 into.x = (into.x * into.count + nd.x) / (into.count + 1)
                 into.y = (into.y * into.count + nd.y) / (into.count + 1)
                 into.count = into.count + 1
+                if up then into.up = true end
             else
-                out[#out + 1] = { prof = prof, x = nd.x, y = nd.y, count = 1 }
+                local g = { prof = prof, x = nd.x, y = nd.y, count = 1 }
+                if up then g.up = true end
+                out[#out + 1] = g
             end
         end
     end
