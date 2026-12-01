@@ -85,7 +85,7 @@ H.SAVES = 120      -- seconds the stone must save before it is advised
 -- the one rule for this chat line and the arrow's hearth step
 -- (Nav/HearthStep.lua); H.CUE is the arrow's line, in our own words.
 H.SHARE = 0.25
-H.CUE = "Saves about %d min on foot"
+H.CUE = "Saves about %d min by land"
 H.CAST = 10        -- seconds the hearthstone takes to cast
 H.RUN = 7          -- yards a second on foot (Nav/Legs.lua L.RUN)
 H.NEAR = 300       -- yards from an inn that count as near it
