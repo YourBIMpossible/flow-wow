@@ -59,9 +59,9 @@ end
 -- holds quest 101, zone B (map 1412, area 13) quest 102. The player
 -- stands in B. Made-up zones, quests and names.
 local A, B = 1411, 1412
-local A_TEXT, B_TEXT = "Alpha boars slain: 0/8", "Bravo wolves slain: 0/8"
-local QA = { id = 101, title = "Alpha Trouble", objectives = { { text = A_TEXT } } }
-local QB = { id = 102, title = "Bravo Trouble", objectives = { { text = B_TEXT } } }
+local A_TEXT, B_TEXT = "Alpha Trouble", "Bravo Trouble"
+local QA = { id = 101, title = A_TEXT, objectives = { { text = "Alpha boars slain: 0/8" } } }
+local QB = { id = 102, title = B_TEXT, objectives = { { text = "Bravo wolves slain: 0/8" } } }
 
 local function boot(log)
     local c = ns.make.fakeClient()
@@ -104,7 +104,7 @@ local function slash(c, text) c.slashes[ns.id.slash](text) end
 local function pickA(c, addon, first)
     local mod = addon.use("zoneFilter")
     mod.SetZoneOn(B, false); mod.SetZoneOn(A, true)
-    addon.settings:set("nav.zonesFirst", first)
+    if first then slash(c, "route zones first on") else slash(c, "route zones first off") end
     c.advance(5, 20)
     return mod
 end
@@ -115,8 +115,8 @@ tests["zone filter e2e: first on, every zone-A step comes before any zone-B step
     t.eq(mod.Selected(), { [A] = true })
     t.ok(shows(c, A_TEXT), "zone A's step, though B's is nearer")
     t.ok(not shows(c, B_TEXT), "no B step while A has one")
-    c.setQuestLog({ QB })
-    c.advance(5, 40)
+    c.setQuestLog({ QB }); c.fire("QUEST_LOG_UPDATE")
+    c.advance(5, 20)
     t.ok(shows(c, B_TEXT), "A done: zone B's step comes after")
 end
 
@@ -125,8 +125,8 @@ tests["zone filter e2e: first off, zone B's steps are left out"] = function(t)
     pickA(c, addon, false)
     t.ok(shows(c, A_TEXT), "zone A's step")
     t.ok(not shows(c, B_TEXT))
-    c.setQuestLog({ QB })
-    c.advance(5, 40)
+    c.setQuestLog({ QB }); c.fire("QUEST_LOG_UPDATE")
+    c.advance(5, 20)
     t.ok(not shows(c, B_TEXT), "B stays left out (still in the log)")
 end
 

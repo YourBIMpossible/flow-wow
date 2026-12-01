@@ -1569,6 +1569,21 @@ function T.Declare(k, diag)
         if QS and ctx then
             places = QS.Merge(places, QS.Places(ctx.store:get("account", QS.PATH), rows, here.map))
         end
+        -- A1-27 (Nav/ZoneFilter.lua, lead section 1120): the quests of the
+        -- selected zones; the others only once those have none left (setting
+        -- nav.zonesFirst on), else left out. The same split as the arrow's.
+        if type(N.ZoneRows) == "function" then
+            local zone = ask(c, "zone")
+            local hereZone
+            if type(zone) == "table" then hereZone = zone.zone end
+            local zf
+            if k.use then zf = k.use("zoneFilter") end
+            local mine, rest = N.ZoneRows(rows, places, hereZone, zf)
+            if type(mine) == "table" then
+                rows = mine
+                if #mine == 0 and rest ~= nil then rows = rest end
+            end
+        end
         here.casts = castMaps(c, places)
         local legs
         local L = k.use and k.use("legs")
@@ -2319,6 +2334,11 @@ function T.Declare(k, diag)
                 k.problems:add(T.NAME, "replan", tostring(r))
             elseif wasAuto and type(r) == "table" then
                 r.auto = true
+            elseif wasAuto then
+                -- A1-27: planned by itself, and nothing to plan now (the
+                -- selected zones' quests are elsewhere): the old route
+                -- goes, so the quest arrow picks again.
+                route = nil
             end
         end
     end

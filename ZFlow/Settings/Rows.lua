@@ -38,6 +38,13 @@ R.ROWS = {
       synonyms = { "route", "order", "zone", "quest" },
       label = "Finish quests in this zone first",
       help = "On, what is left near you on this map comes first. Off, the quest arrow follows your quest log order, even when that leads away." },
+    -- A1-27 (lead sections 507, 1120): read by Nav/QuestRead.lua through
+    -- Nav/ZoneFilter.lua; off by default, as Flow's.
+    { key = "nav.zonesFirst", scope = "account", type = "bool", default = false, group = "travel.route",
+      synonyms = { "route", "zone", "zones", "selected", "quest" },
+      label = "Finish the selected zones first",
+      help = "On: the quest arrow does your selected zones first, and the other zones' quests after them."
+          .. " Off (default): a zone you have not selected is left out of the quest arrow; its quests stay in your log." },
     -- Lead section 387 R3: the arrow menu's Route level switch (UI/ArrowMenu.lua).
     { key = "nav.dungeonSuggest", scope = "account", type = "bool", default = false, group = "travel.route",
       synonyms = { "dungeon", "suggest", "instance", "route" },
