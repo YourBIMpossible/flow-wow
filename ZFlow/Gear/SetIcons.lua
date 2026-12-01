@@ -11,6 +11,15 @@ local _, ns = ...
 -- Flow's Gear/SetIcons.lua stood the same row on the bag window and used
 -- the game's own equipment sets (C_EquipmentSet); those calls were never
 -- asked on 16001, so this row shows the add-on's own saved sets.
+-- C-40 (FLOW-PARITY, lead sections 1144 and 1146; Flow Modules/Gear/
+-- SetIcons.lua b657e6e5:142-261): after your own sets the row also shows
+-- the game's own (client.equipmentSets, Gear/Sets.lua C-42), keyed
+-- "game:<name>", read only: edged when the game says it is worn, its pieces
+-- on hover. A click on one equips nothing (Flow's UseEquipmentSet is HELD)
+-- and says SetIcons.GAME_CLICK. Drawn again on EQUIPMENT_SETS_CHANGED and
+-- EQUIPMENT_SWAP_FINISHED. The client read is a first guess, not seen on
+-- 16001: in game, /zflow set lists "Your game sets" when it reads them.
+--   icons = GearSetIcons.GameIcons(list, nameOf, room)
 --
 --   icons = GearSetIcons.Icons(sets, wornKeys, nameOf, textureOf)
 --   n     = GearSetIcons.Wearing(set, wornKeys)   pieces worn, nil: not known
@@ -54,6 +63,9 @@ SetIcons.CANT_READ_BAGS = "Can't read your bags right now, so nothing was equipp
 SetIcons.NO_SLOT = "Pieces with no saved slot: %d (the game picks where they go)."
 SetIcons.NO_SET = "You have no set named %s."
 SetIcons.ALREADY = "You already wear all of %s that is in your bags."
+SetIcons.GAME = "game:"
+SetIcons.GAME_SET = "A set saved in the game's Equipment Manager."
+SetIcons.GAME_CLICK = "Put this set on from the game's Equipment Manager; this icon only shows it."
 
 local function finite(n)
     return type(n) == "number" and n == n and n > -math.huge and n < math.huge
@@ -130,6 +142,36 @@ function SetIcons.Icons(sets, wornKeys, nameOf, textureOf)
             if got ~= nil then texture = got end
         end
         out[#out + 1] = { key = set.name, edge = worn, texture = texture, tip = tip }
+    end
+    return out
+end
+
+-- The game's sets as icons, at most room of them, in the game's order:
+-- { key = "game:<name>", edge = worn, texture, tip }. list as
+-- client.equipmentSets() gives it; nil (not read) gives none.
+function SetIcons.GameIcons(list, nameOf, room)
+    local out = {}
+    if type(list) ~= "table" or type(room) ~= "number" then return out end
+    for _, e in ipairs(list) do
+        if #out >= room then break end
+        if type(e) == "table" and type(e.name) == "string" and e.name ~= "" then
+            local tip = { e.name, SetIcons.GAME_SET }
+            local slots = {}
+            if type(e.items) == "table" then
+                for slot, id in pairs(e.items) do
+                    if type(slot) == "number" and type(id) == "number" then slots[#slots + 1] = slot end
+                end
+            end
+            table.sort(slots)
+            for _, slot in ipairs(slots) do
+                local id = e.items[slot]
+                tip[#tip + 1] = nameOf(id) or ("item " .. tostring(id))
+            end
+            tip[#tip + 1] = SetIcons.GAME_CLICK
+            local texture = SetIcons.TEXTURE
+            if type(e.icon) == "number" or type(e.icon) == "string" then texture = e.icon end
+            out[#out + 1] = { key = SetIcons.GAME .. e.name, edge = e.worn == true, texture = texture, tip = tip }
+        end
     end
     return out
 end
@@ -291,6 +333,11 @@ function SetIcons.Declare(k)
     -- The row's click: a left click on the icon of set `key`.
     local function act(key)
         if not ctx then return end
+        -- C-40: a game set's icon only shows it; nothing is equipped.
+        if type(key) == "string" and key:sub(1, #SetIcons.GAME) == SetIcons.GAME then
+            say(SetIcons.GAME_CLICK)
+            return
+        end
         local ok, err = pcall(equipSet, key)
         if not ok and type(k.problems) == "table" then k.problems:add(SetIcons.NAME, "click", tostring(err)) end
     end
@@ -306,7 +353,11 @@ function SetIcons.Declare(k)
             return
         end
         local sets = ns.GearSets.Saved(ctx.store)
-        if #sets == 0 then
+        local icons = SetIcons.Icons(sets, SetIcons.WornKeys(read("wornLinks")), nameOf, textureOf)
+        local game = SetIcons.GameIcons(read("equipmentSets"), function(id) return nameOf(id) end,
+            SetIcons.MAX - #icons)
+        for _, icon in ipairs(game) do icons[#icons + 1] = icon end
+        if #icons == 0 then
             if row then
                 row.draw({}, nil)
                 row.show(false)
@@ -314,7 +365,7 @@ function SetIcons.Declare(k)
             return
         end
         if not made() then return end
-        row.draw(SetIcons.Icons(sets, SetIcons.WornKeys(read("wornLinks")), nameOf, textureOf), act)
+        row.draw(icons, act)
         row.show(true)
     end
     api.redraw = draw
@@ -351,6 +402,9 @@ function SetIcons.Declare(k)
             -- Draws only; nothing is put on.
             c.bus:on(SetIcons.NAME, "PLAYER_EQUIPMENT_CHANGED", redraw)
             c.bus:on(SetIcons.NAME, "PLAYER_ENTERING_WORLD", redraw)
+            -- C-40: the game's sets changed or a swap finished.
+            c.bus:on(SetIcons.NAME, "EQUIPMENT_SETS_CHANGED", redraw)
+            c.bus:on(SetIcons.NAME, "EQUIPMENT_SWAP_FINISHED", redraw)
             redraw()
         end,
         stop = function()
