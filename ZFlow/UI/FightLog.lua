@@ -233,7 +233,9 @@ function L.Start(k, diag, viewOf)
         local word, number = tostring(rest):lower():match("^%s*(%S*)%s*(%S*)")
         if word == "deaths" then
             local lines
-            if number ~= nil and number ~= "" then
+            -- Lazy's N1 (lead section 1072): only a number picks one death;
+            -- any other word shows the list.
+            if tonumber(number) ~= nil then
                 lines = ns.Fights.DeathOneLines(rec:deaths(), tonumber(number))
             else
                 lines = ns.Fights.DeathListLines(rec:deaths(), now())
