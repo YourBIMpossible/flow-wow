@@ -37,7 +37,7 @@ return {
         if type(A.NextGroup) ~= "function" then return end
         local step = kill({ n = 1, of = 3, yards = 10, next = { n = 2, yards = 84.7 } })
         local out = A.NextGroup(step)
-        t.eq(out.nextGroup, "Next group: 84 yd")
+        t.eq(out.nextGroup, "The next pack is 84 yd on")
         t.eq(step.nextGroup, nil, "the step handed in is not changed")
         t.eq(out.label, "Kill boars")
     end,
@@ -60,12 +60,12 @@ return {
     ["arrow next group: the line stands under the label"] = function(t)
         local _, c = start()
         local step = kill(nil)
-        step.nextGroup = "Next group: 84 yd"
+        step.nextGroup = "The next pack is 84 yd on"
         local got = A.GuideSource(c, {}, { quest = step }).lines.quest
         t.eq(got[1], "Kill boars")
-        t.eq(got[2], "Next group: 84 yd")
+        t.eq(got[2], "The next pack is 84 yd on")
         local without = A.GuideSource(c, {}, { quest = kill(nil) }).lines.quest
-        t.eq(without[2] == "Next group: 84 yd", false, "no line without it")
+        t.eq(without[2] == "The next pack is 84 yd on", false, "no line without it")
     end,
 
     ["arrow step kind: provided, the family and the label"] = function(t)
