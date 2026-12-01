@@ -907,6 +907,42 @@ function ns.make.fakeClient(opts)
         function h.canShapes() return not s.noLines end
         function h.scale(n) h.scaled = n end
         function h.alpha(n) h.faded = n end
+        -- F-21: the arrow as a surface for the login intro's name block.
+        -- h.intro holds what was made, in making order; each element keeps
+        -- what it was last told (text, alpha, shown, colour, point, font).
+        function h.holder()
+            if h.surface then return h.surface end
+            h.intro = { fonts = {}, softs = {} }
+            local function element(list)
+                local el = { shown = false }
+                function el.setColour(r, g, b) el.colour = { r, g, b } end
+                function el.setAlpha(a) el.alpha = a end
+                function el.setPoint(dx, dy) el.point = { dx, dy } end
+                function el.show(on) el.shown = on == true end
+                list[#list + 1] = el
+                return el
+            end
+            local surface = {}
+            function surface.scale() return h.scaled or 1 end
+            function surface.width() return 64 * (h.scaled or 1) end
+            function surface.fontString(layer, font, height)
+                local el = element(h.intro.fonts)
+                el.layer, el.font, el.height = layer, font, height
+                function el.setText(text) el.text = text end
+                function el.setFont(name, size) el.font, el.height = name, size end
+                -- Half its height a letter, as a first measure.
+                function el.width() return #tostring(el.text or "") * (el.height or 0) / 2 end
+                return el
+            end
+            function surface.softTexture(layer)
+                local el = element(h.intro.softs)
+                el.layer = layer
+                function el.setSize(w, tall) el.size = { w, tall } end
+                return el
+            end
+            h.surface = surface
+            return surface
+        end
         function h.behind(on) h.under = on and true or false end
         function h.text(lines, point)
             h.lines = {}

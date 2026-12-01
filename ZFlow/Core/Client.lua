@@ -4201,6 +4201,63 @@ function ns.make.client(env)
             for i = nd + 1, dotsUp do if dotList[i] then fast(dotList[i], "Hide") end end
             dotsUp = nd
         end
+        -- FLOW-PARITY F-21 (UI/Kit/IntroName.lua, the login intro's name
+        -- block): the arrow as a small surface to draw on. The texts are the
+        -- text frame's and the soft backing the placed frame's, neither the
+        -- scaled holder's: a place told in px at the arrow's scale is not
+        -- scaled a second time. Made once. A client first guess (a font
+        -- object's file at a told height, the portrait mask as a soft disc):
+        -- not seen in game.
+        function h.holder()
+            if pic.surface then return pic.surface end
+            local surface = {}
+            function surface.scale() return pic.scale end
+            function surface.width() return art * pic.scale end
+            local function element(obj, colour)
+                local el = {}
+                function el.setColour(r, g, b) method(obj, colour, r, g, b) end
+                function el.setAlpha(a) method(obj, "SetAlpha", a) end
+                function el.setPoint(dx, dy)
+                    method(obj, "ClearAllPoints")
+                    method(obj, "SetPoint", "CENTER", f, "CENTER", dx, dy)
+                end
+                function el.show(on)
+                    if on then method(obj, "Show") else method(obj, "Hide") end
+                end
+                return el
+            end
+            function surface.fontString(layer, font, height)
+                local okF, fs = method(textFrame, "CreateFontString", nil, layer, font)
+                if not okF or fs == nil then return nil end
+                method(fs, "Hide")
+                local el = element(fs, "SetTextColor")
+                function el.setText(text) method(fs, "SetText", text) end
+                -- The font object's own file and flags, at the height told.
+                function el.setFont(name, size)
+                    if type(name) ~= "string" or type(size) ~= "number" or size <= 0 then return end
+                    local okG, file, _, flags = method(env[name], "GetFont")
+                    if okG and type(file) == "string" then method(fs, "SetFont", file, size, flags) end
+                end
+                function el.width()
+                    local okW, w = method(fs, "GetStringWidth")
+                    if okW and type(w) == "number" then return w end
+                    return 0
+                end
+                el.setFont(font, height)
+                return el
+            end
+            function surface.softTexture(layer)
+                local okT2, tex = method(f, "CreateTexture", nil, layer)
+                if not okT2 or tex == nil then return nil end
+                if not method(tex, "SetTexture", "Interface\\CharacterFrame\\TempPortraitAlphaMask") then return nil end
+                method(tex, "Hide")
+                local el = element(tex, "SetVertexColor")
+                function el.setSize(w, tall) method(tex, "SetSize", w, tall) end
+                return el
+            end
+            pic.surface = surface
+            return surface
+        end
         function h.scale(n)
             if type(n) ~= "number" or n <= 0 then return end
             -- The frame keeps its size: resizing it would move a point

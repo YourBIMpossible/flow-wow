@@ -14,6 +14,8 @@ local function start(opts)
     local c = ns.make.fakeClient()
     local layout = { arrowIntroSeen = true }
     if opts.style then layout.arrowStyle = opts.style end
+    -- A style saved with the modern arrow's mark is a choice, and is kept.
+    if opts.style then layout.arrowModern = true end
     c.setSaved(ns.id.accountDB, { layout = layout })
     c.setScreen(1024, 768)
     c.setZone(1, 1411)

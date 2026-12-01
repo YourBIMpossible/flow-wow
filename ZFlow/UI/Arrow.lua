@@ -703,6 +703,84 @@ end
 Arrow.NAME = "arrow"
 
 -- Starts the arrows on kernel k; diag (optional) gains the word "arrow".
+-- FLOW-PARITY F-21, the wiring: the login intro (UI/LoginIntro.lua's
+-- LI.EVENT) played on the quest arrow. quest is its handle, motion its
+-- motion table, style() the style it is drawn in. While it plays the name
+-- block (UI/Kit/IntroName.lua) is shown at the strength Nav/IntroPlay.lua's
+-- clock gives; the ring and flat styles turn under it (motion.spin, with no
+-- ball: motion.noBall), the modern picture arrow stays as it is, and the
+-- short intro (spins not asked) turns nothing. The status line is read
+-- again every Arrow.LOGIN_STATUS_EVERY seconds. Returns
+-- { start = fn(payload), frame = fn(), spin = fn() -> radians | nil,
+--   stop = fn() }. Built, not seen in game.
+Arrow.LOGIN_STATUS_EVERY = 0.5
+function Arrow.LoginPlay(k, quest, motion, style)
+    local client, N, LI, IN = k.client, ns.Nav, ns.LoginIntro, ns.IntroName
+    local out = {}
+    local handle, t0, show, tail, turns, name, title, status, read, spin
+    local function finish()
+        t0, spin = nil, nil
+        motion.spin, motion.noBall = nil, nil
+        if handle then handle.hide() end
+    end
+    function out.start(p)
+        if type(p) ~= "table" or type(p.show) ~= "number" or type(p.tail) ~= "number" then return end
+        if type(quest) ~= "table" or type(quest.holder) ~= "function" or type(IN) ~= "table" then return end
+        local now = client.now()
+        if type(now) ~= "number" then return end
+        if not handle then
+            local holder = quest.holder()
+            if type(holder) ~= "table" then return end
+            handle = IN.Make(holder)
+            if not handle then return end
+        end
+        turns = 0
+        if p.spins == true then
+            turns = N.INTRO_SPINS
+        elseif type(p.spins) == "number" and p.spins > 0 then
+            turns = p.spins
+        end
+        name = tostring(k.id.title)
+        title = ""
+        if type(p.title) == "string" then
+            title = p.title
+            -- The name is its own line: the title line is what follows it.
+            if title:sub(1, #name + 1) == name .. " " then title = title:sub(#name + 2) end
+        end
+        status = ""
+        if type(p.status) == "string" then status = p.status end
+        t0, show, tail, read = now, p.show, p.tail, now
+    end
+    function out.frame()
+        if not t0 then return end
+        local now = client.now()
+        if type(now) ~= "number" then return finish() end
+        local at = N.IntroAt(now - t0, show, tail, turns)
+        if at.phase == "done" then return finish() end
+        local again
+        if now - read >= Arrow.LOGIN_STATUS_EVERY then
+            read = now
+            local ok, L = pcall(k.use, LI.NAME)
+            if ok and type(L) == "table" and type(L.Status) == "function" then
+                local okS, text = pcall(L.Status)
+                if okS and type(text) == "string" and text ~= status then status, again = text, true end
+            end
+        end
+        handle.show(name, title, status, at.nameAlpha)
+        if again then handle.status(status) end
+        if turns > 0 and style() ~= "modern" then
+            spin = at.spin
+            motion.spin, motion.noBall = at.spin, true
+        else
+            spin = nil
+            motion.spin, motion.noBall = nil, nil
+        end
+    end
+    function out.spin() return spin end
+    out.stop = finish
+    return out
+end
+
 -- Returns { handles = { quest, prof } or nil, relayout = fn, state = fn,
 --           setGuide = fn(fn or nil) }.
 -- own (optional) is who registers for the arrows; Arrow.Declare gives the
@@ -760,6 +838,8 @@ function Arrow.Start(k, diag, own)
         if not ready or not canShapes() then return "modern" end
         return N.ArrowStyle(k.store:get("account", Arrow.STYLE_PATH))
     end
+    -- F-21: the login intro on the quest arrow.
+    local login = Arrow.LoginPlay(k, quest, motion.quest, style)
     local current, cancelTick, since = nil, nil, 0
     -- shownLines: each arrow's lines as the source gave them at the last
     -- layout, for the tooltip. drawer: what a left click opens, when set.
@@ -1332,6 +1412,7 @@ function Arrow.Start(k, diag, own)
     -- One frame's work. A function of its own, made once: frame() makes
     -- none per frame.
     local function step(elapsed)
+        login.frame()
         if introWanted and introShown and introUntil == nil then startIntro() end
         since = since + (tonumber(elapsed) or 0)
         if since >= Arrow.RELAYOUT then
@@ -1951,6 +2032,8 @@ function Arrow.Start(k, diag, own)
         end
         if own.loaded then apply() else listen("PLAYER_LOGIN", apply) end
         listen("PLAYER_ENTERING_WORLD", guarded(enterWorld))
+        -- F-21: the bus's event, so only under an owner (Arrow.Declare).
+        if own.listen then listen(ns.LoginIntro.EVENT, guarded(login.start)) end
         if quests then
             -- The quest log or the zone changed: read both again, then lay out.
             local changed = guarded(function()
@@ -2182,6 +2265,7 @@ function Arrow.Start(k, diag, own)
     -- and no more frames asked for.
     function stop()
         current = nil
+        login.stop()
         if handles then pcall(hideAll) end
         if cancelTick then
             cancelTick()
@@ -2202,6 +2286,8 @@ function Arrow.Start(k, diag, own)
                  return { cont = heading.cont, map = heading.map, x = heading.x, y = heading.y }
              end,
              family = function() return family end,
+             -- F-21: the turn the login intro gives the arrow now, or nil.
+             introSpin = login.spin,
              -- A2-23: the step's family and its label, for the minimap pin.
              stepKind = function() return family, stepName end }
 end
@@ -2288,6 +2374,12 @@ function Arrow.Declare(k, diag)
     -- The family of the step the quest arrow points at now, or nil (R7).
     function api.family()
         if inner and inner.family then return inner.family() end
+        return nil
+    end
+    -- F-21: the turn the login intro gives the quest arrow now, in radians,
+    -- or nil (not playing, the short intro, the modern arrow).
+    function api.introSpin()
+        if inner and inner.introSpin then return inner.introSpin() end
         return nil
     end
     -- The family and the label of the step the quest arrow points at now,
