@@ -60,7 +60,8 @@ tests["class trainer: new spells, none saved - words only, then saved and pointe
     s = a.Step()
     t.eq(s and s.name, "Ander Germaine")
     t.eq(s and s.place, { map = 1453, x = 0.66, y = 0.42 })
-    t.eq(a.Lines(), { "Visit your class trainer Ander Germaine: 4 new spells to learn." })
+    t.eq(a.Lines(), { "Visit your class trainer Ander Germaine: 4 new spells to learn.",
+        "  Charge", "  Rend", "  Thunder Clap", "  Hamstring" }, "C-56: the spells under the count")
 end
 
 tests["class trainer: nothing new - no step"] = function(t)
