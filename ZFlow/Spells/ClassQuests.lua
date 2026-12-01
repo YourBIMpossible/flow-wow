@@ -253,17 +253,17 @@ function M.StateLine(spell, kept, read, inLog, level)
     if state == "done" then return M.STATE_DONE:format(spell.name) end
     if inLog[keptId] or state == "in log" then return M.STATE_IN_LOG:format(spell.name, title) end
     -- Then back along the chain to the step to do now.
-    local id, name, seen = keptId, title, { [keptId] = true }
+    local name, seen = title, { [keptId] = true }
     for _ = 1, M.MAX_CHAIN do
         if row == nil then break end
         local prev = before(read, row)
         if prev == nil or seen[prev] then break end
         seen[prev] = true
         local prevRow = readRow(read, prev)
-        id, row = prev, prevRow
+        row = prevRow
         name = "Quest " .. prev
         if prevRow ~= nil and nonEmpty(prevRow.name) then name = prevRow.name end
-        if inLog[id] or (row ~= nil and row.state == "in log") then
+        if inLog[prev] or (row ~= nil and row.state == "in log") then
             return M.STATE_IN_LOG:format(spell.name, name)
         end
     end

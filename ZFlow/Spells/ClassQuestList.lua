@@ -167,8 +167,8 @@ function L.Row(db, zones, id, done, inLog, who)
     if finite(min) then row.minLevel = min end
     local npc = giverOf(db, id)
     if npc then
-        local who = call(db.QueryNPCSingle, npc, "name")
-        if type(who) == "string" then row.giver = who end
+        local giver = call(db.QueryNPCSingle, npc, "name")
+        if type(giver) == "string" then row.giver = giver end
         row.place = placeOf(db, zones, npc)
     end
     row.preSingle = numbers(call(db.QueryQuestSingle, id, "preQuestSingle"))
