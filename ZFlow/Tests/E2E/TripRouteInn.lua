@@ -49,7 +49,8 @@ local function inn(name, x)
 end
 
 -- inns: the seen inns ({ key = inn }), or nil for none
-local function boot(inns)
+-- before: slash words said after login, before the route is planned
+local function boot(inns, before)
     local c = ns.make.fakeClient()
     c.setSaved(ns.id.accountDB, {})
     c.setSaved(ns.id.charDB, inns and { learned = { places = { services = inns } } } or {})
@@ -62,6 +63,7 @@ local function boot(inns)
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(10, 40)
+    for _, w in ipairs(before or {}) do c.slashes[ns.id.slash](w) end
     c.slashes[ns.id.slash]("route")
     c.advance(1, 5)
     return c, addon, addon.problems:count()
@@ -126,6 +128,45 @@ tests["route inn: the places the inn is chosen from are the route's quest stops,
     }, "quest stops and pick-ups with their own map; never a town stop; never a stop with no place")
     t.eq(T.InnSpots(nil), {})
     t.eq(T.InnSpots({}), {})
+end
+
+local function said(c, rest)
+    local from = #c.printed
+    c.slashes[ns.id.slash](rest)
+    local out = {}
+    for i = from + 1, #c.printed do out[#out + 1] = tostring(c.printed[i]) end
+    return out
+end
+
+-- A1-33 r1 delta: the set-hearthstone stop keeps to the hearth setting
+-- (Nav/HearthAdvice.lua H.SETTING). Red: the stop was planned with it off.
+tests["route inn: the hearth setting off leaves the set-hearthstone stop out; on, it is planned"] = function(t)
+    local H = ns.Nav.HearthAdvice
+    local _, offAddon = boot({ e = inn("East Inn", 0.61) }, { "hearth off" })
+    t.eq(offAddon.settings:get(H.SETTING), false, "off")
+    local off = labels(offAddon)
+    t.eq(has(off, EAST), false, "no set-hearthstone stop with it off: " .. table.concat(off, " | "))
+    t.eq(has(off, "Boars") and has(off, "Herbs"), true, "the quest stops are still planned")
+    local _, onAddon = boot({ e = inn("East Inn", 0.61) }, { "hearth off", "hearth on" })
+    local on = labels(onAddon)
+    t.eq(has(on, EAST), true, "the set-hearthstone stop with it on: " .. table.concat(on, " | "))
+end
+
+-- A1-33 r1 delta: the words through the real slash path, mixed case.
+tests["route words: MAP Off through the slash hides the route on the world map"] = function(t)
+    local c, addon = boot(nil)
+    local lines = said(c, "MAP Off")
+    t.eq(addon.use(ns.MapToggles.NAME).RouteShown(), false, "the route is hidden")
+    t.ok(lines[1] ~= nil and lines[1]:find(": off", 1, true) ~= nil, tostring(lines[1]))
+end
+
+tests["route words: Hearth ON through the slash turns the hearth step on"] = function(t)
+    local H = ns.Nav.HearthAdvice
+    local c, addon = boot(nil, { "hearth off" })
+    t.eq(addon.settings:get(H.SETTING), false, "off first")
+    local lines = said(c, "Hearth ON")
+    t.eq(addon.settings:get(H.SETTING), true, "on")
+    t.ok(lines[1] ~= nil and lines[1]:find(": on", 1, true) ~= nil, tostring(lines[1]))
 end
 
 return tests

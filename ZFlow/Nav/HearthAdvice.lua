@@ -53,19 +53,39 @@ local _, ns = ...
 -- innkeeper line once until a home is known, the set-home line once per
 -- inn it names. Reads: client.position, mapSize, bindLocation,
 -- hearthCooldown; the saved home (Nav/HearthSeen.lua) and services.
+-- A1-33 part (4): setting H.SETTING (bool, account, on as made); off, Step()
+-- gives no inn to the arrow. H.Declare(k, diag) adds "<slash> hearth on|off"
+-- (Flow's word, Modules/Hearth.lua:72): on and off set it and say the new
+-- state, the bare word says the state. The words are ours.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 local H = {}
 N.HearthAdvice = H
 
 H.NAME = "hearthAdvice"
+H.SETTING = "nav.hearthStep"
+H.WORD = "hearth"
+H.LABEL = "Arrow offers an inn to make your home"
+H.HELP = "the arrow offers an inn to set your hearthstone at: hearth on|off"
+-- Said by the word before the add-on has started (C-10's NOT_READY pattern).
+H.NOT_READY = "the hearth word is not ready yet; try again in a moment."
+
+-- On(settings): is the hearth setting on? Unknown settings or a failed read
+-- count as on (the default). The arrow's Step and TripRoute's set-hearthstone
+-- stop both keep to it.
+function H.On(settings)
+    if type(settings) ~= "table" or type(settings.get) ~= "function" then return true end
+    local ok, v = pcall(settings.get, settings, H.SETTING)
+    if ok and v == false then return false end
+    return true
+end
 H.SAVES = 120      -- seconds the stone must save before it is advised
 -- FLOW-PARITY B-35 (lead sections 1018, 1022): and at least this share of
 -- the walk, as Flow's H.Compare (Modules/Hearth.lua:190-198). H.Saving is
 -- the one rule for this chat line and the arrow's hearth step
 -- (Nav/HearthStep.lua); H.CUE is the arrow's line, in our own words.
 H.SHARE = 0.25
-H.CUE = "Saves about %d min on foot"
+H.CUE = "Saves about %d min by land"
 H.CAST = 10        -- seconds the hearthstone takes to cast
 H.RUN = 7          -- yards a second on foot (Nav/Legs.lua L.RUN)
 H.NEAR = 300       -- yards from an inn that count as near it
@@ -241,7 +261,7 @@ local function saved(store, scope, path)
     return v
 end
 
-function H.Declare(k)
+function H.Declare(k, diag)
     local api = {}
     local ctx
     local said = {}          -- [reason] = true while that line stays said
@@ -323,16 +343,48 @@ function H.Declare(k)
         end
     end
 
+    local function shown()
+        if not ctx then return true end
+        return H.On(ctx.settings)
+    end
+
     k:Module({
         name = H.NAME,
-        needs = { "client", "store" },
-        provides = { Look = function() api.look() end, Step = function() return step end },
+        needs = { "client", "store", "settings" },
+        settings = { {
+            key = H.SETTING, scope = "account", type = "bool", default = true,
+            label = H.LABEL,
+            help = "When most of your stops are near an inn you have visited, the arrow points you there "
+                .. "to set your hearthstone. Off, it never does.",
+            group = "travel.arrow",
+            synonyms = { "hearth", "hearthstone", "inn", "home", "bind" },
+        } },
+        provides = { Look = function() api.look() end, Step = function() if shown() then return step end return nil end },
         ticks = { { every = H.EVERY, when = "always", run = function() api.look() end } },
         start = function(c) ctx = c end,
         stop = function() said, lastHome, step = {}, nil, nil end,
     })
+    if diag and type(diag.commands) == "table" then
+        diag.commands[H.WORD] = function(rest)
+            if not ctx then
+                local kc = k.client
+                if type(kc) == "table" and type(kc.print) == "function" then
+                    pcall(kc.print, ns.id.title .. ": " .. H.NOT_READY)
+                end
+                return
+            end
+            local word = tostring(rest or ""):lower():match("^%s*(%S*)")
+            local s = ctx.settings
+            if (word == "on" or word == "off") and type(s) == "table" then pcall(s.set, s, H.SETTING, word == "on") end
+            local state = "off"
+            if shown() then state = "on" end
+            pcall(say, "arrow to an inn for your hearthstone: " .. state
+                .. " (" .. ns.id.slash .. " " .. H.WORD .. " on|off).")
+        end
+        if type(diag.help) == "table" then diag.help[H.WORD] = H.HELP end
+    end
     return api
 end
 
 -- The addon's own: declared when this file loads, started at login.
-ns.hearthAdvice = H.Declare(ns)
+ns.hearthAdvice = H.Declare(ns, ns.diag)

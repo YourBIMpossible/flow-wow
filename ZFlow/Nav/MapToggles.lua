@@ -19,6 +19,9 @@ local _, ns = ...
 --   MT.Declare(k) -> api, module "mapToggles" providing:
 --     FlightsShown(), SetFlights(on), RouteShown(), SetRoute(on),
 --     MenuItems(), Toggle(key) -> the new state, or nil for another key
+-- A1-33 part (1): MT.Declare(k, diag) adds "<slash> map on|off" (Flow's
+-- word, Modules/Nav/MapOverlay.lua:1649): on and off SetRoute and say the
+-- new state, the bare word says the state. The words are ours.
 
 local MT = {}
 ns.MapToggles = MT
@@ -28,6 +31,10 @@ MT.FLIGHTS = "map.flights"
 MT.ROUTE = "map.route"
 MT.FLIGHTS_TEXT = "Flight masters on the map"
 MT.ROUTE_TEXT = "Your route on the map"
+MT.WORD = "map"
+MT.HELP = "the world map draws your route: map on|off"
+-- Said by the word before the add-on has started (C-10's NOT_READY pattern).
+MT.NOT_READY = "the map word is not ready yet; try again in a moment."
 
 -- The settings each switch reads, looked up when used (the files load in any order).
 local function flightsKey()
@@ -55,7 +62,7 @@ function MT.Items(flightsOn, routeOn)
     }
 end
 
-function MT.Declare(k)
+function MT.Declare(k, diag)
     local api = {}
     local ctx
 
@@ -106,8 +113,31 @@ function MT.Declare(k)
         start = function(c) ctx = c end,
         stop = function() ctx = nil end,
     })
+    if diag and type(diag.commands) == "table" then
+        diag.commands[MT.WORD] = function(rest)
+            if not ctx then
+                local kc = k.client
+                if type(kc) == "table" and type(kc.print) == "function" then
+                    pcall(kc.print, ns.id.title .. ": " .. MT.NOT_READY)
+                end
+                return
+            end
+            local word = tostring(rest or ""):lower():match("^%s*(%S*)")
+            if word == "on" or word == "off" then api.SetRoute(word == "on") end
+            local state = "off"
+            if api.RouteShown() then state = "on" end
+            local line = ns.id.title .. ": the world map draws your route: " .. state
+            -- The lines need the route panel's setting too (MapRouteLines on()).
+            if get(routeKey(), true) and not get(panelKey(), true) then
+                line = line .. ", the route panel is off"
+            end
+            local c = ctx.client
+            if type(c) == "table" then pcall(c.print, line .. " (" .. ns.id.slash .. " " .. MT.WORD .. " on|off).") end
+        end
+        if type(diag.help) == "table" then diag.help[MT.WORD] = MT.HELP end
+    end
     return api
 end
 
 -- The addon's own: declared when this file loads, started at login.
-ns.mapToggles = MT.Declare(ns)
+ns.mapToggles = MT.Declare(ns, ns.diag)
