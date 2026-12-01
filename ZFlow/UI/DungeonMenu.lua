@@ -26,6 +26,12 @@
 --   M.Badge(ratio, solo) -> { text, tone }   pure: "?" or "N.Nx", "good" | "muted"
 --   M.BadgeTip(solo) -> "Needs a group." | nil   pure
 --   M.LineTone(tone) -> the kit's tone for a badge tone, or nil   pure
+--   M.SuggestLine(s) -> line or nil   pure. FLOW-PARITY B-54 (lead section
+--     1144; Flow b657e6e5 Dungeons.lua D:Best :957-963): s is
+--     Nav/DungeonBadge.lua B.Build's; its best run (only while "Suggest
+--     dungeons" is on, measured, at least B.THRESHOLD, B.MIN_QUESTS quests
+--     for you) as M.SUGGEST. None inside a dungeon, or with no best run. The
+--     window's head shows it (key "suggest").
 -- Its place is kept, account wide, at M.PATH. The merge hook that opens
 -- this window (the slash word, the arrow menu) is the lead's
 -- (DungeonMenu.Section); this file registers no word of its own.
@@ -57,6 +63,8 @@ M.GRID_HEIGHT = 180
 -- B-55 (FLOW-PARITY): the badge's words, as Nav/DungeonBadge.lua has them.
 M.NEEDS_GROUP = "Needs a group."
 M.UNKNOWN = "?"
+-- B-54: the suggested run, in our words; the ratio is the player's own.
+M.SUGGEST = "Worth a run now: %s, about %.1f times your questing XP per hour on your last run."
 -- The Solo/Group toggle, as the mock has it in the detail view.
 M.PARTY = { "Solo", "Group" }
 
@@ -130,6 +138,15 @@ end
 function M.BadgeTip(solo)
     if solo == true then return M.NEEDS_GROUP end
     return nil
+end
+
+function M.SuggestLine(s)
+    if type(s) ~= "table" or s.inside == true or type(s.best) ~= "table" then return nil end
+    local best = s.best
+    local ratio = best.ratio
+    if type(best.name) ~= "string" or best.name == "" then return nil end
+    if type(ratio) ~= "number" or ratio ~= ratio or ratio <= 0 or ratio == math.huge then return nil end
+    return M.SUGGEST:format(best.name, ratio)
 end
 
 -- The kit's tone for a badge tone: the kit draws "good", "warn" and "bad"
@@ -327,6 +344,16 @@ function M.Declare(k, diag)
             local pane = R.Pane(st, client(), nil)
             children[#children + 1] = empty(pane.why or S.WHY.noDungeon)
         else
+            -- B-54: the run worth doing, while "Suggest dungeons" is on.
+            local B = ns.DungeonBadge
+            if type(B) == "table" and type(B.Build) == "function" then
+                local okB, s = pcall(B.Build, k, st)
+                local line = nil
+                if okB then line = M.SuggestLine(s) end
+                if line then
+                    children[#children + 1] = { kind = "line", key = "suggest", text = line, tone = "good", wrap = true }
+                end
+            end
             local list = R.Search(R.List(st), view.search)
             cardGrid(list, children)
             local _, d = picked(list)
