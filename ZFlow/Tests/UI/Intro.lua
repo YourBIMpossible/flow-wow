@@ -118,6 +118,22 @@ tests["intro: not closed (a reload before closing) shows it again at the next lo
     t.eq(k.store:get("char", I.SEEN_PATH), nil, "not marked until closed")
 end
 
+-- FLOW-PARITY F-21 (Flow b657e6e5 Modules/Splash.lua :197-207: the words
+-- splash, hello and intro all show it). Red before the code: no such words.
+tests["intro: the words splash and hello show it too, and say so in the help"] = function(t)
+    for _, word in ipairs(I.ALSO or {}) do
+        local _, c, api, diag = start({ char = { state = { intro = { seen = true } } } })
+        t.ok(type(diag.commands[word]) == "function", word .. " is a word")
+        if type(diag.commands[word]) == "function" then
+            diag.commands[word]("")
+            t.eq(panelOf(c).shown, true, word .. " shows it")
+            t.eq(api.shows(), 1)
+        end
+        if type(diag.help) == "table" then t.eq(diag.help[word], "the same as " .. I.WORD) end
+    end
+    t.eq(I.ALSO, { "splash", "hello" })
+end
+
 tests["intro: /zflow intro shows it again, also after it was seen"] = function(t)
     local k, c, api, diag = start({ char = { state = { intro = { seen = true } } } })
     t.eq(panelOf(c).shown, false)

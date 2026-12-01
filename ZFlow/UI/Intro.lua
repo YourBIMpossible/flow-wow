@@ -45,6 +45,9 @@ ns.Intro = Intro
 
 Intro.NAME = "intro"
 Intro.WORD = "intro"
+-- FLOW-PARITY F-21 (Flow b657e6e5 Modules/Splash.lua :197-207): two more
+-- words that show it. Their help line names the first word.
+Intro.ALSO = { "splash", "hello" }
 Intro.SETTING = "ui.intro"
 Intro.SEEN_PATH = "state.intro.seen"
 Intro.WIDTH, Intro.HEIGHT = 420, 150
@@ -133,6 +136,12 @@ function Intro.Declare(k, diag)
 
     if diag and type(diag.commands) == "table" then
         diag.commands[Intro.WORD] = function() show() end
+        for _, word in ipairs(Intro.ALSO) do
+            if diag.commands[word] == nil then
+                diag.commands[word] = function() show() end
+                if type(diag.help) == "table" then diag.help[word] = "the same as " .. Intro.WORD end
+            end
+        end
         if type(diag.help) == "table" then diag.help[Intro.WORD] = "show the introduction again" end
     end
 
