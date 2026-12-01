@@ -33,8 +33,10 @@ local _, ns = ...
 -- estimated (owner section 611), and an expired one whose deposit is not
 -- known leaves lost as it was (the tooltip says the deposits are not known).
 -- The record (char Po.UNSOLD, by item ID) is { expired, sold[, deposit,
--- lost, paid] }; paid counts the expired ones whose deposit was known.
---   Posting.Deposit(record, deposit) -> the new record, or nil (no deposit said)
+-- lost, paid, posts] }; paid counts the expired ones whose deposit was
+-- known; posts holds one deposit per post still out (false: not known),
+-- oldest first (Lazy's N1, lead section 1123); deposit is the last one said.
+--   Posting.Deposit(record, deposit) -> the new record, a post added
 --   Posting.List(bag, decide, seen, unsold) hands lost (and the next deposit,
 --     once something was lost) to Verdict: a "vendor" verdict leaves the list
 --   Posting.GaveUp(bag, seen, unsold) -> { [key] = { expired } } the items
@@ -69,6 +71,7 @@ Po.GAVE_UP = "came back unsold %d time(s); the deposits now cost more than the a
 Po.DEPOSITS_UNKNOWN = " (deposits not known)"
 Po.DEPOSITS_LOST = " (%s in deposits lost)"
 Po.FORGOT = "forgot the auction record of %d item(s)."
+Po.MAX_POSTS = 20   -- posts kept per item (Lazy N1): the oldest dropped first
 
 -- Keep rules that are only a fallback: what they keep may still be offered.
 local GENERIC = { notGear = true }
@@ -234,35 +237,59 @@ end
 
 -- One expired or sold line for an item: a sale clears the unsold count
 -- (legacy P.Note). nil when the outcome is neither.
--- E-36: the deposit kept, and on expiry added to lost only when known; a
--- sale clears what was lost.
+-- E-36: one deposit per post (Lazy's N1, lead section 1123), oldest first:
+-- an expired or sold line takes the oldest post still out. An expired post
+-- whose deposit is known adds it to lost; one not known, or a line with no
+-- post kept to match, adds nothing. A sale clears what was lost.
+local function copyPosts(rec)
+    local out = {}
+    if type(rec) == "table" and type(rec.posts) == "table" then
+        for i, d in ipairs(rec.posts) do out[i] = d end
+    end
+    return out
+end
+
 function Po.Note(rec, outcome)
     if outcome ~= "sold" and outcome ~= "expired" then return nil end
     local expired = type(rec) == "table" and isCount(rec.expired) and rec.expired or 0
     local sold = type(rec) == "table" and isCount(rec.sold) and rec.sold or 0
     local deposit = nil
     if type(rec) == "table" and isCount(rec.deposit) then deposit = rec.deposit end
-    if outcome == "sold" then return { expired = 0, sold = sold + 1, deposit = deposit } end
-    local out = { expired = expired + 1, sold = sold, deposit = deposit }
-    if deposit ~= nil then
-        local lost, paid = 0, 0
-        if isCount(rec.lost) then lost = rec.lost end
-        if isCount(rec.paid) then paid = rec.paid end
-        out.lost, out.paid = lost + deposit, paid + 1
-    elseif type(rec) == "table" and isCount(rec.lost) then
-        out.lost, out.paid = rec.lost, rec.paid
+    local posts = copyPosts(rec)
+    local this = nil
+    if #posts > 0 then this = table.remove(posts, 1) end
+    if #posts == 0 then posts = nil end
+    if outcome == "sold" then return { expired = 0, sold = sold + 1, deposit = deposit, posts = posts } end
+    local out = { expired = expired + 1, sold = sold, deposit = deposit, posts = posts }
+    local lost, paid = nil, nil
+    if type(rec) == "table" and isCount(rec.lost) then lost = rec.lost end
+    if type(rec) == "table" and isCount(rec.paid) then paid = rec.paid end
+    if isCount(this) then
+        if lost == nil then lost = 0 end
+        if paid == nil then paid = 0 end
+        lost, paid = lost + this, paid + 1
     end
+    out.lost, out.paid = lost, paid
     return out
 end
 
--- E-36: the player's own post said this deposit (copper); nil when it did not.
+-- E-36: the player's own post said this deposit (copper), or none (nil, or
+-- a read that is no amount): a post of unknown deposit. At most
+-- Po.MAX_POSTS posts are kept, the oldest dropped first.
 function Po.Deposit(rec, deposit)
-    if not isCount(deposit) then return nil end
     local out = { expired = 0, sold = 0 }
     if type(rec) == "table" then
         for key, v in pairs(rec) do out[key] = v end
     end
-    out.deposit = deposit
+    local posts = copyPosts(rec)
+    if isCount(deposit) then
+        out.deposit = deposit
+        posts[#posts + 1] = deposit
+    else
+        posts[#posts + 1] = false
+    end
+    while #posts > Po.MAX_POSTS do table.remove(posts, 1) end
+    out.posts = posts
     return out
 end
 
