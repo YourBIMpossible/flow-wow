@@ -490,7 +490,8 @@ function T.Town(o)
     -- A2-08 (a): the mount vendor, after riding.
     local mt = o.mount
     if type(mt) == "table" and mt.kind == "mount" then
-        local label = townName(mt.label) and mt.label or "Mount vendor"
+        local label = "Mount vendor"
+        if townName(mt.label) then label = mt.label end
         if here(mt.place) then
             out[#out + 1] = { kind = "mount", label = label, detail = T.MOUNT_DETAIL, must = true,
                               place = { map = mt.place.map, x = mt.place.x, y = mt.place.y } }

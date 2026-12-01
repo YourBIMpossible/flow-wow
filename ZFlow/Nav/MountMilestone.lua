@@ -250,7 +250,8 @@ function M.Declare(k)
         local vendor = M.Vendor(ask("raceId"))
         if vendor == nil then return nil end
         local place = nil
-        local feedName = type(N.ProfFeed) == "table" and N.ProfFeed.NAME or nil
+        local feedName = nil
+        if type(N.ProfFeed) == "table" then feedName = N.ProfFeed.NAME end
         local R = ns.RidingStep
         if feedName ~= nil and type(ctx.use) == "function" and type(R) == "table" then
             local okUse, feed = pcall(ctx.use, feedName)
