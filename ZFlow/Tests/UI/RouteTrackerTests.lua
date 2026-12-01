@@ -246,4 +246,25 @@ tests["tracker parts: a mark by kind, and the count beside the label (A2-18)"] =
     t.eq(third and third.icon, nil, "and shows no mark")
 end
 
+-- FLOW-PARITY A2-18 (lead section 1144, Zen's RECHECK NIT at f74a2fcc;
+-- lead ruling A2-18 l3): a quest's item line shows once per quest, under
+-- its first row; the current row's line is that one line for the current
+-- quest. UI/RouteTracker.lua RT.Children shown[quest] :292-330.
+tests["tracker parts A2-18: a quest's item line once per quest"] = function(t)
+    local lantern = { name = "Test Lantern" }
+    local rows = {
+        { label = "A", quest = 1, dist = "1 yd" },
+        { label = "B", quest = 7, item = lantern, dist = "2 yd" },
+        { label = "C", quest = 7, item = lantern, dist = "3 yd" },
+        { label = "D", quest = 1, item = { name = "Test Whistle" }, dist = "4 yd" },
+    }
+    local kids = RT().Children(rows, { name = "Test Whistle" })
+    local items = {}
+    for _, part in ipairs(kids) do
+        if part.kind == "itemLine" then items[#items + 1] = part.key .. "=" .. tostring(part.name) end
+    end
+    t.eq(items, { "questItem=Test Whistle", "questItem2=Test Lantern" },
+        "the current quest's line under the current row; quest 7's under its first row; no repeats")
+end
+
 return tests
