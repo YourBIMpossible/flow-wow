@@ -415,7 +415,7 @@ end
 --         riding = RidingStep's step { label, name, place } (or nil),
 --         weaponMaster = WeaponMasterStep's step { label, name, skill,
 --                        place } (or nil; A2-07),
---         profTrainer = { label, prof, place } or { label, prof, still,
+--         profTrainer = { label, prof, place } or { label, prof,
 --                       elsewhere } (N.ProfStepFrom's step and its
 --                       profession, or nil; A2-09) }
 -- -> stops, aside: aside are { label, why } lines for a stop whose place is
@@ -484,8 +484,15 @@ function T.Town(o)
     end
     local pt = o.profTrainer
     if type(pt) == "table" then
+        -- Twin's CHANGES (lead section 1007): the label is built here from
+        -- the profession, not the step's own (which on another map ends in
+        -- its " - other map" mark, said again by T.PROF_OTHER).
         local label = "Profession trainer"
-        if townName(pt.label) then label = pt.label end
+        if townName(pt.prof) and townName(pt.prof .. " trainer") then
+            label = pt.prof .. " trainer"
+        elseif townName(pt.label) and pt.elsewhere == nil then
+            label = pt.label
+        end
         if here(pt.place) then
             local detail = T.PROF_DETAIL_PLAIN
             if townName(pt.prof) then detail = T.PROF_DETAIL:format(pt.prof) end
@@ -1356,13 +1363,15 @@ function T.Declare(k, diag)
         if not ok or type(st) ~= "table" then return nil end
         local prof = nil
         if type(N.ProfCovers) == "function" then prof = N.ProfCovers(st) end
-        return { label = st.label, prof = prof, place = st.place, still = st.still, elsewhere = st.elsewhere }
+        return { label = st.label, prof = prof, place = st.place, elsewhere = st.elsewhere }
     end
 
     -- A2-09: true while a profession trainer step is due, false when not,
     -- nil when it cannot be told.
     local function profTrainerDue(c)
         if type(N.ProfStepFrom) ~= "function" or not ctx then return nil end
+        -- Off with the profession arrow's setting, as profTrainerOf: not known.
+        if ctx.settings and N.PROF_SETTING and ctx.settings:get(N.PROF_SETTING) == false then return nil end
         local ok, st = pcall(N.ProfStepFrom, c, ctx.store)
         if not ok then return nil end
         return st ~= nil
