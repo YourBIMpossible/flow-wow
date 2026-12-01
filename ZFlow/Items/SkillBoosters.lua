@@ -168,7 +168,8 @@ function SB.Facts(client, bag)
         if type(e) == "table" and e.key ~= nil and out[e.key] == nil then
             local b = boosterOf(client, e.key)
             if b then
-                local s = type(r[b.skill]) == "table" and r[b.skill] or {}
+                local s = r[b.skill]
+                if type(s) ~= "table" then s = {} end
                 out[e.key] = { skill = b.skill, amount = b.amount, cap = b.cap, rank = s.rank, max = s.max }
                 any = true
             end
@@ -207,7 +208,7 @@ function SB.Cards(client, find)
     if r == nil or type(client.bagItems) ~= "function" then return nil end
     local ok, stacks = pcall(client.bagItems)
     if not ok or type(stacks) ~= "table" then return nil end
-    find = find or boosterOf
+    if find == nil then find = boosterOf end
     local out, seen = {}, {}
     for _, stack in ipairs(stacks) do
         local item = nil
@@ -219,7 +220,8 @@ function SB.Cards(client, find)
             local name = nil
             if b then name = nameOf(client, item) end
             if b and name then
-                local s = type(r[b.skill]) == "table" and r[b.skill] or {}
+                local s = r[b.skill]
+                if type(s) ~= "table" then s = {} end
                 out[#out + 1] = { id = SB.PROMPT .. tostring(id), text = SB.Card(name, b, s.rank, s.max) }
             end
         end
@@ -247,7 +249,7 @@ function SB.Declare(k)
                     local all = ranks(client)
                     if not all then return end
                     local s = all[b.skill]
-                    s = type(s) == "table" and s or {}
+                    if type(s) ~= "table" then s = {} end
                     add(ns.id.title .. ": " .. SB.Advice(b, s.rank, s.max), SB.COLOUR[1], SB.COLOUR[2], SB.COLOUR[3])
                 end)
                 if type(got) == "function" then cancel = got end
@@ -272,9 +274,14 @@ function SB.Declare(k)
             -- item's tooltip text again. An item not yet read is asked again.
             local function find(cl, item)
                 local id = ns.Items.Id(item)
-                if id ~= nil and read[id] ~= nil then return read[id] or nil end
+                if id ~= nil and read[id] ~= nil then
+                    if read[id] == false then return nil end
+                    return read[id]
+                end
                 local b, settled = boosterOf(cl, item)
-                if id ~= nil and settled then read[id] = b or false end
+                if id ~= nil and settled then
+                    if b then read[id] = b else read[id] = false end
+                end
                 return b
             end
             clear = function()
