@@ -303,9 +303,9 @@ function N.CrossingSteps(input)
             local weight = N.CrossingWeight(best.toBoard, input.hearthReady)
             local details = {}
             if n == 1 then
-                details[1] = string.format("1 step of yours is %s, where the route cannot take you on foot:", where)
+                details[1] = string.format("1 step of yours is %s, where the route cannot take you by land:", where)
             else
-                details[1] = string.format("%d steps of yours are %s, where the route cannot take you on foot:", n, where)
+                details[1] = string.format("%d steps of yours are %s, where the route cannot take you by land:", n, where)
             end
             local forQuests = {}
             for i, s in ipairs(w.steps) do
