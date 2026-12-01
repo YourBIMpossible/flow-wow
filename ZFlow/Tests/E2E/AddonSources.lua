@@ -191,4 +191,16 @@ tests["addon sources: the rows are filed under professions and party"] = functio
     t.eq(a and a.group, "party")
 end
 
+-- A2-12 (b) (lead section 1101): the diag says whether the player's own
+-- Questie gives drop rates, so the install can be checked without reading
+-- code. Fails before: the sources line had no such part.
+tests["addon sources A2-12b: the diag says questie droprate yes or no"] = function(t)
+    local c = start()
+    t.ok(has(diagLine(c), "questie droprate: no"), "no Questie: no")
+    local db = {}
+    function db.GetItemDroprate() return nil end
+    c.questieModule = function(name) if name == "QuestieDB" then return db end end
+    t.ok(has(diagLine(c), "questie droprate: yes"), "a Questie with drop rates: yes")
+end
+
 return tests
