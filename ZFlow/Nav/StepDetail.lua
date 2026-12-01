@@ -11,6 +11,7 @@ local _, ns = ...
 --     "title"     the step's title, when it differs from its label
 --     "air"       SD.AIR ("By air is faster, by your own flight time: <from> to <to>.") from opts.air
 --                 ({ from, to }), A1-10 (DISPATCH 967; Flow Nav.lua:4184-4185)
+--     "quicker"   opts.air.quicker after it, Flights.Compare's line (A1-19)
 --     "blocked"   "Blocked: <why>", only when the drawer's own step is held
 --                 (Flow's g.blockedBy)
 --     "detail"    its detail lines, but not "Quest: ..." or "Objective:
@@ -69,7 +70,12 @@ function SD.Rows(view, opts)
         -- { from, to }, the flight the flights module picked for the step.
         local air = nil
         if type(opts) == "table" and type(opts.air) == "table" then air = opts.air end
-        if air and text(air.from) and text(air.to) then add("air", SD.AIR:format(air.from, air.to)) end
+        if air and text(air.from) and text(air.to) then
+            add("air", SD.AIR:format(air.from, air.to))
+            -- A1-19: air.quicker, Flights.Compare's line (measured times only).
+            local quicker = text(air.quicker)
+            if quicker then add("quicker", quicker) end
+        end
         local held = s.held
         if held ~= nil and held ~= false then add("blocked", SD.BLOCKED:format(tostring(held))) end
         local d = text(s.detail)

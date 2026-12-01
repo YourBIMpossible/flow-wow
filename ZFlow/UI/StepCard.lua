@@ -209,7 +209,11 @@ function M.Declare(k, diag)
         -- Zen CHANGES-2: only on the player's own flight time; an estimate
         -- makes no claim.
         if last.measured ~= true then return nil end
-        return { from = last.from, to = last.to }
+        local air = { from = last.from, to = last.to }
+        -- A1-19: the flights module's "Flying is quicker" line, only on
+        -- measured times (Flights.Compare); absent, no line.
+        if type(last.quicker) == "string" and last.quicker ~= "" then air.quicker = last.quicker end
+        return air
     end
 
     local function drawerRows(step)
@@ -254,7 +258,7 @@ function M.Declare(k, diag)
                 if pair then row.stop, row.index = pair.stop, pair.index end
                 out[#out + 1] = row
             elseif r.kind == "blocked" or r.kind == "then" or r.kind == "more"
-                or r.kind == "along" or r.kind == "alongItem" or r.kind == "air" then
+                or r.kind == "along" or r.kind == "alongItem" or r.kind == "air" or r.kind == "quicker" then
                 out[#out + 1] = { kind = r.kind, text = r.text }
             end
         end
