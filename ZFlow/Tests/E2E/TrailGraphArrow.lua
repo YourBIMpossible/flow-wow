@@ -176,4 +176,36 @@ tests["trail graph arrow e2e: held targets are let go once their time is up"] = 
     t.ok(addon.trailPaths.held() <= 1, "expired holds are dropped (" .. tostring(addon.trailPaths.held()) .. ")")
 end
 
+tests["trail graph arrow e2e: a stretch flown is not learned, so the arrow stays straight"] = function(t)
+    local c, addon = start()
+    c.setFlying(true)
+    walk(c, { { 500, 500 }, { 800, 500 }, { 800, 800 } })
+    c.setFlying(false)
+    at(c, 500, 500)
+    local out, step = ask(addon, 800, 800)
+    t.ok(out.trail ~= true, "no trail learned while flying")
+    t.eq(out.place.x, step.place.x)
+end
+
+tests["trail graph arrow e2e: a look while not moving records no point"] = function(t)
+    local c, addon = start()
+    c.setMoving(false)
+    walk(c, { { 500, 500 }, { 800, 500 }, { 800, 800 } })
+    c.setMoving(true)
+    at(c, 500, 500)
+    local out, step = ask(addon, 800, 800)
+    t.ok(out.trail ~= true, "no trail learned while not moving")
+    t.eq(out.place.x, step.place.x)
+end
+
+tests["trail graph arrow e2e: moving and not flying still learns the trail"] = function(t)
+    local c, addon = start()
+    c.setMoving(true)
+    c.setFlying(false)
+    walk(c, { { 500, 500 }, { 800, 500 }, { 800, 800 } })
+    at(c, 500, 500)
+    local out = ask(addon, 800, 800)
+    t.eq(out.trail, true, "the step is along a path walked")
+end
+
 return tests
