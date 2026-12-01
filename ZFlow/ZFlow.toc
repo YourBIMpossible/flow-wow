@@ -311,6 +311,7 @@ UI\TalentsWindow.lua
 Nav\StepNeeds.lua
 Nav\BattlegroundQuests.lua
 Nav\RoutePickups.lua
+Nav\PickupStep.lua
 Nav\RidingNames.lua
 Nav\QuestHold.lua
 Nav\LowQuests.lua
