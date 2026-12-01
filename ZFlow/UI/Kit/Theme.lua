@@ -110,3 +110,33 @@ ns.KitTheme = {
         copper = "Interface\\MoneyFrame\\UI-CopperIcon",
     },
 }
+
+-- F-23 (lead section 1121): good and bad, picked by the colour-blind
+-- setting (the arrow palette, layout.arrowPalette). With it set they are
+-- blue and orange, not green and red. Callers ask here each time a line is
+-- coloured and keep no table of their own; a word beside a colour says the
+-- same thing, so the colour is never the only sign.
+local Theme = ns.KitTheme
+Theme.PALETTE_PATH = "layout.arrowPalette"
+Theme.toneColourBlind = {
+    good = { 0.34, 0.71, 0.91, 1 },
+    bad = { 0.84, 0.37, 0, 1 },
+}
+
+-- true when the saved palette word is the colour-blind one.
+function Theme.ColourBlind(store)
+    if type(store) ~= "table" or type(store.get) ~= "function" then return false end
+    local ok, word = pcall(store.get, store, "account", Theme.PALETTE_PATH)
+    if not ok or type(word) ~= "string" then return false end
+    word = word:lower()
+    return word == "colourblind" or word == "colorblind"
+end
+
+-- r, g, b, a of "good" or "bad" for this store's setting; nil for any
+-- other word.
+function Theme.Tone(word, store)
+    if word ~= "good" and word ~= "bad" then return nil end
+    local c = Theme.color[word]
+    if Theme.ColourBlind(store) then c = Theme.toneColourBlind[word] end
+    return c[1], c[2], c[3], c[4]
+end
