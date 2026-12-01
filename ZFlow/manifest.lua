@@ -137,6 +137,8 @@ return {
         -- FLOW-PARITY C-51: advice from the fight log, the same enemy killing you again (after Advisor, FightLog).
         "UI/FightInsight.lua",
         "Rotation/Profiler.lua",
+        -- FLOW-PARITY D-33 (lead section 1079): threat and damage per second, the meters word (no window).
+        "Rotation/Meters.lua",
         "Classes/Druid.lua",
         "Classes/Hunter.lua",
         "Classes/Mage.lua",
