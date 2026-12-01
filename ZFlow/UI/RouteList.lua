@@ -43,8 +43,11 @@
 -- returns to the quest log, or hides. The spot is RL.Spot, pure. The map
 -- read is client.worldMapFrame (Core/Client.lua: { shown, right, top,
 -- height, panel = { shown, left, top, height } or nil }).
---   RL.Children(rows, more, nLeft, counts, plan, how, onRow, onSkip)
---                          -> the window's parts (pure)
+--   RL.Children(rows, more, nLeft, counts, plan, how, onRow, onSkip, onHover)
+--                          -> the window's parts (pure). onHover(place|nil)
+--                          (B-20): a placed row's part carries onHover(on),
+--                          telling it the row's place in and nil out, for
+--                          Nav/RouteHover.lua (the map draws it alone)
 --   RL.Spot(mapRight, screenRight, need, questPanelOpen)
 --                          -> "outside" | "besidePanel" | "inside" (pure)
 --   RL.Declare(k, diag) -> api   api.Refresh(), api.Shown(), api.Show(row)
@@ -58,6 +61,7 @@ RL.NAME = "routeList"
 RL.ID = "routeList"
 RL.SETTING = "nav.routePanel"
 RL.HEADER = "Your route"
+RL.HOVER_NAME = "routeHover"   -- Nav/RouteHover.lua H.NAME
 RL.EMPTY = "No route planned yet."
 RL.EMPTY_HOW = "Type %s %s to plan one from your quest log."
 RL.SKIP = "Skip this stop"
@@ -107,7 +111,7 @@ end
 -- left-off steps under theirs, how many more the cap left out, and the
 -- Skip button under the current row (onSkip, wired by Declare).
 -- how: the empty state's second line. onRow(row): a row's click, or nil.
-function RL.Children(rows, more, nLeft, counts, plan, how, onRow, onSkip)
+function RL.Children(rows, more, nLeft, counts, plan, how, onRow, onSkip, onHover)
     local kids = { { kind = "header", key = "header", title = RL.HEADER } }
     if type(rows) ~= "table" or #rows == 0 then
         kids[#kids + 1] = { kind = "empty", key = "empty", text = RL.EMPTY,
@@ -149,6 +153,12 @@ function RL.Children(rows, more, nLeft, counts, plan, how, onRow, onSkip)
         if type(onRow) == "function" and (type(r.place) == "table" or type(r.stop) == "table") then
             line.tooltip = RL.TIP
             line.onClick = function() onRow(r) end
+        end
+        if type(onHover) == "function" and type(r.place) == "table" then
+            local place = r.place
+            line.onHover = function(on)
+                if on then onHover(place) else onHover(nil) end
+            end
         end
         kids[#kids + 1] = line
     end
@@ -283,6 +293,12 @@ function RL.Declare(k, diag)
         end
         return api.Show(row)
     end
+    -- B-20: a row pointed at, or left, is told to the route hover.
+    local function pointAt(place)
+        local rh = k.use and k.use(RL.HOVER_NAME)
+        if type(rh) == "table" and type(rh.Hover) == "function" then pcall(rh.Hover, place) end
+    end
+
     local function parts()
         local id = k.id or ns.id
         local T = ns.Nav and ns.Nav.TripRoute
@@ -291,7 +307,7 @@ function RL.Declare(k, diag)
         if not tl then return RL.Children(nil) end
         local rows, more, nLeft, counts = tl.Rows(view(), hereNow(), tl.MaxShown(setting("nav.routeShown")), needOf)
         local plan = tl.Plan(setting("nav.routeMode"), setting("nav.routeSort"))
-        return RL.Children(rows, more, nLeft, counts, plan, how, openRow, api.Skip)
+        return RL.Children(rows, more, nLeft, counts, plan, how, openRow, api.Skip, pointAt)
     end
 
     local function place(box)
