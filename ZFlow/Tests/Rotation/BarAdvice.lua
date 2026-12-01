@@ -78,4 +78,46 @@ tests["bar advice: bars not known say nothing"] = function(t)
     t.eq(texts(), {})
 end
 
+-- Twin's nits on b7ea59fd.
+tests["bar advice: unknown spell, or no spell id, gives no line"] = function(t)
+    local c = ns.make.fakeClient()
+    known(c)
+    c.setActionSpells({ Frostbolt = 1, ["Arcane Explosion"] = 2 })
+    t.eq(ns.BarAdvice.Missing(c, { lists = { default = { { spell = "Unlearned" }, { spell = "No Id" } } } }), {})
+end
+
+tests["bar advice: the line comes back once the spell leaves the bars"] = function(t)
+    local c, texts = start({ ["Fire Blast"] = 3, Frostbolt = 1, ["Arcane Explosion"] = 2 })
+    local BA = ns.BarAdvice
+    t.eq(texts(), {})
+    c.setActionSpells({ ["Fire Blast"] = 3, ["Arcane Explosion"] = 2 })
+    c.fire("ACTIONBAR_SLOT_CHANGED", 1)
+    t.eq(texts(), { [BA.PREFIX .. "Frostbolt"] = BA.Text("Frostbolt") })
+end
+
+tests["bar advice: a spell learned shows on SPELLS_CHANGED"] = function(t)
+    local c, texts = start({ ["Fire Blast"] = 3, Frostbolt = 1, ["Arcane Explosion"] = 2 })
+    local BA = ns.BarAdvice
+    c.setSpell(4, { known = true })
+    c.fire("SPELLS_CHANGED")
+    t.eq(texts(), { [BA.PREFIX .. "Unlearned"] = BA.Text("Unlearned") })
+end
+
+tests["bar advice: no class says nothing"] = function(t)
+    local c, texts = start({})
+    c.setClass(nil)
+    c.fire("SPELLS_CHANGED")
+    t.eq(texts(), {}, "the old lines go when no pack is found")
+end
+
+tests["bar advice: repeated events add no second line"] = function(t)
+    local c, texts = start({ ["Fire Blast"] = 3, ["Arcane Explosion"] = 2 })
+    local BA = ns.BarAdvice
+    for _ = 1, 3 do c.fire("ACTIONBAR_SLOT_CHANGED", 1); c.fire("SPELLS_CHANGED") end
+    local n = 0
+    for _ in pairs(texts()) do n = n + 1 end
+    t.eq(n, 1)
+    t.eq(texts(), { [BA.PREFIX .. "Frostbolt"] = BA.Text("Frostbolt") })
+end
+
 return tests

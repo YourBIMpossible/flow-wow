@@ -10,6 +10,8 @@ local _, ns = ...
 -- to a key and not to a bar). The client gives no read of key bindings to
 -- spells, so a spell cast that way is still called missing.
 -- Bars not known (client.actionSpells() answers nil): nothing is said.
+-- The stance bar counts: client.actionSpells() reads it as slot 0 (Flow
+-- checks it too, Builtins.lua:182).
 --
 --   list = BarAdvice.Missing(client, pack) -> sorted names, or nil
 --   text = BarAdvice.Text(spell)
@@ -40,11 +42,15 @@ function BA.Missing(client, pack)
     local bars = client.actionSpells()
     if type(bars) ~= "table" then return nil end
     local out, seen = {}, {}
-    local lists = type(pack) == "table" and pack.lists or nil
+    local lists = nil
+    if type(pack) == "table" then lists = pack.lists end
     if type(lists) ~= "table" then return out end
     for _, key in ipairs(BA.LISTS) do
-        for _, rule in ipairs(type(lists[key]) == "table" and lists[key] or {}) do
-            local name = type(rule) == "table" and rule.spell or nil
+        local rules = lists[key]
+        if type(rules) ~= "table" then rules = {} end
+        for _, rule in ipairs(rules) do
+            local name = nil
+            if type(rule) == "table" then name = rule.spell end
             if type(name) == "string" and not seen[name] then
                 seen[name] = true
                 if bars[name] == nil and isKnown(client, name) then out[#out + 1] = name end
