@@ -262,10 +262,21 @@ function X.Declare(k, diag)
             (tonumber(e.n) or 1) > 1 and (", gathered " .. e.n .. " times") or "")
     end
 
+    -- Parity row A1-21: the nearest node that is not resting (just looted,
+    -- or found empty; Nav/NodeRest.lua Next()). Without nodeRest, the
+    -- plain nearest.
     function api.go()
         local list, _, p = api.nearest(1)
         if not list then return nil, "where you are is not known." end
         local e = list[1] and list[1].node
+        local okR, rest = pcall(ctx.use, "nodeRest")
+        if okR and type(rest) == "table" and type(rest.Next) == "function" then
+            local okN, r = pcall(rest.Next)
+            if okN then
+                e = nil
+                if type(r) == "table" then e = r.node end
+            end
+        end
         if not e then return nil, "no node you gathered is known on this map." end
         local W = N.Waypoint
         if type(W) ~= "table" or type(W.Set) ~= "function" then return nil, "waypoints are not loaded." end

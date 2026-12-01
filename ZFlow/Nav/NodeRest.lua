@@ -10,11 +10,12 @@ local _, ns = ...
 -- session only, as Flow's: nothing is saved.
 -- The caller: Nav/ProfStep.lua:1270-1279 (N.ProfPlace.From) asks
 -- Resting(node) and passes a resting node over, so the gathering step of
--- the profession arrow points at the next one. `nodes go` still takes
--- Nodes' nearest.
--- Compared with Flow Modules/Nav/Nav.lua SPOT_REST, cleared, N:NearestSpot,
--- N.ClearSpotNear (LOOT_OPENED, 12 yd) and N.SpotEmpty / watchSpot (15 yd,
--- 4 s): the same numbers, and no watching in combat (Flow Nav.lua:4551).
+-- the profession arrow points at the next one. `nodes go` (Nav/Nodes.lua
+-- api.go) takes Next() too, and the plain nearest without this module.
+-- Compared with Flow Modules/Nav/Nav.lua:4502-4565: SPOT_REST 240,
+-- N:NearestSpot and N.ClearSpotNear (12 yd, on LOOT_OPENED) at :4502-4527;
+-- N.EMPTY_YARDS, N.EMPTY_SECONDS (15, 4) at :4537; N.SpotEmpty at :4545;
+-- watchSpot at :4549, which skips in combat (InCombatLockdown, :4551).
 -- Flow works on Questie's spawn spots of the current step; here it is your
 -- own kept nodes.
 -- LOOK ONLY: nothing is looted, cast or moved. Not tested in game.
@@ -108,8 +109,9 @@ function NR.Declare(k)
     end
 
     local function tick()
-        -- No watching in combat (Flow Nav.lua:4551): standing by a node in
-        -- a fight says nothing about it, and the watch starts again after.
+        -- No watching in combat (as Flow watchSpot, Nav.lua:4551):
+        -- standing by a node in a fight says nothing about it, and the
+        -- watch starts again after.
         if fighting() then atKey, atSince = nil, nil return end
         local list, t = nearest(), now()
         local r = list and NR.Next(list, rests, t)
