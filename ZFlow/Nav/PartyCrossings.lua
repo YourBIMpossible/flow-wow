@@ -114,12 +114,18 @@ function P.Key(row)
     return ("%d:%d:%d>%d:%d:%d"):format(row.a.map, spot(row.a.x), spot(row.a.y), row.b.map, spot(row.b.x), spot(row.b.y))
 end
 
+-- A value as text, or "" when there is none.
+local function textOf(v)
+    if v == nil then return "" end
+    return v
+end
+
 local function endText(e)
-    return ("%d,%d,%d,%d,%s"):format(e.cont, e.map, spot(e.x), spot(e.y), e.name or "")
+    return ("%d,%d,%d,%d,%s"):format(e.cont, e.map, spot(e.x), spot(e.y), textOf(e.name))
 end
 
 function P.Text(row)
-    return (row.how or "") .. "," .. endText(row.a) .. "," .. endText(row.b)
+    return textOf(row.how) .. "," .. endText(row.a) .. "," .. endText(row.b)
 end
 
 function P.Encode(rows, ver)

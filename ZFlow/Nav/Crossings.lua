@@ -583,9 +583,11 @@ function Crossings.Declare(k)
             return tostring(m1) .. ">" .. tostring(m2)
         end
         local out, mine = {}, {}
-        for _, cr in ipairs(type(own) == "table" and own or {}) do
-            out[#out + 1] = cr
-            if N.CrossingUsable(cr, faction) then mine[pairOf(cr)] = true end
+        if type(own) == "table" then
+            for _, cr in ipairs(own) do
+                out[#out + 1] = cr
+                if N.CrossingUsable(cr, faction) then mine[pairOf(cr)] = true end
+            end
         end
         local keys = {}
         for key in pairs(party) do keys[#keys + 1] = key end
@@ -626,9 +628,12 @@ function Crossings.Declare(k)
         if step == nil then return nil end
         step.radius = Crossings.NEAR
         -- B-01 (1): a member's crossing says whose it is (Nav/Travel.lua).
-        for _, cr in ipairs(type(list) == "table" and list or {}) do
-            if type(cr) == "table" and cr.key == step.crossing and cr.source == "party" and type(cr.from) == "string" then
-                step.sharedBy = cr.from
+        if type(list) == "table" then
+            for _, cr in ipairs(list) do
+                if type(cr) == "table" and cr.key == step.crossing and cr.source == "party"
+                    and type(cr.from) == "string" then
+                    step.sharedBy = cr.from
+                end
             end
         end
         return step
