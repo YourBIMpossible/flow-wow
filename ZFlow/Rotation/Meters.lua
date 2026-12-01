@@ -49,7 +49,9 @@ M.HIDDEN = "(hidden)"
 M.UNNAMED = "?"
 M.EMPTY = "  nothing yet."
 M.NOT_SHOWN = "The meters are for a group, or a training dummy as your target."
+-- Said in plain words, never the client function's name (lead section 1082).
 M.NO_READ = "This client gives no %s read yet, so that list cannot be said."
+M.READ_WORDS = { groupThreat = "threat", damageMeter = "damage meter" }
 
 local function readable(e)
     return type(e) == "table" and e.hidden ~= true and type(e.value) == "number" and e.value == e.value
@@ -174,7 +176,7 @@ function M.Declare(k, diag)
         for _, part in ipairs({ { "groupThreat", M.THREAT }, { "damageMeter", M.DPS } }) do
             local has, list = ask(part[1])
             if not has then
-                out[#out + 1] = M.NO_READ:format(part[1])
+                out[#out + 1] = M.NO_READ:format(M.READ_WORDS[part[1]])
             else
                 for _, line in ipairs(M.Lines(part[2], list, M.ROWS)) do out[#out + 1] = line end
             end
