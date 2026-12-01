@@ -29,6 +29,12 @@ local _, ns = ...
 -- Module "zoneFilter" provides Selected(), SetZoneOn(zone, on), First(),
 -- Order(stops, zoneOf), Seed(set).
 -- Words: /zflow route zones; /zflow route zones first on|off.
+-- FLOW-PARITY A1-24 r3 (lead sections 1139, 1141, CH-5): /zflow route zones
+-- also lists each zone of the quest route with its steps and levels
+-- (Nav/TripRoute.lua r.zones, T.ZoneLine); route zones <zone> on|off picks a
+-- zone or leaves it out, by its name in any case, through SetZoneOn (the
+-- zone you are in always stays picked); route zones all picks none (every
+-- zone is yours); route zones here picks only the zone you are in.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 local ZF = {}
@@ -46,6 +52,15 @@ ZF.SAID_OFF = "Picked zones lead: off. Quests outside your picked zones stay off
 ZF.SAID_ZONES = "Your selected zones: %s."
 ZF.SAID_NONE = "Your selected zones: none picked yet, so every zone is yours."
 ZF.HELP = "route zones: your selected zones; route zones first on|off: their quests first, or the other zones left out;"
+    .. " route zones <zone> on|off, all or here: pick your zones;"
+-- A1-24 r3 (CH-5), in the same words as the picks above.
+ZF.ZONE_ON = "%s is one of your picked zones now."
+ZF.ZONE_OFF = "%s is not picked now: its quests stay in your log."
+ZF.ZONE_ALWAYS = "%s is the zone you are in: it always stays picked."
+ZF.ZONES_ALL = "No zone is picked now, so every zone is yours."
+ZF.ZONES_HERE = "Only the zone you are in is picked now."
+ZF.ZONE_UNKNOWN = "%s is not a zone of your route now; %s route zones lists them."
+ZF.ZONES_HOW = "Say route zones <zone> on or off, route zones all, or route zones here."
 
 local function zoneOfStop(zoneOf, s)
     if type(zoneOf) ~= "function" then return nil end
@@ -175,6 +190,57 @@ function ZF.Declare(k, diag)
         return tostring(zone)
     end
 
+    -- A1-24 r3: the quest route's zones (Nav/TripRoute.lua View().zones),
+    -- planned once if there is no route yet; {} when there is none.
+    local function routeZones()
+        local trip = k.use and k.use("tripRoute")
+        if type(trip) ~= "table" or type(trip.View) ~= "function" then return {} end
+        local okV, view = pcall(trip.View)
+        if (not okV or type(view) ~= "table" or type(view.zones) ~= "table") and type(trip.Plan) == "function" then
+            pcall(trip.Plan)
+            okV, view = pcall(trip.View)
+        end
+        if okV and type(view) == "table" and type(view.zones) == "table" then return view.zones end
+        return {}
+    end
+
+    local function hereZone()
+        local c = ctx and ctx.client
+        if type(c) ~= "table" or type(c.zone) ~= "function" then return nil end
+        local ok, z = pcall(c.zone)
+        if ok and type(z) == "table" then return z.zone end
+        return nil
+    end
+
+    -- A1-24 r3: the zone named (any case), among the route's zones, the
+    -- picked ones and the zone you are in; and its name as shown.
+    local function zoneNamed(name)
+        local found, shown = nil, nil
+        local function try(zone, label)
+            if found == nil and zone ~= nil and type(label) == "string" and label:lower() == name then
+                found, shown = zone, label
+            end
+        end
+        for _, z in ipairs(routeZones()) do
+            if type(z) == "table" then try(z.map, z.name) end
+        end
+        for zone in pairs(api.Selected() or {}) do try(zone, nameOf(zone)) end
+        local here = hereZone()
+        if here ~= nil then try(here, nameOf(here)) end
+        return found, shown
+    end
+
+    local function listRoute()
+        local TR = N.TripRoute
+        if type(TR) ~= "table" or type(TR.ZoneLine) ~= "function" then return end
+        local c = ctx and ctx.client
+        if type(c) ~= "table" or type(c.print) ~= "function" then return end
+        for _, z in ipairs(routeZones()) do
+            local line = TR.ZoneLine(z)
+            if line then c.print(line) end
+        end
+    end
+
     function api.Words(rest)
         if not ctx then return end
         local arg = tostring(rest or ""):lower():match("^%s*(.-)%s*$")
@@ -184,12 +250,56 @@ function ZF.Declare(k, diag)
             if api.First() then return say(ZF.SAID_ON) end
             return say(ZF.SAID_OFF)
         end
-        local sel = api.Selected()
-        if sel == nil then return say(ZF.SAID_NONE) end
-        local names = {}
-        for zone in pairs(sel) do names[#names + 1] = nameOf(zone) end
-        table.sort(names)
-        say(ZF.SAID_ZONES:format(table.concat(names, ", ")))
+        if arg == "" then
+            local sel = api.Selected()
+            if sel == nil then
+                say(ZF.SAID_NONE)
+            else
+                local names = {}
+                for zone in pairs(sel) do names[#names + 1] = nameOf(zone) end
+                table.sort(names)
+                say(ZF.SAID_ZONES:format(table.concat(names, ", ")))
+            end
+            return listRoute()
+        end
+        local here = hereZone()
+        if arg == "all" then
+            for zone in pairs(api.Selected() or {}) do api.SetZoneOn(zone, false) end
+            return say(ZF.ZONES_ALL)
+        end
+        if arg == "here" then
+            if here == nil then return say(ZF.ZONES_HOW) end
+            api.SetZoneOn(here, true)
+            for zone in pairs(api.Selected() or {}) do
+                if zone ~= here then api.SetZoneOn(zone, false) end
+            end
+            return say(ZF.ZONES_HERE)
+        end
+        local name, onOff = arg:match("^(.-)%s+(%S+)$")
+        if name == nil or name == "" or (onOff ~= "on" and onOff ~= "off") then return say(ZF.ZONES_HOW) end
+        local zone, shown = zoneNamed(name)
+        if zone == nil then
+            local idt = k.id or ns.id
+            return say(ZF.ZONE_UNKNOWN:format(name, tostring(idt.slash)))
+        end
+        if onOff == "on" then
+            -- None picked is every zone: nothing to add.
+            if api.Selected() ~= nil then api.SetZoneOn(zone, true) end
+            return say(ZF.ZONE_ON:format(shown))
+        end
+        if zone == here then return say(ZF.ZONE_ALWAYS:format(shown)) end
+        if api.Selected() == nil then
+            -- Every zone was yours: pick the route's others and the one you
+            -- are in, so this one is left out.
+            if here ~= nil then api.SetZoneOn(here, true) end
+            for _, z in ipairs(routeZones()) do
+                if type(z) == "table" and z.map ~= nil and z.map ~= zone then api.SetZoneOn(z.map, true) end
+            end
+        else
+            if here ~= nil then api.SetZoneOn(here, true) end
+            api.SetZoneOn(zone, false)
+        end
+        return say(ZF.ZONE_OFF:format(shown))
     end
 
     k:Module({

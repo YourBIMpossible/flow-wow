@@ -69,8 +69,7 @@ T.NAME = "tripRoute"
 T.WORD = "route"
 T.HELP = "plan your quests on this map in order and walk them with the arrow; route skip, route new, route off;"
     .. " route mode quests|optimal|complete; route sort xp|distance; route steps <number>|all;"
-    .. " route include quests|newquests|training|professions|town on|off, all or none;"
-    .. " route zones: the zones of your route; route zones <zone> on|off, all or here"
+    .. " route include quests|newquests|training|professions|town on|off, all or none"
 T.SETTING = "quest.route"
 T.ARRIVE_YARDS = 10      -- a run stop is reached this close
 T.ARRIVE_SHARE = 0.01    -- the same when the map's size is not known
@@ -183,21 +182,11 @@ T.DONE = "Route done."
 -- could not be saved (mode, sort, include, steps); the route keeps the
 -- choice it had, since it reads the saved one.
 T.NOT_KEPT = "That choice couldn't be saved, so the route keeps the one it had."
--- FLOW-PARITY A1-24 r2 (lead sections 1132, 1136; Flow b657e6e5 Nav.lua
--- :851-991, the zones you pick): the zones left out of the route, per
--- character, { [map] = true }; none saved is every zone, as Flow's default.
--- This map's steps are always on the route.
-T.ZONES_PATH = "nav.routeZonesOff"   -- char
-T.ZONES_HEAD = "Zones on your route (the map you are on is always on it):"
-T.ZONES_NONE = "There is no route to list zones from yet."
-T.ZONES_ALL = "Every zone is on your route again."
-T.ZONES_HERE = "Only the map you are on is on your route now."
-T.ZONE_ON = "%s is back on your route."
-T.ZONE_OFF = "%s is left out of your route: its steps stay listed under it."
-T.ZONE_ALWAYS = "%s is the map you are on: its steps are always on your route."
-T.ZONE_UNKNOWN = "%s is not a zone of your route now; %s route zones lists them."
-T.ZONES_HOW = "Say route zones <zone> on or off, route zones all, or route zones here."
-T.ZONE_OUT = "left out"
+-- FLOW-PARITY A1-24 r3 (lead sections 1139, 1141; Flow b657e6e5 Nav.lua
+-- :851-991): the zones are the zone filter's picks (Nav/ZoneFilter.lua,
+-- char nav.zonesOn, A1-27), which owns the zones word; the route keeps
+-- r.zones and T.ZoneLine for its listing. This map's steps always stay.
+T.ZONE_OUT = "not picked"
 T.STEP_ONE = "1 step"
 T.STEPS = "%d steps"
 T.LEVEL_ONE = "level %d"
@@ -1092,7 +1081,8 @@ end
 -- this map's (Nav/RouteMaps.lua), nearest first by world yards; without
 -- maps, or for a map with no corners, they stay lines as before.
 -- A1-24 r2: maps.off = { [map] = true } leaves those zones' steps as lines
--- (this map's never); maps.first = entries as RM.Order takes them, class
+-- (this map's never); r3: maps.picked = the zone filter's picks ({ [map] =
+-- true }; nil or empty: every zone), any other map is left out the same way; maps.first = entries as RM.Order takes them, class
 -- quests whose giver is on another map (A2-04 (a)), placed before the other
 -- maps' stops; maps.nameOf(map), maps.levelOf(quest) for r.zones = { { map,
 -- name, steps, low, high, here | off } }, this map first, then by name.
@@ -1155,6 +1145,25 @@ local function onZones(entries, off)
         if #kept > 0 then out[#out + 1] = { stop = e.stop, choices = kept, line = e.line } end
     end
     return out
+end
+
+-- A1-24 r3: one zone of r.zones as a listing line, for the zone filter's
+-- word: "  <zone>: N steps, levels a-b" (", not picked" for a map the picks
+-- leave out). Pure.
+function T.ZoneLine(z)
+    if type(z) ~= "table" or type(z.name) ~= "string" or not finite(z.steps) then return nil end
+    local steps = T.STEPS:format(z.steps)
+    if z.steps == 1 then steps = T.STEP_ONE end
+    local parts = { steps }
+    if finite(z.low) and finite(z.high) then
+        if z.low == z.high then
+            parts[#parts + 1] = T.LEVEL_ONE:format(z.low)
+        else
+            parts[#parts + 1] = T.LEVELS:format(z.low, z.high)
+        end
+    end
+    if z.off then parts[#parts + 1] = T.ZONE_OUT end
+    return "  " .. z.name .. ": " .. table.concat(parts, ", ")
 end
 
 function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh, frees, maps)
@@ -1221,6 +1230,23 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
         for m, v in pairs(maps.off) do
             if v == true and m ~= here.map then off[m] = true end
         end
+    end
+    -- r3: a map not among the zone filter's picks is left out too.
+    local picked = nil
+    if type(maps) == "table" and type(maps.picked) == "table" and next(maps.picked) ~= nil then
+        picked = maps.picked
+    end
+    if picked then
+        local function mark(e)
+            if type(e.choices) ~= "table" then return end
+            for _, p in ipairs(e.choices) do
+                if type(p) == "table" and p.map ~= nil and p.map ~= here.map and picked[p.map] ~= true then
+                    off[p.map] = true
+                end
+            end
+        end
+        for _, e in ipairs(firsts) do mark(e) end
+        for _, e in ipairs(extra) do mark(e) end
     end
     local zoneEntries = {}
     for _, e in ipairs(firsts) do zoneEntries[#zoneEntries + 1] = e end
@@ -1972,13 +1998,19 @@ function T.Declare(k, diag)
         local maps = nil
         if type(N.RouteMaps) == "table" then
             maps = { cornersOf = function(m) return ask(c, "mapCorners", m) end }
-            -- A1-24 r2: the zones left out (per character), the zones' names
-            -- and quest levels, and the class quests elsewhere first.
-            if ctx and type(ctx.store) == "table" then
-                local okZ, offSet = pcall(ctx.store.get, ctx.store, "char", T.ZONES_PATH)
-                if okZ and type(offSet) == "table" then maps.off = offSet end
+            -- A1-24 r3: the zone filter's picks (Nav/ZoneFilter.lua), the
+            -- zones' names and quest levels, and the class quests elsewhere
+            -- first.
+            local zf = k.use and k.use("zoneFilter")
+            if type(zf) == "table" and type(zf.Selected) == "function" then
+                local okZ, sel = pcall(zf.Selected)
+                if okZ and type(sel) == "table" then maps.picked = sel end
             end
-            maps.nameOf = function(m) return ask(c, "mapName", m) end
+            maps.nameOf = function(m)
+                local info = ask(c, "mapInfo", m)
+                if type(info) == "table" and type(info.name) == "string" and info.name ~= "" then return info.name end
+                return ask(c, "mapName", m)
+            end
             local okDb, qdb = pcall(c.questieModule, "QuestieDB")
             if okDb and type(qdb) == "table" then
                 maps.levelOf = function(id)
@@ -2410,7 +2442,7 @@ function T.Declare(k, diag)
         for _, w in ipairs(T.WaitingStops(route.waiting)) do stops[#stops + 1] = w end
         return { kind = route.kind, label = route.label, note = route.note, stops = stops, left = left,
                  custom = route.custom, focusWaiting = route.focusWaiting, first = route.first,
-                 inside = route.inside }
+                 inside = route.inside, zones = route.zones }
     end
 
     local function say(lines)
@@ -2427,106 +2459,8 @@ function T.Declare(k, diag)
         return ok and done == true
     end
 
-    -- A1-24 r2: the zones word. Saved per character; a change plans again.
-    local function zoneLine(z)
-        local steps = T.STEPS:format(z.steps)
-        if z.steps == 1 then steps = T.STEP_ONE end
-        local parts = { steps }
-        if finite(z.low) and finite(z.high) then
-            if z.low == z.high then
-                parts[#parts + 1] = T.LEVEL_ONE:format(z.low)
-            else
-                parts[#parts + 1] = T.LEVELS:format(z.low, z.high)
-            end
-        end
-        if z.off then parts[#parts + 1] = T.ZONE_OUT end
-        return "  " .. z.name .. ": " .. table.concat(parts, ", ")
-    end
-
-    local function saveZones(set)
-        local st = ctx and ctx.store
-        if type(st) ~= "table" or type(st.set) ~= "function" then return false end
-        local ok, done = pcall(st.set, st, "char", T.ZONES_PATH, set)
-        return ok and done == true
-    end
-
-    local function zonesWord(rest)
-        local tail = tostring(rest or ""):lower():match("^%s*%S+%s*(.-)%s*$") or ""
-        if type(route) ~= "table" or type(route.zones) ~= "table" then api.Plan() end
-        local zones = nil
-        if type(route) == "table" then zones = route.zones end
-        if type(zones) ~= "table" or #zones == 0 then
-            say({ T.ZONES_NONE })
-            return
-        end
-        if tail == "" then
-            local lines = { T.ZONES_HEAD }
-            for _, z in ipairs(zones) do lines[#lines + 1] = zoneLine(z) end
-            say(lines)
-            return
-        end
-        local cur = {}
-        local st = ctx and ctx.store
-        if type(st) == "table" and type(st.get) == "function" then
-            local okG, saved = pcall(st.get, st, "char", T.ZONES_PATH)
-            if okG and type(saved) == "table" then
-                for m, v in pairs(saved) do cur[m] = v end
-            end
-        end
-        local set, said = nil, nil
-        if tail == "all" then
-            set, said = nil, T.ZONES_ALL
-        elseif tail == "here" then
-            set = {}
-            for _, z in ipairs(zones) do
-                if not z.here then set[z.map] = true end
-            end
-            said = T.ZONES_HERE
-        else
-            local name, onOff = tail:match("^(.-)%s+(%S+)$")
-            if name == nil or (onOff ~= "on" and onOff ~= "off") then
-                say({ T.ZONES_HOW })
-                return
-            end
-            local found = nil
-            for _, z in ipairs(zones) do
-                if z.name:lower() == name then found = z end
-            end
-            if found == nil then
-                local slash = nil
-                local id = k.id or ns.id
-                if type(id) == "table" then slash = id.slash end
-                say({ T.ZONE_UNKNOWN:format(name, tostring(slash or "")) })
-                return
-            end
-            if found.here then
-                say({ T.ZONE_ALWAYS:format(found.name) })
-                return
-            end
-            set = cur
-            if onOff == "off" then
-                set[found.map] = true
-                said = T.ZONE_OFF:format(found.name)
-            else
-                set[found.map] = nil
-                said = T.ZONE_ON:format(found.name)
-            end
-            if next(set) == nil then set = nil end
-        end
-        if not saveZones(set) then
-            say({ T.NOT_KEPT })
-            return
-        end
-        say({ said })
-        api.Plan()
-    end
-
     function api.Word(rest)
         local word = tostring(rest or ""):lower():match("^%s*(%S*)")
-        if word == "zones" then
-            zonesWord(rest)
-            return
-        end
         if word == "off" or word == "clear" then
             api.Off()
             say({ T.CLEARED })
