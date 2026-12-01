@@ -76,8 +76,9 @@ tests["service seen: a merchant window saves a vendor where the player stands"] 
         guid = VENDOR.guid, name = "Kaita Deepforge", map = 1411, x = 0.5, y = 0.25,
         kinds = { vendor = true }, seen = 5000, n = 1,
     } })
+    -- A2-27: the report says the account copy was saved too.
     t.eq(w.last(), { kind = "service", service = "vendor", ok = true, key = VENDOR.guid,
-                     name = "Kaita Deepforge" })
+                     name = "Kaita Deepforge", shared = true })
     t.eq(k.problems:count(), 0)
 end
 
@@ -102,14 +103,61 @@ tests["service seen: a vendor that sold a trade good is marked trade"] = functio
     t.eq(places(c)[VENDOR.guid].trade, nil)
 end
 
-tests["service seen: saved for the character, not the account"] = function(t)
+-- A2-27 (lead section 989; Lazy's CHANGES, lead section 997): a place is
+-- saved for the character and copied to the account's shared places, with
+-- the faction of the character that saw it.
+tests["service seen: saved for the character, and copied to the account with the faction"] = function(t)
     local _, c = start({ npc = VENDOR })
+    c.setFaction("Horde")
     c.fire("MERCHANT_SHOW")
-    local account = c.saved(ns.id.accountDB)
-    -- The store's skeleton always makes account.learned; nothing of the
-    -- places may land in it.
-    local learned = type(account) == "table" and account.learned or nil
-    t.eq(type(learned) == "table" and learned.places or nil, nil)
+    local mine = places(c)
+    t.ok(type(mine) == "table" and type(mine[VENDOR.guid]) == "table", "the character's")
+    if type(mine) == "table" and type(mine[VENDOR.guid]) == "table" then t.eq(mine[VENDOR.guid].kinds, { vendor = true }) end
+    local root = c.saved(ns.id.accountDB)
+    for _, part in ipairs({ "learned", "places", "services" }) do
+        if type(root) == "table" then root = root[part] else root = nil end
+    end
+    local e = nil
+    if type(root) == "table" then e = root[VENDOR.guid] end
+    t.ok(type(e) == "table", "the account's copy")
+    if type(e) ~= "table" then return end
+    t.eq(e.kinds, { vendor = true })
+    t.eq(e.faction, "Horde")
+    t.eq({ e.map, e.x, e.y }, { 1411, 0.5, 0.25 })
+end
+
+-- Lazy's CHANGES (lead section 997): the new entry is in the table handed
+-- to store:set, not added after it. A store that keeps a copy of what it is
+-- handed shows it. Fails before: the entry was added after the set.
+tests["service seen: the account copy is in what the store is handed"] = function(t)
+    local saved = { char = {}, account = {} }
+    local function copyOf(v)
+        if type(v) ~= "table" then return v end
+        local out = {}
+        for k2, x in pairs(v) do out[k2] = copyOf(x) end
+        return out
+    end
+    local store = {}
+    function store:get(scope, path) return copyOf(saved[scope][path]) end
+    function store:set(scope, path, value)
+        saved[scope][path] = copyOf(value)
+        return true
+    end
+    local client = {
+        clock = function() return 42 end,
+        faction = function() return "Alliance" end,
+        serviceNpc = function() return { name = "Dungar Longdrink" } end,
+        position = function() return { map = 1453, x = 0.25, y = 0.75 } end,
+    }
+    local report = S.Seen("flight", client, store)
+    t.eq(report.ok, true, tostring(report.reason))
+    t.eq(report.shared, true)
+    local e = nil
+    if type(saved.account[S.PLACES]) == "table" then e = saved.account[S.PLACES]["Dungar Longdrink"] end
+    t.ok(type(e) == "table", "the account holds it")
+    if type(e) ~= "table" then return end
+    t.eq(e.faction, "Alliance")
+    t.eq(e.kinds, { flight = true })
 end
 
 tests["service seen: a merchant that repairs is a repair vendor too"] = function(t)

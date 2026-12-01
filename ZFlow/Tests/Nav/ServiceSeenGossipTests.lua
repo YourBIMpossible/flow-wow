@@ -84,8 +84,9 @@ tests["service gossip: a vendor and an innkeeper option save one place with both
         guid = KEEPER.guid, name = "Innkeeper Test", map = 1411, x = 0.5, y = 0.25,
         kinds = { vendor = true, innkeeper = true }, seen = 5000, n = 1,
     } })
+    -- A2-27: the report says the account copy was saved too.
     t.eq(w.last(), { kind = "service", service = "vendor", services = { "vendor", "innkeeper" },
-                     gossip = true, ok = true, key = KEEPER.guid, name = "Innkeeper Test" })
+                     gossip = true, ok = true, key = KEEPER.guid, name = "Innkeeper Test", shared = true })
     t.eq(held.reads, 1, "the options are read once")
     t.eq(k.problems:count(), 0)
 end
@@ -206,7 +207,7 @@ tests["service gossip: a client with no gossip read changes nothing"] = function
     c.fire("BANKFRAME_OPENED")
     t.eq(places(c)[KEEPER.guid].kinds, { banker = true })
     t.eq(w.last(), { kind = "service", service = "banker", ok = true, key = KEEPER.guid,
-                     name = "Innkeeper Test" })
+                     name = "Innkeeper Test", shared = true })
 end
 
 tests["service gossip: no npc known writes nothing"] = function(t)
