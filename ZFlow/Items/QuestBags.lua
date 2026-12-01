@@ -89,7 +89,8 @@ Q.QUEST_CLASS = 12
 -- C-10 slice 1 (lead section 1021): the "questbags" word lists the answers
 -- in groups. Our own words (section 757); no bank or stuck answers.
 Q.WORD = "questbags"
-Q.HELP = "lists the quest items in your bags and what to do with each: questbags"
+Q.HELP = "lists the quest items in your bags and what to do with each"
+Q.NOT_READY = "the quest bag list is not ready yet; try again in a moment."
 Q.LIST_HEAD = "quest items in your bags:"
 Q.LIST_NONE = "no quest items in your bags."
 Q.GROUP_ORDER = { "handIn", "drop", "keep", "unknown" }
@@ -245,7 +246,8 @@ function Q.AnswerLine(row)
 end
 
 -- C-10 slice 1: the answers in Q.GROUP_ORDER, empty groups left out, each
--- with its rows in bag order and slots = the bag's quest-item stacks (class
+-- with its rows most slots first, ties in bag order (as Flow b657e6e5
+-- Modules/Quests/QuestBags.lua:174-176; lead section 1028), and slots = the bag's quest-item stacks (class
 -- Q.QUEST_CLASS) of its items. An unread bag counts no slots.
 function Q.Group(answers, bag)
     local out = {}
@@ -260,12 +262,19 @@ function Q.Group(answers, bag)
     end
     for _, answer in ipairs(Q.GROUP_ORDER) do
         local g = { answer = answer, slots = 0, rows = {} }
+        local place, slotsOf = {}, {}
         for _, row in ipairs(answers) do
             if type(row) == "table" and row.answer == answer and type(row.item) == "string" then
                 g.rows[#g.rows + 1] = row
-                g.slots = g.slots + (stacks[row.item] or 0)
+                place[row] = #g.rows
+                slotsOf[row] = stacks[row.item] or 0
+                g.slots = g.slots + slotsOf[row]
             end
         end
+        table.sort(g.rows, function(a, b)
+            if slotsOf[a] ~= slotsOf[b] then return slotsOf[a] > slotsOf[b] end
+            return place[a] < place[b]
+        end)
         if #g.rows > 0 then out[#out + 1] = g end
     end
     return out
@@ -277,7 +286,8 @@ function Q.ListLines(groups)
     local out = {}
     if type(groups) == "table" then
         for _, g in ipairs(groups) do
-            local head = type(g) == "table" and Q.HEADS[g.answer] or nil
+            local head = nil
+            if type(g) == "table" then head = Q.HEADS[g.answer] end
             if head and type(g.rows) == "table" then
                 local unit = "slots"
                 if g.slots == 1 then unit = "slot" end
@@ -585,7 +595,13 @@ function Q.Declare(k, diag)
     })
     if diag and type(diag.commands) == "table" then
         diag.commands[Q.WORD] = function()
-            if not groupsNow then return end
+            if not groupsNow then
+                local c = k.client
+                if type(c) == "table" and type(c.print) == "function" then
+                    c.print(ns.id.title .. ": " .. Q.NOT_READY)
+                end
+                return
+            end
             local groups, client = groupsNow()
             if type(client) ~= "table" or type(client.print) ~= "function" then return end
             client.print(ns.id.title .. ": " .. Q.LIST_HEAD)
