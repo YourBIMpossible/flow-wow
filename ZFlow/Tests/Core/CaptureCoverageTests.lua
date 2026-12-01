@@ -303,6 +303,8 @@ READS.forms = false
 READS.assistantSpell = false
 READS.unitCreature = false
 READS.plateIsTarget = false
+READS.plateName = false
+READS.plateDead = false
 READS.casting = false
 READS.bagSlot = false
 -- P-QUEST (lead section 354 item 4): whether a quest can be shared; read by

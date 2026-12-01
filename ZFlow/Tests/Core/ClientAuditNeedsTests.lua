@@ -157,6 +157,38 @@ return {
         t.eq(ns.make.client({}).plateIsTarget("nameplate1"), nil)
     end,
 
+    ["client plateName and plateDead: a plate unit's name and death; unread is nil"] = function(t)
+        local env = {
+            UnitName = function(unit) if unit == "nameplate3" then return "Mottled Boar", nil end return nil end,
+            UnitIsDead = function(unit) return unit == "nameplate4" end,
+        }
+        local c = ns.make.client(env)
+        t.eq(c.plateName("nameplate3"), "Mottled Boar")
+        t.eq(c.plateName("nameplate4"), nil)
+        t.eq(c.plateName("target"), nil, "only a nameplate unit")
+        t.eq(c.plateName(nil), nil)
+        t.eq(c.plateDead("nameplate4"), true)
+        t.eq(c.plateDead("nameplate3"), false)
+        t.eq(c.plateDead("target"), nil)
+        t.eq(ns.make.client({ UnitName = boom, UnitIsDead = boom }).plateName("nameplate1"), nil)
+        t.eq(ns.make.client({ UnitName = boom, UnitIsDead = boom }).plateDead("nameplate1"), nil)
+        t.eq(ns.make.client({}).plateName("nameplate1"), nil)
+        t.eq(ns.make.client({}).plateDead("nameplate1"), nil)
+        local f = ns.make.fakeClient()
+        t.eq(f.plateName("nameplate1"), nil)
+        t.eq(f.plateDead("nameplate1"), false)
+        f.setPlateName("nameplate1", "Mottled Boar")
+        f.setPlateDead("nameplate1", true)
+        t.eq(f.plateName("nameplate1"), "Mottled Boar")
+        t.eq(f.plateDead("nameplate1"), true)
+        f.setPlateDead("nameplate1", nil)
+        t.eq(f.plateDead("nameplate1"), nil, "set to not known")
+        f.setPlateName("target", "Mottled Boar")
+        f.setPlateDead("target", true)
+        t.eq(f.plateName("target"), nil, "the fake keeps the real client's unit filter")
+        t.eq(f.plateDead("target"), nil)
+    end,
+
     ["client unitCreature: the npc id of any unit; a player or unread is nil"] = function(t)
         local guids = { mouseover = "Creature-0-4444-0-55-299-00001A2B3C", target = "Player-4444-0ABCDEF" }
         local c = ns.make.client({ UnitGUID = function(unit) return guids[unit] end })

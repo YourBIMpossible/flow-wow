@@ -15866,6 +15866,21 @@ function ns.make.client(env)
         return yesNo(call(env.UnitIsUnit, unit, "target"))
     end
 
+    -- A1-17 (Nav/PlateThere.lua): a nameplate unit's name, and whether it is
+    -- dead. plateName: UnitName(unit), text, or nil when not a plate, not
+    -- read, or hidden. plateDead: UnitIsDead(unit), true, false, or nil
+    -- when not known. Reads only; a plate's place on screen is not asked.
+    function c.plateName(unit)
+        if type(unit) ~= "string" or unit:find("^nameplate%d+$") == nil then return nil end
+        local ok, name = call(env.UnitName, unit)
+        if not ok or name == nil or hidden(name) or type(name) ~= "string" or name == "" then return nil end
+        return name
+    end
+    function c.plateDead(unit)
+        if type(unit) ~= "string" or unit:find("^nameplate%d+$") == nil then return nil end
+        return yesNo(call(env.UnitIsDead, unit))
+    end
+
     -- C-21 (UI/PlateQuests.lua tooltip): the npc id of any unit token
     -- ("mouseover", "target", a plate), from UnitGUID's id field as
     -- plateCreature reads it; nil for a player, a pet, or not known.

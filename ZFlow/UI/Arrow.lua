@@ -317,6 +317,11 @@ Arrow.AREA_TEXT = "Look around here"
 Arrow.DISTANCE_TEXT = "%d yd"
 Arrow.DISTANCE_COMPASS_TEXT = "%d yd %s"
 Arrow.HERE_TEXT = "you're here"
+-- A1-17 (Nav/PlateThere.lua): arrived, and one of the step's quest mobs has
+-- its nameplate on screen: the last line names it. The arrow does not turn
+-- toward it (the game does not give a plate's place), so the words say
+-- "in view", not where.
+Arrow.THERE_TEXT = "In view: %s"
 -- The time to arrive (G40), after the distance: "100 yd N, about 15 sec".
 -- A straight line at the speed the player moves now; standing still, at
 -- Arrow.RUN_SPEED (running on foot: a first guess, not measured in game).
@@ -486,6 +491,8 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
                     -- A2-25: in a mob group the step is not done by being
                     -- there; the words are the area's.
                     out[#out + 1] = Arrow.AREA_TEXT
+                elseif arrived and not step.corpse and type(step.there) == "string" and step.there ~= "" then
+                    out[#out + 1] = Arrow.THERE_TEXT:format(step.there)
                 elseif arrived then
                     out[#out + 1] = step.corpse and Arrow.CORPSE_HERE or Arrow.HERE_TEXT
                 elseif step.area == true and d < N.AREA_YARDS then
@@ -1005,6 +1012,12 @@ function Arrow.Start(k, diag, own)
             if step ~= nil and from == "your quests" and mobHop and type(mobHop.Refine) == "function" then
                 local okHop, hopped = pcall(mobHop.Refine, step)
                 if okHop and type(hopped) == "table" then step = Arrow.NextGroup(hopped) end
+            end
+            -- A1-17 (Nav/PlateThere.lua): the quest mob whose nameplate is in view, by name.
+            local plateThere = k.use and k.use("plateThere")
+            if step ~= nil and from == "your quests" and plateThere and type(plateThere.With) == "function" then
+                local okThere, named = pcall(plateThere.With, step)
+                if okThere and type(named) == "table" then step = named end
             end
             -- A target past a path the player walked into a cave (G38,
             -- Nav/Trails.lua) is pointed at along that path, one point at a
