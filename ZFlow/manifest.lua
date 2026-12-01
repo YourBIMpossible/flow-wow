@@ -205,6 +205,8 @@ return {
         -- S30: the flight paths still to learn, said in words (after FlightPaths).
         "Nav/FlightWord.lua",
         "Nav/Flights.lua",
+        -- A1-18 (lead section 982): the arrow's words while on a flight (after Flights, FlightTimes).
+        "Nav/FlightNow.lua",
         "Nav/Gates.lua",
         "Nav/Travel.lua",
         "Nav/Legs.lua",
