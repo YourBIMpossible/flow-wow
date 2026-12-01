@@ -448,4 +448,85 @@ tests["prof seen: one reading and one show, without the kernel"] = function(t)
     t.eq(S.Trainer({}, store).ok, false)
 end
 
+-- Rank price (lead sections 1005, 1007, 1011): a profession trainer's
+-- window saves the next rank's row, read from the window itself: the row
+-- whose name is the profession and that is not known yet, the lowest skill
+-- first. Char "learned.facts.tierSeen"[profession] = { cap (the saved
+-- reading's max), category (its state), skill, level, cost (only a whole
+-- number of copper read), at }. No tier-name table, no shipped price.
+-- Each profession trainer window's rows also go to the diagnostics, one
+-- entry per window, so a reload shows whether the rule holds on this
+-- client. Fails before: Z-Flow never wrote tierSeen.
+local function smithRows(cost)
+    return {
+        { name = "Rough Sharpening Stone", state = "known", cost = 10, skill = 1 },
+        { name = "Blacksmithing", rank = "Artisan", state = "unavailable", cost = 50000, level = 35, skill = 200 },
+        { name = "Blacksmithing", rank = "Journeyman", state = "available", cost = cost, level = 10, skill = 50 },
+        { name = "Blacksmithing", rank = "Apprentice", state = "known", cost = 10, level = 5, skill = 0 },
+    }
+end
+
+local function tiers(c) return at(c.saved(ns.id.charDB), "learned", "facts", "tierSeen") end
+
+tests["prof seen rank price: the next rank's row is saved with its price"] = function(t)
+    local _, c, w = start({ char = twoReadings() })
+    login(c)
+    c.setPosition(1454, 0.25, 0.75)
+    trainerSeen(c, { profession = "Blacksmithing", npc = "Saru Steelfury", services = smithRows(500) })
+    t.eq(w.last().ok, true)
+    t.eq(tiers(c), { Blacksmithing = { cap = 75, category = "available", skill = 50, level = 10, cost = 500, at = 5000 } })
+end
+
+tests["prof seen rank price: a cost that is not a whole number of copper is not saved"] = function(t)
+    for _, bad in ipairs({ 12.5, -1, 0 / 0, "500" }) do
+        local _, c = start({ char = twoReadings() })
+        login(c)
+        c.setPosition(1454, 0.25, 0.75)
+        trainerSeen(c, { profession = "Blacksmithing", npc = "Saru Steelfury", services = smithRows(bad) })
+        local e = nil
+        if type(tiers(c)) == "table" then e = tiers(c).Blacksmithing end
+        t.ok(type(e) == "table", "the rank row is still saved: " .. tostring(bad))
+        if type(e) == "table" then t.eq(e.cost, nil, "no price: " .. tostring(bad)) end
+    end
+end
+
+tests["prof seen rank price: no rank row, or no reading, saves no rank"] = function(t)
+    local _, c = start({ char = twoReadings() })
+    login(c)
+    c.setPosition(1454, 0.25, 0.75)
+    trainerSeen(c, { profession = "Blacksmithing", npc = "Saru Steelfury", services = {
+        { name = "Rough Sharpening Stone", state = "available", cost = 10, skill = 1 } } })
+    t.eq(tiers(c), nil, "no row named for the profession")
+    local _, c2 = start({})
+    login(c2)
+    c2.setPosition(1454, 0.25, 0.75)
+    trainerSeen(c2, { profession = "Blacksmithing", npc = "Saru Steelfury", services = smithRows(500) })
+    t.eq(tiers(c2), nil, "no reading: the cap is not known")
+end
+
+tests["prof seen rank price: the pure parts, the row and the diagnostics lines"] = function(t)
+    if type(S.TierRow) ~= "function" or type(S.RowLines) ~= "function" then
+        return t.ok(false, "no ProfSeen.TierRow or RowLines")
+    end
+    local row = S.TierRow(smithRows(500), "Blacksmithing")
+    t.eq(row and row.rank, "Journeyman", "the lowest skill not known yet")
+    t.eq(S.TierRow(smithRows(500), "Mining"), nil)
+    t.eq(S.TierRow(nil, "Blacksmithing"), nil)
+    local lines = S.RowLines(smithRows(500))
+    t.eq(lines[3], "Blacksmithing | Journeyman | available | skill 50 | level 10 | cost 500")
+    t.eq(lines[1], "Rough Sharpening Stone | - | known | skill 1 | level - | cost 10")
+end
+
+tests["prof seen rank price: each profession trainer window's rows go to the diagnostics"] = function(t)
+    local _, c = start({ char = twoReadings() })
+    login(c)
+    c.setPosition(1454, 0.25, 0.75)
+    trainerSeen(c, { profession = "Blacksmithing", npc = "Saru Steelfury", services = smithRows(500) })
+    local kept = at(c.saved(ns.id.accountDB), "diag", "trainers")
+    t.ok(type(kept) == "table" and #kept == 1, "one window kept")
+    if type(kept) ~= "table" or #kept ~= 1 then return end
+    t.eq(kept[1].profession, "Blacksmithing")
+    t.eq(kept[1].lines[3], "Blacksmithing | Journeyman | available | skill 50 | level 10 | cost 500")
+end
+
 return tests

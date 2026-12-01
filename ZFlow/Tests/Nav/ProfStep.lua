@@ -524,4 +524,20 @@ T["A2-09 from the client: client.level is read"] = function(t)
     t.eq(step, cooking({ cont = 1, map = 1411, x = 0.7, y = 0.5 }))
 end
 
+-- Rank price (lead section 1011): the trainer step carries the next rank's
+-- price only when the rank row saved from the trainer window is for this
+-- cap and its cost is a whole number of copper. Fails before: no price.
+T["rank price: the step carries the price read for this cap, else none"] = function(t)
+    local npcs = { Aska = trainer(1411, 0.6, 0.5) }
+    local step = N.ProfStep({ Cooking = capped() }, npcs, { Cooking = { cap = 75, skill = 50, cost = 500 } }, here())
+    t.eq(step and step.cost, 500)
+    local other = N.ProfStep({ Cooking = capped() }, npcs, { Cooking = { cap = 150, skill = 125, cost = 5000 } }, here())
+    t.eq(other and other.cost, nil, "read for another cap")
+    local odd = N.ProfStep({ Cooking = capped() }, npcs, { Cooking = { cap = 75, cost = 12.5 } }, here())
+    t.eq(odd and odd.cost, nil, "not a whole number")
+    local far = N.ProfStep({ Cooking = capped() }, { Aska = trainer(1412, 0.6, 0.5) },
+        { Cooking = { cap = 75, cost = 500 } }, here())
+    t.eq(far and far.cost, 500, "on another map too")
+end
+
 return T
