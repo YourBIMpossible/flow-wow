@@ -185,7 +185,7 @@ tests["gather clouds E-63 e2e: a skill gain after a gather marks the node, a gat
     c.fire("SKILL_LINES_CHANGED")
     t.eq(learned(c, "Copper Vein").up, true, "50 to 51 right after: still raises skill")
     c.setPosition(MAP, 0.5, 0.5)
-    c.advance(NC.EVERY + 1, 4)
+    c.advance(ns.Nav.NodeRest.REST + 1, 4)   -- the looted spot grows back
     local shown = clouds(c)
     t.eq(#shown, 1)
     t.eq(shown[1] and shown[1].spec.up, true, "the cloud's spec carries the mark")

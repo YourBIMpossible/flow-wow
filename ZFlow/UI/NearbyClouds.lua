@@ -17,6 +17,10 @@ local _, ns = ...
 -- spots on the minimap", Finding your way) turns them off; on by
 -- default, as Flow's (Modules/Crafting/Nearby.lua b657e6e5:72).
 --
+-- E-63 skill gate: a group above your learned skill is not drawn; a
+-- group that still raises skill gives its spec up = true (MUSE NEED: how
+-- the "+skill" mark looks on the cloud).
+--
 -- LOOK ONLY: nothing is clicked, targeted, moved, saved or printed.
 --
 --   NC.Spec(group) -> the client spec for one group, or nil
@@ -58,7 +62,9 @@ function NC.Spec(group)
     if not whole(group.count) or group.count < 1 then return nil end
     local size = NC.BASE + NC.STEP * (group.count - 1)
     if size > NC.CAP then size = NC.CAP end
-    return { size = size, r = colour[1], g = colour[2], b = colour[3], alpha = NC.ALPHA, soft = true }
+    local spec = { size = size, r = colour[1], g = colour[2], b = colour[3], alpha = NC.ALPHA, soft = true }
+    if group.up == true then spec.up = true end
+    return spec
 end
 
 local function hideFrom(state, n)
@@ -71,10 +77,11 @@ local function hideFrom(state, n)
 end
 
 -- Cloud i's handle, made with its spec; a slot whose group changed
--- size or profession is remade, so the wash always matches its group.
+-- size, profession or "+skill" mark (E-63) is remade, so the wash always matches its group.
 local function handle(client, state, i, spec)
     local h = state.handles[i]
-    if h and state.specs[i] == spec.size and state.profs[i] == spec.r then return h end
+    if h and state.specs[i] == spec.size and state.profs[i] == spec.r
+        and state.ups[i] == (spec.up == true) then return h end
     if h and state.placed[i] then h.hide(); state.placed[i] = false end
     state.handles[i] = nil
     if state.noFrame then return nil end
@@ -86,6 +93,7 @@ local function handle(client, state, i, spec)
     state.handles[i] = h
     state.specs[i] = spec.size
     state.profs[i] = spec.r
+    state.ups[i] = spec.up == true
     return h
 end
 
@@ -95,6 +103,7 @@ function NC.Update(client, groups, state)
     state.placed = state.placed or {}
     state.specs = state.specs or {}
     state.profs = state.profs or {}
+    state.ups = state.ups or {}
     local N = ns.Nav
     local seen = ask(client, "minimap")
     if type(seen) ~= "table" or type(groups) ~= "table" or not (N and type(N.MinimapPin) == "function") then
@@ -155,6 +164,16 @@ local function kept(k, map)
     return nil
 end
 
+-- E-63 skill gate: your ranks and what is learned of each node's skill
+-- (Nav/Nodes.lua NodeSkill), for NN.Groups; nil when nodes is not there.
+local function gate(k, client)
+    local nodes = used(k, "nodes")
+    if not nodes or type(nodes.NodeSkill) ~= "function" then return nil end
+    local ok, learned = pcall(nodes.NodeSkill)
+    if not ok or type(learned) ~= "table" then return nil end
+    return { ranks = ask(client, "skillRanks"), learned = learned }
+end
+
 -- The spots that are not resting; a rest read that raises keeps the spot.
 local function awake(k, map, spots)
     local rest = used(k, "nodeRest")
@@ -191,7 +210,8 @@ function NC.Declare(k)
                 local size = ask(client, "mapSize", pos.map)
                 local spots = awake(k, pos.map, NN.Merge(gatherMate(k), kept(k, pos.map), size))
                 local profs = ask(client, "professions")
-                local groups = NN.Groups(spots, { x = pos.x, y = pos.y }, NN.CLOUD, NN.RADIUS, size, profs)
+                local groups = NN.Groups(spots, { x = pos.x, y = pos.y }, NN.CLOUD, NN.RADIUS, size, profs,
+                    gate(k, client))
                 NC.Update(client, groups, state)
             end)
         end,

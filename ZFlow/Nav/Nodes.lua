@@ -35,6 +35,20 @@ local _, ns = ...
 -- Module "nodes" provides Nearest(max), Go() and Kept(map): a copy of the
 -- spots kept on that map, { { x, y, id, name, prof, n, at } }, empty when
 -- none (E-63: the minimap clouds, UI/NearbyClouds.lua).
+--
+-- E-63 skill gate (option a, the lead's ruling): each node's skill is
+-- learned from the player's own client, nothing authored. Saved, account
+-- X.SKILL_PATH: { [prof] = { [name] = { low, need, up } } }
+--   name  the kept spot's name (the same name Kept gives the clouds)
+--   low   the lowest rank (client.skillRanks) the name was gathered at
+--   need  the rank the game's "requires" line (UI_ERROR_MESSAGE, in the
+--         client's own text X.REQUIRES) named at a kept spot of that
+--         profession within X.SAME yards of you; a gather at a lower rank
+--         lowers it
+--   up    true when the rank rose (X.GAIN_EVENT) within X.GAIN_WINDOW
+--         seconds of its last gather, false when it did not
+-- Module "nodes" provides NodeSkill(): a copy of it (Nav/NearbyNodes.lua's
+-- gate). Not tested in game: the requires text and the gain event.
 -- Not tested in game: LOOT_OPENED, the loot read, the professions read, the
 -- cast names and the item class numbers are first guesses.
 ns.Nav = ns.Nav or {}
@@ -61,11 +75,27 @@ X.CAST = { ["Herb Gathering"] = "Herbalism", ["Mining"] = "Mining" }
 -- Trade goods (classID 7): subclass 9 herb, 7 metal and stone. The
 -- client's own numbers; first guess, not seen in game.
 X.MATERIAL = { [7] = { [9] = "Herbalism", [7] = "Mining" } }
+X.SKILL_PATH = "learned.nodeSkill"
+X.ERROR_EVENT = "UI_ERROR_MESSAGE"
+X.REQUIRES = "ERR_USE_LOCKED_WITH_SPELL_KNOWN_SI"   -- "Requires %s %d"; first guess
+X.GAIN_EVENT = "SKILL_LINES_CHANGED"
+X.GAIN_WINDOW = 5   -- seconds from a gather to the rank rising
 
 local sqrt = math.sqrt
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+-- The client's "requires" text as a pattern: (profession) (rank); nil
+-- when it is not one string and one number in that order.
+function X.RequiresPattern(text)
+    if type(text) ~= "string" or text == "" then return nil end
+    local s, d = text:find("%s", 1, true), text:find("%d", 1, true)
+    if not s or not d or s > d then return nil end
+    local escaped = text:gsub("[%%%^%$%(%)%.%[%]%*%+%-%?]", "%%%0")
+    local pattern = escaped:gsub("%%%%s", "(.+)", 1):gsub("%%%%d", "(%%d+)", 1)
+    return "^" .. pattern .. "$"
 end
 
 local function byAt(a, b) return (tonumber(a.at) or 0) < (tonumber(b.at) or 0) end
@@ -113,6 +143,7 @@ function X.Declare(k, diag)
     local api = {}
     local ctx
     local lastCast   -- { prof, at }: the player's last gathering cast
+    local pending    -- { prof, name, rank, at }: the last gather, its gain not yet seen
 
     local function ask(name, ...)
         local client = ctx and ctx.client
@@ -152,6 +183,127 @@ function X.Declare(k, diag)
         local size = ask("mapSize", map)
         if type(size) == "table" and finite(size.w) and finite(size.h) and size.w > 0 and size.h > 0 then return size end
         return nil
+    end
+
+    local function skills(create)
+        if not ctx then return nil end
+        local ok, v = pcall(ctx.store.get, ctx.store, "account", X.SKILL_PATH)
+        if ok and type(v) == "table" then return v end
+        if not create then return nil end
+        ctx.store:set("account", X.SKILL_PATH, {})
+        local ok2, v2 = pcall(ctx.store.get, ctx.store, "account", X.SKILL_PATH)
+        if ok2 and type(v2) == "table" then return v2 end
+        return nil
+    end
+
+    local function skillRec(prof, name)
+        local all = skills(true)
+        if not all then return nil end
+        local byProf = all[prof]
+        if type(byProf) ~= "table" then
+            byProf = {}
+            all[prof] = byProf
+        end
+        local rec = byProf[name]
+        if type(rec) ~= "table" then
+            rec = {}
+            byProf[name] = rec
+        end
+        return rec
+    end
+
+    local function rankOf(prof)
+        local ranks = ask("skillRanks")
+        if type(ranks) ~= "table" then return nil end
+        local r = ranks[prof]
+        if type(r) ~= "table" or not finite(r.rank) then return nil end
+        return r.rank
+    end
+
+    -- A gather of `name` at the player's rank now: low kept, need lowered,
+    -- and the gain of the gather before it settled (none came: up false).
+    local function gathered(prof, name)
+        if pending then
+            local before = skillRec(pending.prof, pending.name)
+            if before then before.up = false end
+            pending = nil
+        end
+        local rank = rankOf(prof)
+        if rank == nil or type(name) ~= "string" then return end
+        local rec = skillRec(prof, name)
+        if not rec then return end
+        if not finite(rec.low) or rank < rec.low then rec.low = rank end
+        if finite(rec.need) and rec.need > rank then rec.need = rank end
+        pending = { prof = prof, name = name, rank = rank, at = ask("now") }
+    end
+
+    function api.gain()
+        if not pending then return end
+        local rank = rankOf(pending.prof)
+        if rank == nil or rank <= pending.rank then return end
+        local since = ask("now")
+        local rec = skillRec(pending.prof, pending.name)
+        if rec then
+            local fresh = finite(since) and finite(pending.at) and since - pending.at <= X.GAIN_WINDOW
+            rec.up = fresh == true
+        end
+        pending = nil
+    end
+
+    -- The game's "requires" line: the kept spot of that profession you
+    -- stand at needs that rank.
+    function api.refused(...)
+        if not ctx then return nil end
+        local pattern = X.RequiresPattern(ask("globalText", X.REQUIRES))
+        if not pattern then return nil end
+        local prof, need
+        for i = 1, select("#", ...) do
+            local v = select(i, ...)
+            if type(v) == "string" then
+                local p, n = v:match(pattern)
+                if p then
+                    for _, own in pairs(X.CAST) do
+                        if own == p then prof, need = p, tonumber(n) end
+                    end
+                end
+            end
+        end
+        if not prof or not finite(need) then return nil end
+        local p = ask("position")
+        if type(p) ~= "table" or p.map == nil or not finite(p.x) or not finite(p.y) then return nil end
+        local all = saved()
+        local list = all and all[p.map]
+        local size = sizeOf(p.map)
+        local best, bestD
+        for _, e in ipairs(type(list) == "table" and list or {}) do
+            if type(e) == "table" and e.prof == prof and type(e.name) == "string" and finite(e.x) and finite(e.y) then
+                local d = yards(e, p, size)
+                if d <= X.SAME and (bestD == nil or d < bestD) then best, bestD = e, d end
+            end
+        end
+        if not best then return nil end
+        local rec = skillRec(prof, best.name)
+        if not rec then return nil end
+        if not finite(rec.need) or need > rec.need then rec.need = need end
+        if finite(rec.low) and rec.low < rec.need then rec.low = rec.need end
+        return rec
+    end
+
+    -- A copy of what is learned of each node's skill.
+    function api.nodeSkill()
+        local out = {}
+        local all = skills(false)
+        if type(all) ~= "table" then return out end
+        for prof, byProf in pairs(all) do
+            if type(byProf) == "table" then
+                local copy = {}
+                for name, rec in pairs(byProf) do
+                    if type(rec) == "table" then copy[name] = { low = rec.low, need = rec.need, up = rec.up } end
+                end
+                out[prof] = copy
+            end
+        end
+        return out
     end
 
     function api.loot()
@@ -207,12 +359,14 @@ function X.Declare(k, diag)
                 and ((id ~= nil and e.id == id) or (id == nil and e.name == name)) then
                 e.n = (tonumber(e.n) or 1) + 1
                 e.at = now
+                gathered(prof, e.name)
                 return e
             end
         end
         local e = { x = round4(p.x), y = round4(p.y), id = id, name = name,
                     prof = prof, n = 1, at = now }
         list[#list + 1] = e
+        gathered(prof, name)
         X.Cap(list)
         local maps, oldest, oldestAt = 0, nil, nil
         for map, l in pairs(all) do
@@ -316,6 +470,7 @@ function X.Declare(k, diag)
             Nearest = function(max) return api.nearest(max) end,
             Go = function() return api.go() end,
             Kept = function(map) return api.kept(map) end,
+            NodeSkill = function() return api.nodeSkill() end,
         },
         start = function(c)
             ctx = c
@@ -324,6 +479,14 @@ function X.Declare(k, diag)
                 local spell = ask("spellName", id)
                 local prof = type(spell) == "string" and X.CAST[spell] or nil
                 if prof then lastCast = { prof = prof, at = ask("now") } end
+            end)
+            c.bus:on(X.NAME, X.ERROR_EVENT, function(...)
+                local ok, err = pcall(api.refused, ...)
+                if not ok then k.problems:add(X.NAME, X.ERROR_EVENT, tostring(err)) end
+            end)
+            c.bus:on(X.NAME, X.GAIN_EVENT, function()
+                local ok, err = pcall(api.gain)
+                if not ok then k.problems:add(X.NAME, X.GAIN_EVENT, tostring(err)) end
             end)
             c.bus:on(X.NAME, X.EVENT, function()
                 local ok, err = pcall(api.loot)
