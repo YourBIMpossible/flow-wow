@@ -445,7 +445,52 @@ function ns.make.fakeClient(opts)
         function h.hollow(on)
             h.hollowSet = on == true
         end
+        -- A2-23: the marks as the real handle takes them (h.marksSet the
+        -- last set drawn, nil when none shows).
+        function h.marks(points, size, r, g, b)
+            local good = {}
+            if type(points) == "table" then
+                for _, p in ipairs(points) do
+                    if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number"
+                        and p[1] == p[1] and p[2] == p[2] then
+                        good[#good + 1] = { p[1], p[2] }
+                    end
+                end
+            end
+            if #good == 0 then
+                h.marksSet = nil
+                return 0
+            end
+            h.marksSet = { points = good, size = size, r = r, g = g, b = b }
+            return #good
+        end
         c.minimapPins[#c.minimapPins + 1] = h
+        return h
+    end
+    -- A2-23: the minimap strip, recorded as the real one (h.points the
+    -- last points drawn, h.shown, h.draws how many draws).
+    c.minimapStrips = {}
+    function c.minimapStrip(spec)
+        if s.noFrames then return nil end
+        local h = { spec = spec, shown = false, draws = 0, points = {} }
+        function h.draw(points)
+            local good = {}
+            if type(points) == "table" then
+                for _, p in ipairs(points) do
+                    if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number"
+                        and p[1] == p[1] and p[2] == p[2] then
+                        good[#good + 1] = { p[1], p[2] }
+                    end
+                end
+            end
+            h.draws = h.draws + 1
+            h.points = good
+            h.shown = #good >= 2
+            if #good < 2 then return 0 end
+            return #good - 1
+        end
+        function h.hide() h.shown = false end
+        c.minimapStrips[#c.minimapStrips + 1] = h
         return h
     end
     -- Slice 6: the minimap bezel handle, recorded as the real one
