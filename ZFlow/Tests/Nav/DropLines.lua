@@ -57,4 +57,86 @@ tests["drop lines: the words, with a level when known"] = function(t)
     t.eq(DL().Lines({ many[1] }, low)[1], "Mob 1: 1 of your 2 loots", "a low end of 0: none shown")
 end
 
+-- A2-12 (b) (lead section 1101; Zen-3's RESEARCH A2-12 (b), from-zen RESULTS
+-- ~:13143-13148; Flow Modules/Nav/Goals.lua b657e6e5:439-446 asks
+-- QuestieDB.GetItemDroprate and reads r[1]): below Drops.MIN_SAMPLES of
+-- your own loots a mob's line says the player's own Questie's drop rate,
+-- as Questie's, in our words; your own share wins once you have enough;
+-- with Questie but no rate, "drop chance not known yet". Without a rate
+-- reader (no Questie) the lines are as before. Made-up rates.
+-- Fails before: there is no DL.Rate, DL.RateFrom or rate in DL.Lines.
+local function questie(rates, raise)
+    local db = {}
+    function db.GetItemDroprate(item, npc)
+        if raise then error("test: Questie raises") end
+        local r = rates[item .. ">" .. npc]
+        return r
+    end
+    return db
+end
+
+tests["drop lines A2-12b: DL.Rate reads Questie's rate, 0..100 only, through pcall"] = function(t)
+    if type(DL().Rate) ~= "function" then return t.ok(false, "no DropLines.Rate") end
+    local db = questie({ ["3001>101"] = { 12.5, "cmangos" }, ["3001>102"] = 40, ["3001>103"] = { 150 },
+                         ["3001>104"] = { -1 }, ["3001>105"] = { "x" }, ["3001>106"] = { dropRate = 7 } })
+    t.eq(DL().Rate(db, PAW, 101), 12.5, "{ rate, source }: the rate")
+    t.eq(DL().Rate(db, PAW, 102), 40, "a plain number")
+    t.eq(DL().Rate(db, PAW, 103), nil, "over 100: nothing")
+    t.eq(DL().Rate(db, PAW, 104), nil, "below 0: nothing")
+    t.eq(DL().Rate(db, PAW, 105), nil, "not a number: nothing")
+    t.eq(DL().Rate(db, PAW, 106), 7, "a named field")
+    t.eq(DL().Rate(db, PAW, 999), nil, "no entry")
+    t.eq(DL().Rate(questie({}, true), PAW, 101), nil, "Questie raises: nothing")
+    t.eq(DL().Rate(nil, PAW, 101), nil, "no Questie")
+    t.eq(DL().Rate({}, PAW, 101), nil, "a Questie with no drop rates")
+    -- A Questie that wants a colon call.
+    local colon = {}
+    function colon:GetItemDroprate(item, npc)
+        if self ~= colon then error("test: wants a colon call") end
+        if item == PAW and npc == 101 then return { 3 } end
+    end
+    t.eq(DL().Rate(colon, PAW, 101), 3, "asked with a colon when a dot gives nothing")
+    t.eq(DL().RateFrom(nil), nil)
+    t.eq(DL().RateFrom({}), nil, "no GetItemDroprate: no reader")
+    t.eq(type(DL().RateFrom(db)), "function")
+end
+
+tests["drop lines A2-12b: Questie's rate below your samples, yours once enough, else not known"] = function(t)
+    if type(DL().Rate) ~= "function" then return t.ok(false, "no DropLines.Rate") end
+    local rows = DL().Rows(BOOK, "Gnoll Paw", nameOf)
+    t.eq({ rows[1].item, rows[2].item }, { PAW, PAW }, "each row knows the item asked")
+    local db = questie({ ["3001>101"] = { 30 }, ["3001>102"] = { 12.4 } })
+    local lines = DL().Lines(rows, nil, DL().RateFrom(db))
+    t.eq(lines[1], "Gnoll Brute: 4 of your 40 loots (10%)", "40 loots: your own share wins")
+    t.eq(lines[2], "Gnoll Runt" .. DL().QUESTIE:format(12), "12 loots: Questie says")
+    t.eq(DL().QUESTIE, ": Questie says about %d%%")
+    local none = DL().Lines(rows, nil, DL().RateFrom(questie({})))
+    t.eq(none[2], "Gnoll Runt" .. DL().UNKNOWN, "Questie has no rate")
+    t.eq(DL().UNKNOWN, ": drop chance not known yet")
+    local under = DL().Lines(rows, nil, DL().RateFrom(questie({ ["3001>102"] = { 0.4 } })))
+    t.eq(under[2], "Gnoll Runt" .. DL().QUESTIE_UNDER)
+    -- Never Flow's bare "<mob>: N%".
+    for _, l in ipairs({ lines[2], none[2], under[2] }) do
+        t.ok(not l:match("^[^:]+: %d+%%$"), "not Flow's form: " .. l)
+        t.ok(not l:find("Flow", 1, true), "no line names Flow: " .. l)
+    end
+    -- No Questie: no reader handed in, the lines as before.
+    t.eq(DL().Lines(rows, nil, nil), DL().Lines(rows, nil))
+    t.eq(DL().Lines(rows, nil)[2], "Gnoll Runt: 3 of your 12 loots")
+end
+
+tests["drop lines A2-12b: RateFor reads the client's Questie; none without it"] = function(t)
+    if type(DL().RateFor) ~= "function" then return t.ok(false, "no DropLines.RateFor") end
+    local c = ns.make.fakeClient()
+    t.eq(DL().RateFor(c), nil, "no Questie")
+    c.questieModule = function(name) if name == "QuestieDB" then return questie({ ["3001>102"] = { 50 } }) end end
+    local rateOf = DL().RateFor(c)
+    t.eq(type(rateOf), "function")
+    if type(rateOf) == "function" then t.eq(rateOf(PAW, 102), 50) end
+    c.questieModule = function() error("test: the read raises") end
+    t.eq(DL().RateFor(c), nil, "a read that raises: none")
+    t.eq(DL().HasRate(nil), false)
+    t.eq(DL().HasRate(ns.make.fakeClient()), false)
+end
+
 return tests
