@@ -191,4 +191,48 @@ tests["class quests A2-04 (b): one line per spell, in our own words"] = function
     end
 end
 
+-- A2-04 (b) r2 (lead section 1134, Twin's CH1 and N1; Flow b657e6e5
+-- Modules/Quests/QuestData.lua:635-664 Q.ChainStep): the quest that teaches
+-- the spell is checked first (done, then in your log) before any step
+-- before it; a single list's step for your race or class is preferred,
+-- the lowest id only when none is. Red before: an earlier step not done
+-- was named though the teaching quest was done or in the log, and the
+-- lowest id was always taken.
+tests["class quests A2-04 (b) r2: the teaching quest is checked first"] = function(t)
+    if type(M().StateLine) ~= "function" then return t.ok(false, "no M.StateLine") end
+    local bear = { name = "Bear Form", level = 10 }
+    local kept = { [2] = { title = "B", spell = "Bear Form" } }
+    local rows = {
+        [1] = { id = 1, name = "A", giver = "G", state = "not done" },
+        [2] = { id = 2, name = "B", state = "done", preGroup = { 1 } },
+    }
+    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), "Bear Form: done", "done, whatever came before")
+    rows[2].state = "in log"
+    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), 'Bear Form: "B" is in your log',
+        "in the log, whatever came before")
+    rows[2].state = "not done"
+    t.eq(M().StateLine(bear, kept, chainRead(rows), { [2] = true }, 20), 'Bear Form: "B" is in your log',
+        "in the log as the log says")
+    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), 'Bear Form: pick up "A" from G', "else the step before")
+end
+
+tests["class quests A2-04 (b) r2: a single list's step for your race or class first"] = function(t)
+    if type(M().StateLine) ~= "function" then return t.ok(false, "no M.StateLine") end
+    local bear = { name = "Bear Form", level = 10 }
+    local kept = { [52] = { title = "Teach", spell = "Bear Form" } }
+    local rows = {
+        [50] = { id = 50, name = "Other Race", state = "not done", mine = false },
+        [51] = { id = 51, name = "My Race", state = "not done", mine = true },
+        [52] = { id = 52, name = "Teach", state = "not done", preSingle = { 50, 51 } },
+    }
+    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), 'Bear Form: pick up "My Race"', "yours first")
+    rows[51].mine = nil
+    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), 'Bear Form: pick up "Other Race"',
+        "none known to be yours: the lowest id")
+end
+
+tests["class quests A2-04 (b) r2: one string for a hand-in not known"] = function(t)
+    t.eq(ns.ClassQuestList.UNKNOWN_DONE, M().UNSURE)
+end
+
 return tests
