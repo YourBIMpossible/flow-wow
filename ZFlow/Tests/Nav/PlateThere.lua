@@ -5,8 +5,8 @@
 -- not turn; the lead's arrow line says the name (Arrow.THERE_TEXT). Here:
 -- the pure pick (PlateQuests PQ.There), the module's read of the plates in
 -- view (api.There) and the step it gives the arrow (Nav/PlateThere.lua).
--- The name and dead reads (client.plateName, client.plateDead) are the
--- lead's to add; these tests put them on their own fake. Every quest and
+-- The name and dead reads are the lead's (client.plateName, plateDead,
+-- 69e0579e); the fake's own setters stand in for the game. Every quest and
 -- creature below is made up for the test.
 -- Fails before: no PQ.There, no plateThere module.
 local _, ns = ...
@@ -90,12 +90,8 @@ local function questLog()
     }
 end
 
--- The lead's reads, stood in for on this test's own fake.
 local function start()
     local c = ns.make.fakeClient()
-    local names, dead = {}, {}
-    function c.plateName(unit) return names[unit] end
-    function c.plateDead(unit) return dead[unit] end
     local k = ns.Kernel({}, c)
     local d = ns.Diag.Start(k)
     local api = PQ().Declare(k, d)
@@ -108,11 +104,11 @@ local function start()
     c.fire("PLAYER_LOGIN")
     c.fire("PLAYER_ENTERING_WORLD")
     c.advance(1, 2)
-    return k, c, api, there, names, dead
+    return k, c, api, there
 end
 
-local function mob(c, names, unit, id, name)
-    names[unit] = name
+local function mob(c, unit, id, name)
+    c.setPlateName(unit, name)
     c.setCanAttack(unit, true)
     c.setPlateCreature(unit, id)
     c.addPlate(unit)
@@ -120,18 +116,18 @@ end
 
 tests["plate there module: reads the plates in view; a plate gone, a death or the marks off say nothing"] = function(t)
     if type(PQ().There) ~= "function" then return t.ok(false, "no PQ.There") end
-    local k, c, api, _, names, dead = start()
+    local k, c, api = start()
     t.eq(type(api.There), "function", "the module says it")
     if type(api.There) ~= "function" then return end
     t.eq(api.There({ quest = 101, objective = 1 }), nil, "no plate yet")
-    mob(c, names, "nameplate1", VERMIN, "Kobold Vermin")
+    mob(c, "nameplate1", VERMIN, "Kobold Vermin")
     t.eq(api.There({ quest = 101, objective = 1 }), "Kobold Vermin")
-    dead.nameplate1 = true
+    c.setPlateDead("nameplate1", true)
     t.eq(api.There({ quest = 101, objective = 1 }), nil, "dead")
-    dead.nameplate1 = false
+    c.setPlateDead("nameplate1", false)
     c.removePlate("nameplate1")
     t.eq(api.There({ quest = 101, objective = 1 }), nil, "the plate went")
-    mob(c, names, "nameplate2", GNOLL, "Gnoll Runt")
+    mob(c, "nameplate2", GNOLL, "Gnoll Runt")
     t.eq(api.There({ quest = 101, objective = 2 }), "Gnoll Runt", "the loot objective's creature")
     k.settings:set(PQ().OFF, true)
     t.eq(api.There({ quest = 101, objective = 2 }), nil, "quest marks off: nothing")
@@ -140,10 +136,10 @@ end
 -- ----------------------------------------------------------- the step
 tests["plate there step: With gives a copy that names the creature; else the step as handed in"] = function(t)
     if type(PT()) ~= "table" then return t.ok(false, "no Nav/PlateThere.lua") end
-    local _, c, _, there, names = start()
+    local _, c, _, there = start()
     local step = { quest = 101, objective = 1, label = "Camp", detail = "Kobold Vermin slain: 3/8" }
     t.eq(there.With(step), step, "nothing in view: the same step")
-    mob(c, names, "nameplate1", VERMIN, "Kobold Vermin")
+    mob(c, "nameplate1", VERMIN, "Kobold Vermin")
     local got = there.With(step)
     t.ok(got ~= step, "a copy")
     t.eq(got.there, "Kobold Vermin")
