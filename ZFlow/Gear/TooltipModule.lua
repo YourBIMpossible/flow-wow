@@ -103,12 +103,19 @@ M.BAGS_UNREAD = "Your bags could not be read."
 
 -- A line's colour by its tone: { r, g, b }. Authored here.
 M.COLOUR = {
-    good = { 0.1, 1, 0.1 },
     same = { 1, 1, 1 },
-    bad = { 1, 0.3, 0.3 },
     none = { 0.6, 0.6, 0.6 },
     info = { 0.6, 0.6, 0.6 },   -- a note, not a verdict (the weapon speed line)
 }
+
+-- F-23: a tone's r, g, b. Good and bad are the theme's (blue and orange with
+-- the colour-blind setting); the others are this file's.
+function M.Colour(tone, store)
+    local r, g, b = ns.KitTheme.Tone(tone, store)
+    if r then return r, g, b end
+    local c = M.COLOUR[tone] or M.COLOUR.none
+    return c[1], c[2], c[3]
+end
 
 -- One read of the client; nil when it has no such read.
 local function ask(client, read, ...)
@@ -551,8 +558,8 @@ function M.Declare(k, packs, diag)
                 end
                 if not ok then return end
                 for i = 1, #(lines or {}) do
-                    local colour = M.COLOUR[lines[i].tone] or M.COLOUR.none
-                    add(lines[i].text, colour[1], colour[2], colour[3])
+                    local r, g, b = M.Colour(lines[i].tone, ctx.store)
+                    add(lines[i].text, r, g, b)
                 end
             end)
             if type(got) == "function" then
