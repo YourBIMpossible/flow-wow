@@ -24,7 +24,7 @@ local _, ns = ...
 --   text     = Trader.Line(row, coin)
 --   text     = Trader.Plain(text)           colour marks taken off
 --   lines    = Trader.TipLines(row, coin)   the advice for one deal
---   text, r, g, b = Trader.TipLine(row, coin[, now])   one line for an item
+--   text, r, g, b = Trader.TipLine(row, coin[, now[, store]])   one line for an item
 --                                            tooltip; with now, how long ago
 --   api      = Trader.Declare(k, diag)
 --     api.deals()      this session's deals, the larger gain first
@@ -46,7 +46,25 @@ T.CUT = 0.05        -- the auction house keeps this share of a sale
 T.MIN_LOOKS = 4     -- visits needed before there is a usual price
 T.MIN_GAIN = 50     -- copper: a smaller gain is not worth a line
 T.MAX = 8           -- deals listed in chat
-T.COLOUR = { vendor = { 0.25, 1, 0.25 }, resell = { 1, 0.82, 0 } }
+T.COLOUR = { resell = { 1, 0.82, 0 } }
+-- F-23: a vendor gain is good, the theme's (blue with the colour-blind
+-- setting); resell keeps its gold, which is not a good/bad word.
+T.TONE = { vendor = "good" }
+
+-- r, g, b of a deal kind for this store's setting.
+function T.Colour(kind, store)
+    local r, g, b = ns.KitTheme.Tone(T.TONE[kind], store)
+    if r then return r, g, b end
+    local c = T.COLOUR[kind] or T.COLOUR.resell
+    return c[1], c[2], c[3]
+end
+
+-- The chat colour code of a deal kind: |cffRRGGBB.
+function T.Hex(kind, store)
+    local r, g, b = T.Colour(kind, store)
+    local function byte(v) return math.max(0, math.min(255, math.floor(v * 255 + 0.5))) end
+    return string.format("|cff%02x%02x%02x", byte(r), byte(g), byte(b))
+end
 
 -- The usual price: the middle one of the prices seen on your visits, kept
 -- as h = { time, price, time, price ... }. nil until there are `min` visits.
@@ -108,10 +126,10 @@ function T.Deals(aggs, name, ok, minGain)
 end
 
 -- One deal as a line of text; coin(copper) writes the money.
-function T.Line(row, coin)
+function T.Line(row, coin, store)
     if row.kind == "vendor" then
-        return string.format("%d x %s for %s: a vendor pays %s  |cff40ff40+%s|r",
-            row.qty, row.name, coin(row.cost), coin(row.limit * row.qty), coin(row.gain))
+        return string.format("%d x %s for %s: a vendor pays %s  %s+%s|r",
+            row.qty, row.name, coin(row.cost), coin(row.limit * row.qty), T.Hex("vendor", store), coin(row.gain))
     end
     return string.format("%d x %s for %s: usually %s each  |cffffd100about +%s|r",
         row.qty, row.name, coin(row.cost), coin(row.usual), coin(row.gain))
@@ -140,7 +158,7 @@ end
 -- The one line an item's tooltip gets while it is in the session's list,
 -- with its colour; nil when there is nothing to say. Given now, it says how
 -- long ago the search showed it, in the auction line's words (R2).
-function T.TipLine(row, coin, now)
+function T.TipLine(row, coin, now, store)
     if type(row) ~= "table" or type(row.qty) ~= "number" or row.qty <= 0 or type(row.cost) ~= "number" then
         return nil
     end
@@ -150,12 +168,11 @@ function T.TipLine(row, coin, now)
         seen = " (seen " .. ns.PriceChart.Span(now - row.at) .. " ago)"
     end
     if row.kind == "vendor" then
-        local c = T.COLOUR.vendor
-        return string.format("Deal: listed at %s each, under a vendor's %s%s", each, coin(row.limit), seen),
-            c[1], c[2], c[3]
+        local r, g, b = T.Colour("vendor", store)
+        return string.format("Deal: listed at %s each, under a vendor's %s%s", each, coin(row.limit), seen), r, g, b
     end
-    local c = T.COLOUR.resell
-    return string.format("Deal: listed at %s each, usually %s%s", each, coin(row.usual), seen), c[1], c[2], c[3]
+    local r, g, b = T.Colour("resell", store)
+    return string.format("Deal: listed at %s each, usually %s%s", each, coin(row.usual), seen), r, g, b
 end
 
 function T.Declare(k, diag)
@@ -236,7 +253,7 @@ function T.Declare(k, diag)
         local was = deals[id]
         deals[id] = found
         if found and not was and not off() then
-            ctx.client.print("Deal: " .. T.Line(found, coin))
+            ctx.client.print("Deal: " .. T.Line(found, coin, ctx.store))
         end
     end
 
@@ -260,7 +277,7 @@ function T.Declare(k, diag)
         say(string.format(
             "  resell at %d%% of the usual price or less, from %d visits; the house keeps %d%%, the deposit is not counted",
             T.DEAL * 100, T.MIN_LOOKS, T.CUT * 100))
-        for i = 1, math.min(#list, T.MAX) do say("  " .. T.Plain(T.Line(list[i], coin))) end
+        for i = 1, math.min(#list, T.MAX) do say("  " .. T.Plain(T.Line(list[i], coin, ctx.store))) end
         say("Buying is yours, in the auction window: " .. title .. " buys nothing.")
     end
     if type(diag) == "table" then
@@ -290,7 +307,7 @@ function T.Declare(k, diag)
                     if type(add) ~= "function" or off() then return end
                     local ok, text, r, g, b = pcall(function()
                         local id = ns.Items.Id(link)
-                        return T.TipLine(id ~= nil and deals[id] or nil, coin, ctx.client.clock())
+                        return T.TipLine(id ~= nil and deals[id] or nil, coin, ctx.client.clock(), ctx.store)
                     end)
                     if ok and type(text) == "string" then add(text, r, g, b) end
                 end)
