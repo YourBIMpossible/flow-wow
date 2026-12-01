@@ -152,4 +152,45 @@ tests["flight times e2e: a write that raises is said as a problem too"] = functi
     t.ok(addon.problems:count() > before, "the failure is said")
 end
 
+-- A1-32 (lead section 1091; Zen-3's PLAN A1-32; Flow Modules/Nav/Nav.lua
+-- b657e6e5:2836-2852 N.Landed): a kept landing also learns how fast
+-- flights go: the straight line between the two points over the seconds
+-- less the take-off and landing (Flights.OVERHEAD), kept between 5 and 100
+-- yards a second, smoothed 0.7 old and 0.3 new, saved at Flights.RATE_PATH.
+-- Fails before: the rate was only ever read (and imported), never learned.
+local function near(a, b, tol) return type(a) == "number" and math.abs(a - b) <= tol end
+
+tests["flight rate A1-32: T.Rate, Flow's rule"] = function(t)
+    local T = ns.Nav.FlightTimes
+    if type(T.Rate) ~= "function" then return t.ok(false, "no FlightTimes.Rate") end
+    local F = ns.Nav.Flights
+    local a, b = { cont = 0, wx = 0, wy = 0 }, { cont = 0, wx = 1800, wy = 0 }
+    t.ok(near(T.Rate(a, b, 100, nil), 1800 / (100 - F.OVERHEAD), 1e-6), "the first rate: the flight's own")
+    t.ok(near(T.Rate(a, b, 100, 30), 30 * 0.7 + (1800 / (100 - F.OVERHEAD)) * 0.3, 1e-6), "smoothed with the old")
+    t.eq(T.Rate(a, { cont = 0, wx = 50, wy = 0 }, 100, 30), 30, "too slow (under 5 yd/s): the old kept")
+    t.eq(T.Rate(a, b, F.OVERHEAD + 1, 30), 30, "too fast (100 yd/s or more): the old kept")
+    t.eq(T.Rate(a, b, F.OVERHEAD, 30), 30, "no flying time left: the old kept")
+    t.eq(T.Rate(a, { cont = 1, wx = 1800, wy = 0 }, 100, 30), 30, "another continent: the old kept")
+    t.eq(T.Rate(nil, b, 100, 30), 30, "an end not known: the old kept")
+    t.eq(T.Rate(a, b, 100, "x"), 1800 / (100 - F.OVERHEAD), "an old rate that is no number: the new one")
+end
+
+tests["flight rate A1-32 e2e: a flight writes its time and the rate"] = function(t)
+    local T = ns.Nav.FlightTimes
+    if type(T.Rate) ~= "function" then return t.ok(false, "no FlightTimes.Rate") end
+    local F = ns.Nav.Flights
+    local c = boot()
+    fly(c, 100)
+    local acct = c.saved(ns.id.accountDB)
+    local flown = {}
+    if type(acct.learned) == "table" and type(acct.learned.flights) == "table" then flown = acct.learned.flights end
+    local secs = nil
+    if type(flown.times) == "table" then secs = flown.times["Stonegate>Rivermouth"] end
+    t.ok(type(secs) == "number", "the time kept: " .. tostring(secs))
+    local rate = flown.rate
+    if type(secs) == "number" then
+        t.ok(near(rate, 2000 / (secs - F.OVERHEAD), 0.5), "the rate from that flight: " .. tostring(rate))
+    end
+end
+
 return tests
