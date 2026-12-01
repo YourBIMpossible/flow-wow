@@ -183,6 +183,7 @@ return {
         "Nav/HearthStep.lua",
         "Nav/HearthSeen.lua",
         "Nav/Crossings.lua",
+        "Nav/PartyCrossings.lua",
         "Nav/ServiceNearest.lua",
         "Nav/ServiceSeen.lua",
         "Nav/Errand.lua",
