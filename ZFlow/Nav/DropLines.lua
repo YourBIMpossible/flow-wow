@@ -17,16 +17,16 @@ local _, ns = ...
 -- QuestieDB.GetItemDroprate(item, npc) and reads r[1]): the player's own
 -- installed Questie's drop rate, said as Questie's (owner section 611), in
 -- our own words (section 757), never Flow's bare "<mob>: N%".
---   DL.Rate(db, item, npc) -> percent 0..100 or nil: db.GetItemDroprate
---     under pcall, with a dot, else with a colon; a number, r[1] or
---     r.dropRate; anything else, or a raise, is nil
+--   DL.Rate(db, item, npc) -> percent 0..100 or nil: db.GetItemDroprate(item,
+--     npc) with a dot (as the installed Questie defines it) under pcall; a
+--     number, r[1] or r.dropRate; anything else, or a raise, is nil
 --   DL.RateFrom(db) -> rateOf(item, npc) or nil (no GetItemDroprate)
 --   DL.RateFor(client) -> DL.RateFrom(client.questieModule("QuestieDB"))
 --   DL.HasRate(client) -> true / false, for the diag's sources line
 --   DL.Lines(rows, levelOf, rateOf): a row with your own share (from
 --     Drops.MIN_SAMPLES loots) says it as before; below that, with a
 --     rateOf: DL.QUESTIE (DL.QUESTIE_UNDER under 1%), or DL.UNKNOWN when
---     Questie has no rate, each followed by your own counts (DL.COUNTS,
+--     Questie has no rate or a rate of 0, each followed by your own counts (DL.COUNTS,
 --     lead section 1104); with no rateOf, the counts as before.
 --   Each row carries `item`, the item id it matched, for the rate.
 -- Pure. Showing the lines on the words-only step (Nav/QuestSource.lua's
@@ -111,14 +111,12 @@ end
 
 function DL.Rate(db, item, npc)
     if type(db) ~= "table" or type(db.GetItemDroprate) ~= "function" or item == nil or npc == nil then return nil end
+    -- Lazy's N1 (lead section 1105): the installed Questie defines it with
+    -- a dot (Database/QuestieDB.lua:439, DropTables/dropDB.lua:126, read on
+    -- White), so it is asked that way only.
     local ok, r = pcall(db.GetItemDroprate, item, npc)
-    local rate = nil
-    if ok then rate = rateIn(r) end
-    if rate == nil then
-        local okC, rc = pcall(db.GetItemDroprate, db, item, npc)
-        if okC then rate = rateIn(rc) end
-    end
-    return rate
+    if not ok then return nil end
+    return rateIn(r)
 end
 
 function DL.RateFrom(db)
@@ -161,7 +159,8 @@ function DL.Lines(rows, levelOf, rateOf)
             line = line .. DL.SHARE:format(r.share)
         elseif type(rateOf) == "function" then
             local okR, rate = pcall(rateOf, r.item, r.npc)
-            if not okR or not percent(rate) then
+            -- Lazy's N2 (lead section 1105): a rate of exactly 0 is no rate.
+            if not okR or not percent(rate) or rate == 0 then
                 line = name .. DL.UNKNOWN .. DL.COUNTS:format(r.times, r.looted)
             elseif rate > 0 and rate < 1 then
                 line = name .. DL.QUESTIE_UNDER .. DL.COUNTS:format(r.times, r.looted)
