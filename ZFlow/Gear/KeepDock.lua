@@ -9,7 +9,8 @@ local _, ns = ...
 --   state = GearKeepDock.State(o)  pure. o = { on, bag = rect or nil, frame,
 --     roles = { role ... }, names = { [role] = name }, choices = saved ticks,
 --     switch = gear.keepOffspec, combat }
---     -> { shown = false } or { shown = true, label, place = { l, r, t, b,
+--     o.bag: the client's bag anchor.
+--     -> { shown = false } or { shown = true, label, place = { l, r, t, b, moneyBottom,
 --        under = frame }, greyed, readOnly, rows = { { role, name, checked,
 --        enabled } ... } }
 --     Shown while the setting is on, a bag window is open and the class has
@@ -28,16 +29,14 @@ local _, ns = ...
 -- Client.lua's ContainerFrame_Update and combined-bag hooks); once the
 -- strip shows, a tick every D.EVERY follows the bags (they move, or close:
 -- the game gives no close to hook here) and stops when they are gone. A
--- client with no onBagRedraw never starts it. LEAD NEED: the fake's
--- onBagRedraw keeps no callback; the tests stand in for it.
+-- client with no onBagRedraw never starts it.
 --
--- The bag window: client.frameRect on the combined bag frame, else the
--- backpack (D.FRAMES, the names Core/Client.lua's bag reads already try;
--- a first guess, to be seen in game). One strip, never one per bag.
--- LEAD NEED: a client anchor that also gives the money line's place and
--- where the Flow Banker tab hangs, so the stacking order (money line,
--- strip, tab) can be kept; until then the strip's place is the frame's
--- bottom edge from frameRect.
+-- r3 (lead section 1140): the bag window is client.bagAnchor() (Core/
+-- Client.lua: the combined bag frame, else the backpack, one strip, never
+-- one per bag; { frame, l, r, b, t, moneyBottom }, nil when no bag window
+-- shows). The strip's place is the frame's bottom edge; moneyBottom (the
+-- money line's bottom, when the client reads it) is handed on for the
+-- drawing to keep Muse's stacking order: money line, strip, Banker tab.
 -- Role names come from the class pack (GearOffSpec.Roles), in the pack's
 -- role order as GearOffSpec sorts it. No secure frame: nothing here is
 -- protected, so the strip may show in combat. LOOK ONLY beyond the tick,
@@ -51,7 +50,6 @@ D.SETTING = "gear.keepDock"
 D.LABEL = "Keep gear for:"
 D.HEIGHT = 20
 D.EVERY = 0.2
-D.FRAMES = { "ContainerFrameCombinedBags", "ContainerFrame1" }
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -71,6 +69,7 @@ function D.State(o)
         place = { l = bag.l, r = bag.r, t = bag.b, b = bag.b - D.HEIGHT, under = o.frame },
         rows = {},
     }
+    if finite(bag.moneyBottom) then out.place.moneyBottom = bag.moneyBottom end
     local names, choices = o.names, o.choices
     if type(names) ~= "table" then names = {} end
     if type(choices) ~= "table" then choices = {} end
@@ -106,12 +105,8 @@ function D.Declare(k)
         local client = ctx.client
         local O = ns.GearOffSpec
         local o = { on = ctx.settings:get(D.SETTING) == true }
-        for _, name in ipairs(D.FRAMES) do
-            if o.bag == nil then
-                local rect = ask(client, "frameRect", name)
-                if type(rect) == "table" then o.bag, o.frame = rect, name end
-            end
-        end
+        local bag = ask(client, "bagAnchor")
+        if type(bag) == "table" then o.bag, o.frame = bag, bag.frame end
         if type(O) == "table" and type(O.Roles) == "function" then
             local okR, roles, names = pcall(O.Roles, client, ns.Packs)
             if okR then o.roles, o.names = roles, names end
