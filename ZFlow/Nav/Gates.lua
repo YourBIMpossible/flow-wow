@@ -289,6 +289,10 @@ Gates.NAME = "gates"
 Gates.KIND = "gate"
 Gates.PATH = "learned.places.gates"
 Gates.EVERY = 0.5      -- seconds between watcher ticks (a first guess)
+-- Twin's CHANGES on 9240a906 (lead section 1110): waiting passes for map
+-- corners before the session stops trying (a first guess: 10 seconds of
+-- samples).
+Gates.WAIT_CAP = 20
 Gates.NEAR = 10        -- yards from the gate that count as there (as N.PROF_NEAR)
 
 -- One read of the client, or nil when it has no such read or it fails.
@@ -304,28 +308,55 @@ function Gates.Declare(k)
     local ctx
     local tracker = N.GateTracker()
     local sampledAt, lastReport = nil, nil
-    local converted = false   -- B-04: the world gates looked at this session
+    local converted = false   -- B-04: every world gate settled this session
+    local tried = {}          -- B-04 r2: world gates whose corners came and still did not convert
+    local waits = 0           -- B-04 r3: passes spent waiting on corners this session
 
     -- B-04 (lead section 1101): the gates kept as world points (imported
-    -- from Flow) get their map shares once, at load, through the client's
-    -- map corners; one with no corners is left as it is and not used.
-    -- Saved only when one changed, so a second login writes nothing.
+    -- from Flow) get their map shares through the client's map corners;
+    -- one that cannot be converted is left as it is and not used. Saved
+    -- only when one changed, so a second login writes nothing.
+    -- Twin's N1 (lead section 1105): a gate whose maps' corners are not read
+    -- yet is tried again at a later sample; one whose corners came and
+    -- still did not convert (another continent, off the map) is not tried
+    -- again this session. Once no gate is waiting on corners, it stops.
+    -- A world gate's own words, the same however the store hands it out.
+    local function keyOf(g)
+        return tostring(g.a) .. ">" .. tostring(g.b) .. ":" .. tostring(g.wx) .. ":" .. tostring(g.wy)
+    end
+
     local function convert()
         if converted or not ctx then return end
-        converted = true
         local okL, list = pcall(ctx.store.get, ctx.store, "account", Gates.PATH)
-        if not okL or type(list) ~= "table" then return end
-        local any = false
+        if not okL or type(list) ~= "table" then
+            converted = true
+            return
+        end
+        local any, waiting = false, false
         for i, g in ipairs(list) do
-            if type(g) == "table" and g.converted ~= true and g.ax == nil and g.bx == nil then
-                local new = N.GateFromWorld(g, ask(ctx.client, "mapCorners", g.a), ask(ctx.client, "mapCorners", g.b))
-                if new ~= nil and new ~= g then
-                    list[i] = new
-                    any = true
+            if type(g) == "table" and g.converted ~= true and g.ax == nil and g.bx == nil and not tried[keyOf(g)] then
+                local ca, cb = ask(ctx.client, "mapCorners", g.a), ask(ctx.client, "mapCorners", g.b)
+                if type(ca) ~= "table" or type(cb) ~= "table" then
+                    waiting = true
+                else
+                    local new = N.GateFromWorld(g, ca, cb)
+                    if new ~= nil and new ~= g then
+                        list[i] = new
+                        any = true
+                    else
+                        tried[keyOf(g)] = true
+                    end
                 end
             end
         end
         if any then pcall(ctx.store.set, ctx.store, "account", Gates.PATH, list) end
+        if not waiting then
+            converted = true
+        else
+            -- B-04 r3: maps that never give corners are not asked for ever.
+            waits = waits + 1
+            if waits >= Gates.WAIT_CAP then converted = true end
+        end
     end
 
     local function saved()
@@ -390,7 +421,7 @@ function Gates.Declare(k)
         start = function(c) ctx = c end,
         stop = function()
             tracker = N.GateTracker()
-            converted = false
+            converted, tried, waits = false, {}, 0
         end,
     })
     return api

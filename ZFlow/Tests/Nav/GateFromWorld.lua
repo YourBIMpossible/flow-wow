@@ -107,4 +107,47 @@ T["gate from world B-04 e2e: no corners: no error, the gate left as it was"] = f
     t.ok(type(step) ~= "table" or step.text == true, "no gate step from a guess")
 end
 
+-- Twin's N1 (lead section 1105): corners not read yet at the first sample
+-- (a map not loaded) do not end the session's try; once they come back,
+-- the gate converts. Fails before: the once-a-session mark was set before
+-- any corners were read, so the gate stayed unused all session.
+T["gate from world B-04 e2e: corners that come back later still convert the gate"] = function(t)
+    if type(N.GateFromWorld) ~= "function" then return t.ok(false, "no N.GateFromWorld") end
+    local c, addon = boot({ learned = { places = { gates = { gate() } } } }, false)
+    t.eq(c.saved(ns.id.accountDB).learned.places.gates[1], gate(), "no corners yet: unchanged")
+    c.setMapCorners(MULGORE, CM); c.setMapCorners(BLUFF, CB)
+    c.advance(1, 4)
+    local kept = c.saved(ns.id.accountDB).learned.places.gates[1]
+    t.eq(kept.converted, true, "converted once the corners came")
+    local step = addon.use("gates").Step({ map = BLUFF })
+    t.ok(type(step) == "table" and type(step.place) == "table", "a gate step with a place")
+end
+
+-- Twin's CHANGES on 9240a906 (lead section 1110): a gate whose maps never
+-- give corners is not asked about for ever: after Gates.WAIT_CAP waiting
+-- passes the session stops trying. The gates module alone on a kernel, so
+-- every mapCorners call counted is its own.
+-- Fails before: each sample asked again, all session long.
+T["gate from world B-04 r3: maps that never give corners stop being asked after the cap"] = function(t)
+    if type(N.Gates.WAIT_CAP) ~= "number" then return t.ok(false, "no Gates.WAIT_CAP") end
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, { learned = { places = { gates = { gate() } } } })
+    c.setSaved(ns.id.charDB, {})
+    c.setZone(1, MULGORE); c.setPosition(MULGORE, 0.5, 0.5)
+    local asked = 0
+    c.mapCorners = function() asked = asked + 1; return nil end
+    local k = ns.Kernel({}, c)
+    N.Gates.Declare(k)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    local passes = N.Gates.WAIT_CAP + 5
+    c.advance(N.Gates.EVERY * passes, passes * 2)
+    local first = asked
+    t.ok(first > 0, "asked while waiting")
+    t.ok(first <= 2 * N.Gates.WAIT_CAP, "at most two asks a pass up to the cap: " .. first)
+    c.advance(N.Gates.EVERY * passes, passes * 2)
+    t.eq(asked, first, "no more asks after the cap")
+    t.eq(N.Gates.WAIT_CAP, 20)
+end
+
 return T
