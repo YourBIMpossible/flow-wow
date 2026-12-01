@@ -275,7 +275,8 @@ function X.Declare(k, diag)
         local list = all and all[p.map]
         local size = sizeOf(p.map)
         local best, bestD
-        for _, e in ipairs(type(list) == "table" and list or {}) do
+        if type(list) ~= "table" then list = {} end
+        for _, e in ipairs(list) do
             if type(e) == "table" and e.prof == prof and type(e.name) == "string" and finite(e.x) and finite(e.y) then
                 local d = yards(e, p, size)
                 if d <= X.SAME and (bestD == nil or d < bestD) then best, bestD = e, d end

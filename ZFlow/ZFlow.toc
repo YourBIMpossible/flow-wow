@@ -329,6 +329,7 @@ Nav\TrackerMenu.lua
 Nav\RidingStep.lua
 Nav\MountMilestone.lua
 Items\ProfPlan.lua
+Items\Materials.lua
 Items\ProfSources.lua
 Items\VendorWares.lua
 UI\ProfDock.lua
