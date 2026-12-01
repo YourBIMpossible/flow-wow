@@ -429,7 +429,7 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
                 local text = tostring(label)
                 -- C-13: the quest's level after its name (Arrow.LevelTagged);
                 -- not after a travel leg's label, which is not the quest's name.
-                if more[key].label == nil and type(step.levelTag) == "string" then
+                if label == step.label and type(step.levelTag) == "string" then
                     text = text .. step.levelTag
                 end
                 out[#out + 1] = text
