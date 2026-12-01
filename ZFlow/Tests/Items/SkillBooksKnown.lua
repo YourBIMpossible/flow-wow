@@ -61,7 +61,8 @@ local function tip(c, item)
     return nil
 end
 
-local USE = ns.id.title .. ": Use it now: Fishing is 70, the best moment for +5"
+-- Twin's CH1 (lead section 1091): the words are the module's own (SB.SAY).
+local USE = ns.id.title .. ": " .. ns.SkillBoosters.SAY.use:format("Fishing", 70, 5)
 
 tests["skill books known: every row of the list names a skill, an amount, where and when"] = function(t)
     local SB = ns.SkillBoosters
