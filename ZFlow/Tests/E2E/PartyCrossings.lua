@@ -67,7 +67,10 @@ end
 tests["party crossings B-01 e2e: a member's boat gives a fresh account the step, saying who it is from"] = function(t)
     if type(N.PartyCrossings) ~= "table" then return t.ok(false, "no Nav/PartyCrossings.lua") end
     local c = start()
-    t.eq(shown(c)[3], ns.Nav.Travel.FAR, "far before")
+    -- The first step is on the arrow one pass after start (lead, run on White).
+    c.advance(2, 8)
+    local first = shown(c)
+    t.eq(first and first[3], ns.Nav.Travel.FAR, "far before")
     c.addonDeliver(N.PartyCrossings.Prefix(), annaSays(), "PARTY", "Anna")
     c.advance(2, 8)
     local l = shown(c)
