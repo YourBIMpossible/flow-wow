@@ -58,7 +58,8 @@ RT.HEADER = "Route"
 -- the window itself is a drawn control, Muse's; here it is the setting.
 --   RT.HereView(view, here) -> view copy with only the steps here, nHere,
 --     total; nil with no view
---   RT.Title(name, nHere, total, on) -> the window's title
+--   RT.Title(name, nHere, total, on) -> the window's title; the count only
+--     while on and the route has steps (total > 0)
 RT.HERE_SETTING = "nav.trackerHere"
 RT.HERE_COUNT = "%d here, %d steps"
 RT.EMPTY = { "No route planned.", "Plan one with the trip or route word." }
@@ -167,7 +168,8 @@ end
 
 function RT.Title(name, nHere, total, on)
     local title = tostring(name) .. ": " .. RT.HEADER
-    if on == true and type(nHere) == "number" and type(total) == "number" then
+    -- As Flow (RouteTracker.lua :478-479): only when the route has steps.
+    if on == true and type(nHere) == "number" and type(total) == "number" and total > 0 then
         title = title .. "  " .. RT.HERE_COUNT:format(nHere, total)
     end
     return title
