@@ -75,4 +75,17 @@ tests["hearth word: the words are ours, not Flow's"] = function(t)
     t.eq(all:find("Route stops", 1, true), nil, all)
 end
 
+-- Zen's nit (a): before start the word says a line, as C-10's NOT_READY.
+tests["hearth word: before start it says it is not ready, and sets nothing"] = function(t)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    local k = ns.Kernel({}, c)
+    local diag = ns.Diag.Start(k)
+    H().Declare(k, diag)
+    c.printed = {}
+    t.eq(type(H().NOT_READY), "string", "a not-ready line")
+    word(diag)("off")
+    t.eq(c.printed, { ns.id.title .. ": " .. tostring(H().NOT_READY) })
+end
+
 return tests
