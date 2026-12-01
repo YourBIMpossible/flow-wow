@@ -25,6 +25,16 @@ local _, ns = ...
 -- the cap (Nav.ProfNextRankReady on char "learned.facts.tierSeen" and
 -- client.level, A2-09), its visitedAtCap = max.
 --
+-- Rank (lead sections 1005, 1007, 1011). On the same trainer show, with a
+-- saved reading of that profession: the next rank's row, read from the
+-- window (ProfSeen.TierRow: the row named for the profession, not known
+-- yet, the lowest skill), goes to char "learned.facts.tierSeen"[name] =
+-- { cap = the reading's max, category = the row's state, skill, level,
+-- cost (only a whole number of copper), at }. No tier name or price is
+-- authored here. Each profession trainer window's rows also go to the
+-- account's diag.trainers (ns.Diag.KeepTrainer, ProfSeen.RowLines), so a
+-- reload shows whether the rule holds on this client.
+--
 -- A show with no trainer answer, no profession or no position writes
 -- nothing at all. A store that refuses a write is left as it was.
 --
@@ -117,6 +127,40 @@ local function put(store, scope, path, key, entry)
     return true
 end
 
+-- A whole number of copper, 0 or more.
+local function whole(v)
+    return finite(v) and v >= 0 and math.floor(v) == v
+end
+
+function ProfSeen.TierRow(services, profession)
+    if type(services) ~= "table" or not name(profession) then return nil end
+    local best
+    for _, row in ipairs(services) do
+        if type(row) == "table" and row.name == profession and row.state ~= "known" and finite(row.skill) then
+            if best == nil or row.skill < best.skill then best = row end
+        end
+    end
+    return best
+end
+
+-- One line per row of a trainer window, for the diagnostics.
+function ProfSeen.RowLines(services)
+    local out = {}
+    if type(services) ~= "table" then return out end
+    local function part(v)
+        if type(v) == "string" and v ~= "" then return v end
+        if finite(v) then return tostring(v) end
+        return "-"
+    end
+    for _, row in ipairs(services) do
+        if type(row) == "table" then
+            out[#out + 1] = part(row.name) .. " | " .. part(row.rank) .. " | " .. part(row.state)
+                .. " | skill " .. part(row.skill) .. " | level " .. part(row.level) .. " | cost " .. part(row.cost)
+        end
+    end
+    return out
+end
+
 local function refuse(report, reason)
     report.ok, report.reason = false, reason
     return report
@@ -184,6 +228,17 @@ function ProfSeen.Trainer(client, store)
 
     local readings = tableAt(store, "char", ProfSeen.READINGS)
     local r = readings and readings[tr.profession]
+    -- The next rank's row, with its price when one was read (lead section
+    -- 1011); the cap comes from the saved reading, so none without one.
+    if type(r) == "table" and finite(r.max) then
+        local row = ProfSeen.TierRow(tr.services, tr.profession)
+        if row then
+            local tier = { cap = r.max, category = row.state, skill = row.skill, at = now }
+            if finite(row.level) then tier.level = row.level end
+            if whole(row.cost) then tier.cost = row.cost end
+            report.tier = put(store, "char", ProfSeen.TIER_SEEN, tr.profession, tier)
+        end
+    end
     local ready = false
     if type(r) == "table" and finite(r.skill) and finite(r.max) then
         ready = r.skill >= r.max
@@ -225,6 +280,20 @@ function ProfSeen.Declare(k)
             end)
             ctx.bus:on(ProfSeen.NAME, ProfSeen.TRAINER_EVENT, function()
                 last = ProfSeen.Trainer(ctx.client, ctx.store)
+                -- The window's rows to the diagnostics (lead section 1011):
+                -- profession trainers only; a failure loses this entry only.
+                pcall(function()
+                    local tr = ask(ctx.client, "trainer")
+                    local D = ns.Diag
+                    if type(tr) ~= "table" or not name(tr.profession) or type(tr.services) ~= "table" then return end
+                    if type(D) ~= "table" or type(D.KeepTrainer) ~= "function" then return end
+                    if type(ctx.client.saved) ~= "function" then return end
+                    local d = ctx.client.saved(ns.id.accountDB)
+                    if type(d) ~= "table" then return end
+                    if type(d.diag) ~= "table" then d.diag = {} end
+                    D.KeepTrainer(d.diag, ask(ctx.client, "uptime"), tr.profession, tr.npc,
+                        ProfSeen.RowLines(tr.services))
+                end)
             end)
         end,
     })

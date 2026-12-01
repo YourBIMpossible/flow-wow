@@ -197,6 +197,18 @@ function N.ProfCovers(step)
     return COVERS[step]
 end
 
+-- Rank price (lead section 1011): the price read at the trainer for this
+-- cap (tierSeen[prof].cost, Nav/ProfSeen.lua), only a whole number of
+-- copper; else none.
+local function priced(step, prof, readings, tierSeen)
+    if type(tierSeen) ~= "table" or type(readings) ~= "table" then return step end
+    local said, r = tierSeen[prof], readings[prof]
+    if type(said) ~= "table" or type(r) ~= "table" or said.cap ~= r.max then return step end
+    local v = said.cost
+    if finite(v) and v >= 0 and math.floor(v) == v then step.cost = v end
+    return step
+end
+
 function N.ProfStep(readings, npcs, tierSeen, here)
     if type(here) ~= "table" then here = {} end
     local names = {}
@@ -226,14 +238,14 @@ function N.ProfStep(readings, npcs, tierSeen, here)
         local step = { still = true, elsewhere = { map = to.map, x = to.x, y = to.y } }
         local label = prof .. " trainer" .. N.PROF_OTHER_MAP
         if #label <= max then step.label = label end
-        return covers(step, prof)
+        return covers(priced(step, prof, readings, tierSeen), prof)
     end
     local cont
     if near and type(here.zone) == "table" then cont = here.zone.cont end
     local step = { place = { cont = cont, map = to.map, x = to.x, y = to.y }, radius = N.PROF_NEAR }
     local label = prof .. " trainer"
     if #label <= max then step.label = label end
-    return covers(step, prof)
+    return covers(priced(step, prof, readings, tierSeen), prof)
 end
 
 -- One read of the client, or nil when it has no such read or the read fails.

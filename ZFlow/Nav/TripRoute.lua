@@ -151,6 +151,9 @@ T.WEAPON_UNVISITED = "Not visited yet: which weapons they teach is not known."
 T.PROF_DETAIL = "Train the next %s rank there; nothing is trained for you."
 T.PROF_DETAIL_PLAIN = "Train the next rank there; nothing is trained for you."
 T.PROF_OTHER = "on another map"
+-- Rank price (lead section 1011): with the price read at the trainer for
+-- this cap (N.ProfStep's step.cost), the stop says it and carries it.
+T.PROF_DETAIL_COST = "Train the next %s rank there for about %s; nothing is trained for you."
 T.WEAPON_OTHER = "not on this map: %s"
 -- FLOW-PARITY A1-24 (lead sections 693 and 697): the arrow walks the route
 -- planned by itself, as legacy Flow's arrow walks its plan (Nav.lua choose(),
@@ -495,8 +498,16 @@ function T.Town(o)
         end
         if here(pt.place) then
             local detail = T.PROF_DETAIL_PLAIN
-            if townName(pt.prof) then detail = T.PROF_DETAIL:format(pt.prof) end
-            out[#out + 1] = { kind = "profTrainer", label = label, detail = detail, must = true,
+            local cost = nil
+            if finite(pt.cost) and pt.cost >= 0 and math.floor(pt.cost) == pt.cost then cost = pt.cost end
+            local price = nil
+            if cost and ns.Prices and type(ns.Prices.Coin) == "function" then price = ns.Prices.Coin(cost) end
+            if townName(pt.prof) and price then
+                detail = T.PROF_DETAIL_COST:format(pt.prof, price)
+            elseif townName(pt.prof) then
+                detail = T.PROF_DETAIL:format(pt.prof)
+            end
+            out[#out + 1] = { kind = "profTrainer", label = label, detail = detail, must = true, cost = cost,
                               place = { map = pt.place.map, x = pt.place.x, y = pt.place.y } }
         elseif type(pt.elsewhere) == "table" or type(pt.place) == "table" then
             aside[#aside + 1] = { label = label, why = T.PROF_OTHER }
@@ -1363,7 +1374,7 @@ function T.Declare(k, diag)
         if not ok or type(st) ~= "table" then return nil end
         local prof = nil
         if type(N.ProfCovers) == "function" then prof = N.ProfCovers(st) end
-        return { label = st.label, prof = prof, place = st.place, elsewhere = st.elsewhere }
+        return { label = st.label, prof = prof, place = st.place, elsewhere = st.elsewhere, cost = st.cost }
     end
 
     -- A2-09: true while a profession trainer step is due, false when not,
