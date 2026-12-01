@@ -11,12 +11,23 @@ local _, ns = ...
 -- kept in map shares, so Z-Flow can lead to the gate on the player's own
 -- map without world coordinates.
 --
--- LEARNING IS OFF until the client gives a world position and a taxi
--- read (CLIENT NEEDs c.worldPosition() and c.onTaxi()): legacy Flow told a
+-- Learning reads the client's world position and taxi read
+-- (c.worldPosition() and c.onTaxi(), Core/Client.lua): legacy Flow told a
 -- walk from a teleport by the world distance between the two positions,
--- and never took a flight for a walk. Without them a hearthstone, a portal
--- or a flight path would be learned as a gate, so N.GateLearn refuses with
--- "world unknown" or "taxi unknown" until then.
+-- and never took a flight for a walk. When either read gives nothing, a
+-- hearthstone, a portal or a flight path could be taken for a gate, so
+-- N.GateLearn refuses with "world unknown" or "taxi unknown" for that
+-- crossing (B-04, lead section 1101: this header said learning was off).
+--
+-- N.GateFromWorld(g, cornersA, cornersB) -> gate or nil, reason (B-04):
+--   a gate kept as one world point { cont, wx, wy, a, b } (Flow's form,
+--   Modules/Nav/Gates.lua b657e6e5:173-197, imported by
+--   Import/FromFlow.lua into learned.places.gates) as a copy with map
+--   shares ax, ay on map a and bx, by on map b, through each map's
+--   client.mapCorners (Nav/Flights.lua ToShare), and converted = true.
+--   A gate that has its shares already comes back as it is ("already").
+--   reasons: "not a world gate", "no corners" (either map's), "another
+--   continent", "off the map" (a share outside 0..1). Nothing is guessed.
 --
 -- N.GATE_WALLED  [uiMapID] = { why, lift } for the six capitals, as legacy
 --                Flow has them; lift = true: reached only by lift. Only
@@ -186,6 +197,23 @@ function N.GateStep(gates, target, here, mapSize)
     return nil, "straight line"
 end
 
+function N.GateFromWorld(g, ca, cb)
+    if type(g) ~= "table" then return nil, "not a world gate" end
+    if share(g.ax) and share(g.ay) and share(g.bx) and share(g.by) then return g, "already" end
+    if type(g.a) ~= "number" or type(g.b) ~= "number" or g.cont == nil or not finite(g.wx) or not finite(g.wy) then
+        return nil, "not a world gate"
+    end
+    if type(ca) ~= "table" or type(cb) ~= "table" then return nil, "no corners" end
+    if ca.cont ~= g.cont or cb.cont ~= g.cont then return nil, "another continent" end
+    local F = N.Flights
+    if type(F) ~= "table" or type(F.ToShare) ~= "function" then return nil, "no corners" end
+    local ax, ay = F.ToShare(ca, g.wx, g.wy)
+    local bx, by = F.ToShare(cb, g.wx, g.wy)
+    if not (share(ax) and share(ay) and share(bx) and share(by)) then return nil, "off the map" end
+    return { a = g.a, b = g.b, ax = ax, ay = ay, bx = bx, by = by, cont = g.cont, wx = g.wx, wy = g.wy,
+             converted = true }
+end
+
 function N.GateForget(list)
     if type(list) ~= "table" then return end
     for i = #list, 1, -1 do list[i] = nil end
@@ -276,6 +304,29 @@ function Gates.Declare(k)
     local ctx
     local tracker = N.GateTracker()
     local sampledAt, lastReport = nil, nil
+    local converted = false   -- B-04: the world gates looked at this session
+
+    -- B-04 (lead section 1101): the gates kept as world points (imported
+    -- from Flow) get their map shares once, at load, through the client's
+    -- map corners; one with no corners is left as it is and not used.
+    -- Saved only when one changed, so a second login writes nothing.
+    local function convert()
+        if converted or not ctx then return end
+        converted = true
+        local okL, list = pcall(ctx.store.get, ctx.store, "account", Gates.PATH)
+        if not okL or type(list) ~= "table" then return end
+        local any = false
+        for i, g in ipairs(list) do
+            if type(g) == "table" and g.converted ~= true and g.ax == nil and g.bx == nil then
+                local new = N.GateFromWorld(g, ask(ctx.client, "mapCorners", g.a), ask(ctx.client, "mapCorners", g.b))
+                if new ~= nil and new ~= g then
+                    list[i] = new
+                    any = true
+                end
+            end
+        end
+        if any then pcall(ctx.store.set, ctx.store, "account", Gates.PATH, list) end
+    end
 
     local function saved()
         local ok, list = pcall(ctx.store.get, ctx.store, "account", Gates.PATH)
@@ -285,6 +336,7 @@ function Gates.Declare(k)
 
     function api.sample()
         if not ctx then return nil end
+        convert()
         local now = ask(ctx.client, "uptime")
         -- Asked again at the same moment: the same answer, no second sample.
         if now ~= nil and now == sampledAt then return lastReport end
@@ -306,6 +358,7 @@ function Gates.Declare(k)
 
     function api.step(target)
         if not ctx then return nil, "not started" end
+        convert()
         local here = { position = ask(ctx.client, "position") }
         local step, reason = N.GateStep(saved(), target, here, function(map) return ask(ctx.client, "mapSize", map) end)
         if not step then return nil, reason end
@@ -335,7 +388,10 @@ function Gates.Declare(k)
         provides = { Step = function(target) return api.step(target) end, Count = function() return api.count() end },
         ticks = { { every = Gates.EVERY, when = "always", run = function() api.sample() end } },
         start = function(c) ctx = c end,
-        stop = function() tracker = N.GateTracker() end,
+        stop = function()
+            tracker = N.GateTracker()
+            converted = false
+        end,
     })
     return api
 end
