@@ -11,7 +11,11 @@ local _, ns = ...
 --   ML.Of(row) -> min, max | nil      pure: a Questie NPC row
 --   ML.From(db) -> levelOf | nil      levelOf(npc id) -> min, max | nil, over
 --                                     db.GetNPC through pcall; nil without
---                                     a QuestieDB that has GetNPC
+--                                     a QuestieDB that has GetNPC. GetNPC(id)
+--                                     first, then GetNPC(db, id) when that
+--                                     raises or gives no row (a method-style
+--                                     GetNPC; Plexy's CHANGES-1, lead
+--                                     section 997)
 -- The arrow's drop words (UI/Arrow.lua Arrow.DropWords, the lead's) pass
 -- ML.From(client.questieModule("QuestieDB")) as DL.Lines' levelOf: a LEAD
 -- NEED. Not tested in game.
@@ -36,7 +40,10 @@ function ML.From(db)
     return function(npc)
         if npc == nil then return nil end
         local ok, row = pcall(db.GetNPC, npc)
-        if not ok then return nil end
+        if not ok or type(row) ~= "table" then
+            ok, row = pcall(db.GetNPC, db, npc)
+            if not ok then return nil end
+        end
         return ML.Of(row)
     end
 end
