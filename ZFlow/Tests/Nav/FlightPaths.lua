@@ -96,7 +96,16 @@ tests["flight paths: one goal for each master not learned, worded as Flow words 
     t.eq(g.place, { map = 1411, x = 0.50, y = 0.50 })
     t.eq(g.optional, true, "where you are is not known: only when it is on the way")
     t.eq(g.weight, 1)
-    t.eq(g.details[1], "You don't have this flight path yet. Talk to Karos once: it's free, and later trips through here are shorter for it.")
+    t.eq(g.details, { FP.LEARN_WHY:format("Karos"), FP.LEARN_WHEN })
+end
+
+-- Section 999: the goal's two lines are our own words, not Flow's
+-- (Modules/Nav/FlightPaths.lua:79-80).
+tests["flight paths: the goal's lines are our own words"] = function(t)
+    t.eq(FP.LEARN_WHY, "Flight path not learned. Speak to %s once (it costs nothing) and later journeys through here get shorter.")
+    t.eq(FP.LEARN_WHEN, "On the route only while it is near the way you are heading.")
+    t.ok(not FP.LEARN_WHY:find("don't have this flight path yet", 1, true), "not Flow's first line")
+    t.ok(not FP.LEARN_WHEN:find("close to the way you're going anyway", 1, true), "not Flow's second line")
 end
 
 tests["flight paths: a master on your map within 800 yards is a step in its own right"] = function(t)
