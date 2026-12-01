@@ -110,4 +110,20 @@ tests["mount A2-08: the route's town stop at the mount vendor"] = function(t)
     t.eq(T.TownDone({ kind = "mount" }, { mount = false }), true, "no longer due: done")
 end
 
+-- A2-08 r2 (lead section 1128, section 757): no player line names the
+-- add-on; the vendor's and the riding trainer's names are said to come from
+-- a list kept for your race. Red on 1059cf67: both said "Flow's list".
+tests["mount vendor A2-08 r2: the list words name no add-on"] = function(t)
+    local R = ns.RidingStep or {}
+    t.eq(M().LISTED, "That vendor's name is from a list kept for your race, which is approximate and may be out of date.")
+    t.eq(R.LISTED, "That name is from a list kept for your race, which is approximate and may be out of date.")
+    local T = N.TripRoute or {}
+    local words = { M().SAVE, M().SAVE_SHORT, M().SAVE_UNKNOWN, M().SAVE_NO_MONEY, M().MOUNT, M().LEARN,
+                    M().LEARN_UNKNOWN, M().CLASS_MOUNT, M().BUY, M().LISTED, R.LISTED, R.LABEL, T.MOUNT_DETAIL }
+    for i = 1, 13 do
+        local w = words[i]
+        t.ok(type(w) == "string" and not w:find("Flow", 1, true), "player line " .. i .. " names no add-on: " .. tostring(w))
+    end
+end
+
 return tests
