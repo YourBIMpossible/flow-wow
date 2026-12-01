@@ -32,6 +32,7 @@ local function boot(times)
     c.setOnTaxi(false); c.setWorldPosition(0, 110, 100)
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    c.setClock(1700000000) -- the wall clock: the pick's countdown runs on it
     c.advance(5, 20)
     return c, addon
 end
@@ -174,8 +175,9 @@ tests["flight now e2e: the flight the player picked is said, with its own time"]
     t.ok(got ~= nil, "the flight has words")
     if not got then return end
     t.eq(got.title, "In the air")
-    t.eq(got.sub, "You picked Highpass on the flight map (about 3m 20s last time)")
-    noFact(t, got)
+    -- The pick is a fact: its path's time counts down (FlightNowCountdown).
+    t.ok(got.sub:find("You picked Highpass on the flight map, landing in about ", 1, true) == 1, got.sub)
+    t.ok(got.sub:find("last time", 1, true) == nil, got.sub)
 end
 
 tests["flight now e2e: a picked flight never flown says no time, not the advised one"] = function(t)

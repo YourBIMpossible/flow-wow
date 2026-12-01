@@ -24,6 +24,7 @@ local function boot()
     c.setOnTaxi(false); c.setWorldPosition(0, 110, 100)
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    c.setClock(1700000000) -- the wall clock: the pick's countdown runs on it
     c.advance(5, 20)
     local flights = addon.use("flights")
     if flights then flights.Last = function() return { from = "Stonegate", to = "Rivermouth" } end end
@@ -74,7 +75,7 @@ tests["flight now arrow: the arrow says the flight the player picked"] = functio
     c.setTaxiPicked("Rivermouth")
     c.setOnTaxi(true); c.advance(30, 30)
     local w = words(c)
-    t.ok(w:find("You picked Rivermouth on the flight map (about 1m 30s last time)", 1, true) ~= nil, w)
+    t.ok(w:find("You picked Rivermouth on the flight map, landing in about ", 1, true) ~= nil, w)
 end
 
 return tests
