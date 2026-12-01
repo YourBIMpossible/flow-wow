@@ -12,7 +12,8 @@ local _, ns = ...
 --          coordinates are not ported: the landing is learned from the
 --          player's own ride instead (B-26, N.RIDE_LANDINGS).
 --
--- N.RideStep(rides, target, here, class, faction, npcs, mapSize) -> step, reason
+-- N.RideStep(rides, target, here, class, faction, npcs, mapSize, landings, corners)
+--   -> step, reason (landings and corners: B-26, below)
 --   target   { map, x, y }: the step the guide is on
 --   here     { position = { map, x, y } }
 --   class    the player's class token, or nil
@@ -217,9 +218,15 @@ end
 -- flight began is where it was boarded; where it ended, if N.RideLanding
 -- says it was a ride, is saved to account N.RIDE_LANDINGS[name] =
 -- { map, x, y, seen }. Only this client's reads; nothing is authored.
+-- Twin's CH1 (lead section 1108): the sampler asks where the player is only
+-- for a class and faction that has a ride in N.RIDES, decided once a
+-- session when both are read; out of combat only (no ride is boarded in
+-- a fight). Twin's N3: a position the client does not give leaves the
+-- boarding as it was.
 function N.RidesDeclare(k)
     local ctx = nil
     local ground, boarded = nil, nil
+    local hasRide = nil   -- nil: not decided yet; true or false for the session
 
     local function ask(name, ...)
         if not ctx then return nil end
@@ -236,8 +243,19 @@ function N.RidesDeclare(k)
         return nil
     end
 
+    local function rideFor()
+        if hasRide ~= nil then return hasRide end
+        local class, faction = ask("class"), ask("faction")
+        if class == nil or faction == nil then return false end
+        hasRide = false
+        for _, r in ipairs(N.RIDES) do
+            if type(r) == "table" and fits(r, class, faction) then hasRide = true end
+        end
+        return hasRide
+    end
+
     local function look()
-        if not ctx then return end
+        if not ctx or not rideFor() then return end
         local pos, taxi = ask("position"), ask("onTaxi")
         if type(pos) ~= "table" or type(pos.map) ~= "number" or not share(pos.x) or not share(pos.y) then return end
         if taxi == true then
@@ -267,10 +285,10 @@ function N.RidesDeclare(k)
         name = "rides",
         needs = { "client", "store" },
         provides = { IsRide = N.IsRide },
-        ticks = { { every = N.RIDE_EVERY, when = "always", run = function() pcall(look) end } },
+        ticks = { { every = N.RIDE_EVERY, when = "outOfCombat", run = function() pcall(look) end } },
         start = function(c) ctx = c end,
         stop = function()
-            ctx, ground, boarded = nil, nil, nil
+            ctx, ground, boarded, hasRide = nil, nil, nil, nil
         end,
     })
 end
