@@ -9,8 +9,8 @@ local _, ns = ...
 -- N.RIDES  { { name, from, to, toName, class, faction, how }, ... } as
 --          legacy Flow has them (maps are the game's uiMapIDs: Moonglade
 --          1450, Thunder Bluff 1456, Teldrassil 1438). Legacy's landing
---          coordinates are not ported: Z-Flow plans on one map and cannot
---          measure a flight, so they are not needed.
+--          coordinates are not ported: the landing is learned from the
+--          player's own ride instead (B-26, N.RIDE_LANDINGS).
 --
 -- N.RideStep(rides, target, here, class, faction, npcs, mapSize) -> step, reason
 --   target   { map, x, y }: the step the guide is on
