@@ -81,6 +81,34 @@ local function ask(client, read, ...)
     return client[read](...)
 end
 
+-- A2-23, data side (lead section 975 item 4): the words for the pin's
+-- hover, Flow's step-type icon on hover (Modules/Nav/MinimapPin.lua). The
+-- arrow says its step's kind and label (StepKind, a LEAD NEED in
+-- UI/Arrow.lua: family, stepName); the pin is told them through
+-- handle.info(kind, label), the drawing lane's (a MUSE NEED). Only for the
+-- arrow's step, only when both are known, and only when they changed.
+-- Nothing happens without StepKind or handle.info.
+--   Pin.StepOf(arrow) -> { kind, label } or nil
+--   Pin.Info(handle, state, kind, label) -> true when the pin was told
+function Pin.StepOf(arrow)
+    if type(arrow) ~= "table" or type(arrow.StepKind) ~= "function" then return nil end
+    local ok, kind, label = pcall(arrow.StepKind)
+    if not ok or type(kind) ~= "string" or kind == "" or type(label) ~= "string" or label == "" then return nil end
+    return { kind = kind, label = label }
+end
+
+function Pin.Info(handle, state, kind, label)
+    if type(handle) ~= "table" or type(handle.info) ~= "function" then return false end
+    if type(kind) ~= "string" or kind == "" or type(label) ~= "string" or label == "" then return false end
+    if type(state) ~= "table" then state = {} end
+    local said = kind .. "\0" .. label
+    if state.info == said then return false end
+    local ok = pcall(handle.info, kind, label)
+    if not ok then return false end
+    state.info = said
+    return true
+end
+
 local function hidden(state, reason)
     if state.handle and state.shown then
         state.handle.hide()
@@ -157,7 +185,7 @@ function Pin.Followed(memo, now, fight, read)
     return memo.value
 end
 
-function Pin.Update(client, store, state, heading, followed, shade)
+function Pin.Update(client, store, state, heading, followed, shade, step)
     if type(state) ~= "table" then state = {} end
     local W = N.Waypoint
     local slot
@@ -204,6 +232,8 @@ function Pin.Update(client, store, state, heading, followed, shade)
     if type(handle.hollow) == "function" then
         handle.hollow(pin.x * pin.x + pin.y * pin.y <= Pin.ON_ICON * Pin.ON_ICON)
     end
+    -- A2-23: the arrow's step words, for the hover (not for your waypoint).
+    if source == "step" and type(step) == "table" then Pin.Info(handle, state, step.kind, step.label) end
     state.shown = true
     return { shown = true, x = pin.x, y = pin.y, edge = pin.edge, distance = pin.distance,
         source = source, r = r, g = g, b = b }
@@ -250,6 +280,8 @@ function Pin.Declare(k)
                     local okH, h = pcall(arrow.Heading)
                     if okH then heading = h end
                 end
+                -- A2-23: the arrow's step kind and label, when it says them.
+                local step = Pin.StepOf(arrow)
                 -- A party member you point at (Nav/Follow.lua) is a waypoint's
                 -- colour; read at most every FOLLOW_EVERY, never in a fight.
                 local now, fight
@@ -274,7 +306,7 @@ function Pin.Declare(k)
                 if okP and type(p) == "string" then shade.palette = p end
                 local okB, b = pcall(ctx.settings.get, ctx.settings, "arrow.byDistance")
                 if okB and b == false then shade.byDistance = false end
-                last = Pin.Update(client, ctx.store, state, heading, followed, shade)
+                last = Pin.Update(client, ctx.store, state, heading, followed, shade, step)
                 return last
             end
             ctx.sched:every(Pin.NAME, Pin.EVERY, look)
