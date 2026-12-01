@@ -381,10 +381,12 @@ function Sets.Run(k, rest)
         if role == "none" then return { "Game set " .. name .. ": no role." }, true end
         return { "Game set " .. name .. ": " .. role .. "." }, true
     end
-    -- C-41: a set recipe by its key, look only.
+    -- C-41: a set recipe by its key, look only, in any case (Lazy's nit,
+    -- lead section 1039: the slash word comes lower-cased, other callers
+    -- may not).
     local SR = ns.GearSetRecipes
-    if more == "" and type(SR) == "table" and type(SR.Get) == "function" and SR.Get(word) ~= nil then
-        local recipe = SR.Get(word)
+    if more == "" and type(SR) == "table" and type(SR.Get) == "function" and SR.Get(word:lower()) ~= nil then
+        local recipe = SR.Get(word:lower())
         local lines = { Sets.RECIPE_HEAD:format(recipe.name) }
         local set = SR.For(recipe, k.client)
         if type(set) == "table" and set.skill == false then lines[#lines + 1] = Sets.NO_SKILL:format(recipe.skill) end
