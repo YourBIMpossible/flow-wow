@@ -2215,6 +2215,21 @@ function ns.make.fakeClient(opts)
     -- taxiNodes(): unknown (nil) until set; a copy each time.
     --   c.setTaxiNodes({ map, here, nodes = { { name, x, y, state } } })
     --   c.setTaxiNodes(nil): no flight map open
+    -- taxiPicked(): unknown (nil) until set; a copy each time.
+    --   c.setTaxiPicked("Node name"): the player clicked it now
+    --   c.setTaxiPicked(nil): nothing picked
+    function c.setTaxiPicked(name)
+        if type(name) == "string" and name ~= "" then
+            s.taxiPicked = { name = name, at = c.now() }
+        else
+            s.taxiPicked = nil
+        end
+    end
+    function c.taxiPicked()
+        local r = s.taxiPicked
+        if not r then return nil end
+        return { name = r.name, at = r.at }
+    end
     function c.setTaxiNodes(read) s.taxiNodes = type(read) == "table" and read or nil end
     function c.taxiNodes()
         local r = s.taxiNodes

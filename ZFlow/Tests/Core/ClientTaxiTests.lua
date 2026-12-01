@@ -182,4 +182,69 @@ tests["fake taxiNodes: unknown until set, a copy, nil again when cleared"] = fun
     t.eq(c.taxiNodes(), nil)
 end
 
+-- c.taxiPicked (parity row A1-18): the node the player clicked on the
+-- flight map, read with a post-hook. Nothing is taken for them.
+local function pickEnv()
+    local env = oldEnv()
+    env.hooks = {}
+    env.hooksecurefunc = function(name, fn)
+        env.hooks[#env.hooks + 1] = name
+        env.hooked = fn
+    end
+    env.GetTime = function() return env.clock or 0 end
+    return env
+end
+
+tests["c.taxiPicked: nothing picked is nil, and the hook is put on once"] = function(t)
+    local env = pickEnv()
+    local c = ns.make.client(env)
+    t.eq(c.taxiPicked(), nil)
+    t.eq(c.taxiPicked(), nil)
+    t.eq(env.hooks, { "TakeTaxiNode" })
+    t.eq(taken(env), nil, "no taxi action")
+end
+
+tests["c.taxiPicked: the player's click gives the node name and when"] = function(t)
+    local env = pickEnv()
+    local c = ns.make.client(env)
+    c.taxiPicked()
+    env.clock = 12
+    env.hooked(2)
+    t.eq(c.taxiPicked(), { name = "Crossroads", at = 12 })
+    env.clock = 20
+    env.hooked(3)
+    t.eq(c.taxiPicked(), { name = "Far Away", at = 20 })
+    t.eq(taken(env), nil, "no taxi action")
+end
+
+tests["c.taxiPicked: a click with no plain name forgets the pick"] = function(t)
+    local env = pickEnv()
+    local c = ns.make.client(env)
+    c.taxiPicked()
+    env.hooked(2)
+    env.hooked(9)
+    t.eq(c.taxiPicked(), nil)
+end
+
+tests["c.taxiPicked: no hook call or no TakeTaxiNode is not known"] = function(t)
+    local env = pickEnv()
+    env.hooksecurefunc = nil
+    t.eq(ns.make.client(env).taxiPicked(), nil)
+    env = pickEnv()
+    env.TakeTaxiNode = nil
+    t.eq(ns.make.client(env).taxiPicked(), nil)
+    t.eq(#env.hooks, 0)
+end
+
+tests["fake taxiPicked: unknown until set, a copy, nil again when cleared"] = function(t)
+    local c = ns.make.fakeClient()
+    t.eq(c.taxiPicked(), nil)
+    c.setTaxiPicked("Rivermouth")
+    local got = c.taxiPicked()
+    t.eq(got and got.name, "Rivermouth")
+    t.ok(got ~= c.taxiPicked(), "a copy")
+    c.setTaxiPicked(nil)
+    t.eq(c.taxiPicked(), nil)
+end
+
 return tests

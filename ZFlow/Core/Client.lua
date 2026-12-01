@@ -7053,6 +7053,40 @@ function ns.make.client(env)
         if #nodes == 0 then return nil end
         return { map = map, here = here, nodes = nodes }
     end
+
+    -- c.taxiPicked() -> { name = node name, at = c.now() of the click }, or
+    -- nil (parity row A1-18). The node the player last clicked on the
+    -- flight map. Read with a post-hook on TakeTaxiNode (hooksecurefunc):
+    -- the game's own call runs first and untouched, then this notes the
+    -- name of that node (TaxiNodeName). The hook is put on once, at the
+    -- first ask, so a caller must ask before the click. nil when nothing
+    -- was clicked since, when the name is hidden or odd, or when the client
+    -- has no hooksecurefunc or no TakeTaxiNode. A click is not a take-off:
+    -- the caller checks the player is on a flight and how old the click is.
+    -- Compared with legacy Flow Modules/Nav/Nav.lua:2863-2871 (the same
+    -- hook). First guess, not seen on 16001. LOOK ONLY: nothing is taken,
+    -- selected or clicked for the player.
+    local taxiPick = { hooked = false, last = nil }
+    function c.taxiPicked()
+        if not taxiPick.hooked then
+            if type(env.hooksecurefunc) ~= "function" or type(env.TakeTaxiNode) ~= "function" then return nil end
+            local okHook = pcall(env.hooksecurefunc, "TakeTaxiNode", function(i)
+                local okName, rawName = call(env.TaxiNodeName, i)
+                local name = nil
+                if okName then name = plainName(rawName) end
+                if name then
+                    taxiPick.last = { name = name, at = c.now() }
+                else
+                    taxiPick.last = nil
+                end
+            end)
+            if not okHook then return nil end
+            taxiPick.hooked = true
+        end
+        local last = taxiPick.last
+        if not last then return nil end
+        return { name = last.name, at = last.at }
+    end
     -- --------------------------------------------------------- end flights
 
     -- ------------------------------------------------------- flight marks
