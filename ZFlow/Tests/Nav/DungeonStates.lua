@@ -235,5 +235,21 @@ tests["dungeon pane: every row says what the player does next"] = function(t)
     end
 end
 
+-- FLOW-PARITY B-53 (lead section 1029; Flow Dungeons.lua D.LONG_STEPS = 6,
+-- :34, :889): with longer lead-ins chosen for a dungeon, a lead-in of up
+-- to S.LONG_STEPS quests is planned; past S.MAX_STEPS it is too long
+-- otherwise. Fails before: there was no S.LONG_STEPS.
+tests["dungeon states B-53: a five-quest lead-in is too long, unless longer lead-ins are chosen"] = function(t)
+    t.eq(S.LONG_STEPS, 6)
+    local chain = { [1] = q(1), [2] = q(2, { preQuestSingle = { 1 } }), [3] = q(3, { preQuestSingle = { 2 } }),
+        [4] = q(4, { preQuestSingle = { 3 } }), [5] = q(5, { preQuestSingle = { 4 } }) }
+    local last = q(6, { preQuestSingle = { 5 } })
+    t.eq(S.State(last, ctx(chain)), "toolong")
+    t.eq(S.State(last, ctx(chain, { maxSteps = S.LONG_STEPS })), "unlock")
+    local seven = { [0] = q(0) }
+    for i = 1, 6 do seven[i] = q(i, { preQuestSingle = { i - 1 } }) end
+    t.eq(S.State(q(7, { preQuestSingle = { 6 } }), ctx(seven, { maxSteps = S.LONG_STEPS })), "toolong",
+        "seven: too long even so")
+end
 
 return tests

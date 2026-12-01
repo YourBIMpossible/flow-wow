@@ -142,4 +142,38 @@ tests["dungeon run e2e: the menu shows the run's counts"] = function(t)
     t.ok(joined:find("completed", 1, true) == nil, "no handed-in count when it is not known")
 end
 
+-- B-53 (lead section 1029): the choice of longer lead-ins, per dungeon,
+-- saved for this character (char DR.LONG_PATH, where the Flow import puts
+-- nav.dungeonLong), handed to DungeonRead (R.LongOn), and a prepared run
+-- of that dungeon planned again. Fails before: no SetLong.
+tests["dungeon run B-53: longer lead-ins are saved per character and plan the run again"] = function(t)
+    local api, store = declared()
+    if type(api.SetLong) ~= "function" then return t.ok(false, "no api.SetLong") end
+    t.eq(DR().LONG_PATH, "settings.nav.dungeonLong")
+    local planned = 0
+    api.SetPlanner(function() planned = planned + 1; return 6 end)
+    api.Prepared(7, "Test Mines", nil, 8)
+    t.eq(api.LongOn(7), false)
+    t.eq(api.SetLong(7, true), true)
+    t.eq(store.data.char[DR().LONG_PATH], { [7] = true })
+    t.eq(api.LongOn(7), true)
+    t.eq(ns.DungeonRead.LongOn(7), true, "DungeonRead knows")
+    t.eq(planned, 1, "the prepared run of it is planned again")
+    t.eq(api.SetLong(9, true), true)
+    t.eq(planned, 1, "another dungeon: the run is not planned again")
+    t.eq(api.SetLong(7, false), true)
+    t.eq(store.data.char[DR().LONG_PATH], { [9] = true })
+    t.eq(ns.DungeonRead.LongOn(7), false)
+    api.SetLong(9, false)
+end
+
+tests["dungeon run B-53: a store that refuses keeps the choice as it was"] = function(t)
+    local api, store = declared()
+    if type(api.SetLong) ~= "function" then return t.ok(false, "no api.SetLong") end
+    store.set = function() return false, "made-up refusal" end
+    t.eq(api.SetLong(7, true), false)
+    t.eq(api.LongOn(7), false)
+    t.eq(ns.DungeonRead.LongOn(7), false)
+end
+
 return tests
