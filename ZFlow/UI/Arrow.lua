@@ -619,9 +619,10 @@ end
 -- Nav/DropLines.lua. Without that file, or with nothing recorded, the step is
 -- as before. book: the character's learned.drops; nameOf(item key) -> the
 -- item's plain name. levelOf: Arrow.DropLevels' reader, or nil (then no
--- creature's level is said). Answers the step, or a copy with the lines
--- added.
-function Arrow.DropWords(step, book, nameOf, levelOf)
+-- creature's level is said). rateOf: Nav/DropLines.lua RateFor's reader of
+-- the player's own Questie (FLOW-PARITY A2-12 b), or nil (then no Questie
+-- rate is said). Answers the step, or a copy with the lines added.
+function Arrow.DropWords(step, book, nameOf, levelOf, rateOf)
     local DL = ns.Nav and ns.Nav.DropLines
     if type(DL) ~= "table" or type(DL.Rows) ~= "function" or type(DL.Lines) ~= "function" then return step end
     if type(step) ~= "table" or step.quest == nil or step.still ~= true or step.place ~= nil then return step end
@@ -630,7 +631,8 @@ function Arrow.DropWords(step, book, nameOf, levelOf)
     local item = step.detail:match("^%s*(.-)%s*:%s*%d+%s*/%s*%d+%s*$")
     if item == nil or item == "" then return step end
     if type(levelOf) ~= "function" then levelOf = nil end
-    local ok, lines = pcall(function() return DL.Lines(DL.Rows(book, item, nameOf), levelOf) end)
+    if type(rateOf) ~= "function" then rateOf = nil end
+    local ok, lines = pcall(function() return DL.Lines(DL.Rows(book, item, nameOf), levelOf, rateOf) end)
     if not ok or type(lines) ~= "table" or #lines == 0 then return step end
     local copy = {}
     for key, v in pairs(step) do copy[key] = v end
@@ -1106,7 +1108,13 @@ function Arrow.Start(k, diag, own)
                 return ns.ItemPresent.Plain(names(key))
             end
             if okBook and type(book) == "table" then
-                local worded = Arrow.DropWords(guide.quest, book, plainName, Arrow.DropLevels(client))
+                local rateOf
+                local DL = ns.Nav and ns.Nav.DropLines
+                if type(DL) == "table" and type(DL.RateFor) == "function" then
+                    local okRate, reader = pcall(DL.RateFor, client)
+                    if okRate then rateOf = reader end
+                end
+                local worded = Arrow.DropWords(guide.quest, book, plainName, Arrow.DropLevels(client), rateOf)
                 if worded ~= guide.quest then
                     -- A copy: the guide handed in (a preview, a test's) is not changed.
                     local copy = {}
