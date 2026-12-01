@@ -14,8 +14,14 @@ local _, ns = ...
 --   (flights Last()), used when its from is the take-off point. It is said
 --   as the route's flight, never as where the player is flying. The time a
 --   path took last (Nav/FlightTimes.lua) is said whole, as "about ... last
---   time": no countdown, which would read as certain. A path never flown
---   whole says no time. Nothing is guessed from the distance or from the
+--   time": no countdown for advice, which would read as certain. On the
+--   player's own pick the time counts down from the take-off seen
+--   (FN.Left): "landing in about ...", then "landing any moment now". A
+--   path never flown whole says no time.
+-- KEPT across a reload: at take-off {from, to = the pick or nil, start}
+--   goes to the account store (FN.TRIP); at start it is taken back only
+--   when onTaxi() is true and it is under FN.TAXI_MAX seconds old, else
+--   cleared; landing clears it. Taken back with no pick: FN.RESUMED. Nothing is guessed from the distance or from the
 --   way the player moves.
 --   take-off  client.onTaxi() goes false -> true: from = the nearest saved
 --             flight point, advised = the route's flight from there, or nil.
@@ -27,15 +33,15 @@ local _, ns = ...
 -- Compared with Flow Modules/Nav/Nav.lua N.FlightWords, N.FlightNow and
 -- N.TaxiLeft: Flow reads the picked destination the same way (its
 -- TakeTaxiNode hook) and says "Flying to <place>, landing in <time>", a
--- countdown; here the pick is said in our own words with the last whole
--- time. Flow also guesses an unknown time from the distance
+-- countdown; here the pick is said in our own words with a countdown too. Flow also guesses an unknown time from the distance
 -- (N.FlightSeconds) and finds where a ride with no flight map lands
 -- (Rides.lua). Neither is done here.
 -- LOOK ONLY: nothing is clicked, flown or targeted. Not tested in game.
 --
 -- Pure:
 --   FN.Total(times, from, to) -> seconds that path took last, or nil
---   FN.Words(advised, total, nextText, picked) -> title, sub
+--   FN.Left(total, start, now) -> seconds left (>= 0), or nil
+--   FN.Words(advised, total, nextText, picked, left, resumed) -> title, sub
 -- Module "flightNow" provides Now(nextText) -> { title, sub } or nil.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
@@ -56,6 +62,16 @@ FN.UNKNOWN = "no time known for this flight yet"
 -- not this flight (the map was closed, or the flight was not bought).
 FN.PICK_AGE = 30
 FN.THEN = "%s. Next: %s"
+-- The countdown (lead plan for A1-18): only on the player's own pick, from
+-- the time that path took last, counted from the take-off seen.
+FN.LEFT = "landing in about %s"
+FN.SOON = "landing any moment now"
+FN.COUNT = "%s, %s"
+-- After a reload in the air with no pick kept: still a flight, no place.
+FN.RESUMED = "Still in the air"
+-- The trip kept across a reload (account store), and how old it may be.
+FN.TRIP = "nav.flightTrip"
+FN.TAXI_MAX = 1200
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -77,21 +93,43 @@ function FN.Total(times, from, to)
     return total
 end
 
+-- Seconds left of a path that took `total` last, flown since `start`, at
+-- `now`: floored at 0; nil when it cannot tell (no time, no clock, or a
+-- clock before the start).
+function FN.Left(total, start, now)
+    if not finite(total) or total <= 0 or not finite(start) or not finite(now) then return nil end
+    if now < start then return nil end
+    return math.max(0, total - (now - start))
+end
+
 -- advised: where the route's flight from the take-off point goes, or nil;
 -- picked: the flight the player picked, or nil (it wins over advised);
--- total: the seconds the said path took last, or nil. The title never
--- names a place, and a time is only said beside the flight it belongs to.
-function FN.Words(advised, total, nextText, picked)
+-- total: the seconds the said path took last, or nil; left: FN.Left for
+-- the pick, or nil; resumed: the trip came back after a reload. The title
+-- never names a place, and a time is only said beside the flight it
+-- belongs to. Only the pick is counted down: the route's flight is advice.
+function FN.Words(advised, total, nextText, picked, left, resumed)
     local sub = FN.UNKNOWN
+    local title = FN.ON
     if type(picked) == "string" and picked ~= "" then
         sub = FN.PICKED:format(picked)
-        if finite(total) then sub = FN.LAST:format(sub, FN.Format(total)) end
+        if finite(left) and finite(total) then
+            if left > 0 then
+                sub = FN.COUNT:format(sub, FN.LEFT:format(FN.Format(left)))
+            else
+                sub = FN.COUNT:format(sub, FN.SOON)
+            end
+        elseif finite(total) then
+            sub = FN.LAST:format(sub, FN.Format(total))
+        end
+    elseif resumed == true then
+        title = FN.RESUMED
     elseif type(advised) == "string" and advised ~= "" then
         sub = FN.ADVISED:format(advised)
         if finite(total) then sub = FN.LAST:format(sub, FN.Format(total)) end
     end
     if type(nextText) == "string" and nextText ~= "" then sub = FN.THEN:format(sub, nextText) end
-    return FN.ON, sub
+    return title, sub
 end
 
 function FN.Declare(k)
@@ -144,6 +182,25 @@ function FN.Declare(k)
         return pick.name
     end
 
+    local function keep(value)
+        if not ctx or type(ctx.store) ~= "table" then return end
+        pcall(ctx.store.set, ctx.store, "account", FN.TRIP, value)
+    end
+
+    -- At start: the trip kept by a reload in the air, if still under way.
+    local function resume()
+        local ok, saved = pcall(ctx.store.get, ctx.store, "account", FN.TRIP)
+        if not ok or type(saved) ~= "table" then return end
+        local now = ask("now")
+        local fresh = ask("onTaxi") == true and finite(saved.start) and finite(now)
+            and now >= saved.start and now - saved.start < FN.TAXI_MAX
+        if not fresh then keep(nil); return end
+        local to = nil
+        if type(saved.to) == "string" and saved.to ~= "" then to = saved.to end
+        trip = { from = saved.from, picked = to, start = saved.start, resumed = true }
+        wasOn = true
+    end
+
     local function tick()
         -- Asked on the ground too: the first ask puts the read in place,
         -- which must be before the click.
@@ -153,8 +210,10 @@ function FN.Declare(k)
         if on and wasOn == false then
             local from = here()
             local pick = picked(from)
-            trip = { from = from, advised = advised(from), picked = pick }
+            trip = { from = from, advised = advised(from), picked = pick, start = ask("now") }
+            keep({ from = from, to = pick, start = trip.start })
         elseif not on then
+            if trip then keep(nil) end
             trip = nil
         end
         wasOn = on
@@ -170,7 +229,9 @@ function FN.Declare(k)
         if ok then times = v end
         local to = trip.advised
         if trip.picked then to = trip.picked end
-        local title, sub = FN.Words(trip.advised, FN.Total(times, trip.from, to), nextText, trip.picked)
+        local total = FN.Total(times, trip.from, to)
+        local left = FN.Left(total, trip.start, ask("now"))
+        local title, sub = FN.Words(trip.advised, total, nextText, trip.picked, left, trip.resumed)
         return { title = title, sub = sub }
     end
 
@@ -179,7 +240,7 @@ function FN.Declare(k)
         needs = { "client", "store" },
         provides = { Now = function(nextText) return api.Now(nextText) end },
         ticks = { { every = FN.EVERY, when = "always", run = function() tick() end } },
-        start = function(c) ctx = c end,
+        start = function(c) ctx = c; resume() end,
         stop = function() ctx = nil; wasOn = nil; trip = nil end,
     })
     return api
