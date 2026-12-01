@@ -185,6 +185,23 @@ function Pin.Followed(memo, now, fight, read)
     return memo.value
 end
 
+-- Lead DISPATCH section 1010 M1: the pin's look in the report, for the
+-- drawing lane (Flow's ring in view, dot at the rim: Modules/Nav/
+-- MinimapPin.lua :17-39, :403). out.pin = { x, y, edge, look, r, g, b };
+-- out.ring = the ring's marks, { x, y } each, from the minimap's middle
+-- (none at the rim). The flat x, y, edge stay for old readers.
+function Pin.Shape(out)
+    local look = N.MinimapPinLook(out.edge)
+    out.pin = { x = out.x, y = out.y, edge = out.edge, look = look, r = out.r, g = out.g, b = out.b }
+    out.ring = {}
+    if look == "ring" then
+        for i, p in ipairs(N.MinimapRingPoints(N.MINIMAP_RING_DOTS, N.MINIMAP_RING_RADIUS)) do
+            out.ring[i] = { x = out.x + p.x, y = out.y + p.y }
+        end
+    end
+    return out
+end
+
 function Pin.Update(client, store, state, heading, followed, shade, step)
     if type(state) ~= "table" then state = {} end
     local W = N.Waypoint
@@ -235,8 +252,10 @@ function Pin.Update(client, store, state, heading, followed, shade, step)
     -- A2-23: the arrow's step words, for the hover (not for your waypoint).
     if source == "step" and type(step) == "table" then Pin.Info(handle, state, step.kind, step.label) end
     state.shown = true
-    return { shown = true, x = pin.x, y = pin.y, edge = pin.edge, distance = pin.distance,
+    local out = { shown = true, x = pin.x, y = pin.y, edge = pin.edge, distance = pin.distance,
         source = source, r = r, g = g, b = b }
+    Pin.Shape(out)
+    return out
 end
 
 -- Declares the module on kernel k. On a client without the two reads it
