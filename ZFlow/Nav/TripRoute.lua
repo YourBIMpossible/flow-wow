@@ -542,7 +542,9 @@ function T.Include(kinds, word, onOff, lowOn)
     if type(RK) ~= "table" then return nil, T.KINDS_HOW end
     if type(lowOn) == "boolean" then
         local copy = {}
-        for k2, v in pairs(type(kinds) == "table" and kinds or {}) do copy[k2] = v end
+        if type(kinds) == "table" then
+            for k2, v in pairs(kinds) do copy[k2] = v end
+        end
         copy.lowQuests = lowOn
         kinds = copy
     end
