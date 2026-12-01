@@ -10,7 +10,6 @@ local tests = {}
 
 local function RT() return ns.RouteTracker end
 
-local HERE = { map = 1, x = 0.5, y = 0.5, size = { w = 1000, h = 1000 } }
 
 local function rows()
     return {
@@ -73,7 +72,7 @@ tests["custom bar: the tooltip is the title, one line per line, then the two clo
         "Wolves and Boars",
         "A Letter Home",
         "Your route takes only these lines' quests, plus town stops.",
-        "Clear empties the list; right-click a step to remove it or its line.",
+        "Clear empties the list; the arrow's menu removes one step or its line.",
     }, "\n"))
 end
 
@@ -84,7 +83,7 @@ tests["custom bar: odd titles are left out; no titles still gives a row"] = func
         "Custom route",
         "Alpha",
         "Your route takes only these lines' quests, plus town stops.",
-        "Clear empties the list; right-click a step to remove it or its line.",
+        "Clear empties the list; the arrow's menu removes one step or its line.",
     }, "\n"), "the tooltip lists the same titles the row names")
     local bare = RT().CustomBar({})
     t.eq(bare and bare.label, "Custom route")
