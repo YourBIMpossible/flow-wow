@@ -731,6 +731,25 @@ local function onLines(stops, lines)
     return out, any
 end
 
+-- A1-47 (DISPATCH 967): Flow's line when nothing of the custom route can be
+-- done here (Modules/Nav/Focus.lua F.Filter, its idle line), said when a
+-- planned route turns waiting. Flow's "click the bar" is not said: there is
+-- no bar yet.
+T.FOCUS_WAITING = "Custom route: nothing in it can be done from here right now, so your usual route is showing."
+T.FOCUS_CLEAR = " %s focus clear clears it."
+
+-- Pure: was = waiting before; route = the route just planned (nil: none);
+-- its route.focusWaiting (route.waiting is A2-17's pick-ups, DISPATCH 969).
+-- -> the line to say or nil, and waiting now.
+function T.WaitingLine(was, route, slash)
+    if type(route) ~= "table" then return nil, was end
+    local now = route.focusWaiting == true
+    if not now or was == true then return nil, now end
+    local line = T.FOCUS_WAITING
+    if type(slash) == "string" and slash ~= "" then line = line .. T.FOCUS_CLEAR:format(slash) end
+    return line, now
+end
+
 -- lines: T.FocusLines; with lines, only their quests are planned (Flow
 -- Modules/Nav/Focus.lua F.Filter): route.custom = true. None of them here:
 -- the usual route, route.focusWaiting = true (Flow's F.idle; route.waiting is A2-17's).
@@ -1071,6 +1090,8 @@ function T.Declare(k, diag)
     -- Section 562 item 7: the route planned by itself. held: the player said
     -- "route off" (this session); the plan's log, time and place.
     local autoHeld, autoSig, autoAt, autoPos = false, nil, nil, nil
+    -- A1-47: the last planned route was waiting (T.WaitingLine).
+    local focusWaiting = false
     -- Section 564 R6: what was last written to T.SAVED.
     local savedKey
     -- Lead section 838 (b): how many times First moved a step (keepRoute's key).
@@ -1295,6 +1316,17 @@ function T.Declare(k, diag)
         if hasInn then
             local again = T.Plan(rows, places or {}, here, legs, extrasOf(withInn), note, store, keep, lines)
             if again then r, aside = again, asideInn end
+        end
+        -- A1-47: once, when the custom route has nothing to do here.
+        local id = k.id or ns.id
+        local slash = nil
+        if type(id) == "table" then slash = id.slash end
+        local waitLine
+        waitLine, focusWaiting = T.WaitingLine(focusWaiting, r, slash)
+        if waitLine and type(c) == "table" and type(c.print) == "function" then
+            local said = waitLine
+            if type(id) == "table" and type(id.title) == "string" then said = id.title .. ": " .. said end
+            pcall(c.print, said)
         end
         for _, a in ipairs(aside or {}) do
             r.left = type(r.left) == "table" and r.left or {}
