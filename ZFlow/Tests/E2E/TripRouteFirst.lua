@@ -84,7 +84,9 @@ tests["trip route first: the second step shown goes first on a planned route"] =
     t.eq(route.First(2), true)
     local after = shown(addon)
     t.eq(after[1], before[2], "the second step is first now")
-    t.eq(after[2], before[1], "the old first comes next")
+    -- A1-44 (lead section 1059): a quest step also starts a custom route,
+    -- so the route then keeps to its line (Tests/E2E/TripRouteFirstFocus.lua);
+    -- the old first does not have to come next any more.
     t.eq(route.First(1), false, "the first step stays where it is")
     t.eq(route.First(#after + 1), false, "no such step")
 end
