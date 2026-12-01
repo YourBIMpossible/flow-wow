@@ -61,7 +61,7 @@ local function questie(spawns)
     return db
 end
 
-local BOARS = { { id = 101, title = "Boar Trouble", objectives = { { text = "Boars slain: 2/8" } } } }
+local BOARS = { { id = 101, title = "Boar Trouble", objectives = { { text = "Young Boar slain: 2/8" } } } }
 
 tests["arrow words: dead, not released: your corpse, release, then follow the red arrow"] = function(t)
     local c = start({ dead = true, ghost = false })
@@ -94,7 +94,7 @@ tests["arrow words: 30 yd from the nearest of several spawns: look around here"]
     -- off (A1-24, lead section 739).
     local c = start({ log = BOARS, questie = questie({ { 53, 50 }, { 90, 50 } }),
         account = { layout = { arrowIntroSeen = true, wayTips = 2 }, settings = { nav = { routeWalk = false } } } })
-    t.eq(said(c), { "Boar Trouble", "Boars slain: 2/8", "Look around here" })
+    t.eq(said(c), { "Boar Trouble", "Young Boar slain: 2/8", "Look around here" })
 end
 
 tests["arrow words: one spawn 30 yd away is a point, not an area: the yards"] = function(t)
@@ -143,9 +143,9 @@ tests["arrow words A1-17: at the quest's place with a boar's plate in view: In v
         account = { layout = { arrowIntroSeen = true, wayTips = 2 }, settings = { nav = { routeWalk = false } } } })
     addon.settings:set(ns.Nav.MobHopStep.SETTING, false)
     c.advance(1, 4)
-    t.eq(said(c), { "Boar Trouble", "Boars slain: 2/8", A.HERE_TEXT }, "on the spot, no plate yet")
+    t.eq(said(c), { "Boar Trouble", "Young Boar slain: 2/8", A.HERE_TEXT }, "on the spot, no plate yet")
     boarPlate(c, "Young Boar")
-    t.eq(said(c), { "Boar Trouble", "Boars slain: 2/8", A.THERE_TEXT:format("Young Boar") })
+    t.eq(said(c), { "Boar Trouble", "Young Boar slain: 2/8", A.THERE_TEXT:format("Young Boar") })
     c.setPlateDead("nameplate1", true)
     c.advance(1, 4)
     t.eq(said(c)[3], A.HERE_TEXT, "a dead boar is not named")
