@@ -75,13 +75,13 @@ tests["map flights: the words on a pin"] = function(t)
     t.eq(title, "Crossroads, The Barrens")
     t.eq(lines, { "Flight master: Devrak", MF.TIP_HAVE })
     local _, from = MF.TipLines({ name = "A", kind = "have", role = "from" }, nil, "4 min")
-    t.eq(from[2], "Fly from here: your next step is quicker by air, 4 min in all.")
+    t.eq(from[2], MF.TIP_FROM .. MF.TIP_FROM_TIME:format("4 min") .. ".")
     local _, plain = MF.TipLines({ name = "A", kind = "have", role = "from" })
-    t.eq(plain[2], "Fly from here: your next step is quicker by air.", "no time known: none claimed")
+    t.eq(plain[2], MF.TIP_FROM .. ".", "no time known: none claimed")
     local _, to = MF.TipLines({ name = "A", kind = "have", role = "to" }, "Kill 8 boars")
-    t.eq(to[2], "Land here for your next step: Kill 8 boars.")
+    t.eq(to[2], MF.TIP_TO .. ": Kill 8 boars.")
     local _, new = MF.TipLines({ name = "Karos", kind = "new", onRoute = true })
-    t.eq(new, { MF.TIP_NEW, "It's a step on your route (Flight paths to learn)." })
+    t.eq(new, { MF.TIP_NEW, MF.TIP_ON_ROUTE })
 end
 
 -- B-08 delta (lead section 994): the two pin sentences are our own words,
@@ -119,7 +119,7 @@ tests["map flights: what a flight between two pins says"] = function(t)
     t.eq((MF.FlightText(a, b, nil, 90)), "Crossroads to Orgrimmar: about 90 s", "an estimate is labelled")
     t.eq((MF.FlightText(a, b)), "Crossroads to Orgrimmar: no flight time yet", "unknown stays unknown")
     local no, cant = MF.FlightText(a, n)
-    t.eq({ no, cant }, { "Crossroads to Karos: you can't fly it yet (learn the flight path at Karos first)", false })
+    t.eq({ no, cant }, { "Crossroads to Karos" .. MF.CANT_FLY:format("Karos"), false })
     t.eq((MF.FlightText(a, far)), "Crossroads to Ironforge: not on one continent")
     t.eq((MF.FlightText(a, b, 83, nil, function(s) return s .. " sec" end)), "Crossroads to Orgrimmar: 83 sec (your last flight)")
 end
@@ -161,13 +161,13 @@ tests["map flights: nil and odd inputs give the same answers as before"] = funct
     t.eq(MF.Pins(nil, new, nil, { New = "yes" })[1].onRoute, true, "on the route: true")
     t.eq(MF.Pins(nil, new, nil, { Other = true })[1].onRoute, nil)
     local _, from = MF.TipLines({ name = "A", kind = "have", role = "from" }, nil, nil)
-    t.eq(from[#from], "Fly from here: your next step is quicker by air.", "no air time: none claimed")
+    t.eq(from[#from], MF.TIP_FROM .. ".", "no air time: none claimed")
     _, from = MF.TipLines({ name = "A", kind = "have", role = "from" }, nil, "4 min")
-    t.eq(from[#from], "Fly from here: your next step is quicker by air, 4 min in all.")
+    t.eq(from[#from], MF.TIP_FROM .. MF.TIP_FROM_TIME:format("4 min") .. ".")
     local _, to = MF.TipLines({ name = "A", kind = "have", role = "to" }, nil, nil)
-    t.eq(to[#to], "Land here for your next step.", "no step text")
+    t.eq(to[#to], MF.TIP_TO .. ".", "no step text")
     _, to = MF.TipLines({ name = "A", kind = "have", role = "to" }, "Kill boars", nil)
-    t.eq(to[#to], "Land here for your next step: Kill boars.")
+    t.eq(to[#to], MF.TIP_TO .. ": Kill boars.")
     t.eq(MF.Click(nil, "A"), { from = "A" }, "no selection yet: a pick")
     t.eq(MF.Click("odd", nil), {}, "a selection that is no table: none")
     t.eq(MF.SegDist(3, 4, 0, 0, 0, 0), 5, "a line of no length: the distance to its point")
@@ -232,6 +232,17 @@ tests["flight lines: a line that is not a pick line passes through"] = function(
     local out = MF.Styled(lines, "B", nil)
     t.eq(out[1].r, nil, "no colour: the client's own look, as today")
     t.eq(out[1].label, nil)
+end
+
+-- Lead section 1003 (section 757): the flight pin and flight lines are our
+-- own words, not Flow's; pinned here so a change is a choice.
+tests["map flights: section 1003, the flight lines are our own words"] = function(t)
+    t.eq(MF.TIP_FROM, "Start your flight here: it gets you to your next step sooner")
+    t.eq(MF.TIP_FROM_TIME, " (%s door to door)")
+    t.eq(MF.TIP_TO, "Get off here for your next step")
+    t.eq(MF.TIP_ON_ROUTE, "Your route stops here to learn this flight path.")
+    t.eq(MF.TIP_UNPOINT, "Right-click: clear the waypoint set here.")
+    t.eq(MF.CANT_FLY, ": not flyable until you speak to the flight master at %s")
 end
 
 return tests
