@@ -38,14 +38,14 @@ tests["perf lines: each module with its time, calls and time per call"] = functi
     t.eq(lines[3], "sellList: 12.0 ms in 40 calls (0.300 ms each)")
     t.eq(lines[4], "priceWatch: 12.0 ms in 3 calls (4.000 ms each)")
     t.eq(lines[5], "idle: 0.0 ms in 0 calls")
-    t.eq(lines[6], "In all: 274.0 ms in 1043 calls.")
+    t.eq(lines[6], "In all: 274.0 ms in 1043 calls; " .. P.MEMORY .. ".")
 end
 
 tests["perf lines: one call, one error, and a time that is not known"] = function(t)
     local lines = P.Lines({ a = { calls = 1, ms = 3, errors = 1 }, b = { calls = 2, errors = 0 } })
     t.eq(lines[2], "a: 3.0 ms in 1 call (3.000 ms each), 1 error")
     t.eq(lines[3], "b: time not known, 2 calls")
-    t.eq(lines[4], "In all: 3.0 ms in 3 calls (1 module's time not known).")
+    t.eq(lines[4], "In all: 3.0 ms in 3 calls (1 module's time not known); " .. P.MEMORY .. ".")
 end
 
 -- L6-P (review of e1351c9, low 1; F-086): a call or error count that was not
@@ -57,7 +57,7 @@ tests["perf lines: unknown call and error counts are said, never shown as 0"] = 
     t.eq(lines[2], "a: 5.0 ms, calls not known, errors not known")
     t.eq(lines[3], "b: time not known, 2 calls, errors not known")
     t.eq(lines[4], "c: time not known, calls not known, errors not known")
-    t.eq(lines[5], "In all: 5.0 ms in 2 calls (2 modules' time not known; 2 modules' calls not known).")
+    t.eq(lines[5], "In all: 5.0 ms in 2 calls (2 modules' time not known; 2 modules' calls not known); " .. P.MEMORY .. ".")
     for _, l in ipairs(lines) do
         t.ok(not l:find(" 0 calls", 1, true), "no '0 calls' for a count nobody read: " .. l)
     end
@@ -68,7 +68,7 @@ tests["perf lines: a limit shows the slowest and says how many are left out"] = 
     local lines = P.Lines(REPORT, 2)
     t.eq(#lines, 5)
     t.eq(lines[4], "and 2 more; type " .. ns.id.slash .. " perf all to see every one.", "the hint names the whole command")
-    t.eq(lines[5], "In all: 274.0 ms in 1043 calls.", "the total is still of all of them")
+    t.eq(lines[5], "In all: 274.0 ms in 1043 calls; " .. P.MEMORY .. ".", "the total is still of all of them")
     t.eq(P.Lines(REPORT, 2, "/other")[4], "and 2 more; type /other perf all to see every one.", "the slash is the one given")
 end
 
@@ -142,9 +142,10 @@ tests["perf command: the word is added and prints the meter's rows"] = function(
     local said = {}
     for _, p in ipairs(c.printed) do said[#said + 1] = p end
     t.eq(said[#said - 3], ns.id.title .. ": Time by module since load, slowest first:")
-    t.eq(said[#said - 2], ns.id.title .. ": slow: 8.0 ms in 1 call (8.000 ms each)")
-    t.eq(said[#said - 1], ns.id.title .. ": fast: 2.0 ms in 1 call (2.000 ms each)")
-    t.eq(said[#said], ns.id.title .. ": In all: 10.0 ms in 2 calls.")
+    -- F-07: the worst call; no rates within the first second.
+    t.eq(said[#said - 2], ns.id.title .. ": slow: 8.0 ms in 1 call (8.000 ms each), worst 8.0 ms")
+    t.eq(said[#said - 1], ns.id.title .. ": fast: 2.0 ms in 1 call (2.000 ms each), worst 2.0 ms")
+    t.eq(said[#said], ns.id.title .. ": In all: 10.0 ms in 2 calls; " .. P.MEMORY .. ".")
 end
 
 tests["perf command: a number limits the rows, all shows every one"] = function(t)
@@ -174,6 +175,39 @@ tests["perf command: running it changes no timing row"] = function(t)
     local before = k.meter:report()
     P.Run(k, "")
     t.eq(k.meter:report(), before, "it reads a copy and measures nothing itself")
+end
+
+-- FLOW-PARITY F-07 (lead section 1115; Zen-3's PLAN 3, from-zen RESULTS
+-- ~:13495-13520; Flow Modules/Perf.lua b657e6e5:17-39, :91-125): each row
+-- also says its worst call, its ms a second and the KB of garbage it made a
+-- second (from the meter's max, kb and since, read against now), a "!"
+-- line for a call over Perf.HITCH ms, and `perf reset`. The add-on's
+-- memory is not read (a client read the lead adds), and the total says so.
+-- Fails before: the meter kept calls, ms and errors only; no reset.
+tests["perf F-07: worst, ms a second, KB a second, and a hitch line"] = function(t)
+    if type(P.HITCH) ~= "number" then return t.ok(false, "no Perf.HITCH") end
+    local report = {
+        busy = { calls = 100, ms = 400, errors = 0, max = 30, kb = 50, since = 0 },
+        calm = { calls = 10, ms = 20, errors = 0, max = 4, since = 0 },
+    }
+    local lines = P.Lines(report, nil, "/x", 10000)
+    t.eq(lines[2], "busy: 400.0 ms in 100 calls (4.000 ms each), worst 30.0 ms, 40.0 ms/s, 5.0 KB/s")
+    t.eq(lines[3], "calm: 20.0 ms in 10 calls (2.000 ms each), worst 4.0 ms, 2.0 ms/s, KB not known")
+    t.eq(lines[4], P.HITCH_LINE:format("busy", 30))
+    t.eq(lines[5], "In all: 420.0 ms in 110 calls; " .. P.MEMORY .. ".")
+    t.eq(P.HITCH, 16)
+    t.ok(not P.HITCH_LINE:find("Flow", 1, true) and not P.MEMORY:find("Flow", 1, true), "our own words")
+    -- Within the first second no rate is said.
+    t.eq(P.Lines(report, nil, "/x", 500)[2], "busy: 400.0 ms in 100 calls (4.000 ms each), worst 30.0 ms")
+end
+
+tests["perf F-07: perf reset clears the meter, in any case"] = function(t)
+    if type(P.RESET) ~= "string" then return t.ok(false, "no Perf.RESET") end
+    local k, c = start()
+    k.meter:run("slow", "handler", nil, function() c.burn(8) end)
+    t.eq(P.Run(k, "  RESET "), { P.RESET })
+    t.eq(k.meter:report(), {}, "nothing kept")
+    t.eq(P.Run(k, ""), { P.NONE })
 end
 
 return tests
