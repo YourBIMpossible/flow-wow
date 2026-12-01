@@ -276,6 +276,8 @@ Nav\RouteHere.lua
 Nav\AlsoHere.lua
 UI\MinimapPlace.lua
 UI\MinimapButton.lua
+Nav\TrailGraph.lua
+Nav\TrailFollow.lua
 Nav\Trails.lua
 Nav\Follow.lua
 Nav\WayWords.lua
