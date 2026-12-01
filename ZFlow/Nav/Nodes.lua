@@ -285,7 +285,6 @@ function X.Declare(k, diag)
         local rec = skillRec(prof, best.name)
         if not rec then return nil end
         if not finite(rec.need) or need > rec.need then rec.need = need end
-        if finite(rec.low) and rec.low < rec.need then rec.low = rec.need end
         return rec
     end
 

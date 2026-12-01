@@ -81,14 +81,20 @@ local GATE = {
 
 tests["nearby nodes E-63: a node above your rank is left out, a node still raising skill is marked"] = function(t)
     if type(NN()) ~= "table" then return t.ok(false, "not loaded") end
-    t.eq(NN().Skill(GATE.learned, "Mining", "Iron Deposit"), 125, "the lowest rank it was gathered at")
+    t.eq(NN().Skill(GATE.learned, "Mining", "Iron Deposit"), nil, "only the lowest rank gathered at: no gate")
     t.eq(NN().Skill(GATE.learned, "Mining", "Gold Vein"), 155, "the game's requires line")
     t.eq(NN().Skill(GATE.learned, "Mining", "Copper Vein"), nil, "nothing learned")
     local counts = NN().Count(NODES, { HERE }, 120, SIZE, BOTH, GATE)
+    t.eq(counts, { { name = "Iron Deposit", prof = "Mining", count = 3 },
+        { name = "Kingsblood", prof = "Herbalism", count = 2, up = true } },
+        "Iron Deposit has only low learned: kept; Kingsblood still raises skill")
+    t.eq(NN().Line(counts), "Gather near you: Iron Deposit x3, Kingsblood x2 +skill")
+    local gated = { ranks = GATE.ranks, learned = { Mining = { ["Iron Deposit"] = { need = 125 } },
+        Herbalism = GATE.learned.Herbalism } }
+    counts = NN().Count(NODES, { HERE }, 120, SIZE, BOTH, gated)
     t.eq(counts, { { name = "Kingsblood", prof = "Herbalism", count = 2, up = true } },
-        "Iron Deposit needs 125, you have 60: gone; Kingsblood still raises skill")
-    t.eq(NN().Line(counts), "Gather near you: Kingsblood x2 +skill")
-    local groups = NN().Groups(NODES, HERE, 15, 120, SIZE, BOTH, GATE)
+        "Iron Deposit needs 125, you have 60: gone")
+    local groups = NN().Groups(NODES, HERE, 15, 120, SIZE, BOTH, gated)
     for _, g in ipairs(groups) do
         t.eq(g.prof, "Herbalism", "no Mining cloud: every near vein is above your rank")
         t.eq(g.up, true, "the cloud carries the mark")

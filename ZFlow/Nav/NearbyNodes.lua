@@ -31,8 +31,8 @@ local _, ns = ...
 -- is left out; a node that still raised skill at its last gather is marked
 -- (up = true on the count and the group; "+skill" on the line). A node with
 -- nothing learned, or no ranks read, is as before: no gate, no mark.
---   NN.Skill(learned, prof, name) -> the rank it needs, or nil: the lowest
---     rank it was gathered at, else the game's "requires" rank
+--   NN.Skill(learned, prof, name) -> the rank it needs, or nil: only the
+--     game's "requires" rank (need); the lowest rank gathered at does not gate
 -- Pure: no client read, nothing drawn. The tracker line and the minimap
 -- clouds are the drawing lane's (two MUSE NEEDs). Not tested in game.
 ns.Nav = ns.Nav or {}
@@ -69,7 +69,7 @@ end
 function NN.Skill(learned, prof, name)
     local rec = record(learned, prof, name)
     if not rec then return nil end
-    if number(rec.low) then return rec.low end
+    -- low is only an upper bound: it is kept but never gates.
     if number(rec.need) then return rec.need end
     return nil
 end

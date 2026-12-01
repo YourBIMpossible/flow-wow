@@ -158,6 +158,10 @@ tests["gather clouds E-63 e2e: the lowest rank a node was gathered at is kept pe
     mine(c, 0.52, 0.5)
     rec = learned(c, "Copper Vein")
     t.eq(type(rec) == "table" and rec.low, 50, "a higher rank does not raise it")
+    c.setSkillRanks({ Mining = { rank = 20, max = 75 } })
+    c.setPosition(MAP, 0.5, 0.5)
+    c.advance(ns.Nav.NodeRest.REST + 1, 4)
+    t.eq(#clouds(c), 1, "rank 20 is below low 50, but low alone never gates: drawn")
 end
 
 tests["gather clouds E-63 e2e: the game's requires line gates the cloud until your rank reaches it"] = function(t)
