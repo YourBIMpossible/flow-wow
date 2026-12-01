@@ -126,4 +126,14 @@ tests["mount vendor A2-08 r2: the list words name no add-on"] = function(t)
     end
 end
 
+-- A2-08 r3 (lead section 1136, Twin's N1): a class mount comes from a class
+-- quest, not bought or trained by name (Flow b657e6e5 Mounts.lua:131), so
+-- the line sends you to ask your class trainer. Red on 58f2ae42: it said
+-- "learn <spell> from your class trainer".
+tests["mount vendor A2-08 r3: the class mount line says to ask your class trainer"] = function(t)
+    t.eq(M().CLASS_MOUNT, "Next: %s comes from your class: ask your class trainer.")
+    t.eq(M().Lines("classMount", nil, nil, "Summon Warhorse"),
+        { "Next: Summon Warhorse comes from your class: ask your class trainer." })
+end
+
 return tests
