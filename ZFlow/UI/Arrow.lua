@@ -354,7 +354,7 @@ end
 -- hops between groups (Nav/MobHopStep.lua sets step.hop.next). Whole yards,
 -- rounded down. Returns a copy with nextGroup; with no next group or no
 -- distance for it, the step handed in.
-Arrow.NEXT_GROUP = "Next group: %d yd"
+Arrow.NEXT_GROUP = "The next pack is %d yd on"
 function Arrow.NextGroup(step)
     if type(step) ~= "table" or type(step.hop) ~= "table" then return step end
     local nextHop = step.hop.next
