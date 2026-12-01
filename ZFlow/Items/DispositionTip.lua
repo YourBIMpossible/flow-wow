@@ -94,6 +94,10 @@ function DT.Declare(k)
                 if ns.GearSets then context.sets = ns.GearSets.Facts(ctx.store) end
                 -- E-46 (lead section 1106): profession reagents are kept here too.
                 if type(ns.Materials) == "table" then ns.Materials.Apply(context, ctx.client, ctx.store, nil) end
+                -- E-36 (lead section 1119): an item that gave up at the auction house.
+                if type(ns.Posting) == "table" and type(ns.Posting.Apply) == "function" then
+                    ns.Posting.Apply(context, ctx.client, ctx.store)
+                end
                 if type(read) ~= "function" then read = nil end
                 local lines = DT.Lines(link, read, context)
                 for _, l in ipairs(lines or {}) do

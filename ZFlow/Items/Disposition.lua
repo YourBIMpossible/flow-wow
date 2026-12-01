@@ -347,6 +347,19 @@ Disposition.RULES = {
     -- Flow Modules/Items/Disposition.lua:807-841, the keep half. A bag (class
     -- 1) bigger than one you wear, or with a bag slot empty. context.bagSize[key]
     -- = its slots; context.wornBags = the worn bags' slots, 0 for an empty slot.
+    -- FLOW-PARITY E-36 (Flow Modules/Items/Posting.lua b657e6e5:360-375):
+    -- context.auctionGaveUp[key] = { expired } (Items/Posting.lua GaveUp):
+    -- its lost deposits now cost more than the auction would gain: sell it.
+    -- After the profession materials, which are never vendored.
+    { key = "auctionGaveUp", order = 26, check = function(i, c)
+        local g = factOf(c, "auctionGaveUp", i.key)
+        if type(g) ~= "table" then return nil end
+        local P = ns.Posting
+        if type(P) ~= "table" or type(P.GAVE_UP) ~= "string" then return nil end
+        local n = 0
+        if isCount(g.expired) then n = g.expired end
+        return { action = "sell", reason = P.GAVE_UP:format(n), basis = "recommendation" }
+    end },
     { key = "spareBag", order = 28, check = function(i, c)
         if i.classID ~= 1 then return nil end
         local size, worn = factOf(c, "bagSize", i.key), type(c.wornBags) == "table" and c.wornBags or nil
