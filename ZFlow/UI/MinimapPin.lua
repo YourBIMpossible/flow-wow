@@ -202,7 +202,7 @@ function Pin.Shape(out)
     return out
 end
 
-function Pin.Update(client, store, state, heading, followed, shade, step)
+local function update(client, store, state, heading, followed, shade, step)
     if type(state) ~= "table" then state = {} end
     local W = N.Waypoint
     local slot
@@ -255,6 +255,34 @@ function Pin.Update(client, store, state, heading, followed, shade, step)
     local out = { shown = true, x = pin.x, y = pin.y, edge = pin.edge, distance = pin.distance,
         source = source, r = r, g = g, b = b }
     Pin.Shape(out)
+    return out
+end
+
+-- Lead DISPATCH section 1010 M3: a second target, the profession step
+-- (Nav/ProfStep.lua's step.place), placed by the same N.MinimapPin, as
+-- Flow's P:UpdateProf (Modules/Nav/MinimapPin.lua :415-438): only on the
+-- map the player is on. Report only: the drawing is the lead's.
+--   Pin.Spot(client, place) -> { x, y, edge } or nil
+function Pin.Spot(client, place)
+    if not placed(place) then return nil end
+    local seen = ask(client, "minimap")
+    if type(seen) ~= "table" then return nil end
+    local spot = N.MinimapPin(place, {
+        position = ask(client, "position"),
+        size = ask(client, "mapSize", place.map),
+        facing = ask(client, "facing"),
+    }, { size = seen.size, radius = seen.radius, rotates = seen.rotates,
+         square = seen.square, inset = Pin.SIZE / 2 })
+    if not spot then return nil end
+    return { x = spot.x, y = spot.y, edge = spot.edge }
+end
+
+-- extra (section 1010): { prof = the profession step }. The report gains
+-- prof = { x, y, edge } when that step's place is on this map.
+function Pin.Update(client, store, state, heading, followed, shade, step, extra)
+    if type(extra) ~= "table" then extra = {} end
+    local out = update(client, store, state, heading, followed, shade, step)
+    if type(extra.prof) == "table" then out.prof = Pin.Spot(client, extra.prof.place) end
     return out
 end
 
@@ -325,7 +353,17 @@ function Pin.Declare(k)
                 if okP and type(p) == "string" then shade.palette = p end
                 local okB, b = pcall(ctx.settings.get, ctx.settings, "arrow.byDistance")
                 if okB and b == false then shade.byDistance = false end
-                last = Pin.Update(client, ctx.store, state, heading, followed, shade, step)
+                -- M3: the profession step, unless its arrow is off.
+                local extra = {}
+                local okA, profOn = pcall(ctx.settings.get, ctx.settings, "nav.profArrow")
+                if not (okA and profOn == false) then
+                    local ps = k.use and k.use(N.PROF_STEP or "profStep")
+                    if type(ps) == "table" and type(ps.Step) == "function" then
+                        local okS, v = pcall(ps.Step)
+                        if okS and type(v) == "table" then extra.prof = v end
+                    end
+                end
+                last = Pin.Update(client, ctx.store, state, heading, followed, shade, step, extra)
                 return last
             end
             ctx.sched:every(Pin.NAME, Pin.EVERY, look)
