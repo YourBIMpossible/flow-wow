@@ -69,7 +69,8 @@ T.NAME = "tripRoute"
 T.WORD = "route"
 T.HELP = "plan your quests on this map in order and walk them with the arrow; route skip, route new, route off;"
     .. " route mode quests|optimal|complete; route sort xp|distance; route steps <number>|all;"
-    .. " route include quests|newquests|training|professions|town on|off, all or none"
+    .. " route include quests|newquests|training|professions|town on|off, all or none;"
+    .. " route zones: the zones of your route; route zones <zone> on|off, all or here"
 T.SETTING = "quest.route"
 T.ARRIVE_YARDS = 10      -- a run stop is reached this close
 T.ARRIVE_SHARE = 0.01    -- the same when the map's size is not known
@@ -182,6 +183,25 @@ T.DONE = "Route done."
 -- could not be saved (mode, sort, include, steps); the route keeps the
 -- choice it had, since it reads the saved one.
 T.NOT_KEPT = "That choice couldn't be saved, so the route keeps the one it had."
+-- FLOW-PARITY A1-24 r2 (lead sections 1132, 1136; Flow b657e6e5 Nav.lua
+-- :851-991, the zones you pick): the zones left out of the route, per
+-- character, { [map] = true }; none saved is every zone, as Flow's default.
+-- This map's steps are always on the route.
+T.ZONES_PATH = "nav.routeZonesOff"   -- char
+T.ZONES_HEAD = "Zones on your route (the map you are on is always on it):"
+T.ZONES_NONE = "There is no route to list zones from yet."
+T.ZONES_ALL = "Every zone is on your route again."
+T.ZONES_HERE = "Only the map you are on is on your route now."
+T.ZONE_ON = "%s is back on your route."
+T.ZONE_OFF = "%s is left out of your route: its steps stay listed under it."
+T.ZONE_ALWAYS = "%s is the map you are on: its steps are always on your route."
+T.ZONE_UNKNOWN = "%s is not a zone of your route now; %s route zones lists them."
+T.ZONES_HOW = "Say route zones <zone> on or off, route zones all, or route zones here."
+T.ZONE_OUT = "left out"
+T.STEP_ONE = "1 step"
+T.STEPS = "%d steps"
+T.LEVEL_ONE = "level %d"
+T.LEVELS = "levels %d-%d"
 T.CLEARED = "Route cleared."
 T.HEADER = "Route: %d stops (%s)"
 T.RUN_SAID = "Run planned: %d stops; the arrow walks it."
@@ -1025,6 +1045,70 @@ end
 -- mapCorners } makes the steps on other maps of your continent stops after
 -- this map's (Nav/RouteMaps.lua), nearest first by world yards; without
 -- maps, or for a map with no corners, they stay lines as before.
+-- A1-24 r2: maps.off = { [map] = true } leaves those zones' steps as lines
+-- (this map's never); maps.first = entries as RM.Order takes them, class
+-- quests whose giver is on another map (A2-04 (a)), placed before the other
+-- maps' stops; maps.nameOf(map), maps.levelOf(quest) for r.zones = { { map,
+-- name, steps, low, high, here | off } }, this map first, then by name.
+-- Lazy's N2: a stop reached by a leg into another map has no time (secs nil,
+-- noTime true): Nav/Travel.lua gives none for such a leg.
+local function zoneOf(maps, map, key)
+    if type(maps) ~= "table" or type(maps[key]) ~= "function" then return nil end
+    local ok, v = pcall(maps[key], map)
+    if ok then return v end
+    return nil
+end
+
+local function zonesOf(maps, here, stops, entries, off)
+    local byMap, order = {}, {}
+    local function count(map, quest)
+        if map == nil then return end
+        local z = byMap[map]
+        if z == nil then
+            local name = zoneOf(maps, map, "nameOf")
+            if type(name) ~= "string" or name == "" then name = "map " .. tostring(map) end
+            z = { map = map, name = name, steps = 0 }
+            if map == here.map then z.here = true elseif off[map] then z.off = true end
+            byMap[map] = z
+            order[#order + 1] = z
+        end
+        z.steps = z.steps + 1
+        local lv = nil
+        if quest ~= nil then lv = zoneOf(maps, quest, "levelOf") end
+        if finite(lv) then
+            if z.low == nil or lv < z.low then z.low = lv end
+            if z.high == nil or lv > z.high then z.high = lv end
+        end
+    end
+    for _, s in ipairs(stops) do
+        if type(s) == "table" and type(s.place) == "table" and s.place.map == here.map then count(here.map, s.quest) end
+    end
+    for _, e in ipairs(entries) do
+        local p = nil
+        if type(e.choices) == "table" then p = e.choices[1] end
+        if type(p) == "table" then count(p.map, e.stop.quest) end
+    end
+    table.sort(order, function(a, b)
+        if a.here ~= b.here then return a.here == true end
+        return a.name < b.name
+    end)
+    return order
+end
+
+-- The entries whose places are not all on zones left out, with those
+-- places only; an entry with none left stays a line.
+local function onZones(entries, off)
+    local out = {}
+    for _, e in ipairs(entries) do
+        local kept = {}
+        for _, p in ipairs(type(e.choices) == "table" and e.choices or {}) do
+            if type(p) == "table" and not off[p.map] then kept[#kept + 1] = p end
+        end
+        if #kept > 0 then out[#out + 1] = { stop = e.stop, choices = kept, line = e.line } end
+    end
+    return out
+end
+
 function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, weigh, frees, maps)
     here = type(here) == "table" and here or {}
     if here.map == nil then return nil, T.WHY_NO_MAP end
@@ -1066,7 +1150,37 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
             if alive[e.stop] then extra[#extra + 1] = e end
         end
     end
-    if #stops == 0 and #pickups == 0 and #extra == 0 then return nil, T.WHY_NONE end
+    -- A1-24 r2: class quests on other maps first (the same filters as the
+    -- pick-ups), then the zones left out.
+    local firsts = {}
+    if type(maps) == "table" and type(maps.cornersOf) == "function" and type(maps.first) == "table"
+        and not custom and not focusWaiting then
+        local list = {}
+        for _, e in ipairs(maps.first) do
+            if type(e) == "table" and type(e.stop) == "table" then list[#list + 1] = e.stop end
+        end
+        list = T.Unhidden(list, store)
+        if type(keep) == "function" then list = keep(list) end
+        list = ofKinds(list, kinds, true)
+        local alive = {}
+        for _, s in ipairs(list) do alive[s] = true end
+        for _, e in ipairs(maps.first) do
+            if type(e) == "table" and alive[e.stop] then firsts[#firsts + 1] = e end
+        end
+    end
+    local off = {}
+    if type(maps) == "table" and type(maps.off) == "table" then
+        for m, v in pairs(maps.off) do
+            if v == true and m ~= here.map then off[m] = true end
+        end
+    end
+    local zoneEntries = {}
+    for _, e in ipairs(firsts) do zoneEntries[#zoneEntries + 1] = e end
+    for _, e in ipairs(extra) do zoneEntries[#zoneEntries + 1] = e end
+    local zones = zonesOf(maps, here, stops, zoneEntries, off)
+    firsts = onZones(firsts, off)
+    extra = onZones(extra, off)
+    if #stops == 0 and #pickups == 0 and #extra == 0 and #firsts == 0 then return nil, T.WHY_NONE end
     local w, h, yards = scale(here)
     -- No more than the planner takes: the nearest ones, room kept for the pick-ups.
     local room = N.ROUTE_MAX - #pickups
@@ -1136,8 +1250,9 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
             left[#left + 1] = { quest = s.quest, label = s.label, why = N.RoutePickups.SKIPPED }
         end
     end
-    -- A1-24 r1: then the other maps, from where this map's part ends.
-    if #extra > 0 then
+    -- A1-24 r1: then the other maps, from where this map's part ends; r2:
+    -- the class quests first (A2-04 (a)).
+    if #extra > 0 or #firsts > 0 then
         local from = { map = here.map, x = here.x, y = here.y }
         for i = #ordered, 1, -1 do
             local p = ordered[i].place
@@ -1147,16 +1262,33 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
             end
         end
         local spare = N.ROUTE_MAX - #ordered
-        local okO, placed = pcall(N.RouteMaps.Order, extra, from, maps.cornersOf)
-        if okO and type(placed) == "table" then
-            local done = {}
-            for _, s in ipairs(placed) do
+        local prevMap = from.map
+        local done = {}
+        -- Lazy's N2: a leg into another map has no time.
+        local function placeAll(batch)
+            for _, s in ipairs(batch) do
                 if spare <= 0 then break end
-                s.secs = T.Seconds(s.leg)
+                if type(s.place) == "table" and s.place.map ~= prevMap then
+                    s.secs, s.noTime = nil, true
+                else
+                    s.secs = T.Seconds(s.leg)
+                end
+                if type(s.place) == "table" then
+                    prevMap = s.place.map
+                    from = s.place
+                end
                 ordered[#ordered + 1] = s
                 done[s] = true
                 spare = spare - 1
             end
+        end
+        if #firsts > 0 then
+            local okF, placedFirst = pcall(N.RouteMaps.Order, firsts, from, maps.cornersOf)
+            if okF and type(placedFirst) == "table" then placeAll(placedFirst) end
+        end
+        local okO, placed = pcall(N.RouteMaps.Order, extra, from, maps.cornersOf)
+        if okO and type(placed) == "table" then
+            placeAll(placed)
             local kept = {}
             local gone = {}
             for _, e in ipairs(extra) do
@@ -1170,7 +1302,7 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
     end
     if #ordered == 0 then return nil, T.WHY_NONE end
     return { kind = "quests", stops = ordered, yards = yards, label = route.label, left = left, note = note,
-             custom = custom, focusWaiting = focusWaiting }
+             custom = custom, focusWaiting = focusWaiting, zones = zones }
 end
 
 -- Twin's plan, note 1 (lead sections 545 and 552): a town stop is done when
@@ -1318,6 +1450,8 @@ function T.Lines(route, at)
         if finite(s.xp) and s.xp > 0 then parts[#parts + 1] = T.XP_PART:format(math.floor(s.xp + 0.5)) end
         parts[#parts + 1] = dist
         local secs = route.yards ~= false and (finite(s.secs) and s.secs or (finite(s.leg) and T.Seconds(s.leg))) or nil
+        -- A1-24 r2 (Lazy's N2): a leg into another map has no time.
+        if s.noTime then secs = nil end
         local time = secs and T.TimeWords(secs)
         if time then parts[#parts + 1] = time end
         if s.gone then parts[#parts + 1] = "done" end
