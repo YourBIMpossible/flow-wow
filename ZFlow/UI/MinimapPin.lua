@@ -74,6 +74,14 @@ Pin.LABEL = "Show your waypoint or the next step on the minimap"
 Pin.HELP = "Puts a dot on the minimap for a waypoint you set yourself or, without one, the step the arrow points at, so you can see it without opening the map."
 Pin.OFF = "turned off"
 Pin.NONE = "no waypoint"   -- nothing to pin: no waypoint, and the arrow points nowhere
+-- FLOW-PARITY A1-14 (lead sections 1068, 1071; Flow Modules/Nav/Nav.lua
+-- b657e6e5:4547-4575 N:ShowCorpse, the pin at :4568-4570): while you run
+-- back as a ghost, the one pin sits on your corpse, before your waypoint
+-- and the arrow's step, in the arrow's corpse red (Nav/RouteColor.lua
+-- "corpse"), its words UI/Arrow.lua's CORPSE_LABEL. Pin.CorpseOf reads the
+-- spot: only as a ghost (UnitIsGhost) with a spot on the player's map, as
+-- Flow's (:4550-4552). MyBuddy's c91de094 made a second pin; not carried.
+Pin.CORPSE = "corpse"
 Pin.EVERY = 0.1        -- seconds between looks. A first guess.
 Pin.SIZE = 12          -- how wide the pin is. A first guess.
 Pin.ON_ICON = 6        -- the pin's middle this close (minimap units) to
@@ -156,6 +164,10 @@ end
 function Pin.Colour(source, distance, palette, byDistance)
     local RC = ns.RouteColor
     if type(RC) ~= "table" or type(RC.Of) ~= "function" then return nil end
+    if source == Pin.CORPSE then
+        local r, g, b = RC.Of({ state = "corpse" }, distance, palette)
+        return r, g, b
+    end
     if source == "waypoint" then
         local r, g, b = RC.Of({ family = "waypoint" }, nil, palette)
         return r, g, b
@@ -174,7 +186,20 @@ local function placed(p)
         and p.x == p.x and p.y == p.y
 end
 
-function Pin.Target(waypoint, heading, followed)
+-- A1-14: the corpse spot, or nil (alive, not released, no spot on this map,
+-- or not read).
+function Pin.CorpseOf(client)
+    if ask(client, "ghost") ~= true then return nil end
+    local spot = ask(client, "corpse")
+    if not placed(spot) then return nil end
+    local zone = ask(client, "zone")
+    local cont = nil
+    if type(zone) == "table" then cont = zone.cont end
+    return { cont = cont, map = spot.map, x = spot.x, y = spot.y }
+end
+
+function Pin.Target(waypoint, heading, followed, corpse)
+    if placed(corpse) then return corpse, Pin.CORPSE end
     if placed(waypoint) then return waypoint, "waypoint" end
     if placed(heading) then
         if followed == true then return heading, "waypoint" end
@@ -219,14 +244,14 @@ function Pin.Shape(out)
     return out
 end
 
-local function update(client, store, state, heading, followed, shade, step)
+local function update(client, store, state, heading, followed, shade, step, corpse)
     if type(state) ~= "table" then state = {} end
     local W = N.Waypoint
     local slot
     if type(store) == "table" and type(store.get) == "function" then
         slot = store:get(W.SCOPE, W.PATH)
     end
-    local target, source = Pin.Target(W.Get(slot), heading, followed)
+    local target, source = Pin.Target(W.Get(slot), heading, followed, corpse)
     if not target then return hidden(state, source) end
 
     local seen = ask(client, "minimap")
@@ -268,6 +293,10 @@ local function update(client, store, state, heading, followed, shade, step)
     end
     -- A2-23: the arrow's step words, for the hover (not for your waypoint).
     if source == "step" and type(step) == "table" then Pin.Info(handle, state, step.kind, step.label) end
+    -- A1-14: the corpse's words are the arrow's own.
+    if source == Pin.CORPSE and type(ns.Arrow) == "table" then
+        Pin.Info(handle, state, Pin.CORPSE, ns.Arrow.CORPSE_LABEL)
+    end
     state.shown = true
     local out = { shown = true, x = pin.x, y = pin.y, edge = pin.edge, distance = pin.distance,
         source = source, r = r, g = g, b = b }
@@ -445,7 +474,9 @@ end
 function Pin.Update(client, store, state, heading, followed, shade, step, extra)
     if type(extra) ~= "table" then extra = {} end
     local hover
-    if placed(extra.hover) then hover = extra.hover end
+    -- A1-14: your corpse first; a step pointed at in a list waits.
+    local corpse = Pin.CorpseOf(client)
+    if placed(extra.hover) and corpse == nil then hover = extra.hover end
     if hover then
         -- The pin's words follow the step pointed at (its kind and label,
         -- when the row gave them); left, the arrow step's come back.
@@ -454,7 +485,7 @@ function Pin.Update(client, store, state, heading, followed, shade, step, extra)
             step = { kind = hover.kind, label = hover.label }
         end
     end
-    local out = update(client, store, state, heading, followed, shade, step)
+    local out = update(client, store, state, heading, followed, shade, step, corpse)
     if hover then
         if out.source == "step" then
             out.source = "hover"
