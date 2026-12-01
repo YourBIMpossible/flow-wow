@@ -84,7 +84,8 @@ WM.ASK = "visit_weapon_master"
 WM.UNVISITED = "To train %s, try the weapon master %s."
 WM.NOT_KNOWN = "You have not visited them: which weapons they teach is not known yet."
 -- A weapon master the names table has with the wanted kind.
-WM.LISTED = "This is from Flow's list of weapon masters, which is approximate and may be out of date."
+-- Section 757 (lead section 1130): no player line names the old add-on.
+WM.LISTED = "That name is from a list of weapon masters, which is approximate and may be out of date."
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge

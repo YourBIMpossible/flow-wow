@@ -32,6 +32,8 @@ ns.Nav.LearnedForget = LF
 
 LF.NAME = "learnedForget"
 LF.PLACES_WORD = "places"
+-- Section 757 (lead section 1130): the places brought over, with no add-on named.
+LF.PLACES_COUNT = "%d place(s) learned by this character, %d imported."
 LF.SPOTS_WORD = "spots"
 LF.SERVICES = "learned.places.services"
 LF.NPCS = "learned.places.npcs"
@@ -147,7 +149,7 @@ function LF.Declare(k, diag)
         local shared = store:get("account", LF.SERVICES)
         local what = (rest or ""):match("^[Ff][Oo][Rr][Gg][Ee][Tt]%s+(.-)%s*$")
         if what == nil or what == "" then
-            say(("%d place(s) learned by this character, %d brought over from Flow."):format(count(services), count(npcs)))
+            say(LF.PLACES_COUNT:format(count(services), count(npcs)))
             say(("  one wrong? %s %s forget <name>: it is learned again at your next real visit."):format(id.slash, LF.PLACES_WORD))
             return
         end
