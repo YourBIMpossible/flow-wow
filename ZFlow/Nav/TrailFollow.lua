@@ -38,7 +38,9 @@ local _, ns = ...
 -- The per-map graphs saved before move into their continent once (the
 -- first look of a session that can read their corners), with their links
 -- and times; P.MOVED is said once when any moved. A map with no corners
--- stays as it is.
+-- stays as it is. The move is tried once a session (Lazy's N1): a map whose
+-- corners are not read yet, or a graph that would not fit whole, moves at
+-- a later session.
 --   P.ContKey(cont) -> key;  P.Frame(map, corners, size) -> frame | nil
 --   P.Yards(frame, sx, sy) -> x, y;  P.Share(frame, x, y) -> sx, sy
 --   P.Merge(into, grid, from, convert) -> ok, added, graph (convert(x, y)
