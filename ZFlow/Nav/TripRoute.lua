@@ -136,6 +136,10 @@ T.ELSEWHERE = "its giver is in %s"
 T.ELSEWHERE_UNNAMED = "its giver is in another zone"
 T.NO_DISTANCE = "distance not known"
 T.DONE = "Route done."
+-- Twin's flag (lead section 993): one line for every route word whose choice
+-- could not be saved (mode, sort, include, steps); the route keeps the
+-- choice it had, since it reads the saved one.
+T.NOT_KEPT = "That choice couldn't be saved, so the route keeps the one it had."
 T.CLEARED = "Route cleared."
 T.HEADER = "Route: %d stops (%s)"
 T.RUN_SAID = "Run planned: %d stops; the arrow walks it."
@@ -1688,11 +1692,13 @@ function T.Declare(k, diag)
     end
 
     -- The words' saved choices (account); nothing is saved without a store.
+    -- True only when the store said it saved (store:set -> true, or false and
+    -- a reason); a refusal or an error is false, and the word says T.NOT_KEPT.
     local function keep(path, value)
         local st = ctx and ctx.store
         if type(st) ~= "table" or type(st.set) ~= "function" then return false end
-        local ok = pcall(st.set, st, "account", path, value)
-        return ok
+        local ok, done = pcall(st.set, st, "account", path, value)
+        return ok and done == true
     end
 
     function api.Word(rest)
@@ -1713,7 +1719,10 @@ function T.Declare(k, diag)
                 say({ T.MODE_SAID[mode()], T.MODE_HOW })
                 return
             end
-            keep(T.MODE_PATH, T.MODE_LABELS[arg])
+            if not keep(T.MODE_PATH, T.MODE_LABELS[arg]) then
+                say({ T.NOT_KEPT })
+                return
+            end
             say({ T.MODE_SAID[arg] })
             api.Plan()
             say(api.Lines() or { T.DONE })
@@ -1724,7 +1733,10 @@ function T.Declare(k, diag)
                 say({ T.SORT_SAID[sortBy()], T.SORT_HOW })
                 return
             end
-            keep(T.SORT_PATH, T.SORT_LABELS[arg])
+            if not keep(T.SORT_PATH, T.SORT_LABELS[arg]) then
+                say({ T.NOT_KEPT })
+                return
+            end
             say({ T.SORT_SAID[arg] })
             local r = api.Plan()
             if r and r.note == T.SORT_NO_XP then say({ T.SORT_NO_XP }) end
@@ -1740,7 +1752,10 @@ function T.Declare(k, diag)
                 say({ line })
                 return
             end
-            keep(T.KINDS_PATH, now)
+            if not keep(T.KINDS_PATH, now) then
+                say({ T.NOT_KEPT })
+                return
+            end
             say({ line })
             api.Plan()
             say(api.Lines() or { T.DONE })
@@ -1748,10 +1763,15 @@ function T.Declare(k, diag)
         end
         if word == "steps" then
             local n = tonumber(arg)
+            local kept
             if n and n >= 1 then
-                keep(T.SHOWN_PATH, tostring(math.floor(n)))
+                kept = keep(T.SHOWN_PATH, tostring(math.floor(n)))
             else
-                keep(T.SHOWN_PATH, nil)
+                kept = keep(T.SHOWN_PATH, nil)
+            end
+            if not kept then
+                say({ T.NOT_KEPT })
+                return
             end
             say(api.Lines() or { T.DONE })
             return
