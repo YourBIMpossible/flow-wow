@@ -178,9 +178,11 @@ tests["route tracker A2-20 e2e: tracker here and tracker next switch the mode an
         ["svc:1"] = { name = "Cora", map = MAP, x = 0.52, y = 0.5, kinds = { vendor = true } },
         ["svc:2"] = { name = "Inna", map = MAP, x = 0.5, y = 0.6, kinds = { innkeeper = true } },
     })
-    addon.settings:set("nav.routeShown", "1")
+    -- Steps shown takes "5" and up, so two stops can't show a cap here;
+    -- the cap is pinned by RT.Cap above. This checks the mode, the said
+    -- lines and the title.
     plan(c)
-    t.eq(part(c, "next1"), nil, "next mode: one step, as chosen")
+    t.ok(part(c, "next1") ~= nil, "next mode: both steps")
     c.printed = {}
     slash(c, "tracker here")
     t.eq(addon.settings:get(RT.HERE_SETTING), true)
@@ -192,7 +194,7 @@ tests["route tracker A2-20 e2e: tracker here and tracker next switch the mode an
     slash(c, "tracker next")
     t.eq(addon.settings:get(RT.HERE_SETTING), false)
     t.ok(said(c, ns.id.title .. ": " .. RT.HERE_OFF) ~= nil)
-    t.eq(part(c, "next1"), nil, "back to one step")
+    t.ok(part(c, "next1") ~= nil, "next mode again: both steps")
     t.eq(window(c) and window(c).title, RT.Title(ns.id.title, nil, nil, false), "the count leaves the title")
 end
 
