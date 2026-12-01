@@ -24,7 +24,7 @@ local _, ns = ...
 --   PS.Pick(list, here, log) -> step or nil (pure)
 --     list  P.Read's pick-ups; here { map, x, y[, size = { w, h }] };
 --     log   { [quest id] = true }
---     step  { kind = "next", quest, label, why = RoutePickups.OFF_ROUTE,
+--     step  { kind = "next", quest, label, why = PS.WHY,
 --             place = { map, x, y } }, a copy
 --   PS.Declare(k[, reader]) -> api, module "pickupStep" providing Step()
 --     reader(client, here, log, opts) -> list: P.Read unless given (tests)
@@ -37,6 +37,11 @@ local PS = {}
 N.PickupStep = PS
 
 PS.NAME = "pickupStep"
+-- The step's reason. Its own words: this step needs no planned route.
+PS.WHY = "a quest you can take near you"
+PS.HELP = "When none of your quests has a step to go to, the arrow points to the nearest quest you can take"
+    .. " (from Questie) on the map you are on, unless your quest log is full. It stays off while your route"
+    .. " leaves out new quests and low-level quests are off. Nothing is accepted for you."
 PS.SETTING = "nav.pickupArrow"
 PS.EVERY = 30
 
@@ -65,9 +70,7 @@ function PS.Pick(list, here, log)
         end
     end
     if not best then return nil end
-    local why = nil
-    if type(N.RoutePickups) == "table" then why = N.RoutePickups.OFF_ROUTE end
-    return { kind = "next", quest = best.quest, label = best.label, why = why,
+    return { kind = "next", quest = best.quest, label = best.label, why = PS.WHY,
              place = { map = best.place.map, x = best.place.x, y = best.place.y } }
 end
 
@@ -156,8 +159,7 @@ function PS.Declare(k, reader)
 
     k:Setting({ key = PS.SETTING, scope = "account", type = "bool", default = true,
         label = "Point the arrow to new quests", group = "travel.arrow",
-        help = "When none of your quests has a step to go to, the arrow points to the nearest quest you can take"
-            .. " (from Questie) on the map you are on. Nothing is accepted for you.",
+        help = PS.HELP,
         synonyms = { "pick", "pickup", "new", "quest", "accept", "arrow", "giver" } })
 
     k:Module({

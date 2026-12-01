@@ -36,6 +36,7 @@ Arrow.LINE_HEIGHT = 14
 Arrow.LOST_ALPHA = 0.35
 Arrow.UNKNOWN_TURN = "direction unknown"
 -- Where the arrow's step came from, when it is a quest to take (A2-03).
+-- Said by "arrow why" only (quest step from ...); not drawn on the arrow.
 Arrow.PICKUP_FROM = "a new quest you can take"
 Arrow.DEMO = {
     questDistance = 300, nearDistance = 10, profDistance = 150,
