@@ -113,11 +113,12 @@ tests["trail arrow colour: one colour recolours a waypoint leg to the flat colou
     local leg = firstLeg(h)
     t.ok(leg ~= nil, "a first leg is drawn")
     if leg == nil then return end
-    -- 600 yards out, standard palette, one colour: the flat colour, the
-    -- palette's near green, not the waypoint green.
-    t.eq(leg.r, 0x33 / 255)
-    t.eq(leg.g, 0xF2 / 255)
-    t.eq(leg.b, 0x4D / 255)
+    -- A1-06: one colour is the route's colour (the order mode, distance
+    -- as made: Flow's Shortest path blue), not the palette's near green.
+    local rr, rg, rb = ns.RouteOrderColor.Color("distance", "standard")
+    t.eq(leg.r, rr)
+    t.eq(leg.g, rg)
+    t.eq(leg.b, rb)
 end
 
 -- Lead section 617: the rule from both sides. The family comes from the
@@ -165,7 +166,7 @@ local function arrowColour(family, paletteKey, byDistance, yards)
         player = { cont = 1, zone = 1 },
         quest = { hasStep = true, target = { cont = 1, zone = 1 }, distance = yards, family = family },
         prof = { hasStep = false },
-        palette = N.ArrowPaletteOf(paletteKey, byDistance),
+        palette = N.ArrowPaletteOf(paletteKey, byDistance, "distance"),
     })
     return v.quest.colour[1], v.quest.colour[2], v.quest.colour[3]
 end

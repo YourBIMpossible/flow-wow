@@ -134,15 +134,18 @@ end
 
 -- The colours picked on kernel k: the N.ARROW_PALETTE row of the saved
 -- word, the standard one for no word or a word that is no choice.
+-- A1-06: one-colour, the row is the route's colour (its order mode's).
 function Arrow.Palette(k)
+    local route = nil
+    if type(ns.RouteOrderColor) == "table" then route = ns.RouteOrderColor.Mode(k.settings) end
     return ns.Nav.ArrowPaletteOf(k.store:get("account", Arrow.PALETTE_PATH),
-        k.store:get("account", Arrow.BY_DISTANCE_PATH) ~= false)
+        k.store:get("account", Arrow.BY_DISTANCE_PATH) ~= false, route)
 end
 
 -- N43: the arrow's colour by distance, a setting row of its own. On (the
 -- default, as the predecessor's "distance" arrow colour was) the colour
--- runs far to near; off it is the palette's near colour whatever the
--- distance. Away, here and the corpse keep their colours either way.
+-- runs far to near; off it is the route's colour whatever the distance
+-- (A1-06). Away, here and the corpse keep their colours either way.
 Arrow.BY_DISTANCE = "arrow.byDistance"
 Arrow.BY_DISTANCE_PATH = "layout.arrowByDistance"
 
@@ -158,7 +161,7 @@ function Arrow.ByDistanceRow(k)
         path = Arrow.BY_DISTANCE_PATH,
         label = "Arrow colour by distance", group = "travel.arrow",
         synonyms = { "arrow", "colour", "color", "distance", "near", "far" },
-        help = "The arrow's colour shows how far the step is: far, then nearer, then near. Off: one colour.",
+        help = "The arrow's colour shows how far the step is: far, then nearer, then near. Off: the route's colour.",
     })
     if not row then
         byDistanceRefused[k] = true

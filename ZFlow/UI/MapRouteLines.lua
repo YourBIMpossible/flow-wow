@@ -265,7 +265,8 @@ function MRL.Paint(kind, step, yards, palette, byDistance, orderMode)
         and (RC.FAMILIES[step.family] or RC.FAMILIES[step.kind]) then
         colourStep = { state = step.state }
     end
-    local r, g, b = RC.Of(colourStep, yards, palette, byDistance)
+    -- A1-06: one-colour, the first leg is the route's colour, as the arrow.
+    local r, g, b = RC.Of(colourStep, yards, palette, byDistance, orderMode)
     if kind == "first" then return r, g, b, MRL.FIRST_ALPHA end
     return r, g, b, MRL.REST_ALPHA
 end

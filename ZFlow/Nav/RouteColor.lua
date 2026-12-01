@@ -6,7 +6,7 @@ local _, ns = ...
 -- all to ask it, so what you see on one is what you see on the others.
 -- Pure Lua 5.1: no client calls, no saved data.
 --
---   r, g, b, family, hex = RC.Of(step, yards, palette, byDistance)
+--   r, g, b, family, hex = RC.Of(step, yards, palette, byDistance, route)
 --     step     a table, or nil for a plain step. Two things are read:
 --                state   "away" (the step is in another zone), "here" (you
 --                        are in its area), "corpse"; anything else: on the
@@ -28,6 +28,10 @@ local _, ns = ...
 --              gives the distance colours. Only the distance family reads
 --              it: the waypoint is a colour of its own, and the profession
 --              ramp is the echo's, not the arrow's.
+--     route    the route's order mode (A1-06): with byDistance false, the
+--              on-the-way colour is that mode's route colour
+--              (Nav/RouteOrderColor.lua), as Flow's arrow is with its
+--              distance colour off; nil keeps the near colour
 --     family   what the colour stands for: "distance", "waypoint",
 --              "profession" or "corpse"
 --     hex      the colour as six hex digits, "FFD91A"
@@ -107,7 +111,7 @@ local function answer(r, g, b, family)
     return r, g, b, family, RC.Hex(r, g, b)
 end
 
-function RC.Of(step, yards, palette, byDistance)
+function RC.Of(step, yards, palette, byDistance, route)
     if type(step) ~= "table" then step = nil end
     local key = RC.PaletteKey(palette)
     local state, family = "zone", nil
@@ -138,6 +142,6 @@ function RC.Of(step, yards, palette, byDistance)
         return answer(P.far[1] + (P.near[1] - P.far[1]) * near, P.far[2] + (P.near[2] - P.far[2]) * near,
             P.far[3] + (P.near[3] - P.far[3]) * near, "profession")
     end
-    local r, g, b = N.ArrowColor(state, yards, N.ArrowPaletteOf(key, byDistance))
+    local r, g, b = N.ArrowColor(state, yards, N.ArrowPaletteOf(key, byDistance, route))
     return answer(r, g, b, "distance")
 end

@@ -57,15 +57,27 @@ end
 -- byDistance (N43): false gives the one-colour row of that palette (far,
 -- mid and near all its near colour; away and here as they are), made once;
 -- anything else gives the palette row itself.
+-- route (A1-06, lead section 1044): the route's order mode; with byDistance
+-- false and Nav/RouteOrderColor.lua loaded, far, mid and near are that
+-- mode's route colour instead (Flow Modules/Nav/Nav.lua:2028-2035: off,
+-- the arrow is the route's colour). Each row is made once and carries its
+-- palette word.
 local oneColour = {}
-function N.ArrowPaletteOf(v, byDistance)
+function N.ArrowPaletteOf(v, byDistance, route)
     local key = N.ArrowPaletteKey(v)
     local row = N.ARROW_PALETTE[key]
     if byDistance ~= false then return row end
-    local flat = oneColour[key]
+    local ROC = ns.RouteOrderColor
+    local c = row.near
+    local id = key
+    if type(route) == "string" and type(ROC) == "table" and type(ROC.Color) == "function" then
+        c = { ROC.Color(route, key) }
+        id = key .. ":" .. route
+    end
+    local flat = oneColour[id]
     if not flat then
-        flat = { away = row.away, far = row.near, mid = row.near, near = row.near, here = row.here }
-        oneColour[key] = flat
+        flat = { away = row.away, far = c, mid = c, near = c, here = row.here, word = key }
+        oneColour[id] = flat
     end
     return flat
 end
@@ -75,6 +87,7 @@ end
 -- "standard".
 function N.ArrowPaletteWord(row)
     if type(row) == "table" then
+        if type(row.word) == "string" and N.ARROW_PALETTE[row.word] then return row.word end
         for key, r in pairs(N.ARROW_PALETTE) do
             if row == r or row == N.ArrowPaletteOf(key, false) then return key end
         end

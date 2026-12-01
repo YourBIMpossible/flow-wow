@@ -1,6 +1,6 @@
 -- N43 (P-TRIP route display): the arrow's colour by distance, as a setting.
 -- On (the default, as the predecessor's "distance" arrow colour was): far,
--- mid and near blend as before. Off: one colour whatever the distance, the
+-- mid and near blend as before. Off: the route's colour whatever the distance (A1-06), the
 -- palette's own near colour (the predecessor's "route" colour was its
 -- green). Away, here and the corpse keep their meanings either way. Over
 -- the fake client; no game client. Not tested in game.
@@ -74,7 +74,7 @@ return {
         local k = start({ layout = { arrowPalette = "colourBlind" } })
         t.eq((k.settings:set(A.BY_DISTANCE, false)), true)
         t.eq(k.store:get("account", PATH), false)
-        t.ok(A.Palette(k) == N.ArrowPaletteOf("colourBlind", false))
+        t.ok(A.Palette(k) == N.ArrowPaletteOf("colourBlind", false, "distance"), "A1-06: the route's row")
         t.eq((k.settings:set(A.BY_DISTANCE, true)), true)
         t.ok(A.Palette(k) == N.ARROW_PALETTE.colourBlind)
     end,
