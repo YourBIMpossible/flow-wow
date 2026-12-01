@@ -26,7 +26,10 @@ N.RouteKinds = RK
 RK.KINDS = {
     { key = "quests",    label = "quests",     default = true },
     { key = "newQuests", label = "new quests", default = true },
-    { key = "lowQuests", label = "low-level quests", default = false },
+    -- A2-05: an extra kind (off by default): left out of "everything" /
+    -- "nothing" and of all / none, as the route took everything before it;
+    -- while on, the summary says so after the rest (RK.WITH_LOW).
+    { key = "lowQuests", label = "low-level quests", default = false, extra = true },
 }
 RK.DEFAULT = {}
 for _, k in ipairs(RK.KINDS) do RK.DEFAULT[k.key] = k.default end
@@ -47,7 +50,9 @@ function RK.Set(kinds, key, on)
         for k, v in pairs(kinds) do out[k] = v end
     end
     if key == "all" or key == "none" then
-        for _, k in ipairs(RK.KINDS) do out[k.key] = key == "all" end
+        for _, k in ipairs(RK.KINDS) do
+            if not k.extra then out[k.key] = key == "all" end
+        end
         return out
     end
     if RK.DEFAULT[key] == nil then return nil, "no kind called " .. tostring(key) end
@@ -75,13 +80,28 @@ function RK.Filter(stops, kinds)
     return out
 end
 
+RK.WITH_LOW = ", with low-level quests"
 function RK.Summary(kinds)
-    local on, off = 0, {}
+    local on, off, main = 0, {}, 0
+    local extraOn = false
     for _, k in ipairs(RK.KINDS) do
-        if RK.Includes(kinds, k.key) then on = on + 1 else off[#off + 1] = k.label end
+        if k.extra then
+            if RK.Includes(kinds, k.key) then extraOn = true end
+        else
+            main = main + 1
+            if RK.Includes(kinds, k.key) then on = on + 1 else off[#off + 1] = k.label end
+        end
     end
-    if on == #RK.KINDS then return "everything" end
-    if on == 0 then return "nothing" end
-    if #off == 1 then return "all but " .. off[1] end
-    return ("%d of %d kinds"):format(on, #RK.KINDS)
+    local said
+    if on == main then
+        said = "everything"
+    elseif on == 0 then
+        said = "nothing"
+    elseif #off == 1 then
+        said = "all but " .. off[1]
+    else
+        said = ("%d of %d kinds"):format(on, main)
+    end
+    if extraOn then said = said .. RK.WITH_LOW end
+    return said
 end

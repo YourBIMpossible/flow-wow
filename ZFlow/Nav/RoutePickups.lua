@@ -53,7 +53,7 @@ local P = {}
 N.RoutePickups = P
 
 P.MAX = 8        -- pick-ups offered at most
--- A2-05 (lead section 969): Flow's N.LOW_QUEST_BELOW (Nav.lua:1254): a quest
+-- A2-05 (lead section 969): Flow's N.LOW_QUEST_BELOW (Modules/Nav/Nav.lua:1334): a quest
 -- more than 4 levels under you is low-level (Goals.lua:909 low()).
 P.BELOW = 4      -- quests up to 4 levels below the player count
 P.LABEL = "Pick up: %s (%s)"
