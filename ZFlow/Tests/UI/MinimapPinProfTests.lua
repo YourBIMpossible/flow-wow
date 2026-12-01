@@ -37,7 +37,7 @@ local function kernel(profPlace, settings)
     local sched = {}
     function sched.every() end
     k.module.start({ client = c, store = { get = function() return nil end }, settings = s, sched = sched })
-    return api, s
+    return api, s, c
 end
 
 tests["minimap pin prof: the profession step is placed on the same map"] = function(t)
@@ -68,6 +68,24 @@ tests["minimap pin prof: Update with a profession step and no other target still
     local r = Pin.Update(client(), nil, {}, nil, nil, nil, nil, { prof = { place = { map = MAP, x = 0.52, y = 0.5 } } })
     t.eq(r.shown, false, "no main pin")
     t.eq(type(r.prof), "table", "the profession place is still said")
+end
+
+tests["minimap pin prof: setting off hides the profession pin and the area strip"] = function(t)
+    local api, s, c = kernel({ map = MAP, x = 0.5, y = 0.47 })
+    api.update()
+    local prof
+    for _, h in ipairs(c.minimapPins) do
+        if type(h.spec) == "table" and h.spec.name == tostring(ns.id.addon) .. "MinimapProf" then prof = h end
+    end
+    t.ok(prof ~= nil and prof.shown == true, "the profession pin is shown first")
+    if not prof then return end
+    s.values[Pin.SETTING] = false
+    local r = api.update()
+    t.eq(r.reason, Pin.OFF)
+    t.eq(prof.shown, false, "off: the profession pin is hidden")
+    for i, strip in ipairs(c.minimapStrips or {}) do
+        t.eq(strip.shown, false, "off: area strip " .. i .. " is hidden")
+    end
 end
 
 return tests
