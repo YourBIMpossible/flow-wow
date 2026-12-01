@@ -351,6 +351,8 @@ return {
     "UI/MinimapButton.lua",
     -- G38, G47, G22 (P-NAV): learned cave trails, pointing at a party member,
     -- the nodes you gathered (after the arrow, Waypoint and Gather).
+    "Nav/TrailGraph.lua",
+    "Nav/TrailFollow.lua",
     "Nav/Trails.lua",
     "Nav/Follow.lua",
     -- Lead section 460 (A1-39, A1-41, A1-42): /way zone names, places, members.
