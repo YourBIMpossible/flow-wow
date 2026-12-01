@@ -10,11 +10,13 @@ local _, ns = ...
 -- session only, as Flow's: nothing is saved.
 -- The caller: Nav/ProfStep.lua:1270-1279 (N.ProfPlace.From) asks
 -- Resting(node) and passes a resting node over, so the gathering step of
--- the profession arrow points at the next one. `nodes go` still takes
--- Nodes' nearest.
--- Compared with Flow Modules/Nav/Nav.lua SPOT_REST, cleared, N:NearestSpot,
--- N.ClearSpotNear (LOOT_OPENED, 12 yd) and N.SpotEmpty / watchSpot (15 yd,
--- 4 s): the same numbers, and no watching in combat (Flow Nav.lua:4551).
+-- the profession arrow points at the next one. `nodes go` (Nav/Nodes.lua
+-- api.go) takes Next() too, and the plain nearest without this module.
+-- Compared with Flow Modules/Nav/Nav.lua:2200-2229: SPOT_REST 240,
+-- cleared["wx:wy"], N:NearestSpot, and N.ClearSpotNear (12 yd, on
+-- LOOT_OPENED). The looted rest is Flow's; the empty-stand skip
+-- (EMPTY_YARDS 15, EMPTY_SECONDS 4) and no watching in combat are a zflow
+-- addition: Flow has no SpotEmpty or watchSpot.
 -- Flow works on Questie's spawn spots of the current step; here it is your
 -- own kept nodes.
 -- LOOK ONLY: nothing is looted, cast or moved. Not tested in game.
@@ -33,8 +35,8 @@ N.NodeRest = NR
 NR.NAME = "nodeRest"
 NR.REST = 240          -- Flow SPOT_REST
 NR.LOOT_YARDS = 12     -- Flow N.ClearSpotNear
-NR.EMPTY_YARDS = 15    -- Flow N.EMPTY_YARDS
-NR.EMPTY_SECONDS = 4   -- Flow N.EMPTY_SECONDS
+NR.EMPTY_YARDS = 15    -- zflow's own (no Flow counterpart)
+NR.EMPTY_SECONDS = 4   -- zflow's own (no Flow counterpart)
 NR.EVERY = 1
 NR.LOOK = 5            -- nodes asked of Nav/Nodes.lua per look
 NR.EVENT = "LOOT_OPENED"
@@ -108,8 +110,9 @@ function NR.Declare(k)
     end
 
     local function tick()
-        -- No watching in combat (Flow Nav.lua:4551): standing by a node in
-        -- a fight says nothing about it, and the watch starts again after.
+        -- No watching in combat (zflow's own, as the empty-stand skip):
+        -- standing by a node in a fight says nothing about it, and the
+        -- watch starts again after.
         if fighting() then atKey, atSince = nil, nil return end
         local list, t = nearest(), now()
         local r = list and NR.Next(list, rests, t)
