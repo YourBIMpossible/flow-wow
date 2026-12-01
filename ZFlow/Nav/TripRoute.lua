@@ -135,6 +135,11 @@ T.RIDING_OTHER = "not on this map: %s"
 T.WEAPON_DETAIL = "Learn %s from them; nothing is trained for you."
 T.WEAPON_DETAIL_PLAIN = "Learn the weapon skill from them; nothing is trained for you."
 T.WEAPON_UNSEEN = "place not known yet: a city guard can point you to one"
+-- Plexy's CHANGES-1 (lead section 1003): a master the player has not visited
+-- (step.unvisited: from Questie or Flow's list) carries the step's own
+-- caution as its detail (step.detail), else these words; only a master
+-- the player saw is said to teach the skill.
+T.WEAPON_UNVISITED = "Not visited yet: which weapons they teach is not known."
 T.WEAPON_OTHER = "not on this map: %s"
 -- FLOW-PARITY A1-24 (lead sections 693 and 697): the arrow walks the route
 -- planned by itself, as legacy Flow's arrow walks its plan (Nav.lua choose(),
@@ -440,8 +445,18 @@ function T.Town(o)
         if townName(wm.label) then label = wm.label end
         if here(wm.place) then
             local detail = T.WEAPON_DETAIL_PLAIN
-            if townName(wm.skill) then detail = T.WEAPON_DETAIL:format(wm.skill) end
+            local unvisited = nil
+            if wm.unvisited == true then
+                unvisited = true
+                detail = T.WEAPON_UNVISITED
+                if type(wm.detail) == "string" and wm.detail ~= "" and not wm.detail:find("[%c|]") then
+                    detail = wm.detail
+                end
+            elseif townName(wm.skill) then
+                detail = T.WEAPON_DETAIL:format(wm.skill)
+            end
             out[#out + 1] = { kind = "weaponMaster", label = label, detail = detail, must = true,
+                              unvisited = unvisited,
                               place = { map = wm.place.map, x = wm.place.x, y = wm.place.y } }
         elseif townName(wm.name) then
             aside[#aside + 1] = { label = label, why = T.WEAPON_OTHER:format(wm.name) }
