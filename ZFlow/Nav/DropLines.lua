@@ -26,6 +26,9 @@ DL.SHARE = " (%d%%)"
 -- Lead section 808: past MAX, how many more mobs drop it (as Flow's
 -- Goals.lua:467-469), in our own words.
 DL.MORE = "%d more mobs also drop it"
+-- A2-12 (lead section 989): the level after the name, in our own words.
+DL.LEVELS = " (level %d-%d)"
+DL.LEVEL = " (level %d)"
 
 local function count(v) return type(v) == "number" and v == v and v >= 0 and v ~= math.huge end
 
@@ -73,8 +76,8 @@ function DL.Lines(rows, levelOf)
             local ok, lo, hi = pcall(levelOf, r.npc)
             -- (A level of 0 is no level: shown only when it is above 0.)
             if ok and count(lo) and lo > 0 then
-                if count(hi) and hi ~= lo then name = name .. " (" .. lo .. "-" .. hi .. ")"
-                else name = name .. " (" .. lo .. ")" end
+                if count(hi) and hi ~= lo then name = name .. DL.LEVELS:format(lo, hi)
+                else name = name .. DL.LEVEL:format(lo) end
             end
         end
         local line = DL.LINE:format(name, r.times, r.looted)
