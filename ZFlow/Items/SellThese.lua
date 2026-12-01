@@ -18,7 +18,14 @@
 --     button's words when it can't be pressed)
 --   SellThese.Tip(why) -> the button's tooltip for that why
 --   SellThese.Note(result) -> the player's words after a run:
---     result = { sold = items, skipped = stacks, stopped = why or nil }
+--     result = { sold = items, skipped = stacks, stopped = why or nil,
+--       items = { { key, item, count } ... } each stack sold, in order }
+--   SellThese.SoldLines(items, returnable) -> lines   (pure) E-12, Flow
+--     Modules/Items/Vendor.lua b657e6e5:400-475 "Sold this visit": the
+--     items a run sold at this merchant (result.items) that are still on
+--     its Buyback tab (client.returnableItems()'s rows; nil, not read:
+--     all of them), newest first, after SellThese.SOLD_HEADER; {} when
+--     none. LOOK ONLY: no Buy back button (held, lead section 1148).
 --   SellThese.Runner(client, sched, done) -> runner
 --     runner.start(steps)  sells steps[1] now, then one each frame;
 --                          done(result) once at the end
@@ -53,6 +60,8 @@ SellThese.TIPS = {
 }
 SellThese.TIP = "Sells the items listed above, one stack at a time. You can buy them back on the merchant's Buyback tab."
 SellThese.BUYBACK = "Changed your mind? Buy them back on the merchant's Buyback tab."
+-- E-12: what was sold at this merchant and can still be bought back.
+SellThese.SOLD_HEADER = "Sold this visit (buy back on the merchant's Buyback tab):"
 -- Why a run stopped, in the player's words.
 SellThese.WHY = {
     combat = "you are in combat",
@@ -134,13 +143,46 @@ function SellThese.Note(result)
     return text
 end
 
+local function itemName(item)
+    if type(item) == "string" then
+        local name = item:match("%[(.-)%]")
+        if name ~= nil and name ~= "" then return name end
+    end
+    return "An item"
+end
+
+function SellThese.SoldLines(items, returnable)
+    if type(items) ~= "table" then return {} end
+    local onTab = nil
+    if type(returnable) == "table" then
+        onTab = {}
+        for _, row in ipairs(returnable) do
+            local key
+            if type(row) == "table" then key = ns.Items.Key(row.item) end
+            if key ~= nil then onTab[key] = true end
+        end
+    end
+    local lines = {}
+    for i = #items, 1, -1 do
+        local e = items[i]
+        if type(e) == "table" and e.key ~= nil and (onTab == nil or onTab[e.key]) then
+            local text = itemName(e.item)
+            if whole(e.count) and e.count > 1 then text = text .. " x" .. e.count end
+            lines[#lines + 1] = text
+        end
+    end
+    if #lines == 0 then return {} end
+    table.insert(lines, 1, SellThese.SOLD_HEADER)
+    return lines
+end
+
 function SellThese.Runner(client, sched, done)
     local runner = {}
     local run = nil     -- { steps, at, sold, skipped }
 
     local function finish(stopped)
         if run == nil then return end
-        local result = { sold = run.sold, skipped = run.skipped, stopped = stopped }
+        local result = { sold = run.sold, skipped = run.skipped, stopped = stopped, items = run.items }
         run = nil
         sched:off(SellThese.OWNER)
         if type(done) == "function" then done(result) end
@@ -163,6 +205,7 @@ function SellThese.Runner(client, sched, done)
                 local ok, why = client.sellBagItem(s.bag, s.slot)
                 if not ok then return finish(why or "raised") end
                 run.sold = run.sold + s.count
+                run.items[#run.items + 1] = { key = s.key, item = item, count = s.count }
                 if run.at > #run.steps then return finish(nil) end
                 sched:nextFrame(SellThese.OWNER, step)
                 return
@@ -175,7 +218,7 @@ function SellThese.Runner(client, sched, done)
     function runner.running() return run ~= nil end
     function runner.start(steps)
         if run ~= nil or type(steps) ~= "table" or #steps == 0 then return false end
-        run = { steps = steps, at = 1, sold = 0, skipped = 0 }
+        run = { steps = steps, at = 1, sold = 0, skipped = 0, items = {} }
         step()
         return true
     end
