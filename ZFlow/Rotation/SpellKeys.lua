@@ -38,6 +38,9 @@ SK.ATTACK = "rotation.autoAttack"
 SK.LIST = "rotation.spellsList"
 SK.PLACED = "rotation.placedNotice"
 SK.CHOICES_PATH = "rotation.spellChoices"
+-- Section 757 r2 (lead section 1135): the setting's help, no add-on named.
+SK.LIST_HELP = "Per spell of your rotation: Key may go on the rotation key, Bar is shown but kept off the key,"
+    .. " Skip is never suggested. Set them with the spells word; kept for this character."
 SK.NO_ATTACK_PATH = "rotation.noAutoAttack"
 SK.PLACED_PATH = "rotation.placedSpells"
 SK.PLACED_MAX = 40
@@ -259,7 +262,7 @@ function SK.Declare(k, diag)
         }, {
             key = SK.LIST, scope = "char", type = "bool", default = true,
             label = "Obey your spells list: Bar, Key or Skip",
-            help = "Per spell of your rotation: Key may go on the rotation key, Bar is shown but kept off the key, Skip is never suggested. Set them with the spells word; kept in Flow's own saved data.",
+            help = SK.LIST_HELP,
             group = "combat.spells", synonyms = { "spells list", "bar", "key", "skip", "spells", "easy key" },
         }, {
             key = SK.PLACED, scope = "char", type = "bool", default = true,

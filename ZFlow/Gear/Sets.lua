@@ -105,6 +105,8 @@ Sets.ROLE_SET = "Your %s gear is now held up to your %s set."
 Sets.ROLE_NONE = "Your %s gear is held up to what you wear again."
 Sets.NO_OWN = "You have no saved set named %s."
 Sets.FOR_USAGE = "Say %s set for <dps, heal or tank> <your set's name>, or none."
+-- Section 757 (lead section 1130): the imported sets, with no add-on named.
+Sets.IMPORTED_HEAD = "Imported sets (not used to keep items): "
 
 function Sets.Game(list, roles)
     if type(list) ~= "table" then return nil end
@@ -469,9 +471,7 @@ function Sets.Run(k, rest, raw)
         if #theirs > 0 then
             local parts = {}
             for i, s in ipairs(theirs) do parts[i] = s.name .. " (" .. plural(s.pieces, "piece", "pieces") .. ")" end
-            local from = k.id and k.id.predecessor or "Flow"
-            lines[#lines + 1] = "Imported from " .. tostring(from) .. " (not used to keep items): "
-                .. table.concat(parts, ", ")
+            lines[#lines + 1] = Sets.IMPORTED_HEAD .. table.concat(parts, ", ")
         end
         return lines, false
     end

@@ -59,7 +59,7 @@ P.WHAT = "Things kept for later that nothing on your route uses now. At the bank
 P.TAKE_WHAT = "And things in your bank the sell rules would sell now: take them out and sell them at a vendor."
 -- Why there is no step, or no place.
 P.NOT_STARTED = "The bank step has not started."
-P.OFF = "The bank step is off (your Flow banker setting)."
+P.OFF = "The bank step is off in your settings."   -- section 757: no add-on named
 P.AT_BANK = "The bank window is open."
 P.BAGS_UNREAD = "Your bags could not be read."
 P.RESERVATIONS_UNKNOWN = "What your goals hold is not known, so no bank step is offered."

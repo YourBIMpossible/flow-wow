@@ -99,7 +99,7 @@ tests["hurt feed module: forty seconds in a fight is about 20, and the heal step
     t.eq(h, h and math.floor(h), "a whole number")
     local s = api.view().suggestion
     t.eq(s and s.spell, "Mend", "the heal is suggested at the in-fight threshold")
-    t.ok(s and tostring(s.reason):find("Flow's estimate", 1, true) ~= nil, "and says it is the estimate")
+    t.ok(s and tostring(s.reason):find("(an estimate: ", 1, true) ~= nil, "and says it is the estimate")
 end
 
 tests["hurt feed module: the low-health warning lifts it to 40; out of the fight it falls"] = function(t)

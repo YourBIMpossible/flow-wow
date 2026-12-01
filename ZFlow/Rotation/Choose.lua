@@ -95,6 +95,8 @@ local R = ns.Rotation
 
 -- Seconds of being hit (Flow's estimate) at which a heal is suggested.
 R.HURT = { outStart = 6, outBig = 15, inHot = 8, inHeal = 20 }
+-- Section 757 (lead section 1130): the heal's reason, with no add-on named.
+R.HURT_REASON = "%s (an estimate: about %d s of hits since you last healed)"
 -- How much more a neighbouring adaptive rule must have been pressed to win.
 R.BIAS_EDGE = 0.05
 
@@ -366,7 +368,7 @@ function steps.heal(s, pack, prefs, _, unread)
     local function heal(spell, why)
         if not spell then return nil, noteWith("hurt, no heal ready", unread) end
         return { spell = spell, kind = "heal", early = true,
-                 reason = string.format("%s (Flow's estimate: about %d s of hits since you last healed)", why, hurt) }
+                 reason = string.format(R.HURT_REASON, why, hurt) }
     end
 
     local H = R.HURT
