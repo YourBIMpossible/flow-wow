@@ -64,6 +64,9 @@ WW.NAMES = { repair = "repair vendor", vendor = "vendor", flight = "flight maste
     bank = "banker", auction = "auctioneer", mail = "mailbox" }
 -- No place of that kind known: which kind, and how one comes to be known.
 WW.NONE = "no %s is known yet: each one is learned when you use it, so visit one and try again; nothing changed."
+-- A1-41 (b), lead section 1122: why none, said truly, once Questie was asked.
+WW.NONE_NO_QUESTIE = "no %s known on this map yet: one is learned when you talk to it, and the Questie add-on's list is used when it is installed. Nothing changed."
+WW.NONE_NEAR = "no %s known on this map: none you or your party have met here, and your Questie add-on lists none near you. Nothing changed."
 -- A1-40: the waypoint box's line, and what is said with no box to open.
 WW.PROMPT = "Type or paste a waypoint: coordinates, a zone and coordinates, a place (repair, bank, inn...)"
     .. " or a party member's name.\ne.g. 45.2 63.1  or  <zone name> 45.2 63.1 <label>  or  repair"
@@ -165,14 +168,19 @@ function WW.Declare(k, diag)
         if not ok or type(place) ~= "table" or place.map == nil then
             -- Questie's list is still being gone through: a later ask may have one.
             if ok and why ~= nil and why == N.READING and type(E.READING) == "string" then return true, E.READING end
-            return true, WW.NONE:format(WW.NAMES[word] or word)
+            local name = WW.NAMES[word] or word
+            if ok and why == N.NO_QUESTIE then return true, WW.NONE_NO_QUESTIE:format(name) end
+            if ok and why == N.NONE_NEAR then return true, WW.NONE_NEAR:format(name) end
+            return true, WW.NONE:format(name)
         end
         local step
         if type(E.Step) == "function" then step = E.Step(place) end
         local done, line, isSet = setAt(place.map, place.x, place.y, step and step.label or E.LABELS[kind])
-        -- A place from the player's own Questie is said to be that.
-        if isSet and place.unvisited == true and type(E.FROM_QUESTIE) == "string" then
-            line = line .. " " .. E.FROM_QUESTIE
+        -- A place from the player's own Questie, or a party member's, is said
+        -- to be that (A1-41).
+        if isSet and type(E.Origin) == "function" then
+            local said = E.Origin(place)
+            if said then line = line .. " " .. said end
         end
         return done, line
     end

@@ -76,6 +76,9 @@ E.LABELS = {
 -- and what is said after the stop in chat. Never said to be seen or used.
 E.FROM_QUESTIE = "From your own Questie add-on."
 E.MARK = " (Questie)"
+-- A1-41 (lead section 1122): a place a party member sent, said as theirs.
+E.FROM_PARTY = "Seen by %s, in your party."
+E.PARTY_MARK = " (party)"
 E.READING = "still going through your Questie add-on's list of places; ask again in a few seconds. Nothing changed."
 E.HELP = "point the arrow at the nearest stop you have seen or your Questie add-on lists: vendor, repair, bank, inn, flight,"
     .. " mail, auction or trainer; hearth, route, off"
@@ -161,7 +164,12 @@ function E.Step(place)
     if not kind then return nil end
     -- A place from Questie carries that in its label too, for whoever
     -- shows the label alone (a route stop, a waypoint).
-    local mark = place.unvisited == true and E.MARK or ""
+    local mark = ""
+    if place.unvisited == true then
+        mark = E.MARK
+    elseif place.party == true then
+        mark = E.PARTY_MARK
+    end
     local label = kind .. mark
     local name = text(place.name)
     if name then
@@ -172,8 +180,16 @@ function E.Step(place)
         label = label,
         place = { cont = place.cont, map = place.map, x = place.x, y = place.y },
         radius = E.RADIUS,
-        detail = place.unvisited == true and E.FROM_QUESTIE or nil,
+        detail = E.Origin(place),
     }
+end
+
+-- Where a place comes from, as a line, or nil for one of your own.
+function E.Origin(place)
+    if type(place) ~= "table" then return nil end
+    if place.unvisited == true then return E.FROM_QUESTIE end
+    if place.party == true then return E.FROM_PARTY:format(text(place.from) or "a member") end
+    return nil
 end
 
 function E.Find(kind, client, store, use)
@@ -231,7 +247,8 @@ end
 
 -- What is said after a place from the player's own Questie, else nothing.
 local function origin(place)
-    if place.unvisited == true then return " " .. E.FROM_QUESTIE end
+    local said = E.Origin(place)
+    if said then return " " .. said end
     return ""
 end
 

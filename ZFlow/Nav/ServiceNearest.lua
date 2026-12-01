@@ -57,6 +57,17 @@ local _, ns = ...
 --   The ask reads nothing of Questie itself (the feed's pass does, out of
 --   combat): nil with N.READING says Questie's list is still being gone
 --   through and a later ask may have a place.
+--   FLOW-PARITY A1-41 (lead section 1122; Flow Modules/Nav/Waypoint.lua
+--   b657e6e5:233-256): (a) for a caller that hands in use, while the party
+--   places module says On() (party.placesShare), the places party members
+--   sent (use("partyPlaces").Shared()) join after the player's own
+--   (N.WithParty); the answer then carries party = true and from = the
+--   member. (b) nil with a reason when none is found for such a caller:
+--   N.NO_QUESTIE (no Questie add-on) or N.NONE_NEAR (asked everyone).
+--
+-- N.WithParty(own, shared) -> places   pure: own, then the party's, each
+--   keyed "party:<key>"; a party place with the same name on the same map
+--   as one of your own is left out (your own wins). Nothing is changed.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 
@@ -64,6 +75,9 @@ N.SERVICE_KINDS = { "vendor", "repair", "banker", "innkeeper", "flight", "mailbo
 N.SERVICES = "learned.places.services"
 N.QUESTIE = "questie"
 N.READING = "reading"
+-- A1-41 (b): why none was found.
+N.NO_QUESTIE = "no questie"
+N.NONE_NEAR = "none near"
 
 local KNOWN = {}
 for _, kind in ipairs(N.SERVICE_KINDS) do KNOWN[kind] = true end
@@ -102,12 +116,41 @@ function N.NearestOf(kind, places, here)
         end
     end
     if best == nil then return nil end
-    return {
+    local out = {
         kind = kind, key = bestKey, name = text(best.name), guid = text(best.guid),
         map = best.map, x = best.x, y = best.y, cont = here.cont,
         yards = size and math.sqrt(bestD) or nil,
         seen = finite(best.seen) and best.seen or nil,
     }
+    -- A1-41: a place a party member sent says so, and whose.
+    if best.source == "party" then out.party, out.from = true, text(best.from) end
+    return out
+end
+
+function N.WithParty(own, shared)
+    if type(shared) ~= "table" then return own end
+    local out = {}
+    if type(own) == "table" then
+        for key, e in pairs(own) do out[key] = e end
+    end
+    for key, e in pairs(shared) do
+        if type(e) == "table" and type(e.kinds) == "table" then
+            local clash = false
+            local name = text(e.name)
+            if name and type(own) == "table" then
+                for _, o in pairs(own) do
+                    if type(o) == "table" and o.map == e.map and text(o.name) == name then clash = true end
+                end
+            end
+            if not clash then
+                local copy = {}
+                for k2, v in pairs(e) do copy[k2] = v end
+                copy.source = "party"
+                out["party:" .. tostring(key)] = copy
+            end
+        end
+    end
+    return out
 end
 
 function N.NearerOf(kind, saved, q, places, here)
@@ -206,12 +249,23 @@ function N.Nearest(kind, client, store, use)
     if type(at) ~= "table" or at.map == nil then return nil end
     local zone = ask(client, "zone")
     local size = ask(client, "mapSize", at.map)
-    local here = {
-        map = at.map, x = at.x, y = at.y,
-        cont = type(zone) == "table" and zone.cont or nil,
-        size = type(size) == "table" and { w = size.w, h = size.h } or nil,
-    }
-    local saved = N.NearestOf(kind, places, here)
+    local here = { map = at.map, x = at.x, y = at.y }
+    if type(zone) == "table" then here.cont = zone.cont end
+    if type(size) == "table" then here.size = { w = size.w, h = size.h } end
+    -- A1-41 (a): the party's places, for a caller that hands in use, while
+    -- the party places module is on.
+    local all = places
+    if type(use) == "function" then
+        local okU, pp = pcall(use, "partyPlaces")
+        if okU and type(pp) == "table" and type(pp.On) == "function" and type(pp.Shared) == "function" then
+            local okOn, on = pcall(pp.On)
+            if okOn and on == true then
+                local okS, shared = pcall(pp.Shared)
+                if okS and type(shared) == "table" then all = N.WithParty(places, shared) end
+            end
+        end
+    end
+    local saved = N.NearestOf(kind, all, here)
     -- Lead section 626: Questie's places only for a caller that asks, by
     -- handing in the module lookup. With none handed in the answer is as it
     -- always was: a place this character used, or none.
@@ -219,5 +273,10 @@ function N.Nearest(kind, client, store, use)
     local q, reading = fromQuestie(kind, client, use)
     local place = N.NearerOf(kind, saved, q, places, here)
     if place == nil and reading then return nil, N.READING end
+    -- A1-41 (b): none, and why.
+    if place == nil then
+        if ask(client, "questieModule", "QuestieDB") == nil then return nil, N.NO_QUESTIE end
+        return nil, N.NONE_NEAR
+    end
     return place
 end
