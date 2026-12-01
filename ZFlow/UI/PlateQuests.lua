@@ -26,8 +26,10 @@ local _, ns = ...
 --
 -- Pure:
 --   PQ.Progress(text) -> "3/8" | nil
---   PQ.Index(rows, db, book) -> { [npc id] = { { quest, label, kind, from } } }
---     kind "kill" | "drop"; from "questie" | "learned"
+--   PQ.Index(rows, db, book) -> { [npc id] = { { quest, objective, label, kind, from } } }
+--     kind "kill" | "drop"; from "questie" | "learned"; objective: the
+--     line's number in the log (A1-17)
+--   PQ.There(plates, index, step) -> name | nil   A1-17, below
 --   PQ.Label(list) -> text | nil   each count once, at most PQ.MAX_LABELS
 --   PQ.PlatesNote(on, mobs, setting, told) -> true: say PQ.PLATES_OFF now
 --   PQ.TipLines(list, titles) -> { "<quest> <count>" ... } one per quest
@@ -342,13 +344,14 @@ end
 function PQ.Index(rows, db, book)
     local out = {}
     if type(rows) ~= "table" or type(db) ~= "table" then return out end
-    local function add(npc, quest, label, kind, from, what)
+    local function add(npc, quest, label, kind, from, what, objective)
         local list = out[npc]
         if list == nil then
             list = {}
             out[npc] = list
         end
-        list[#list + 1] = { quest = quest, label = label, kind = kind, from = from, what = what }
+        list[#list + 1] = { quest = quest, label = label, kind = kind, from = from, what = what,
+                            objective = objective }
     end
     for _, row in ipairs(rows) do
         if type(row) == "table" and row.complete ~= true and row.failed ~= true then
@@ -363,7 +366,7 @@ function PQ.Index(rows, db, book)
                         local label = PQ.Progress(o.text) or PQ.MARK
                         if od.Type == "monster" then
                             local what = PQ.MonsterKind(quest, o.text)
-                            for _, npc in ipairs(ids(od.Id)) do add(npc, row.id, label, "kill", "questie", what) end
+                            for _, npc in ipairs(ids(od.Id)) do add(npc, row.id, label, "kill", "questie", what, i) end
                         elseif od.Type == "item" then
                             local seen = {}
                             local item = dbCall(db, "GetItem", od.Id)
@@ -371,13 +374,13 @@ function PQ.Index(rows, db, book)
                             if type(item) == "table" then drops = item.npcDrops end
                             for _, npc in ipairs(ids(drops)) do
                                 seen[npc] = true
-                                add(npc, row.id, label, "drop", "questie", "loot")
+                                add(npc, row.id, label, "drop", "questie", "loot", i)
                             end
                             for _, itemId in ipairs(ids(od.Id)) do
                                 for _, npc in ipairs(learnedFrom(book, itemId)) do
                                     if not seen[npc] then
                                         seen[npc] = true
-                                        add(npc, row.id, label, "drop", "learned", "loot")
+                                        add(npc, row.id, label, "drop", "learned", "loot", i)
                                     end
                                 end
                             end
@@ -388,6 +391,56 @@ function PQ.Index(rows, db, book)
         end
     end
     return out
+end
+
+-- FLOW-PARITY A1-17 (lead sections 1050 to 1052; Flow Modules/Nav/Nav.lua
+-- N:VisibleTarget :4570-4593): the name of a creature of the arrow's quest
+-- step whose nameplate is on screen. Pure.
+--   plates  { { unit, id, name, dead, target } }: the plates in view, as
+--           read (id: the creature; name: as the game gave it, nil when not
+--           read; dead and target: true, false or nil)
+--   index   PQ.Index's
+--   step    Nav/QuestSource.lua's { quest, objective, turnIn }
+-- A plate counts when its creature has an index entry of step.quest (and of
+-- step.objective, when the step names one), it is not dead and its name was
+-- read. A turn-in or a step with no quest: nil. Several: your target's,
+-- else the lowest nameplate number. Plate positions are kept from add-ons
+-- on Forever, so "nearest" cannot be told; Flow's pointing is not copied.
+local function plateNumber(unit)
+    local n = tonumber(tostring(unit):match("(%d+)$"))
+    if n == nil then return math.huge end
+    return n
+end
+
+function PQ.There(plates, index, step)
+    if type(plates) ~= "table" or type(index) ~= "table" or type(step) ~= "table" then return nil end
+    if step.turnIn == true or type(step.quest) ~= "number" then return nil end
+    local best, bestN, bestTarget = nil, nil, false
+    for _, p in ipairs(plates) do
+        local list = nil
+        if type(p) == "table" and p.id ~= nil then list = index[p.id] end
+        local wanted = false
+        if type(list) == "table" and p.dead ~= true and type(p.name) == "string" and p.name ~= "" then
+            for _, e in ipairs(list) do
+                if type(e) == "table" and e.quest == step.quest then
+                    if step.objective == nil then
+                        wanted = true
+                    elseif e.objective == step.objective then
+                        wanted = true
+                    end
+                end
+            end
+        end
+        if wanted then
+            local target = p.target == true
+            local n = plateNumber(p.unit)
+            local better = best == nil
+            if not better and target and not bestTarget then better = true end
+            if not better and target == bestTarget and n < bestN then better = true end
+            if better then best, bestN, bestTarget = p.name, n, target end
+        end
+    end
+    return best
 end
 
 function PQ.Label(list)
@@ -491,6 +544,25 @@ function PQ.Declare(k, diag)
     -- unit, not on screen). target: client.plateIsTarget(unit), a CLIENT
     -- NEED (UnitIsUnit(unit, "target"), stubbed in Core/ClientFake.lua);
     -- true or false, nil when not read. Read only, never chosen.
+    -- A1-17: PQ.There on the plates in view. client.plateName(unit) and
+    -- client.plateDead(unit) are LEAD NEEDS (UnitName and UnitIsDead on the
+    -- plate unit; nil when not read). Quest marks off: nil. Read only.
+    function api.There(step)
+        if not ctx or not on() or type(index) ~= "table" then return nil end
+        local client = ctx.client
+        local plates = {}
+        for unit in pairs(inView) do
+            plates[#plates + 1] = {
+                unit = unit,
+                id = ask(client, "plateCreature", unit),
+                name = ask(client, "plateName", unit),
+                dead = ask(client, "plateDead", unit),
+                target = ask(client, "plateIsTarget", unit) == true,
+            }
+        end
+        return PQ.There(plates, index, step)
+    end
+
     function api.markOf(unit)
         if type(unit) ~= "string" or not unit:find("^nameplate%d+$") or not inView[unit] then return nil end
         if not ctx or not on() or type(index) ~= "table" then return nil end
@@ -695,7 +767,7 @@ function PQ.Declare(k, diag)
     k:Module({
         name = PQ.NAME,
         needs = { "client", "settings", "bus", "sched", "store" },
-        provides = { Status = api.status, Lines = api.lines, MarkOf = api.markOf },
+        provides = { Status = api.status, Lines = api.lines, MarkOf = api.markOf, There = api.There },
         start = function(c)
             ctx = c
             cancelPlates = ask(c.client, "plates", onPlate)
