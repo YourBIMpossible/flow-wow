@@ -9,15 +9,6 @@ local tests = {}
 
 local function HS() return ns.Nav.MobHopStep end
 
-tests["mob hop step: a kill objective's mob, from Questie's objective data"] = function(t)
-    local quest = { ObjectiveData = { { Type = "monster", Id = 9101 }, { Type = "item", Id = 5 } } }
-    t.eq(HS().NpcOf(quest, 1), 9101)
-    t.eq(HS().NpcOf(quest, 2), nil, "an item to collect is not a kill target")
-    t.eq(HS().NpcOf(quest, 3), nil)
-    t.eq(HS().NpcOf(quest, nil), nil, "a turn-in has no objective")
-    t.eq(HS().NpcOf(nil, 1), nil)
-end
-
 tests["mob hop step: nothing changes until the player first reaches a group"] = function(t)
     local s = {}
     t.eq(HS().Next(s, 3, { now = 10 }), nil, "not in any group yet: the arrow leads the usual way")
@@ -84,6 +75,131 @@ tests["mob hop step: a worked group rests for REST seconds"] = function(t)
     t.eq(MH.Resting(100, 100 + MH.REST - 1), true)
     t.eq(MH.Resting(100, 100 + MH.REST), false)
     t.eq(MH.Resting(nil, 100), false, "never worked")
+end
+
+-- A2-25 part (b), lead section 1009: collect and object objectives, the
+-- open objectives looked at, and the stop rules.
+local function itemDb(drops, objects)
+    return {
+        QueryItemSingle = function(id, key)
+            if id ~= 77 then return nil end
+            if key == "npcDrops" then return drops end
+            if key == "objectDrops" then return objects end
+            return nil
+        end,
+    }
+end
+
+tests["mob hop step: where a kill, object or collect objective's things are"] = function(t)
+    local quest = { ObjectiveData = { { Type = "monster", Id = 9101 }, { Type = "object", Id = 300 },
+                                      { Type = "item", Id = 77 }, { Type = "event", Id = 1 } } }
+    t.eq(HS().SourcesOf(quest, 1), { npcs = { 9101 }, objects = {} })
+    t.eq(HS().SourcesOf(quest, 2), { npcs = {}, objects = { 300 } })
+    t.eq(HS().SourcesOf(quest, 3, itemDb({ 11, 12 }, { 40 })), { npcs = { 11, 12 }, objects = { 40 } },
+        "an item to collect: the mobs that drop it and the objects that hold it")
+    t.eq(HS().SourcesOf(quest, 3, itemDb(nil, nil)), nil, "an item nothing drops: no groups")
+    t.eq(HS().SourcesOf(quest, 3), nil, "no Questie: no groups")
+    t.eq(HS().SourcesOf(quest, 4), nil, "an event has no things to hop between")
+    t.eq(HS().SourcesOf(nil, 1), nil)
+end
+
+tests["mob hop step: an item's drops read through GetItem when QueryItemSingle is missing"] = function(t)
+    local quest = { ObjectiveData = { { Type = "item", Id = 77 } } }
+    local db = { GetItem = function(id) if id == 77 then return { npcDrops = { 5 } } end end }
+    t.eq(HS().SourcesOf(quest, 1, db), { npcs = { 5 }, objects = {} })
+end
+
+tests["mob hop step: the open objectives looked at, the one on the arrow first"] = function(t)
+    local rows = {
+        { id = 401, title = "Boars", objectives = { { text = "Boar slain: 2/8" }, { text = "Done one", done = true } } },
+        { id = 402, title = "Hides", complete = true, objectives = { { text = "Hide: 5/5" } } },
+        { id = 403, title = "Crates", objectives = { { text = "Crate: 0/4" } } },
+    }
+    local out = HS().Open(rows, { quest = 403, objective = 1 })
+    t.eq(#out, 2, "done objectives and complete quests are left out")
+    t.eq(out[1], { quest = 403, objective = 1, key = "403:1", title = "Crate: 0/4" })
+    t.eq(out[2], { quest = 401, objective = 1, key = "401:1", title = "Boar slain: 2/8" })
+    local many = {}
+    for i = 1, 20 do many[i] = { id = i, title = "Q" .. i, objectives = { {} } } end
+    local capped = HS().Open(many, { quest = 20, objective = 1 })
+    t.eq(#capped, ns.Nav.MobHop.AHEAD)
+    t.eq(capped[1].key, "20:1")
+    t.eq(capped[2].title, "Q1", "no objective text: the quest's title")
+end
+
+tests["mob hop step: on a taxi, dead or a ghost the hop holds"] = function(t)
+    local function cl(v)
+        return { onTaxi = function() return v.taxi end, dead = function() return v.dead end,
+                 ghost = function() return v.ghost end }
+    end
+    t.eq(HS().Halted(cl({ taxi = true })), "taxi")
+    t.eq(HS().Halted(cl({ dead = true })), "dead")
+    t.eq(HS().Halted(cl({ ghost = true })), "dead")
+    t.eq(HS().Halted(cl({})), nil, "not known is no stop")
+    t.eq(HS().Halted(nil), nil)
+end
+
+tests["mob hop step: worked groups are kept by id when the groups are planned again"] = function(t)
+    local s = { started = true, at = 2, entered = true, since = 5, worked = { [1] = 50 } }
+    HS().Remap(s, { "a", "b", "c" }, { "c", "a", "b" })
+    t.eq(s.worked, { [2] = 50 }, "group a was worked: still worked at its new place")
+    t.eq(s.at, 3, "the group being worked follows its id")
+    t.eq(s.entered, true)
+    HS().Remap(s, { "c", "a", "b" }, { "c", "a" })
+    t.eq(s.at, nil, "the group being worked is gone: none")
+    t.eq(s.entered, false)
+end
+
+-- Zen's note (f), lead sections 1011 and 1012: yards to a group are yards to
+-- its nearest spot, not its middle (Flow H.YardsTo :80-88, H.Inside :90-).
+tests["mob hop step: yards to a group are to its nearest spot"] = function(t)
+    local size = { w = 1000, h = 1000 }
+    local g = { map = 1, x = 0.50, y = 0.50, spots = { { x = 0.45, y = 0.50 }, { x = 0.55, y = 0.50 } } }
+    local here = { map = 1, x = 0.40, y = 0.50 }
+    t.ok(math.abs(HS().YardsTo(g, here, size) - 50) < 1e-6, "to the spot at 0.45, not the middle")
+    t.ok(math.abs(HS().YardsTo({ x = 0.50, y = 0.50 }, here, size) - 100) < 1e-6, "no spots: the middle")
+    t.eq(HS().YardsTo(g, nil, size), nil)
+end
+
+tests["mob hop step: the group stood in is the nearest within INSIDE of a spot"] = function(t)
+    local size = { w = 1000, h = 1000 }
+    local far = { map = 1, x = 0.60, y = 0.50, spots = { { x = 0.53, y = 0.50 }, { x = 0.67, y = 0.50 } } }
+    local near = { map = 1, x = 0.45, y = 0.50, spots = { { x = 0.51, y = 0.50 }, { x = 0.39, y = 0.50 } } }
+    local here = { map = 1, x = 0.50, y = 0.50 }
+    local yards = {}
+    t.eq(HS().Inside({ far, near }, here, size, yards), 2, "both within a spot; the nearer one")
+    t.ok(math.abs(yards[1] - 30) < 1e-6 and math.abs(yards[2] - 10) < 1e-6, "yards to each, by spot")
+    t.eq(HS().Inside({ far }, { map = 2, x = 0.53, y = 0.50 }, size, {}), nil, "another map")
+    t.eq(HS().Inside({ { map = 1, x = 0.60, y = 0.50 } }, here, size, {}), nil, "middle 100 yd, no spots")
+end
+
+-- Lead section 1016 N1: one objective Type switch, Nav/QuestRead.lua's
+-- N.ObjectiveSources, read by the arrow's places and the hop alike; an
+-- event objective's own Coordinates are a place to hop between.
+tests["mob hop step: an event objective hops between its own places"] = function(t)
+    local where = { [12] = { { 40, 50 }, { 42, 51 } } }
+    local quest = { ObjectiveData = { { Type = "event", Id = 1, Coordinates = where }, { Type = "event", Id = 2 } } }
+    t.eq(HS().SourcesOf(quest, 1), { npcs = {}, objects = {}, coords = where })
+    t.eq(HS().SourcesOf(quest, 2), nil, "an event with no places: no groups")
+end
+
+tests["mob hop step: the objective switch is QuestRead's"] = function(t)
+    t.eq(type(ns.Nav.ObjectiveSources), "function")
+    t.eq(ns.Nav.ObjectiveSources(nil, { Type = "monster", Id = 5 }), { npcs = { 5 }, objects = {} })
+    t.eq(ns.Nav.ObjectiveSources(nil, { Type = "item", Id = 77 }), nil, "no Questie, no drops")
+    t.eq(ns.Nav.ObjectiveSources(nil, "x"), nil)
+end
+
+tests["mob hop: spawns of npcs, objects and an objective's own places, as one"] = function(t)
+    local MH = ns.Nav.MobHop
+    local db = {
+        QueryNPCSingle = function(id) if id == 5 then return { [12] = { { 1, 2 } } } end end,
+        QueryObjectSingle = function(id) if id == 6 then return { [12] = { { 3, 4 } }, [14] = { { 5, 6 } } } end end,
+    }
+    local got = MH.SpawnsFor(db, { npcs = { 5 }, objects = { 6 }, coords = { [12] = { { 7, 8 } } } })
+    t.eq(#got[12], 3)
+    t.eq(got[14], { { 5, 6 } })
+    t.eq(MH.SpawnsFor(db, nil), {})
 end
 
 return tests

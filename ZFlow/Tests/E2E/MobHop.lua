@@ -82,4 +82,90 @@ tests["mob hop step: next group and yards, resting, range (via Refine)"] = funct
     t.ok(back.hop ~= nil, "after the rest the worked groups count again")
 end
 
+-- A2-25 part (b), lead section 1009: a collect objective hops too; the open
+-- objectives of other quests give groups too, named by their own words;
+-- on a taxi, dead or a ghost the arrow goes the usual way.
+local ITEM, DROPPER, Q2, MOB2 = 77, 4343, 7302, 4444
+
+local function bootMany()
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {})
+    c.setSaved(ns.id.charDB, {})
+    c.setPosition(MAP, 0, 0)
+    c.setMapSize(MAP, 1000, 1000)
+    local spawnsOf = {
+        [DROPPER] = { [12] = { { 10, 10 }, { 12, 10 } } },
+        [MOB2] = { [12] = { { 40, 40 } } },
+    }
+    c.setQuestieModule("QuestieDB", {
+        QueryNPCSingle = function(id, key)
+            if key == "spawns" then return spawnsOf[id] end
+            return nil
+        end,
+        QueryItemSingle = function(id, key)
+            if id == ITEM and key == "npcDrops" then return { DROPPER } end
+            return nil
+        end,
+        GetQuest = function(id)
+            if id == QUEST then return { ObjectiveData = { { Type = "item", Id = ITEM } } } end
+            if id == Q2 then return { ObjectiveData = { { Type = "monster", Id = MOB2 } } } end
+            return nil
+        end,
+    })
+    c.setQuestieModule("ZoneDB", { GetUiMapIdByAreaId = function(_, area) return ({ [12] = MAP })[area] end })
+    c.setQuestLog({
+        { id = QUEST, title = "Tusks", objectives = { { text = "Tusk: 1/6" } } },
+        { id = Q2, title = "Wolves", objectives = { { text = "Wolf slain: 0/5" } } },
+    })
+    local addon = ns.offline.addon(c)
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    c.advance(5, 20)
+    return c, addon
+end
+
+local TUSKS = { quest = QUEST, objective = 1, label = "Tusks", place = { map = MAP, x = 0.9, y = 0.9 } }
+
+tests["mob hop step: a collect objective hops between the groups of the mobs that drop it"] = function(t)
+    local c, addon = bootMany()
+    local hop = addon.use("mobHopStep")
+    c.setPosition(MAP, 0.11, 0.10)
+    local out = hop.Refine(TUSKS)
+    t.ok(out.hop ~= nil, "standing among the droppers: the hop is on")
+    t.ok(out.hop ~= nil and math.abs(out.place.x - 0.11) < 1e-6, "pointed at the droppers' group")
+    t.eq(out.hop and out.hop.title, nil, "the group is this step's own: no other name")
+    local nxt = out.hop and out.hop.next
+    t.ok(type(nxt) == "table", "the other quest's group is next")
+    t.eq(type(nxt) == "table" and nxt.title or nil, "Wolf slain: 0/5", "named in that quest's words")
+end
+
+tests["mob hop step: the group of another open objective, named by it"] = function(t)
+    local c, addon = bootMany()
+    local hop = addon.use("mobHopStep")
+    c.setPosition(MAP, 0.40, 0.40)
+    local out = hop.Refine(TUSKS)
+    t.ok(out.hop ~= nil, "standing in the wolves' group: the hop is on")
+    t.ok(out.hop ~= nil and math.abs(out.place.x - 0.40) < 1e-6)
+    t.eq(out.hop and out.hop.title, "Wolf slain: 0/5")
+end
+
+tests["mob hop step: on a taxi or dead the arrow goes the usual way"] = function(t)
+    local c, addon = bootMany()
+    local hop = addon.use("mobHopStep")
+    c.setPosition(MAP, 0.11, 0.10)
+    t.ok(hop.Refine(TUSKS).hop ~= nil)
+    c.setOnTaxi(true)
+    t.eq(hop.Refine(TUSKS), TUSKS, "on a taxi: no hop")
+    c.setOnTaxi(false)
+    c.setGhost(true)
+    t.eq(hop.Refine(TUSKS), TUSKS, "a ghost: no hop")
+    c.setGhost(false)
+    c.setDead(true)
+    t.eq(hop.Refine(TUSKS), TUSKS, "dead: no hop")
+    c.advance(ns.Nav.MobHop.STAY + 5, 5)
+    c.setDead(false)
+    local back = hop.Refine(TUSKS)
+    t.ok(back.hop ~= nil, "back on foot: the hop again")
+    t.ok(back.hop ~= nil and math.abs(back.place.x - 0.11) < 1e-6, "time stopped does not count as standing idle")
+end
+
 return tests

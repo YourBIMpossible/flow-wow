@@ -14,6 +14,14 @@ local _, ns = ...
 -- :108-119, or the route planner's order, :123-139), and the objective
 -- done also moves you on. Not tested in game.
 --
+-- A2-25 part (b), lead section 1009: the groups of several objectives at
+-- once (MH.Sets; each objective's spots grouped by themselves, as Flow
+-- H.Groups :51-78 groups each step's), from npc spawns and from object
+-- spawns (an object to use, an item that drops from mobs or sits in
+-- objects; Nav/MobHopStep.lua says which). A group's id is its objective's
+-- key and a CELL-yard cell (Flow :71), so a group worked keeps that mark
+-- when the groups are planned again.
+--
 -- Spawns are Questie's QueryNPCSingle(npc, "spawns") ({ [area] = { { x, y } } },
 -- x and y 0..100), read through Nav/ProfStep.lua's N.ProfSpotsOf.
 --
@@ -27,7 +35,14 @@ local _, ns = ...
 --       the arrow caller must measure it the same way.
 --   MH.Resting(workedAt, now[, rest]) -> true while a worked group rests
 --   MH.Plan(spawns, zones, here, size) -> ordered groups on here.map
+--   MH.Sets(sets, size[, groupYards]) -> groups, each with the key and
+--       title of its set; sets = { { key, title, spots } }; MAX_SPOTS in all
+--   MH.GroupId(group, size) -> "<key>:<cell x>:<cell y>"
 --   Module "mobHop": Plan(npcId) -> ordered groups, or nil and a reason
+--     PlanSets(sets) -> ordered groups with .key, .title and .id, or nil
+--       and a reason; sets = { { key, title, src = { npcs, objects } } }
+--   MH.SpawnsFor(db, src) -> { [area] = { { x, y } } }: the Questie spawns of
+--       src.npcs and src.objects, plus src.coords (an objective's own places)
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 
@@ -41,6 +56,9 @@ MH.STAY = 20         -- seconds: Flow AreaHop.lua:37
 MH.MAX_SPOTS = 600   -- Flow AreaHop.lua:39
 MH.RANGE = 700       -- yards: groups further than this aren't offered, Flow AreaHop.lua:35
 MH.REST = 300        -- seconds a worked group is left alone, Flow AreaHop.lua:38
+MH.AHEAD = 12        -- open objectives looked at, Flow AreaHop.lua:36 (steps of the route)
+MH.REFRESH = 30      -- seconds before the groups are planned again, Flow AreaHop.lua:165
+MH.CELL = 20         -- yards: the cell of a group's id, Flow AreaHop.lua:71
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -79,6 +97,30 @@ function MH.Clusters(spots, size, groupYards)
         end
     end
     return out
+end
+
+function MH.Sets(sets, size, groupYards)
+    local out = {}
+    if type(sets) ~= "table" or not sizeOk(size) then return out end
+    local left = MH.MAX_SPOTS
+    for _, set in ipairs(sets) do
+        if left <= 0 then break end
+        if type(set) == "table" and type(set.spots) == "table" then
+            local take = {}
+            for i = 1, math.min(#set.spots, left) do take[i] = set.spots[i] end
+            left = left - #take
+            for _, g in ipairs(MH.Clusters(take, size, groupYards)) do
+                g.key, g.title = set.key, set.title
+                out[#out + 1] = g
+            end
+        end
+    end
+    return out
+end
+
+function MH.GroupId(g, size)
+    if type(g) ~= "table" or not finite(g.x) or not finite(g.y) or not sizeOk(size) then return nil end
+    return tostring(g.key) .. ":" .. math.floor(g.x * size.w / MH.CELL) .. ":" .. math.floor(g.y * size.h / MH.CELL)
 end
 
 function MH.Order(groups, here, size)
@@ -132,12 +174,39 @@ local function ask(client, name, ...)
     return v
 end
 
+function MH.SpawnsFor(db, src)
+    local out = {}
+    local function add(fn, id)
+        if type(fn) ~= "function" then return end
+        local ok, spawns = pcall(fn, id, "spawns")
+        if not ok or type(spawns) ~= "table" then return end
+        for area, list in pairs(spawns) do
+            if type(list) == "table" then
+                local into = out[area] or {}
+                for _, pt in ipairs(list) do into[#into + 1] = pt end
+                out[area] = into
+            end
+        end
+    end
+    if type(src) ~= "table" then return out end
+    local function each(list, fn)
+        if type(list) ~= "table" or type(db) ~= "table" then return end
+        for _, id in ipairs(list) do add(db[fn], id) end
+    end
+    each(src.npcs, "QueryNPCSingle")
+    each(src.objects, "QueryObjectSingle")
+    -- The objective's own places (an "event" objective's Coordinates).
+    if type(src.coords) == "table" then add(function() return src.coords end) end
+    return out
+end
+
 function MH.Declare(k)
     local api = {}
     local ctx
 
     function api.Plan(npcId)
-        local c = ctx and ctx.client or k.client
+        local c = k.client
+        if ctx and ctx.client then c = ctx.client end
         local db = ask(c, "questieModule", "QuestieDB")
         if type(db) ~= "table" or type(db.QueryNPCSingle) ~= "function" then return nil, "no questie" end
         local okS, spawns = pcall(db.QueryNPCSingle, npcId, "spawns")
@@ -151,10 +220,35 @@ function MH.Declare(k)
         return out
     end
 
+    function api.PlanSets(sets)
+        if type(sets) ~= "table" or type(N.ProfSpotsOf) ~= "function" then return nil, "no plan" end
+        local c = k.client
+        if ctx and ctx.client then c = ctx.client end
+        local db = ask(c, "questieModule", "QuestieDB")
+        if type(db) ~= "table" then return nil, "no questie" end
+        local here = ask(c, "position")
+        if type(here) ~= "table" or here.map == nil then return nil, "no position" end
+        local size = ask(c, "mapSize", here.map)
+        if not sizeOk(size) then return nil, "no map size" end
+        local zones = ask(c, "questieModule", "ZoneDB")
+        local spotSets = {}
+        for _, set in ipairs(sets) do
+            if type(set) == "table" then
+                local spots = N.ProfSpotsOf(zones, MH.SpawnsFor(db, set.src), MH.MAX_SPOTS, here.map)
+                spotSets[#spotSets + 1] = { key = set.key, title = set.title, spots = spots }
+            end
+        end
+        local out = MH.Order(MH.Sets(spotSets, size), here, size)
+        if out == nil then return nil, "no plan" end
+        for _, g in ipairs(out) do g.id = MH.GroupId(g, size) end
+        return out
+    end
+
     k:Module({
         name = MH.NAME,
         needs = { "client" },
-        provides = { Plan = function(npcId) return api.Plan(npcId) end },
+        provides = { Plan = function(npcId) return api.Plan(npcId) end,
+                     PlanSets = function(sets) return api.PlanSets(sets) end },
         start = function(c) ctx = c end,
         stop = function() ctx = nil end,
     })
