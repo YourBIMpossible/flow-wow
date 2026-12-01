@@ -15,8 +15,8 @@ local function T() return ns.Nav.TripRoute end
 
 tests["focus waiting: the line once when the route turns waiting"] = function(t)
     local line, now = T().WaitingLine(false, { focusWaiting = true }, "/zflow")
-    t.eq(line, "Custom route: nothing in it can be done from here right now, so your usual route is showing."
-        .. " /zflow focus clear clears it.")
+    t.eq(line, "Custom route: none of its quests can be done where you are, so the route shows your usual one"
+        .. " for now. /zflow focus clear empties the list.")
     t.eq(now, true)
     local again, still = T().WaitingLine(true, { focusWaiting = true }, "/zflow")
     t.eq(again, nil, "not again while it stays waiting")
@@ -36,8 +36,10 @@ end
 
 tests["focus waiting: the words promise nothing the route does not do"] = function(t)
     local line = T().WaitingLine(false, { focusWaiting = true }, nil)
-    t.ok(type(line) == "string" and line:find("your usual route is showing", 1, true) ~= nil)
+    t.ok(type(line) == "string" and line:find("shows your usual one for now", 1, true) ~= nil)
     t.eq(line:find("Flow Tracker", 1, true), nil, "no bar to click is named: there is none yet")
+    -- DISPATCH 982 (§757): our own words, not Flow's idle sentence.
+    t.eq(line:find("nothing in it can be done from here right now", 1, true), nil)
 end
 
 -- DISPATCH 969: route.waiting is A2-17's list of waiting pick-ups; it is
