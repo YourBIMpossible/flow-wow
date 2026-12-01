@@ -394,6 +394,8 @@ return {
     "Nav/StepCard.lua",
     "Nav/InviteAccept.lua",
     "Nav/DropLines.lua",
+    -- A2-12 (lead section 989): a mob's level from the player's Questie NPC row (after DropLines).
+    "Nav/MobLevel.lua",
     "Nav/HiddenSteps.lua",
     -- S41 (lead section 395 item 1): quest items in the bags, leftover and to buy (after QuestRead and the advisor).
     "Items/QuestBags.lua",
