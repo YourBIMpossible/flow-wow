@@ -14,17 +14,22 @@ local _, ns = ...
 -- of Type "monster" (objective i of the log is ObjectiveData[i], as
 -- Nav/QuestRead.lua reads it). LOOK ONLY: nothing is targeted or cast.
 --
--- Not ported from Flow: the resting of a worked group (it counts again after
--- a few minutes) and the range limit; open on the A2-25 row (lead section
--- 674). The arrow's line "Next group: N yd" is a MUSE NEED: the step
--- carries hop = { n, of, yards } for it.
+-- A worked group rests MobHop.lua MH.REST seconds, then counts again, and a
+-- group further than MH.RANGE yards is not offered; the next group is the
+-- nearest such one (Flow H.Resting :101-104, H.Next :108-119). Without
+-- yards the chain order is kept. The arrow's line "Next group: N yd"
+-- (Flow H.Text :142) is the lead's: the step carries
+-- hop = { n, of, yards, next = { n, yards } or nil } for it.
 --
 -- Pure:
 --   HS.NpcOf(quest, i) -> the mob id of a kill objective, or nil
 --   HS.Next(state, count, f) -> the group to point at (1..count), or nil
 --     state: kept between calls ({} to start); f = { inside = the group the
---     player stands in or nil, now, busy (last fight or loot), done }
---   HS.Point(step, groups, n, yards) -> a copy of step pointed at group n
+--     player stands in or nil, now, busy (last fight or loot), done,
+--     yards = { [i] = yards to group i } or nil }
+--   HS.After(state, count, f) -> the group after the one pointed at, or nil
+--   HS.Point(step, groups, n, yards, nextN, nextYards) -> a copy of step
+--     pointed at group n
 -- Module "mobHopStep": Refine(step) -> the step pointed at its group, or
 --   the step itself. The arrow's hook (UI/Arrow.lua, the lead's) calls it.
 -- Not tested in game.
@@ -47,11 +52,33 @@ function HS.NpcOf(quest, i)
     return o.Id
 end
 
-local function nextFree(state, count)
+-- The nearest group not resting, within range, and not `skip`; without
+-- yards, the first such in chain order.
+local function nextFree(state, count, f, skip)
+    local MH = N.MobHop
+    local best, bestD
     for i = 1, count do
-        if not state.worked[i] then return i end
+        local resting = false
+        if MH then resting = MH.Resting(state.worked[i], f.now) end
+        local d
+        if type(f.yards) == "table" then d = f.yards[i] end
+        local inRange = true
+        if MH and finite(d) and d > MH.RANGE then inRange = false end
+        if i ~= skip and not resting and inRange then
+            if not finite(d) then
+                if best == nil then return i end
+            elseif bestD == nil or d < bestD then
+                best, bestD = i, d
+            end
+        end
     end
-    return nil
+    return best
+end
+
+local function markWorked(state, f)
+    local at = f.now
+    if not finite(at) then at = 0 end
+    state.worked[state.at] = at
 end
 
 function HS.Next(state, count, f)
@@ -63,35 +90,42 @@ function HS.Next(state, count, f)
         state.at, state.entered, state.since = f.inside, true, f.now
         return state.at
     end
-    if state.at == nil then return nil end
     if f.inside ~= nil and f.inside == state.at then
         if not state.entered then state.entered, state.since = true, f.now end
         local MH = N.MobHop
         if MH and MH.MoveOn({ now = f.now, since = state.since, busy = f.busy }) then
-            state.worked[state.at] = true
-            state.at, state.entered, state.since = nextFree(state, count), false, nil
+            markWorked(state, f)
+            state.at, state.entered, state.since = nextFree(state, count, f), false, nil
         end
         return state.at
     end
     if f.inside ~= nil then
-        if state.entered then state.worked[state.at] = true end
+        if state.entered then markWorked(state, f) end
         state.at, state.entered, state.since = f.inside, true, f.now
         return state.at
     end
-    if state.entered then
-        state.worked[state.at] = true
-        state.at, state.entered, state.since = nextFree(state, count), false, nil
+    if state.at ~= nil and state.entered then
+        markWorked(state, f)
+        state.at, state.entered, state.since = nil, false, nil
     end
+    if state.at == nil then state.at = nextFree(state, count, f) end
     return state.at
 end
 
-function HS.Point(step, groups, n, yards)
+function HS.After(state, count, f)
+    if type(state) ~= "table" or type(state.worked) ~= "table" or type(f) ~= "table" then return nil end
+    if state.at == nil or not finite(count) then return nil end
+    return nextFree(state, count, f, state.at)
+end
+
+function HS.Point(step, groups, n, yards, nextN, nextYards)
     if type(step) ~= "table" or type(groups) ~= "table" or type(groups[n]) ~= "table" then return step end
     local g = groups[n]
     local out = {}
     for key, v in pairs(step) do out[key] = v end
     out.place = { map = g.map, x = g.x, y = g.y }
     out.hop = { n = n, of = #groups, yards = yards }
+    if type(nextN) == "number" then out.hop.next = { n = nextN, yards = nextYards } end
     return out
 end
 
@@ -148,9 +182,13 @@ function HS.Declare(k)
             yardsTo[i] = math.sqrt(dx * dx + dy * dy)
             if inside == nil and g.map == here.map and MH and yardsTo[i] <= MH.INSIDE then inside = i end
         end
-        local n = HS.Next(state, #list, { inside = inside, now = ask(c, "now"), busy = busy, done = step.done })
+        local f = { inside = inside, now = ask(c, "now"), busy = busy, done = step.done, yards = yardsTo }
+        local n = HS.Next(state, #list, f)
         if not n then return step end
-        return HS.Point(step, list, n, yardsTo[n])
+        local after = HS.After(state, #list, f)
+        local afterYards
+        if after then afterYards = yardsTo[after] end
+        return HS.Point(step, list, n, yardsTo[n], after, afterYards)
     end
 
     k:Module({
