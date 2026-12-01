@@ -6,8 +6,8 @@ local _, ns = ...
 -- for, as plain data. Pure Lua 5.1: no client calls.
 --
 --   TM.Click(row) -> what a left click does:
---     { action = "openQuest", quest } a quest's stop: open it in the quest
---       log (client.openQuest, a CLIENT NEED; Flow selected it with
+--     { action = "selectQuest", quest } a quest's stop: pick it in the
+--       quest log (client.selectQuest; Flow selected it with
 --       C_QuestLog.SetSelectedQuest, Nav.lua:3362-3368)
 --     { action = "blocked", why }     a held stop says why, as Flow printed
 --     { action = "none" }             anything else
@@ -29,18 +29,20 @@ local _, ns = ...
 --
 -- A2-19 wiring (Zen builder 1, lead section 973 item 5): the entries act
 -- through what Z-Flow has now. deps = { client, store, focus }:
---   TM.State(deps, row) -> { canOpen, canNext, canHide }
---     canOpen  the client can open the quest log at a quest
---              (client.openQuest, a LEAD NEED in Core/Client.lua)
+--   TM.State(deps, row) -> { canSelect, canNext, canHide }
+--     canSelect the client can pick a quest in the quest log
+--              (client.selectQuest, Core/Client.lua; it opens no window:
+--              opening the log from add-on code taints it, and Flow did
+--              not either, Nav.lua:3343-3368; press L to see it)
 --     canNext  a custom route to add the row's quest line to (Nav/Focus.lua
 --              Add: "Go here next" puts its quest line on the custom route)
 --     canHide  the row is a quest step HiddenSteps can key (Nav/HiddenSteps.lua)
 --   TM.Do(item, row, deps) -> true when done, false when not:
---     openQuest client.openQuest(quest); point Waypoint.SetAt (your
+--     selectQuest client.selectQuest(quest); point Waypoint.SetAt (your
 --     waypoint, char); next focus.Add(quest); hide HiddenSteps.Hide;
 --     sort the route's saved order (TripRoute.SORT_PATH).
---   TM.LeftAction(row, canOpen) -> "openQuest" | "blocked" | "step": a
---     left click opens the quest in the log when the client can, says why
+--   TM.LeftAction(row, canSelect) -> "selectQuest" | "blocked" | "step":
+--     a left click picks the quest in the log when the client can, says why
 --     for a held step, else opens the step as before (the step card, else
 --     the map). The right-click menu itself is drawn by the kit (a MUSE
 --     NEED: the tracker row has no right click yet).
@@ -49,7 +51,7 @@ local N = ns.Nav
 local TM = {}
 N.TrackerMenu = TM
 
-TM.OPEN = "Open it in your quest log"
+TM.QUEST_LOG = "Pick it in your quest log (press L to see it)"
 TM.POINT = "Point the arrow here (your waypoint)"
 TM.NEXT = "Go here next"
 TM.HIDE = "Hide this step"
@@ -75,7 +77,7 @@ end
 function TM.Click(row)
     if type(row) ~= "table" then return { action = "none" } end
     if row.held ~= nil then return { action = "blocked", why = tostring(row.held) } end
-    if row.quest ~= nil then return { action = "openQuest", quest = row.quest } end
+    if row.quest ~= nil then return { action = "selectQuest", quest = row.quest } end
     return { action = "none" }
 end
 
@@ -85,8 +87,8 @@ function TM.Items(row, state)
     local words = TM.STEP
     if type(row.label) == "string" and row.label ~= "" then words = row.label end
     local items = { { title = true, words = words } }
-    items[#items + 1] = { key = "open", words = TM.OPEN, action = "openQuest",
-                          enabled = row.quest ~= nil and state.canOpen ~= false }
+    items[#items + 1] = { key = "questLog", words = TM.QUEST_LOG, action = "selectQuest",
+                          enabled = row.quest ~= nil and state.canSelect ~= false }
     items[#items + 1] = { key = "point", words = TM.POINT, action = "point", enabled = placed(row) }
     items[#items + 1] = { key = "next", words = TM.NEXT, action = "next",
                           enabled = state.canNext == true and row.held == nil and placed(row) }
@@ -102,8 +104,8 @@ end
 
 function TM.State(deps, row)
     deps = type(deps) == "table" and deps or {}
-    local st = { canOpen = false, canNext = false, canHide = false }
-    if type(deps.client) == "table" and type(deps.client.openQuest) == "function" then st.canOpen = true end
+    local st = { canSelect = false, canNext = false, canHide = false }
+    if type(deps.client) == "table" and type(deps.client.selectQuest) == "function" then st.canSelect = true end
     if type(deps.focus) == "table" and type(deps.focus.Add) == "function" then st.canNext = true end
     local HS = N.HiddenSteps
     if type(row) == "table" and type(HS) == "table" and type(HS.KeyOf) == "function" then
@@ -113,10 +115,10 @@ function TM.State(deps, row)
     return st
 end
 
-function TM.LeftAction(row, canOpen)
+function TM.LeftAction(row, canSelect)
     if type(row) ~= "table" then return "step" end
     if row.held ~= nil then return "blocked" end
-    if row.quest ~= nil and canOpen == true then return "openQuest" end
+    if row.quest ~= nil and canSelect == true then return "selectQuest" end
     return "step"
 end
 
@@ -124,11 +126,11 @@ function TM.Do(item, row, deps)
     if type(item) ~= "table" or type(row) ~= "table" then return false end
     deps = type(deps) == "table" and deps or {}
     local action = item.action
-    if action == "openQuest" then
+    if action == "selectQuest" then
         local c = deps.client
-        if row.quest == nil or type(c) ~= "table" or type(c.openQuest) ~= "function" then return false end
-        local ok, done = pcall(c.openQuest, row.quest)
-        return ok and done ~= false
+        if row.quest == nil or type(c) ~= "table" or type(c.selectQuest) ~= "function" then return false end
+        local ok, done = pcall(c.selectQuest, row.quest)
+        return ok and done == true
     end
     if action == "next" then
         local f = deps.focus
