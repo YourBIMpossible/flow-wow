@@ -16,16 +16,39 @@ local Po = ns.Posting
 
 tests["posting E-36: a deposit kept; an expired post adds it to lost only when known"] = function(t)
     if type(Po.Deposit) ~= "function" then return t.ok(false, "no Posting.Deposit") end
-    t.eq(Po.Deposit(nil, 300), { expired = 0, sold = 0, deposit = 300 })
-    t.eq(Po.Deposit({ expired = 2, sold = 1 }, 300), { expired = 2, sold = 1, deposit = 300 })
-    t.eq(Po.Deposit({ expired = 2, sold = 1, deposit = 300 }, nil), nil, "a deposit not said: nothing to save")
-    t.eq(Po.Deposit(nil, -5), nil)
-    local known = Po.Note({ expired = 0, sold = 0, deposit = 300 }, "expired")
+    -- Lazy's N1 (lead section 1123): one deposit per post, oldest first.
+    t.eq(Po.Deposit(nil, 300), { expired = 0, sold = 0, deposit = 300, posts = { 300 } })
+    t.eq(Po.Deposit({ expired = 2, sold = 1 }, 300), { expired = 2, sold = 1, deposit = 300, posts = { 300 } })
+    t.eq(Po.Deposit({ expired = 2, sold = 1, deposit = 300 }, nil),
+        { expired = 2, sold = 1, deposit = 300, posts = { false } }, "a deposit not said: a post of unknown deposit")
+    t.eq(Po.Deposit(nil, -5), { expired = 0, sold = 0, posts = { false } }, "a read that is no deposit: unknown")
+    local known = Po.Note({ expired = 0, sold = 0, deposit = 300, posts = { 300 } }, "expired")
     t.eq(known, { expired = 1, sold = 0, deposit = 300, lost = 300, paid = 1 })
-    t.eq(Po.Note(known, "expired"), { expired = 2, sold = 0, deposit = 300, lost = 600, paid = 2 })
+    t.eq(Po.Note(known, "expired"), { expired = 2, sold = 0, deposit = 300, lost = 300, paid = 1 },
+        "no post left to match it: lost does not grow")
     t.eq(Po.Note(nil, "expired"), { expired = 1, sold = 0 }, "no deposit known: lost does not grow")
-    t.eq(Po.Note({ expired = 2, sold = 0, deposit = 300, lost = 600, paid = 2 }, "sold"),
-        { expired = 0, sold = 1, deposit = 300 }, "a sale clears what was lost")
+    t.eq(Po.Note({ expired = 2, sold = 0, deposit = 300, lost = 600, paid = 2, posts = { 300 } }, "sold"),
+        { expired = 0, sold = 1, deposit = 300 }, "a sale takes its post and clears what was lost")
+end
+
+tests["posting E-36 r2: two stacks posted at different deposits each add their own on expiry"] = function(t)
+    if type(Po.Deposit) ~= "function" then return t.ok(false, "no Posting.Deposit") end
+    local rec = Po.Deposit(Po.Deposit(nil, 300), 500)
+    t.eq(rec.posts, { 300, 500 })
+    rec = Po.Note(rec, "expired")
+    t.eq({ rec.lost, rec.paid }, { 300, 1 }, "the oldest post first")
+    rec = Po.Note(rec, "expired")
+    t.eq({ rec.lost, rec.paid }, { 800, 2 }, "then the next: 300 + 500, not 500 twice")
+    t.eq(rec.deposit, 500, "the next deposit is the last one said")
+    local mixed = Po.Deposit(Po.Deposit(nil, nil), 400)
+    mixed = Po.Note(mixed, "expired")
+    t.eq({ mixed.lost, mixed.paid }, { nil, nil }, "the unknown post expired: nothing added")
+    mixed = Po.Note(mixed, "expired")
+    t.eq({ mixed.lost, mixed.paid }, { 400, 1 }, "the known one adds its own")
+    local many = nil
+    for i = 1, Po.MAX_POSTS + 5 do many = Po.Deposit(many, i) end
+    t.eq(#many.posts, Po.MAX_POSTS, "kept to the last MAX_POSTS posts")
+    t.eq(many.posts[1], 6, "the oldest dropped first")
 end
 
 -- Linen: seen 5s, asks 4s; a vendor pays 13c. Gain for one = 400*0.95-13 = 367.
