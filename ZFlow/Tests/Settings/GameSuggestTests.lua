@@ -192,8 +192,9 @@ return {
         if not has(t) then return end
         local c = ns.make.fakeClient()
         local rows = G.Current(G.LIST, c)
-        t.eq(rows[1].default, nil, "no read yet: not known")
-        c.gameSettingDefault = function(name) if name == "autoLootDefault" then return "0" end return nil end
+        t.eq(rows[1].default, nil, "not said: not known")
+        -- The lead's read (a7c45b1a): c.gameSettingDefault, set on the fake.
+        c.setGameSettingDefault("autoLootDefault", "0")
         rows = G.Current(G.LIST, c)
         t.eq(rows[1].default, "0")
         t.eq(rows[2].default, nil)
