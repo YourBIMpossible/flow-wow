@@ -158,8 +158,6 @@ local function costOf(e, level)
     return nil
 end
 
--- The trainer to name: the nearest saved riding trainer on the player's
--- map (shares of the map), else the lowest-named one anywhere (no place).
 -- A2-08: may this character use the trainer? Only a factions list that
 -- leaves out the player's known faction says no.
 local function usable(e, me)
@@ -180,7 +178,9 @@ end
 -- The trainer to name: the best-ranked saved riding trainer of the
 -- player's faction on the player's map, nearest first (shares of the map),
 -- else the best-ranked one anywhere, lowest name first (no place). Also
--- gives the rank.
+-- gives the rank. Lazy's CHANGES (lead section 1004): when the best here
+-- is saved only for other races and one of your race (or with no race
+-- saved) is elsewhere, that one is named, with no place.
 local function pick(here, npcs, me)
     if type(npcs) ~= "table" then return nil end
     local onMap = type(here) == "table" and here.map ~= nil and share(here.x) and share(here.y)
@@ -203,6 +203,7 @@ local function pick(here, npcs, me)
             end
         end
     end
+    if near and nearRank == 2 and any and anyRank < 2 then return any, anyName, false, anyRank end
     if near then return near, nearName, true, nearRank end
     if any then return any, anyName, false, anyRank end
     return nil
@@ -227,7 +228,10 @@ function R.Of(due, here, npcs, money, me)
             if #long <= labelMax() then step.label = long end
         end
     end
-    if step.cost == nil and type(npcs) == "table" then
+    -- A price seen at another trainer only when no trainer is named; with
+    -- one named, only its own price is said (Lazy's CHANGES, lead section
+    -- 1004).
+    if step.cost == nil and step.name == nil and type(npcs) == "table" then
         local names = {}
         for n, other in pairs(npcs) do
             if type(n) == "string" and type(other) == "table" and type(other.roles) == "table"
@@ -280,6 +284,8 @@ function R.Elsewhere(step, name, place)
     end
     local ok, to = pcall(place, { kind = R.ASK, name = name })
     if not ok or type(to) ~= "table" or to.map == nil or not (share(to.x) and share(to.y)) then return step end
+    -- Another trainer named: the price seen at the first is not its own.
+    if step.name ~= name then step.cost = nil end
     step.name = name
     step.place = { map = to.map, x = to.x, y = to.y }
     step.listed = true
