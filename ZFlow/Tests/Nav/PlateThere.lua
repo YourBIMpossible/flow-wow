@@ -1,5 +1,5 @@
 -- FLOW-PARITY A1-17 (lead sections 1050 to 1052; Flow Modules/Nav/Nav.lua
--- :4776-4808, N:VisibleTarget :4570-4593): while the quest arrow's step is
+-- at d78839f7 :2376-2384, N:VisibleTarget :2233-2256): while the quest arrow's step is
 -- a quest objective, the name of one of its creatures whose nameplate is
 -- on screen. Forever keeps plate positions from add-ons, so the arrow does
 -- not turn; the lead's arrow line says the name (Arrow.THERE_TEXT). Here:

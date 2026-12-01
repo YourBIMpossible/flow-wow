@@ -394,7 +394,7 @@ function PQ.Index(rows, db, book)
 end
 
 -- FLOW-PARITY A1-17 (lead sections 1050 to 1052; Flow Modules/Nav/Nav.lua
--- N:VisibleTarget :4570-4593): the name of a creature of the arrow's quest
+-- at d78839f7, N:VisibleTarget :2233-2256): the name of a creature of the arrow's quest
 -- step whose nameplate is on screen. Pure.
 --   plates  { { unit, id, name, dead, target } }: the plates in view, as
 --           read (id: the creature; name: as the game gave it, nil when not
