@@ -40,7 +40,8 @@ N.TrackerList = TL
 
 TL.MAX = 8
 TL.ALL = math.huge
-TL.TOWN = { sell = true, repair = true, riding = true, hearth = true }
+-- A2-07 (lead section 1000): the weapon master stop is a town stop too.
+TL.TOWN = { sell = true, repair = true, riding = true, hearth = true, weaponMaster = true }
 TL.RUN = { giver = true, entrance = true, ready = true, run = true }
 TL.TURN_IN = "Turn in %s"
 -- A2-16 (lead section 969): a step's XP (stop.xp, the game's reward or
