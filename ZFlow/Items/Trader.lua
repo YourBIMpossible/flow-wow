@@ -307,7 +307,9 @@ function T.Declare(k, diag)
                     if type(add) ~= "function" or off() then return end
                     local ok, text, r, g, b = pcall(function()
                         local id = ns.Items.Id(link)
-                        return T.TipLine(id ~= nil and deals[id] or nil, coin, ctx.client.clock(), ctx.store)
+                        local deal = nil
+                        if id ~= nil then deal = deals[id] end
+                        return T.TipLine(deal, coin, ctx.client.clock(), ctx.store)
                     end)
                     if ok and type(text) == "string" then add(text, r, g, b) end
                 end)

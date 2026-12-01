@@ -123,13 +123,17 @@ Theme.toneColourBlind = {
     bad = { 0.84, 0.37, 0, 1 },
 }
 
--- true when the saved palette word is the colour-blind one.
+-- true when the saved palette word is the colour-blind one. One source
+-- with the arrow (Twin's CH2): the word is read through
+-- ns.Nav.ArrowPaletteKey (Nav/ArrowLayout.lua), so a word the arrow does
+-- not take is standard here too.
 function Theme.ColourBlind(store)
     if type(store) ~= "table" or type(store.get) ~= "function" then return false end
     local ok, word = pcall(store.get, store, "account", Theme.PALETTE_PATH)
     if not ok or type(word) ~= "string" then return false end
-    word = word:lower()
-    return word == "colourblind" or word == "colorblind"
+    local nav = ns.Nav
+    if type(nav) ~= "table" or type(nav.ArrowPaletteKey) ~= "function" then return false end
+    return nav.ArrowPaletteKey(word) == "colourBlind"
 end
 
 -- r, g, b, a of "good" or "bad" for this store's setting; nil for any
