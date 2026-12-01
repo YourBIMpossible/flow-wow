@@ -42,6 +42,11 @@ O.DEFAULT = true
 -- With no tick for any of your roles, gear.keepOffspec decides as before:
 -- every role, or none. The ticks are the drawing lane's (a MUSE NEED).
 --   kept = GearOffSpec.KeepFor(choices, roles, switch) -> { [role] = true } or nil
+--   kept, roles = GearOffSpec.KeptRoles(client, store, packs)  C-32 (a)
+--     (lead section 1128): the roles whose gear and sets are kept, the
+--     chosen role always among them, and the class's roles in order; nil
+--     when the class or its pack is not known (Gear/Sets.lua then keeps
+--     every set, as before).
 O.KEEP_FOR_PATH = "state.gear.keepFor"   -- char
 O.GEAR_CLASSES = { [2] = true, [4] = true }   -- the game's weapon and armour item classes
 
@@ -82,6 +87,23 @@ local function rolesOf(pack)
     end
     table.sort(out)
     return out
+end
+
+function O.KeptRoles(client, store, packs)
+    local class = ask(client, "class")
+    local pack = nil
+    if type(packs) == "table" and class ~= nil then pack = packs[class] end
+    if type(pack) ~= "table" or type(pack.weights) ~= "table" then return nil end
+    local roles = rolesOf(pack)
+    if #roles == 0 then return nil end
+    local kept = {}
+    local fromTicks = O.KeepFor(saved(store, "char", O.KEEP_FOR_PATH), roles, saved(store, "account", O.PATH))
+    if type(fromTicks) == "table" then
+        for role in pairs(fromTicks) do kept[role] = true end
+    end
+    local chosen = saved(store, "char", O.ROLE_PATH)
+    if type(chosen) == "string" and type(pack.weights[chosen]) == "table" then kept[chosen] = true end
+    return kept, roles
 end
 
 local function nameOf(pack, role)
