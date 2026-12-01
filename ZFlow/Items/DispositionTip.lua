@@ -109,8 +109,8 @@ function DT.Declare(k)
                 if type(read) ~= "function" then read = nil end
                 local lines = DT.Lines(link, read, context)
                 for _, l in ipairs(lines or {}) do
-                    local r, g, b = DT.Colour(l.tone, ctx.store)
-                    add(l.text, r, g, b)
+                    local r, gr, b = DT.Colour(l.tone, ctx.store)
+                    add(l.text, r, gr, b)
                 end
             end)
             if type(got) == "function" then cancel, hooked = got, true end
