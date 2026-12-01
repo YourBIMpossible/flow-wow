@@ -327,10 +327,6 @@ local function needOf(stop, rows)
     return nil
 end
 
--- A1-13 (lead section 826): "do this next" from the step card. The n-th
--- step shown from the one the route is at (gone steps are not shown, as
--- View) moves to the front, as PartyRoute's api.First and Flow's N:Select
--- (Modules/Nav/Nav.lua:4224 at b657e6e5). -> true when it moved.
 function T.RunStops(steps)
     local out = {}
     if type(steps) ~= "table" then return out end
@@ -364,6 +360,10 @@ function T.DungeonOrder(stops, o)
     return out, firstLine, insideWhy
 end
 
+-- A1-13 (lead section 826): "do this next" from the step card. The n-th
+-- step shown from the one the route is at (gone steps are not shown, as
+-- View) moves to the front, as PartyRoute's api.First and Flow's N:Select
+-- (Modules/Nav/Nav.lua:4224 at b657e6e5). -> true when it moved.
 function T.First(stops, at, n)
     if type(stops) ~= "table" or type(at) ~= "number" or type(n) ~= "number" or n <= 1 then return false end
     local seen, from = 0, nil

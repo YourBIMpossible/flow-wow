@@ -3847,7 +3847,7 @@ function ns.make.client(env)
         end
         -- B-28: the picture's parts (h.picture below). scale is the
         -- arrow's own, as h.scale was told.
-        local pic = { size = 38, scale = 1 }
+        local pic = { size = 38, scale = 1, besideScale = 0.5 }
         if type(spec.picture) == "number" and spec.picture > 0 then pic.size = spec.picture end
         -- The levels for the placed frame at `to`: the holder one up, the
         -- text frame one above the holder.
@@ -4207,7 +4207,7 @@ function ns.make.client(env)
             -- saved on one of its corners. Beside a picture (B-28 r2) the
             -- art is half the arrow's scale and the picture takes the scale.
             pic.scale = n
-            if pic.beside then n = n * 0.5 end
+            if pic.beside then n = n * pic.besideScale end
             method(holder, "SetScale", n)
             if pic.frame ~= nil and pic.frame ~= f then method(pic.frame, "SetScale", pic.scale) end
         end
@@ -4236,7 +4236,7 @@ function ns.make.client(env)
             pic.beside = on
             method(holder, "ClearAllPoints")
             if on then
-                method(holder, "SetScale", pic.scale * 0.5)
+                method(holder, "SetScale", pic.scale * pic.besideScale)
                 method(holder, "SetPoint", "LEFT", pic.frame, "RIGHT", 6, 0)
             else
                 method(holder, "SetScale", pic.scale)
