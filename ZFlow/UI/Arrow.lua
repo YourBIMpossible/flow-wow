@@ -344,6 +344,23 @@ end
 -- gate still wins.
 -- palette (optional): the N.ARROW_PALETTE row the arrows are painted from,
 -- used where the guide names none of its own.
+-- A2-25: the next mob group's distance, one line under a kill step that
+-- hops between groups (Nav/MobHopStep.lua sets step.hop.next). Whole yards,
+-- rounded down. Returns a copy with nextGroup; with no next group or no
+-- distance for it, the step handed in.
+Arrow.NEXT_GROUP = "Next group: %d yd"
+function Arrow.NextGroup(step)
+    if type(step) ~= "table" or type(step.hop) ~= "table" then return step end
+    local nextHop = step.hop.next
+    if type(nextHop) ~= "table" or type(nextHop.yards) ~= "number" then return step end
+    local yards = nextHop.yards
+    if yards ~= yards or yards < 0 or yards == math.huge then return step end
+    local out = {}
+    for key, v in pairs(step) do out[key] = v end
+    out.nextGroup = Arrow.NEXT_GROUP:format(math.floor(yards))
+    return out
+end
+
 function Arrow.GuideSource(client, layout, guide, intro, palette)
     local N = ns.Nav
     local w, h = client.screen()
@@ -379,6 +396,8 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
             if intro.title ~= nil then out[1] = tostring(intro.title) end
         elseif type(step.lines) == "table" then
             for i = 1, #step.lines do out[i] = tostring(step.lines[i]) end
+            -- A2-25: the next mob group's distance (Arrow.NextGroup).
+            if step.nextGroup ~= nil then out[#out + 1] = tostring(step.nextGroup) end
             -- How to get there, or why there is no way (section 286).
             if step.hint ~= nil then out[#out + 1] = tostring(step.hint) end
             -- The quest's own item in words (S42, Nav/QuestItems.lua): last.
@@ -388,6 +407,8 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
             if label ~= nil then out[#out + 1] = tostring(label) end
             -- A step may say one more line of its own under its label (S43).
             if step.detail ~= nil then out[#out + 1] = tostring(step.detail) end
+            -- A2-25: the next mob group's distance (Arrow.NextGroup).
+            if step.nextGroup ~= nil then out[#out + 1] = tostring(step.nextGroup) end
             -- Lead section 416 item 2: the other professions' next steps
             -- (Nav/ProfFeed.lua F.Also), one line each. Not tested in game.
             if type(step.also) == "table" then
@@ -877,7 +898,7 @@ function Arrow.Start(k, diag, own)
             local mobHop = k.use and k.use("mobHopStep")
             if step ~= nil and from == "your quests" and mobHop and type(mobHop.Refine) == "function" then
                 local okHop, hopped = pcall(mobHop.Refine, step)
-                if okHop and type(hopped) == "table" then step = hopped end
+                if okHop and type(hopped) == "table" then step = Arrow.NextGroup(hopped) end
             end
             -- A target past a path the player walked into a cave (G38,
             -- Nav/Trails.lua) is pointed at along that path, one point at a
@@ -1899,7 +1920,9 @@ function Arrow.Start(k, diag, own)
                  if not heading then return nil end
                  return { cont = heading.cont, map = heading.map, x = heading.x, y = heading.y }
              end,
-             family = function() return family end }
+             family = function() return family end,
+             -- A2-23: the step's family and its label, for the minimap pin.
+             stepKind = function() return family, stepName end }
 end
 
 -- Declares the arrows on kernel k as the module Arrow.NAME. Nothing is made
@@ -1986,12 +2009,19 @@ function Arrow.Declare(k, diag)
         if inner and inner.family then return inner.family() end
         return nil
     end
+    -- The family and the label of the step the quest arrow points at now,
+    -- or nil for each (A2-23, the minimap pin's hover words).
+    function api.stepKind()
+        if inner and inner.stepKind then return inner.stepKind() end
+        return nil, nil
+    end
     k:Module({
         name = Arrow.NAME,
         needs = { "client", "store", "bus", "sched" },
         provides = { OpenMenu = function() return api.openMenu() end,
                      Heading = function() return api.heading() end,
                      Family = function() return api.family() end,
+                     StepKind = function() return api.stepKind() end,
                      -- Lead section 466: a chat-link click (Nav/PartyRoute.lua)
                      -- redraws at once, as a slash word's pass does.
                      Redraw = function() return api.relayout() end },
