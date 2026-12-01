@@ -67,6 +67,18 @@ H.SETTING = "nav.hearthStep"
 H.WORD = "hearth"
 H.LABEL = "Arrow offers an inn to make your home"
 H.HELP = "the arrow offers an inn to set your hearthstone at: hearth on|off"
+-- Said by the word before the add-on has started (C-10's NOT_READY pattern).
+H.NOT_READY = "the hearth word is not ready yet; try again in a moment."
+
+-- On(settings): is the hearth setting on? Unknown settings or a failed read
+-- count as on (the default). The arrow's Step and TripRoute's set-hearthstone
+-- stop both keep to it.
+function H.On(settings)
+    if type(settings) ~= "table" or type(settings.get) ~= "function" then return true end
+    local ok, v = pcall(settings.get, settings, H.SETTING)
+    if ok and v == false then return false end
+    return true
+end
 H.SAVES = 120      -- seconds the stone must save before it is advised
 -- FLOW-PARITY B-35 (lead sections 1018, 1022): and at least this share of
 -- the walk, as Flow's H.Compare (Modules/Hearth.lua:190-198). H.Saving is
@@ -332,10 +344,8 @@ function H.Declare(k, diag)
     end
 
     local function shown()
-        local s = ctx and ctx.settings
-        if type(s) ~= "table" or type(s.get) ~= "function" then return true end
-        local ok, v = pcall(s.get, s, H.SETTING)
-        return not (ok and v == false)
+        if not ctx then return true end
+        return H.On(ctx.settings)
     end
 
     k:Module({
@@ -356,11 +366,19 @@ function H.Declare(k, diag)
     })
     if diag and type(diag.commands) == "table" then
         diag.commands[H.WORD] = function(rest)
-            if not ctx then return end
+            if not ctx then
+                local kc = k.client
+                if type(kc) == "table" and type(kc.print) == "function" then
+                    pcall(kc.print, ns.id.title .. ": " .. H.NOT_READY)
+                end
+                return
+            end
             local word = tostring(rest or ""):lower():match("^%s*(%S*)")
             local s = ctx.settings
             if (word == "on" or word == "off") and type(s) == "table" then pcall(s.set, s, H.SETTING, word == "on") end
-            pcall(say, "arrow to an inn for your hearthstone: " .. (shown() and "on" or "off")
+            local state = "off"
+            if shown() then state = "on" end
+            pcall(say, "arrow to an inn for your hearthstone: " .. state
                 .. " (" .. ns.id.slash .. " " .. H.WORD .. " on|off).")
         end
         if type(diag.help) == "table" then diag.help[H.WORD] = H.HELP end

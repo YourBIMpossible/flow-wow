@@ -33,6 +33,8 @@ MT.FLIGHTS_TEXT = "Flight masters on the map"
 MT.ROUTE_TEXT = "Your route on the map"
 MT.WORD = "map"
 MT.HELP = "the world map draws your route: map on|off"
+-- Said by the word before the add-on has started (C-10's NOT_READY pattern).
+MT.NOT_READY = "the map word is not ready yet; try again in a moment."
 
 -- The settings each switch reads, looked up when used (the files load in any order).
 local function flightsKey()
@@ -113,10 +115,18 @@ function MT.Declare(k, diag)
     })
     if diag and type(diag.commands) == "table" then
         diag.commands[MT.WORD] = function(rest)
-            if not ctx then return end
+            if not ctx then
+                local kc = k.client
+                if type(kc) == "table" and type(kc.print) == "function" then
+                    pcall(kc.print, ns.id.title .. ": " .. MT.NOT_READY)
+                end
+                return
+            end
             local word = tostring(rest or ""):lower():match("^%s*(%S*)")
             if word == "on" or word == "off" then api.SetRoute(word == "on") end
-            local line = ns.id.title .. ": the world map draws your route: " .. (api.RouteShown() and "on" or "off")
+            local state = "off"
+            if api.RouteShown() then state = "on" end
+            local line = ns.id.title .. ": the world map draws your route: " .. state
             -- The lines need the route panel's setting too (MapRouteLines on()).
             if get(routeKey(), true) and not get(panelKey(), true) then
                 line = line .. ", the route panel is off"

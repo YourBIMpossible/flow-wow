@@ -1476,7 +1476,8 @@ function T.Declare(k, diag)
         local vendor = parts.vendor
         local inn
         local H = N.HearthAdvice
-        if H and type(H.Home) == "function" then
+        -- The hearth setting off (H.On), no set-hearthstone stop (A1-33 r1).
+        if H and type(H.Home) == "function" and H.On(ctx.settings) then
             local name = ask(c, "bindLocation")
             local bind = { name = type(name) == "string" and name ~= "" and name or nil }
             local okP, place = pcall(ctx.store.get, ctx.store, "char", N.HEARTH_BIND or "learned.places.bind")
