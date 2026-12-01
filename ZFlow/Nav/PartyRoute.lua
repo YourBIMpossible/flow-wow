@@ -50,6 +50,14 @@ local N = ns.Nav
 local P = {}
 N.PartyRoute = P
 
+-- A1-44 N1 (lead section 1068; Flow Modules/Nav/Party.lua b657e6e5:206
+-- P:Following): are you on a party member's shared route? Pure: from, who
+-- sent the route you took (B-40); current, the trip route's current stop
+-- (nil once that route has ended). The module's Following() asks it.
+function P.Following(from, current)
+    return type(from) == "string" and from ~= "" and current ~= nil
+end
+
 P.NAME = "partyRoute"
 P.WORD = "route"
 P.HELP = "route share: send your route to your party; route ask: ask the party for theirs; route take: follow it; route keep: keep your own;"
@@ -583,6 +591,19 @@ function P.Declare(k, diag)
         say(P.TAKEN:format(following, tostring(tr.Run(run))))
     end
 
+    -- A1-44 N1: on a followed route now (the route ended clears it, as Line).
+    function api.Following()
+        if not following then return false end
+        local tr = k.use and k.use("tripRoute")
+        local cur = nil
+        if tr and type(tr.Current) == "function" then
+            local ok, v = pcall(tr.Current)
+            if ok then cur = v end
+        end
+        if cur == nil then following = nil end
+        return P.Following(following, cur)
+    end
+
     -- B-40: the arrow's line; the followed route ended clears it.
     function api.Line()
         if following then
@@ -890,6 +911,7 @@ function P.Declare(k, diag)
                      Edit = api.Edit, First = api.First, Done = api.Done, Add = api.Add,
                      SetScope = api.SetScope, Scope = api.Scope, Filter = api.Filter, Progress = api.Progress,
                      RouteLeader = api.RouteLeader,
+                     Following = function() return api.Following() end,
                      Line = function() return api.Line() end },
         -- Lead section 843.2: B-41's progress, read on our own tick.
         ticks = { { every = P.FEED_EVERY, when = "always", run = function() feed() end } },

@@ -1773,7 +1773,18 @@ function T.Declare(k, diag)
             end
         end
         if picked == nil then return false end
-        if type(picked.quest) == "number" and type(k.use) == "function" then
+        -- Twin's N1 (lead section 1068; Flow Modules/Nav/Focus.lua
+        -- b657e6e5:524-527): while you follow a party member's shared route
+        -- (partyRoute Following), the step moves but no line is added.
+        local following = false
+        if type(k.use) == "function" then
+            local okP, party = pcall(k.use, "partyRoute")
+            if okP and type(party) == "table" and type(party.Following) == "function" then
+                local okF, v = pcall(party.Following)
+                following = okF and v == true
+            end
+        end
+        if not following and type(picked.quest) == "number" and type(k.use) == "function" then
             local okU, focus = pcall(k.use, "focus")
             if okU and type(focus) == "table" and type(focus.Add) == "function" then
                 pcall(focus.Add, picked.quest)
