@@ -458,7 +458,11 @@ end
 -- A2-23: the current route step's area, as the place list Update takes,
 -- read through UI/RouteArea.lua's Points so the rule lives in one spot.
 -- The list is kept and handed back while its points stay the same (by a
--- signature, as Flow does), so an unchanged area is not built again.
+-- signature of the points). This cache is Z-Flow's own: Flow keeps no
+-- point list. Flow's signature/lastSig (Modules/Nav/MinimapPin.lua
+-- b657e6e5:328-345) is a redraw gate on position, facing, zoom and goal;
+-- its counterpart here is DrawArea's stripKey, which skips redrawing an
+-- unchanged strip.
 function Pin.AreaOf(cache, cur)
     local RA = ns.RouteArea
     local points
