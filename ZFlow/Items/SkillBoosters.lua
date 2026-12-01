@@ -109,16 +109,25 @@ function SB.Verdict(b, rank, max)
     return "hold", best
 end
 
+-- §757 (lead section 1084): our own words, not legacy Flow's
+-- (Modules/Items/SkillBoosters.lua b657e6e5:66-79); the verdicts are the same.
+SB.SAY = {
+    learn = "Save it: you have not learned %s yet",
+    use = "Use it now: at %s %d every one of its +%d points counts",
+    late = "Use it soon: %s is %d, past the best point; each skill-up before it is a point lost",
+    capped = "No use now: %s is %d, already at its cap",
+    rise = "Save it: %s can still go up",
+    hold = "Save it until %s is %d (it is %d now): the points near a cap are the hard ones",
+}
+
 function SB.Advice(b, rank, max)
     local v, best = SB.Verdict(b, rank, max)
-    if v == "learn" then return "Keep it: learn " .. b.skill .. " first" end
-    if v == "use" then
-        return string.format("Use it now: %s is %d, the best moment for +%d", b.skill, rank, b.amount)
-    end
-    if v == "late" then return string.format("Use it now: %s is %d; waiting wastes more of it", b.skill, rank) end
-    if v == "capped" then return string.format("It does nothing now: %s %d is at its cap", b.skill, rank) end
-    if best == nil then return "Keep it: " .. b.skill .. " can still rise" end
-    return string.format("Keep it until %s is %d (now %d): the last points are the slow ones", b.skill, best, rank)
+    if v == "learn" then return SB.SAY.learn:format(b.skill) end
+    if v == "use" then return SB.SAY.use:format(b.skill, rank, b.amount) end
+    if v == "late" then return SB.SAY.late:format(b.skill, rank) end
+    if v == "capped" then return SB.SAY.capped:format(b.skill, rank) end
+    if best == nil then return SB.SAY.rise:format(b.skill) end
+    return SB.SAY.hold:format(b.skill, best, rank)
 end
 
 -- True while the skill can still rise from it (not learned counts).
@@ -249,6 +258,14 @@ function SB.Declare(k)
             local advisor = c.use("advisor")
             if type(advisor) ~= "table" or type(advisor.Add) ~= "function"
                 or type(advisor.Remove) ~= "function" then return end
+            -- Today's advisor (lead section 1084): asked under pcall, as
+            -- Items/Repair.lua does, so one that raises costs nothing. All
+            -- books share one hide key (Advisor.KeyOf: items.skillBook.#).
+            local function add(id, text)
+                local ok, done = pcall(advisor.Add, id, text, SB.PRIORITY)
+                return ok and done == true
+            end
+            local function remove(id) pcall(advisor.Remove, id) end
             local shown = {}   -- prompt id -> the text now in the advisor
             local read = {}    -- item ID -> its booster, or false: no booster
             -- Keeps a settled answer, so a bag change does not read every
@@ -262,7 +279,7 @@ function SB.Declare(k)
             end
             clear = function()
                 for id in pairs(shown) do
-                    advisor.Remove(id)
+                    remove(id)
                     shown[id] = nil
                 end
             end
@@ -270,13 +287,13 @@ function SB.Declare(k)
                 local now = {}
                 for _, card in ipairs(SB.Cards(client, find) or {}) do
                     now[card.id] = true
-                    if shown[card.id] ~= card.text and advisor.Add(card.id, card.text, SB.PRIORITY) then
+                    if shown[card.id] ~= card.text and add(card.id, card.text) then
                         shown[card.id] = card.text
                     end
                 end
                 for id in pairs(shown) do
                     if not now[id] then
-                        advisor.Remove(id)
+                        remove(id)
                         shown[id] = nil
                     end
                 end
