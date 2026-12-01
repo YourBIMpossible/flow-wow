@@ -43,7 +43,7 @@ local _, ns = ...
 --         OVERHEAD;
 --       - nil unless walking to the board point, flying and walking on
 --         takes less than SAVES of walking straight there (at speed).
---     -> { from, to, x, y, sec, walk, run, measured }  (x, y: the board point on
+--     -> { from, to, x, y, sec, walk, run, measured, fly, legs }  (x, y: the board point on
 --     `home`; run: yards from `to` to the target)
 --   line = Flights.Explain(nodes, me, there, reason)
 --     Lead section 286: what the arrow says under a far goal when Pick
@@ -68,7 +68,8 @@ local _, ns = ...
 --     map's corners) under its name, and the target place itself under
 --     Try.LAND_NAME. In memory only; nothing is saved.
 --   api.nodes()     the saved points (a copy), or nil
---   api.last()      the flight the last way found (a copy), or nil; for
+--   api.last()      the flight the last way found (a copy, with quicker:
+--                   Flights.Compare's line or nil, A1-19), or nil; for
 --                   Nav/TaxiMark.lua and Nav/MapFlights.lua (section 187 s7)
 --   ns.use("flights") -> { Way = api.way, Nodes = api.nodes, Last = api.last }
 ns.Nav = ns.Nav or {}
@@ -194,7 +195,40 @@ function Flights.Pick(nodes, me, there, home, seconds, speed, rate)
     if sec >= (walk / speed) * Flights.SAVES then return nil, Flights.NO_TIME_SAVED end
     -- measured (A1-10, Zen CHANGES-2): the flight time was the player's own,
     -- not the straight-line estimate.
-    return { from = from, to = to, x = bx, y = by, sec = sec, walk = walk, run = d2, measured = measured }
+    return { from = from, to = to, x = bx, y = by, sec = sec, walk = walk, run = d2, measured = measured,
+        fly = fly, legs = d1 + d2 }
+end
+
+-- A1-19 "Quicker by air" (Flow Nav.lua:2352-2357 TravelSpeed, 2841-2851
+-- AirRoute, 4184-4185), our own words. Measured times only (lead answer):
+-- the flight time must be the player's own and the speed the player's own
+-- last moving speed, or there is no line. No cap on the time.
+Flights.QUICKER = "Flying is quicker here: %s to %s takes about %s, against about %s on foot."
+Flights.MOVING = 1.5    -- yards a second: slower is standing (Legs.MIN_SPEED)
+Flights.JUMP = 70       -- yards a second no legs or mount explain (Legs.JUMP)
+Flights.EVERY = 1       -- seconds between speed looks
+
+-- Seconds as words: under a minute "N s", else whole minutes "N min".
+function Flights.About(sec)
+    if not finite(sec) or sec < 0 then return nil end
+    if sec < 60 then return string.format("%d s", math.floor(sec + 0.5)) end
+    local m = math.floor(sec / 60 + 0.5)
+    if m < 1 then m = 1 end
+    return string.format("%d min", m)
+end
+
+-- pick: a Pick result; speed: the player's last moving speed (yards a
+-- second). -> { from, to, air, foot, text } when flying is quicker, else nil.
+function Flights.Compare(pick, speed)
+    if type(pick) ~= "table" or pick.measured ~= true then return nil end
+    if not finite(speed) or speed <= 0 then return nil end
+    if type(pick.from) ~= "string" or type(pick.to) ~= "string" then return nil end
+    if not finite(pick.fly) or not finite(pick.legs) or not finite(pick.walk) then return nil end
+    local air = pick.legs / speed + pick.fly
+    local foot = pick.walk / speed
+    if air >= foot then return nil end
+    local text = Flights.QUICKER:format(pick.from, pick.to, Flights.About(air), Flights.About(foot))
+    return { from = pick.from, to = pick.to, air = air, foot = foot, text = text }
 end
 
 local NO_GAIN = { ["the same flight point"] = true, [Flights.NO_TIME_SAVED] = true }
@@ -227,6 +261,8 @@ end
 function Flights.Declare(k)
     local api = {}
     local ctx
+    -- A1-19: the player's last moving speed (yards a second) and the last look.
+    local speed, seen
 
     local function get(scope, path)
         local ok, v = pcall(ctx.store.get, ctx.store, scope, path)
@@ -278,6 +314,7 @@ function Flights.Declare(k)
         return {
             from = last.from, to = last.to,
             measured = last.measured == true,
+            quicker = last.quicker,
             board = { map = last.board.map, x = last.board.x, y = last.board.y },
             there = { cont = last.there.cont, wx = last.there.wx, wy = last.there.wy },
             points = last.points and points(last.points) or nil,
@@ -338,6 +375,10 @@ function Flights.Declare(k)
             there = { cont = tcont, wx = tx, wy = ty },
             points = preview and points(known) or nil,
         }
+        if not preview then
+            local cmp = Flights.Compare(pick, speed)
+            if cmp then last.quicker = cmp.text end
+        end
         return {
             kind = Flights.KIND,
             label = Flights.LABEL:format(pick.to),
@@ -345,6 +386,30 @@ function Flights.Declare(k)
             radius = Flights.NEAR,
             hint = Flights.ROUTE:format(pick.from, pick.to, math.floor(pick.run + 0.5)),
         }
+    end
+
+    -- A1-19: remember the player's speed while moving on foot or mounted
+    -- (Flow's N.TravelSpeed); a flight's speed is never the player's.
+    local function look()
+        local client = ctx.client
+        local now = ask(client, "now")
+        local pos = ask(client, "position")
+        local cont, wx, wy
+        if type(pos) == "table" and pos.map ~= nil then
+            cont, wx, wy = Flights.ToWorld(ask(client, "mapCorners", pos.map), pos.x, pos.y)
+        end
+        if not finite(now) or cont == nil then
+            seen = nil
+            return
+        end
+        local prev = seen
+        seen = { cont = cont, wx = wx, wy = wy, t = now }
+        if ask(client, "onTaxi") ~= false then return end
+        if not prev or prev.cont ~= cont then return end
+        local dt = now - prev.t
+        if dt <= 0 then return end
+        local v = dist(prev.wx, prev.wy, wx, wy) / dt
+        if v >= Flights.MOVING and v <= Flights.JUMP then speed = v end
     end
 
     k:Module({
@@ -355,6 +420,7 @@ function Flights.Declare(k)
             Nodes = function() return api.nodes() end,
             Last = function() return api.last() end,
         },
+        ticks = { { every = Flights.EVERY, when = "always", run = function() look() end } },
         start = function(c)
             ctx = c
             c.bus:on(Flights.NAME, "TAXIMAP_OPENED", function() learn() end)
