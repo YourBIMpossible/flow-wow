@@ -210,8 +210,8 @@ M.FOCUS_FROM = "step.focus.from"
 M.FOCUS_LINE = "step.focus.line"
 M.FOCUS_TEXT = "Custom route"
 M.FOCUS_ADD_TEXT = "Add this step's quest line to your list"
-M.FOCUS_FROM_TEXT = "Remove this step and what follows it"
-M.FOCUS_LINE_TEXT = "Remove its whole quest line: %s"
+M.FOCUS_FROM_TEXT = "Take this step and the rest of its line off your list"
+M.FOCUS_LINE_TEXT = "Take its whole quest line off your list: %s"
 M.FOCUS_UNNAMED = "this line"
 
 local function questOf(step) return tonumber(step.quest) end
