@@ -705,6 +705,15 @@ function SellList.TreeOf(listing, client, id, action)
         if type(action.note) == "table" then
             table.insert(body, 1, { kind = "line", text = action.note.text, tone = action.note.tone })
         end
+        -- E-12: what was sold this visit and can still be bought back,
+        -- under the note (look only: no Buy back button).
+        if type(action.sold) == "table" then
+            local at = 1
+            if type(action.note) == "table" then at = 2 end
+            for i, text in ipairs(action.sold) do
+                table.insert(body, at + i - 1, { kind = "line", text = tostring(text) })
+            end
+        end
     end
     if footText then
         footer.text = footText
@@ -817,6 +826,8 @@ function SellList.Declare(k)
             -- sells. note: what the last run or click did, this visit.
             local SellThese = ns.SellThese
             local shownListing, note = nil, nil
+            -- E-12: each stack a run sold this visit (result.items).
+            local soldHere = {}
             local function bagSlots()
                 if type(client.bagSlots) ~= "function" then return nil end
                 return client.bagSlots()
@@ -825,6 +836,9 @@ function SellList.Declare(k)
                 local tone = "warn"
                 if result.sold > 0 and result.stopped == nil and result.skipped == 0 then tone = "good" end
                 note = { text = SellThese.Note(result), tone = tone }
+                if type(result.items) == "table" then
+                    for _, e in ipairs(result.items) do soldHere[#soldHere + 1] = e end
+                end
                 api.refresh()
             end)
             sellRunner = runner
@@ -865,7 +879,14 @@ function SellList.Declare(k)
                         api.refresh()
                     end,
                 }
-                return { button = button, note = note, keep = keep }
+                local returnable = nil
+                if #soldHere > 0 and type(client.returnableItems) == "function" then
+                    local okR, rows = pcall(client.returnableItems)
+                    if okR then returnable = rows end
+                end
+                local sold = SellThese.SoldLines(soldHere, returnable)
+                if #sold == 0 then sold = nil end
+                return { button = button, note = note, keep = keep, sold = sold }
             end
             -- The kit window of a listing: true when it was drawn.
             local function draw(listing)
@@ -925,6 +946,7 @@ function SellList.Declare(k)
                 closed = false
                 visit = nil         -- and no evaluation yet
                 note = nil          -- nor a sell note
+                soldHere = {}       -- nor anything sold here (E-12)
                 relist()
             end)
             ctx.bus:on(SellList.NAME, "MERCHANT_CLOSED", function()
