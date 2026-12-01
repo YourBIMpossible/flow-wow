@@ -90,7 +90,10 @@ tests["route zones A1-24 r2: class quests on other maps come first among them"] 
     local first = { { stop = { kind = "pickup", quest = 501, label = "Pick up Test Calling", classQuest = true },
                       choices = { { map = C, x = 0.5, y = 0.5 } } } }
     local r = plan(maps({ first = first }))
-    t.eq(labels(r), { "Boars", "Pick up Test Calling", "Far Bear", "Far Wolf" },
+    -- r4 (Lazy's CHANGES 3): after the class stop on Charlie Fen, Bravo
+    -- Hills is walked nearest first from there: Far Wolf (0.6) before Far
+    -- Bear (0.5).
+    t.eq(labels(r), { "Boars", "Pick up Test Calling", "Far Wolf", "Far Bear" },
         "the class quest first, though Bravo Hills is nearer")
     t.eq(labels(plan(maps({ first = first, off = { [C] = true } }))), { "Boars", "Far Bear", "Far Wolf" },
         "its zone left out: not placed")

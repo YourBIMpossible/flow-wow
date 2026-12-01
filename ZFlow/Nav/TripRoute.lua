@@ -1147,6 +1147,52 @@ local function onZones(entries, off)
     return out
 end
 
+-- A1-24 r4 (Lazy's CHANGES 1, lead section 1150): the zones of the log's
+-- quests (logZones = { [zone] = { steps, quests = { id ... } } }, from
+-- N.QuestZone before the zone filter's split) join r.zones, so a zone the
+-- picks leave out is still listed (off when maps.picked does not hold it)
+-- and can be named to turn it back on. Pure: zones is changed in place.
+function T.LogZones(zones, logZones, maps, hereMap)
+    if type(zones) ~= "table" or type(logZones) ~= "table" then return zones end
+    local have = {}
+    for _, z in ipairs(zones) do
+        if type(z) == "table" and z.map ~= nil then have[z.map] = true end
+    end
+    local picked = nil
+    if type(maps) == "table" and type(maps.picked) == "table" and next(maps.picked) ~= nil then picked = maps.picked end
+    for map, e in pairs(logZones) do
+        if not have[map] and map ~= hereMap and type(e) == "table" then
+            local name = nil
+            if type(maps) == "table" and type(maps.nameOf) == "function" then
+                local okN, v = pcall(maps.nameOf, map)
+                if okN then name = v end
+            end
+            if type(name) ~= "string" or name == "" then name = "map " .. tostring(map) end
+            local z = { map = map, name = name, steps = e.steps or 0 }
+            local quests = {}
+            if type(e.quests) == "table" then quests = e.quests end
+            for _, id in ipairs(quests) do
+                local lv = nil
+                if type(maps) == "table" and type(maps.levelOf) == "function" then
+                    local okL, v = pcall(maps.levelOf, id)
+                    if okL then lv = v end
+                end
+                if finite(lv) then
+                    if z.low == nil or lv < z.low then z.low = lv end
+                    if z.high == nil or lv > z.high then z.high = lv end
+                end
+            end
+            if picked and picked[map] ~= true then z.off = true end
+            zones[#zones + 1] = z
+        end
+    end
+    table.sort(zones, function(a, b)
+        if a.here ~= b.here then return a.here == true end
+        return a.name < b.name
+    end)
+    return zones
+end
+
 -- A1-24 r3: one zone of r.zones as a listing line, for the zone filter's
 -- word: "  <zone>: N steps, levels a-b" (", not picked" for a map the picks
 -- leave out). Pure.
@@ -1917,6 +1963,22 @@ function T.Declare(k, diag)
         -- A1-27 (Nav/ZoneFilter.lua, lead section 1120): the quests of the
         -- selected zones; the others only once those have none left (setting
         -- nav.zonesFirst on), else left out. The same split as the arrow's.
+        -- A1-24 r4: every log quest's zone, before the split, for r.zones.
+        local logZones = {}
+        if type(N.QuestZone) == "function" then
+            for _, row in ipairs(rows) do
+                local okQ, z = pcall(N.QuestZone, row, places)
+                if okQ and z ~= nil then
+                    local e = logZones[z]
+                    if e == nil then
+                        e = { steps = 0, quests = {} }
+                        logZones[z] = e
+                    end
+                    e.steps = e.steps + 1
+                    e.quests[#e.quests + 1] = row.id
+                end
+            end
+        end
         if type(N.ZoneRows) == "function" then
             local zone = ask(c, "zone")
             local hereZone
@@ -2047,6 +2109,7 @@ function T.Declare(k, diag)
                 frees, maps)
             if again then r, aside = again, asideInn end
         end
+        if type(r.zones) == "table" then pcall(T.LogZones, r.zones, logZones, maps, here.map) end
         -- A1-47: once, when the custom route has nothing to do here.
         local id = k.id or ns.id
         local slash = nil

@@ -61,6 +61,7 @@ ZF.ZONES_ALL = "No zone is picked now, so every zone is yours."
 ZF.ZONES_HERE = "Only the zone you are in is picked now."
 ZF.ZONE_UNKNOWN = "%s is not a zone of your route now; %s route zones lists them."
 ZF.ZONES_HOW = "Say route zones <zone> on or off, route zones all, or route zones here."
+ZF.ROUTE_HEAD = "Zones of your quests:"
 
 local function zoneOfStop(zoneOf, s)
     if type(zoneOf) ~= "function" then return nil end
@@ -235,7 +236,9 @@ function ZF.Declare(k, diag)
         if type(TR) ~= "table" or type(TR.ZoneLine) ~= "function" then return end
         local c = ctx and ctx.client
         if type(c) ~= "table" or type(c.print) ~= "function" then return end
-        for _, z in ipairs(routeZones()) do
+        local zones = routeZones()
+        if #zones > 0 then say(ZF.ROUTE_HEAD) end
+        for _, z in ipairs(zones) do
             local line = TR.ZoneLine(z)
             if line then c.print(line) end
         end
@@ -251,16 +254,15 @@ function ZF.Declare(k, diag)
             return say(ZF.SAID_OFF)
         end
         if arg == "" then
+            -- A1-24 r4 (Lazy's CHANGES 2): the route's zones first, then
+            -- A1-27's own picks line, last, as it was.
+            listRoute()
             local sel = api.Selected()
-            if sel == nil then
-                say(ZF.SAID_NONE)
-            else
-                local names = {}
-                for zone in pairs(sel) do names[#names + 1] = nameOf(zone) end
-                table.sort(names)
-                say(ZF.SAID_ZONES:format(table.concat(names, ", ")))
-            end
-            return listRoute()
+            if sel == nil then return say(ZF.SAID_NONE) end
+            local names = {}
+            for zone in pairs(sel) do names[#names + 1] = nameOf(zone) end
+            table.sort(names)
+            return say(ZF.SAID_ZONES:format(table.concat(names, ", ")))
         end
         local here = hereZone()
         if arg == "all" then
