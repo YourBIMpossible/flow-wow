@@ -566,7 +566,7 @@ end
 -- no XP data ships here). 0, nil or a read that raises is not known.
 T.SORT_PATH = "settings.nav.routeSort"   -- account
 T.SORT_SAID = {
-    xp = "Route: quests worth more XP (from the game or Questie) planned earlier; one worth much less waits unless it is on the way.",
+    xp = "Route: each quest's XP (from the game or Questie) weighed against the walk; with about the same walk, the one worth more comes first.",
     distance = "Route: shortest walk first.",
 }
 T.SORT_HOW = "Pick one with the route word: sort xp or sort distance."
@@ -1782,8 +1782,8 @@ function T.Declare(k, diag)
         default = T.SORT_LABELS.distance, path = T.SORT_PATH,
         label = "Order the route by", group = "travel.route",
         help = "Shortest first: the nearest stops first, so you walk the least."
-            .. " Most XP first: quests worth more XP (from the game or Questie) are planned earlier;"
-            .. " one worth much less waits unless it is on the way.",
+            .. " Most XP first: each quest's XP (from the game or Questie) is weighed against the walk;"
+            .. " with about the same walk, the one worth more comes first.",
         synonyms = { "route", "order", "sort", "xp", "experience", "distance", "shortest" } })
     k:Setting({ key = T.NEAR_SETTING, scope = "account", type = "bool", default = true,
         label = "Near steps first", group = "travel.route",
