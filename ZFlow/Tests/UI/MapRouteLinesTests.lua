@@ -380,4 +380,37 @@ tests["paint: the route legs take the order mode's colour (B-17)"] = function(t)
     t.ok(nr ~= 0.1, "no order mode: the contract colour")
 end
 
+-- B-20 (lead section 1044; Flow Modules/Nav/MapOverlay.lua:26-30,
+-- :767-781): a step pointed at in a list is drawn alone: you to it and
+-- its X; the waypoint line stays. Left, the whole route again.
+tests["module: a step pointed at in the list is drawn alone (B-20)"] = function(t)
+    local H = ns.Nav.RouteHover
+    local h = start({ view = view() })
+    h.c.setWorldMap(1)
+    h.c.setPosition(1, 0.1, 0.1)
+    h.c.setWaypoint(1, 0.3, 0.9)
+    h.c.advance(1, 8)
+    local set = h.c.routeLineSets[1]
+    t.eq(kinds(set.lines), "first,rest,waypoint,x")
+    h.k.bus:emit(H.EVENT, { map = 1, x = 0.8, y = 0.2 })
+    t.eq(kinds(set.lines), "first,waypoint,x", "that step alone")
+    local nearX = false
+    for _, l in ipairs(set.lines) do
+        if l.kind == "x" and math.abs(l.ax - 0.8) < 0.05 and math.abs(l.ay - 0.2) < 0.05 then nearX = true end
+    end
+    t.ok(nearX, "the X is at the step pointed at, not the next stop")
+    h.k.bus:emit(H.EVENT, nil)
+    t.eq(kinds(set.lines), "first,rest,waypoint,x", "left: the whole route")
+end
+
+tests["module: a place on no row leaves the route whole (B-20)"] = function(t)
+    local H = ns.Nav.RouteHover
+    local h = start({ view = view() })
+    h.c.setWorldMap(1)
+    h.c.setPosition(1, 0.1, 0.1)
+    h.c.advance(1, 8)
+    h.k.bus:emit(H.EVENT, { map = 1, x = 0.33, y = 0.33 })
+    t.eq(kinds(h.c.routeLineSets[1].lines), "first,rest,x")
+end
+
 return tests
