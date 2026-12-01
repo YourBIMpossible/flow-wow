@@ -159,7 +159,7 @@ tests["travel visible: no flight data says so under a far quest, never a bare li
     t.eq(a.shown, true)
     t.eq(a.lines[1], "Wolves")
     t.ok(Flights.NONE ~= nil, "the line exists")
-    t.eq(a.lines[2], "Wolves slain: 0/4")
+    t.eq(a.lines[2], "You still need 4 of Wolves slain.")
     t.eq(a.lines[3], Flights.NONE, "the explaining line")
     t.ok(type(a.lines[4]) == "string" and a.lines[4]:match("^%d+ yd") ~= nil, "then the distance: " .. tostring(a.lines[4]))
     t.eq(a.place ~= nil or a.shown, true, "still the waypoint to the quest")
