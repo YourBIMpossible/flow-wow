@@ -25,7 +25,19 @@ local I = ns.RotationIcon
 U.NAME = "rotationQueue"
 U.SETTING = "rotationQueue.enabled"
 U.MOD_EVENT = "MODIFIER_STATE_CHANGED"
-U.COLOR = { advised = { 1, 0.82, 0 }, held = { 0.4, 1, 0.4 } }
+U.COLOR = { advised = { 1, 0.82, 0 } }
+-- F-23: the held mark is good, the theme's (blue with the colour-blind
+-- setting). It is a bare mark on an icon with no room for a word.
+U.TONE = { held = "good" }
+
+-- r, g, b of a slot state for this store's setting; nil for no mark.
+function U.Colour(state, store)
+    local r, g, b = ns.KitTheme.Tone(U.TONE[state], store)
+    if r then return r, g, b end
+    local c = U.COLOR[state]
+    if c == nil then return nil end
+    return c[1], c[2], c[3]
+end
 
 -- true only when the client has this read and it answers true.
 local function says(client, name)
@@ -167,8 +179,9 @@ function U.Declare(k)
                     local h = slots[i]
                     local tex = e.spell and texture(client, e.spell) or nil
                     if tex and h.setTexture(tex) then
-                        local colour = e.state and U.COLOR[e.state] or nil
-                        if colour then h.mark(colour[1], colour[2], colour[3]) else h.mark(nil) end
+                        local r, g, b = nil, nil, nil
+                        if e.state then r, g, b = U.Colour(e.state, ctx.store) end
+                        if r then h.mark(r, g, b) else h.mark(nil) end
                         h.show(true)
                     else
                         h.setTexture(nil)

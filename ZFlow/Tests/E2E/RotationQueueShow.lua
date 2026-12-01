@@ -89,7 +89,7 @@ local function secureCount(c)
 end
 
 local function isHeld(marked)
-    local g = U.COLOR.held
+    local g = { U.Colour("held") }
     return type(marked) == "table" and marked[1] == g[1] and marked[2] == g[2] and marked[3] == g[3]
 end
 
@@ -121,7 +121,9 @@ tests["rotation queue: an enemy targeted, the icons show what each modifier cast
     c.fire(U.MOD_EVENT)
     local held = expected(c, view, "shift")
     for i, e in ipairs(held) do
-        local colour = e.state and U.COLOR[e.state] or nil
+        local colour = nil
+        if e.state then colour = { U.Colour(e.state) } end
+        if colour and colour[1] == nil then colour = nil end
         t.eq(icons[i].marked, colour, e.slot .. " edge: " .. tostring(e.state))
     end
     if held[1].spell then t.ok(isHeld(icons[1].marked), "Shift held: its icon edged green") end
