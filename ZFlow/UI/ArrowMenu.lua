@@ -142,6 +142,8 @@ M.STEP = "step"
 M.STEP_NONE = "No step now"
 M.OPEN = "step.open"
 M.HIDE = "step.hide"
+-- Our own words for the row (section 757), shared with the tracker row menu.
+M.HIDE_TEXT = "Leave this step off the route"
 M.NEAREST = "nearest"
 M.WAYPOINT = "waypoint"
 -- Parity A1-40 (lead section 864.3): the waypoint box (Nav/WayWords.lua
@@ -252,7 +254,7 @@ function M.StepRow(state)
     if has then text = s.step.name end
     local rows = {
         { key = M.OPEN, text = "Open it", disabled = (not (has and s.step.open == true)) or nil },
-        { key = M.HIDE, text = "Hide this step", disabled = (not (has and hideOf(s.step))) or nil },
+        { key = M.HIDE, text = M.HIDE_TEXT, disabled = (not (has and hideOf(s.step))) or nil },
         { key = M.NEAREST, text = "Go to the nearest...", children = nearest },
         { key = M.WAYPOINT, text = "Your waypoint", disabled = (not s.waypoint) or nil },
         { key = M.WAY_SET, text = M.WAY_SET_TEXT },
