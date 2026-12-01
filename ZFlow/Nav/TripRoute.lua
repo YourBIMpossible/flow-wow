@@ -537,6 +537,17 @@ end
 -- and the line to say. word: a kind, all or none; onOff: on or off.
 -- lowOn (A2-05): the setting nav.lowQuests now; when given, the lowQuests
 -- kind is read as it, so the line never says an old on/off.
+-- A2-05 (Twin item 5): write the low-level setting; true when written or
+-- when there is nothing to write, false when the write could not be made.
+T.LOW_NOT_SAVED = "Low-level quests could not be saved; the setting is unchanged."
+function T.SaveLow(settings, on)
+    if type(on) ~= "boolean" then return true end
+    local LQ = N.LowQuests
+    if type(settings) ~= "table" or type(settings.set) ~= "function" or type(LQ) ~= "table" then return false end
+    local ok, done = pcall(settings.set, settings, LQ.SETTING, on)
+    return ok and done ~= false
+end
+
 function T.Include(kinds, word, onOff, lowOn)
     local RK = N.RouteKinds
     if type(RK) ~= "table" then return nil, T.KINDS_HOW end
@@ -1734,11 +1745,13 @@ function T.Declare(k, diag)
             end
             keep(T.KINDS_PATH, now)
             -- A2-05: low-level quests are the setting nav.lowQuests.
-            local LQ = N.LowQuests
-            if type(now.lowQuests) == "boolean" and type(LQ) == "table" and ctx and type(ctx.settings) == "table" then
-                pcall(ctx.settings.set, ctx.settings, LQ.SETTING, now.lowQuests)
+            local settings = nil
+            if ctx then settings = ctx.settings end
+            if T.SaveLow(settings, now.lowQuests) then
+                say({ line })
+            else
+                say({ T.LOW_NOT_SAVED })
             end
-            say({ line })
             api.Plan()
             say(api.Lines() or { T.DONE })
             return

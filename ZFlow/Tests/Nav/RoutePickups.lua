@@ -252,8 +252,8 @@ tests["trip route A2-17: waiting pick-ups are held steps in the view, with their
     t.ok(type(rows) == "table" and type(rows[1]) == "table", "a tracker row")
     if type(rows) ~= "table" or type(rows[1]) ~= "table" then return end
     t.eq(rows[1].held, N.StepNeeds.AFTER:format("Old Letters"), "the held row says why")
--- A2-05 (lead section 969 item 5), as Flow's Goals.lua :930-935 and
--- Nav.lua:1254: a pick-up is low-level when its quest level is under yours
+end
+
 -- A2-05 (lead section 969 item 5), as Flow's Goals.lua :936-940 and
 -- Nav.lua:1334: a pick-up is low-level when its quest level is under yours
 -- by more than 4 (N.LOW_QUEST_BELOW 4; Z-Flow cut at 5); low pick-ups are
