@@ -132,6 +132,8 @@ T.REPAIR_DETAIL = "Repair at the vendor; nothing is repaired for you."
 T.RIDING_DETAIL = "Learn it at the trainer; nothing is trained for you."
 T.RIDING_UNSEEN = "place not seen yet: ask a city guard for the riding trainer"
 T.RIDING_OTHER = "not on this map: %s"
+-- A2-08 (a), lead section 1125: the mount vendor's stop (Nav/MountMilestone.lua).
+T.MOUNT_DETAIL = "Buy it from the vendor; nothing is bought for you."
 -- FLOW-PARITY A2-07 (lead section 1000; Flow Modules/Gear/WeaponSkills.lua
 -- navGoal "weaponskill", route kind "training"): the weapon master the
 -- weapon master step points at (Nav/WeaponMasterStep.lua: a weapon you were
@@ -511,6 +513,18 @@ function T.Town(o)
             aside[#aside + 1] = { label = label, why = T.RIDING_OTHER:format(rd.name) }
         else
             aside[#aside + 1] = { label = label, why = T.RIDING_UNSEEN }
+        end
+    end
+    -- A2-08 (a): the mount vendor, after riding.
+    local mt = o.mount
+    if type(mt) == "table" and mt.kind == "mount" then
+        local label = "Mount vendor"
+        if townName(mt.label) then label = mt.label end
+        if here(mt.place) then
+            out[#out + 1] = { kind = "mount", label = label, detail = T.MOUNT_DETAIL, must = true,
+                              place = { map = mt.place.map, x = mt.place.x, y = mt.place.y } }
+        elseif townName(mt.name) then
+            aside[#aside + 1] = { label = label, why = T.RIDING_OTHER:format(mt.name) }
         end
     end
     local wm = o.weaponMaster
@@ -1161,7 +1175,7 @@ end
 
 -- Twin's plan, note 1 (lead sections 545 and 552): a town stop is done when
 -- the thing is done, not when you stand at it.
-T.TOWN_KINDS = { sell = true, hearth = true, repair = true, riding = true, weaponMaster = true,
+T.TOWN_KINDS = { sell = true, hearth = true, repair = true, riding = true, weaponMaster = true, mount = true,
                  profTrainer = true }
 
 -- Pure: is this town stop done? true, false, or nil when it cannot be told.
@@ -1187,7 +1201,7 @@ function T.TownDone(stop, now)
         return now.free > T.SELL_NEAR
     end
     if stop.kind == "repair" or stop.kind == "riding" or stop.kind == "weaponMaster"
-        or stop.kind == "profTrainer" then
+        or stop.kind == "profTrainer" or stop.kind == "mount" then
         local due = now[stop.kind]
         if due == true then return false end
         if due == false then return true end
@@ -1520,6 +1534,12 @@ function T.Declare(k, diag)
             return st ~= nil
         end
         now.repair, now.riding = due("repairStep"), due("ridingStep")
+        -- A2-08 (a): the mount stop is due while the milestone's step is the mount's.
+        local mm = k.use and k.use("mountMilestone")
+        if type(mm) == "table" and type(mm.Step) == "function" then
+            local okM, st = pcall(mm.Step)
+            if okM then now.mount = type(st) == "table" and st.kind == "mount" end
+        end
         now.weaponMaster = due("weaponMasterStep")
         now.profTrainer = profTrainerDue(c)
         -- Where your home is, as townStops reads it: the place saved under
@@ -1560,6 +1580,9 @@ function T.Declare(k, diag)
         end
         parts.repair = stepOf("repairStep")
         parts.riding = stepOf("ridingStep")
+        -- A2-08 (a): the mount vendor's step, when the milestone is at the mount.
+        local mm = stepOf("mountMilestone")
+        if type(mm) == "table" and mm.kind == "mount" then parts.mount = mm end
         -- A2-07: the weapon master step's own (off with its setting, then nil).
         parts.weaponMaster = stepOf("weaponMasterStep")
         return parts
@@ -1587,6 +1610,7 @@ function T.Declare(k, diag)
         end
         return T.Town({ map = here.map, free = parts.free, vendor = vendor, inn = inn,
                         repair = parts.repair, riding = parts.riding, weaponMaster = parts.weaponMaster,
+                        mount = parts.mount,
                         profTrainer = parts.profTrainer })
     end
 

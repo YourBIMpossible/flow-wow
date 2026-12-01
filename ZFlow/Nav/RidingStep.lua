@@ -87,7 +87,7 @@ R.LABEL = "Riding trainer"
 -- (N.ProfPlace.KIND): an NPC by its name.
 R.ASK = "visit_named"
 -- A trainer named by Nav/RidingNames.lua, not one the player has seen.
-R.LISTED = "That name is from Flow's list for your race, which is approximate and may be out of date."
+R.LISTED = "That name is from a list kept for your race, which is approximate and may be out of date."
 R.TIERS = {
     { level = 40, rank = 75, words = "riding",
       mount = "Then buy a mount from a mount vendor (a city guard knows where)." },

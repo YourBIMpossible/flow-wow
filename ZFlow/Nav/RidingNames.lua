@@ -18,9 +18,10 @@ local _, ns = ...
 --
 --   N.RidingNames.mount = { [race token] = { trainer, vendor, what } }
 --   N.RidingNames.RACE  = { [race number] = race token }
--- When this file loads, each trainer's name is given to N.ProfPlace.Want,
--- so the one pass over Questie's NPCs keeps that NPC's places. The vendors
--- are not asked for: nothing reads them yet.
+-- When this file loads, each trainer's and (A2-08 (a), lead section 1125)
+-- each mount vendor's name is given to N.ProfPlace.Want, so the one pass
+-- over Questie's NPCs keeps that NPC's places (Nav/MountMilestone.lua reads
+-- the vendors).
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 
@@ -43,5 +44,8 @@ R.RACE = { [1] = "Human", [2] = "Orc", [3] = "Dwarf", [4] = "NightElf",
 
 local PP = N.ProfPlace
 if type(PP) == "table" and type(PP.Want) == "function" then
-    for _, row in pairs(R.mount) do PP.Want(row.trainer) end
+    for _, row in pairs(R.mount) do
+        PP.Want(row.trainer)
+        PP.Want(row.vendor)
+    end
 end
