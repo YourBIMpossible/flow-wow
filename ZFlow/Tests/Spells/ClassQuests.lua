@@ -66,7 +66,13 @@ tests["class quests C-07: the prompt names the quest, its giver and zone"] = fun
     local function zoneOf(map) return zones[map] end
     local q = { id = 4, name = "Test Bear Quest", giver = "Test Giver", place = { map = 1438, x = 0.5, y = 0.5 } }
     t.eq(M().Text(spell, {}, {}, { q }, zoneOf), M().OPEN_FROM_IN:format("Bear Form", "Test Bear Quest", "Test Giver", "Test Glade"))
-    t.eq(M().OPEN_FROM_IN:format("Bear Form", "Q", "G", "Z"), "Bear Form: Q from G (Z)")
+    -- Plexy's CHANGES-1 (lead section 1038): said as a possibility, never as
+    -- the quest that teaches the spell.
+    t.eq(M().OPEN_FROM_IN:format("Bear Form", "Q", "G", "Z"),
+        "Bear Form may come from a class quest; one you have not done: Q from G (Z)")
+    for _, f in ipairs({ M().OPEN_FROM_IN, M().OPEN_FROM, M().OPEN }) do
+        t.ok(not f:lower():find("teach", 1, true), "never says it teaches the spell: " .. f)
+    end
     local noZone = { id = 4, name = "Test Bear Quest", giver = "Test Giver", place = { map = 9 } }
     t.eq(M().Text(spell, {}, {}, { noZone }, zoneOf), M().OPEN_FROM:format("Bear Form", "Test Bear Quest", "Test Giver"))
     t.eq(M().Text(spell, {}, {}, { { id = 4, name = "Test Bear Quest" } }, zoneOf),
@@ -74,6 +80,18 @@ tests["class quests C-07: the prompt names the quest, its giver and zone"] = fun
     t.eq(M().Text(spell, {}, {}, {}, zoneOf), "Bear Form: ask your class trainer at level 10", "none open: as before")
     local kept = { [7] = { title = "Q", spell = "Bear Form" } }
     t.eq(M().Text(spell, kept, {}, { q }, zoneOf), "Bear Form: ask your class trainer for Q", "a kept quest still wins")
+end
+
+-- Plexy's CHANGES-1 (lead section 1038): a quest whose hand-in the client
+-- does not say is named with "(may be done)"; a quest known not done, as
+-- it is. Fails before: a "not known" one was said as open, plainly.
+tests["class quests C-07: a quest not known to be done is said as maybe done"] = function(t)
+    local spell = { name = "Bear Form", level = 10 }
+    t.eq(M().MAY_BE_DONE, " (may be done)")
+    local q = { id = 4, name = "Test Bear Quest", state = "not known" }
+    t.eq(M().Text(spell, {}, {}, { q }, nil), M().OPEN:format("Bear Form", "Test Bear Quest" .. M().MAY_BE_DONE))
+    local sure = { id = 4, name = "Test Bear Quest", state = "not done" }
+    t.eq(M().Text(spell, {}, {}, { sure }, nil), M().OPEN:format("Bear Form", "Test Bear Quest"))
 end
 
 return tests
