@@ -465,6 +465,17 @@ function ns.make.fakeClient(opts)
             h.marksSet = { points = good, size = size, r = r, g = g, b = b }
             return #good
         end
+        -- A2-23 / A1-14: the hover words as the real handle takes them
+        -- (h.infoSet the words now kept, nil when cleared or never told;
+        -- h.infos how many calls).
+        function h.info(kind, label)
+            h.infos = (h.infos or 0) + 1
+            if type(label) ~= "string" or label == "" then
+                h.infoSet = nil
+                return
+            end
+            h.infoSet = { kind = kind, label = label }
+        end
         c.minimapPins[#c.minimapPins + 1] = h
         return h
     end
