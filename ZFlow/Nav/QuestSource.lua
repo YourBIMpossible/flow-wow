@@ -98,7 +98,7 @@ Q.SETTING = "quest.arrow"
 Q.UNKNOWN_PLACE = "location unknown"
 Q.ELSEWHERE = "on another map"
 -- A2-12 (a): why a step has no place, when a read says so.
-Q.WHY_DUNGEON = "inside %s: the dungeon run takes you there"
+Q.WHY_DUNGEON = "inside %s: plan a dungeon run to go there"
 Q.WHY_BATTLEGROUND = "won in battlegrounds, not found at a place"
 Q.WHY_NEEDS = "first get %s; where to find it is not known yet"
 -- The game's own words for a battleground mark, as an objective names it.
