@@ -425,10 +425,24 @@ function ns.make.fakeClient(opts)
     c.minimapPins = {}
     function c.minimapPin(spec)
         if s.noFrames then return nil end
-        local h = { spec = spec, shown = false, places = 0, hides = 0 }
+        local h = { spec = spec, shown = false, places = 0, hides = 0, alpha = 1, discShown = true }
+        -- As the real handle (Core/Client.lua c.minimapPin; Lazy's list,
+        -- lead section 1084): a soft pin takes no hover words and no
+        -- hollow; a NaN place is dropped; the edge dims to 0.6; a colour
+        -- that is not three numbers is the near-black 0.1.
+        local soft = type(spec) == "table" and spec.soft == true
+        local function colourOf(r, g, b)
+            if type(r) == "number" and r == r and type(g) == "number" and g == g
+                and type(b) == "number" and b == b then
+                return r, g, b
+            end
+            return 0.1, 0.1, 0.1
+        end
         function h.place(x, y, edge)
-            if type(x) ~= "number" or type(y) ~= "number" then return end
+            if type(x) ~= "number" or type(y) ~= "number" or x ~= x or y ~= y then return end
             h.x, h.y, h.edge, h.shown = x, y, edge and true or false, true
+            h.alpha = 1
+            if edge then h.alpha = 0.6 end
             h.places = h.places + 1
         end
         function h.hide()
@@ -439,10 +453,12 @@ function ns.make.fakeClient(opts)
         -- real handle takes them (h.tint the last retint, h.tints how
         -- many; h.hollowSet the last hollow call, or nil when never).
         function h.colour(r, g, b)
+            r, g, b = colourOf(r, g, b)
             h.tint = { r = r, g = g, b = b }
             h.tints = (h.tints or 0) + 1
         end
         function h.hollow(on)
+            if soft then return end
             h.hollowSet = on == true
         end
         -- A2-23: the marks as the real handle takes them (h.marksSet the
@@ -458,23 +474,32 @@ function ns.make.fakeClient(opts)
                     end
                 end
             end
+            -- The pin's own disc is hidden while marks show (h.discShown).
+            h.discShown = #good == 0
             if #good == 0 then
                 h.marksSet = nil
                 return 0
             end
+            size = tonumber(size)
+            if size == nil or size ~= size or size <= 0 then size = 3 end
+            r, g, b = colourOf(r, g, b)
             h.marksSet = { points = good, size = size, r = r, g = g, b = b }
             return #good
         end
         -- A2-23 / A1-14: the hover words as the real handle takes them
         -- (h.infoSet the words now kept, nil when cleared or never told;
         -- h.infos how many calls).
+        -- h.infos counts calls, not changes; h.kind as the real handle's.
         function h.info(kind, label)
+            if soft then return end
             h.infos = (h.infos or 0) + 1
             if type(label) ~= "string" or label == "" then
                 h.infoSet = nil
+                h.kind = nil
                 return
             end
             h.infoSet = { kind = kind, label = label }
+            h.kind = kind
         end
         c.minimapPins[#c.minimapPins + 1] = h
         return h
@@ -2576,7 +2601,15 @@ function ns.make.fakeClient(opts)
     -- F-12: the game's default, unknown (nil) until set.
     local cvarDefaults = {}
     function c.gameSettingDefault(name) return cvarDefaults[name] end
-    function c.setGameSettingDefault(name, v) cvarDefaults[name] = v end
+    -- As the real read: text or nil (a number as text; NaN and others nil).
+    function c.setGameSettingDefault(name, v)
+        if type(v) == "number" and v == v then
+            v = tostring(v)
+        elseif type(v) ~= "string" then
+            v = nil
+        end
+        cvarDefaults[name] = v
+    end
     function c.setGameSetting(name, v)
         if s.combat ~= false then return nil, "combat" end   -- as the client: not asked in a fight
         c.gameSettingWrites[#c.gameSettingWrites + 1] = { name, v }
