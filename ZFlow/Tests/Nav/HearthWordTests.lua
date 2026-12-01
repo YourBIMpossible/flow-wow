@@ -88,4 +88,10 @@ tests["hearth word: before start it says it is not ready, and sets nothing"] = f
     t.eq(c.printed, { ns.id.title .. ": " .. tostring(H().NOT_READY) })
 end
 
+
+-- Lead section 1060: the player may be mounted, so the cue says "by land".
+tests["hearth advice: the cue says by land, not on foot"] = function(t)
+    t.eq(string.format(H().CUE, 5), "Saves about 5 min by land")
+end
+
 return tests
