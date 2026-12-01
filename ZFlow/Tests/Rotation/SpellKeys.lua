@@ -133,4 +133,38 @@ tests["swing: no id from the pack or the client is not known"] = function(t)
     t.eq(D.Read(c, {}, {}, "dps", { spellKeys = { keyOn = true } })("attacking"), nil)
 end
 
+-- C-58 (Flow Modules/NewSpell.lua:545-553, NS.DirectKeys): the keys that
+-- cast a spell straight away, read per known spell as the binding
+-- "SPELL <name>", sorted by key. Made-up keys.
+tests["direct keys: none bound is an empty list"] = function(t)
+    if not ready(t, "DirectKeys") then return end
+    local out, unread = SK().DirectKeys({ "Judgement", "Exorcism" }, function() return {} end)
+    t.eq(out, {})
+    t.eq(unread, 0)
+end
+
+tests["direct keys: each bound key with its spell, sorted by key"] = function(t)
+    if not ready(t, "DirectKeys") then return end
+    local bound = { ["SPELL Judgement"] = { "F", "CTRL-2" }, ["SPELL Exorcism"] = { "E" } }
+    local seen = {}
+    local out = SK().DirectKeys({ "Judgement", "Exorcism", "Holy Light" }, function(action)
+        seen[#seen + 1] = action
+        return bound[action] or {}
+    end)
+    t.eq(out, { { key = "CTRL-2", name = "Judgement" }, { key = "E", name = "Exorcism" },
+        { key = "F", name = "Judgement" } })
+    t.eq(seen, { "SPELL Judgement", "SPELL Exorcism", "SPELL Holy Light" }, "the game's spell binding names")
+end
+
+tests["direct keys: a binding read that answers nil is counted, never a key"] = function(t)
+    if not ready(t, "DirectKeys") then return end
+    local out, unread = SK().DirectKeys({ "Judgement", "Exorcism" }, function(action)
+        if action == "SPELL Exorcism" then return { "E" } end
+        return nil
+    end)
+    t.eq(out, { { key = "E", name = "Exorcism" } })
+    t.eq(unread, 1)
+    t.eq(SK().DirectKeys(nil, function() return {} end), {}, "no spells: none")
+end
+
 return tests
