@@ -605,6 +605,20 @@ function Advisor.Declare(k, diag)
                 local pick = rows[tonumber(arg) or 0]
                 local key = arg
                 if pick then key = pick.key end
+                -- Lead section 1046: a key is matched case-blind, the one
+                -- spelt as typed first, so a key with capitals is found
+                -- however the player types it.
+                if not pick then
+                    local exact = false
+                    for _, r in ipairs(rows) do
+                        if r.key == arg then exact = true end
+                    end
+                    if not exact then
+                        for _, r in ipairs(rows) do
+                            if type(r.key) == "string" and r.key:lower() == tostring(arg):lower() then key = r.key end
+                        end
+                    end
+                end
                 local text = key
                 for _, r in ipairs(rows) do
                     if r.key == key and type(r.text) == "string" and r.text ~= "" then text = r.text end
