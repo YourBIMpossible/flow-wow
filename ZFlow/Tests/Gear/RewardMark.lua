@@ -241,4 +241,28 @@ tests["reward coin: the module shows the coin when nothing is an upgrade"] = fun
     t.eq(c.rewardMarkKind and c.rewardMarkKind(), "upgrade", "an upgrade: the arrow, not the coin")
 end
 
+-- FLOW-PARITY C-37 (lead section 1128; Zen-3's PLAN C-37; Flow
+-- QuestRewards.lua b657e6e5 :110-149): the board also carries `best`, the
+-- choice Pick would mark, beside bestSell, so whatever draws takes both from
+-- one table. Red before: the board had no best.
+tests["reward board C-37: best is Pick's choice, for the role asked"] = function(t)
+    local c = client()
+    c.setQuestChoices(choices(WEAK, STRONG, TOUGH))
+    t.eq(RM.Board(c, packs(), "dps").best, 2, "strength for dps")
+    t.eq(RM.Board(c, packs(), "tank").best, 3, "stamina for a tank")
+    t.eq(RM.Board(c, packs(), "").best, RM.Pick(c, packs(), ""), "no role chosen: as Pick")
+end
+
+tests["reward board C-37: no upgrade, no best; the best seller still named, both at once"] = function(t)
+    local c = client()
+    c.setQuestChoices(choices(WEAK, WORN))
+    prices(c, { [14] = { sellPrice = 30 }, [11] = { sellPrice = 75 } })
+    local board = RM.Board(c, packs(), "dps")
+    t.eq(board.best, nil, "nothing is an upgrade")
+    t.eq(board.bestSell, 2)
+    c.setQuestChoices(choices(STRONG, WORN))
+    board = RM.Board(c, packs(), "dps")
+    t.eq({ board.best, board.bestSell }, { 1, 2 }, "the best for you and the best to sell together")
+end
+
 return tests
