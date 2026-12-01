@@ -4,8 +4,8 @@ local _, ns = ...
 -- fake client. The flights module remembers the player's last moving speed
 -- (its own tick, never on a flight) and, when the way to a far step is a
 -- flight with the player's own measured flight time, compares it with the
--- time on foot at that speed (Flights.Compare). Flow: Nav.lua:2352-2357
--- (TravelSpeed), 2841-2851 (AirRoute), 4184-4185 (the line). Measured times
+-- time by land at that speed (Flights.Compare). Z-Flow's own: Flow has
+-- no such line, only the A1-10 by-air line. Measured times
 -- only: no flight time of the player's own, or no moving speed yet, and
 -- there is no line at all; nothing is estimated. Made-up places and names.
 -- Not tested in game. Look only: nothing takes a flight.
@@ -81,7 +81,7 @@ tests["quicker by air: a measured flight beats the walk at your own speed"] = fu
 end
 
 tests["quicker by air: the words"] = function(t)
-    t.eq(Flights.QUICKER, "Flying is quicker here: %s to %s takes about %s, against about %s on foot.")
+    t.eq(Flights.QUICKER, "Flying is quicker here: %s to %s takes about %s, against about %s by land.")
     t.eq(Flights.QUICKER:find("Flow", 1, true), nil)
 end
 

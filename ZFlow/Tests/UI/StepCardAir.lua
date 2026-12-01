@@ -156,7 +156,7 @@ end
 tests["drawer air: the quicker-by-air line follows the air line"] = function(t)
     local cur = step()
     local view = { stops = { cur, step({ label = "Next", quest = 102 }) } }
-    local line = "Flying is quicker here: Stormwind to Sentinel Hill takes about 3 min, against about 12 min on foot."
+    local line = "Flying is quicker here: Stormwind to Sentinel Hill takes about 3 min, against about 12 min by land."
     local c, api = boot(view, { way = FLIGHT,
         last = { from = "Stormwind", to = "Sentinel Hill", measured = true, quicker = line } })
     local tree = keepTree(c)
