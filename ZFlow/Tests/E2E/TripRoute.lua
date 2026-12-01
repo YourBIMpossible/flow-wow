@@ -607,4 +607,20 @@ tests["trip route A2-09: the profession trainer by hand: here, elsewhere; done w
     t.eq(T.TownDone({ kind = "profTrainer" }, {}), nil, "not known")
 end
 
+-- Twin's CHANGES (lead section 1007): the profession trainer saved on
+-- another map is said once as being elsewhere: "Mining trainer - on
+-- another map", not with the step's own " - other map" mark as well.
+-- Fails before: the line read "Mining trainer -- other map - on another map".
+tests["trip route A2-09: a profession trainer on another map is said once, plainly"] = function(t)
+    local T = ns.Nav.TripRoute
+    if type(T.PROF_OTHER) ~= "string" then return t.ok(false, "no T.PROF_OTHER") end
+    local far = { learned = { places = { npcs = {
+        ["Test Miner"] = { trains = { Mining = true }, factions = { Alliance = true }, map = MAP + 1, x = 0.5, y = 0.5 } } } } }
+    local c = boot({ account = far, char = CAPPED })
+    c.slashes[ns.id.slash]("route"); c.advance(1, 5)
+    t.ok(said(c, "Mining trainer - " .. T.PROF_OTHER) ~= nil, "said once, plainly")
+    t.eq(said(c, "other map - "), nil, "not the step's own mark as well")
+    t.eq(said(c, ". Mining trainer"), nil, "no numbered stop for it")
+end
+
 return tests
