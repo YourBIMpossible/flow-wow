@@ -140,4 +140,63 @@ return {
         t.eq(G.ON_LOAD, nil, "no load hook")
         t.eq(G.TICK, nil, "no tick")
     end,
+
+    -- F-12 (lead section 1080; Zen-3's PLAN F-12; Flow Modules/Setup.lua
+    -- b657e6e5:1-4, the picks :340-344): which rows a press writes. A tick
+    -- means "set this one to the suggestion". Fails before: no G.Pick, and
+    -- Apply wrote every row.
+    ["game suggest F-12: the five picks"] = function(t)
+        if not has(t) then return end
+        if type(G.Pick) ~= "function" then return t.ok(false, "no G.Pick") end
+        local rows = {
+            { name = "a", value = "1", now = "1", matches = true, default = "1" },
+            { name = "b", value = "1", now = "0", matches = false, default = "0" },
+            { name = "c", value = "4", default = nil },
+        }
+        local was = { a = false, b = true, c = true }
+        t.eq((G.Pick(rows, "all", was)), { a = true, b = true, c = true })
+        t.eq((G.Pick(rows, "none", was)), { a = false, b = false, c = false })
+        t.eq((G.Pick(rows, "suggest", was)), { a = false, b = true, c = true }, "only what would change; unknown now counts")
+        t.eq((G.Pick(rows, "reset", was)), { a = false, b = false, c = false }, "as set now: none, so nothing is written")
+        local chosen, unknown = G.Pick(rows, "default", was)
+        t.eq(chosen, { a = true, b = false, c = true }, "the game's own value where known; c as it was")
+        t.eq(unknown, { "c" }, "the rows whose default is not known")
+        t.eq((G.Pick(rows, "nonsense", was)), was, "an unknown pick changes nothing")
+        t.eq(G.PICKS, { "all", "none", "suggest", "default", "reset" })
+    end,
+
+    ["game suggest F-12: Apply writes only the ticked rows, and none in a fight"] = function(t)
+        if not has(t) then return end
+        local c = ns.make.fakeClient()
+        c.setCombat(false)
+        local out = G.Apply(G.LIST, c, { autoLootDefault = true, statusText = true })
+        t.eq(#c.gameSettingWrites, 2, "two rows ticked, two writes")
+        t.eq(c.gameSettingWrites[1][1], "autoLootDefault")
+        t.eq(c.gameSettingWrites[2][1], "statusText")
+        t.eq(out.applied, 2)
+        local c2 = ns.make.fakeClient()
+        c2.setCombat(false)
+        G.Apply(G.LIST, c2, {})
+        t.eq(#c2.gameSettingWrites, 0, "nothing ticked, nothing written")
+        local c3 = ns.make.fakeClient()
+        c3.setCombat(true)
+        t.eq(G.Apply(G.LIST, c3, { autoLootDefault = true }).refused, "combat")
+        t.eq(#c3.gameSettingWrites, 0, "in a fight nothing")
+        local c4 = ns.make.fakeClient()
+        c4.setCombat(false)
+        G.Apply(G.LIST, c4)
+        t.eq(#c4.gameSettingWrites, #G.LIST, "no choice handed in: every row, as before")
+    end,
+
+    ["game suggest F-12: the game's default is read where the client gives it"] = function(t)
+        if not has(t) then return end
+        local c = ns.make.fakeClient()
+        local rows = G.Current(G.LIST, c)
+        t.eq(rows[1].default, nil, "not said: not known")
+        -- The lead's read (a7c45b1a): c.gameSettingDefault, set on the fake.
+        c.setGameSettingDefault("autoLootDefault", "0")
+        rows = G.Current(G.LIST, c)
+        t.eq(rows[1].default, "0")
+        t.eq(rows[2].default, nil)
+    end,
 }

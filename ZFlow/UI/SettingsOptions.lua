@@ -315,6 +315,16 @@ function O.Declare(k)
         return true
     end
     act = function(key, value)
+        -- F-12: a tick on a suggested game setting is the section's own
+        -- choice for this window, not a setting: kept there, nothing saved.
+        -- Taken before the combat check on purpose: a tick writes nothing.
+        if type(key) == "string" and key:sub(1, #"gameSuggest.tick.") == "gameSuggest.tick." then
+            local S = ns.GameSuggestSection
+            if type(S) ~= "table" or type(S.Tick) ~= "function" then return false end
+            S.Tick(key:sub(#"gameSuggest.tick." + 1), value == true)
+            draw("")
+            return true
+        end
         local client = ctx and ctx.client
         if client and type(client.combatLockdown) == "function" and client.combatLockdown() == true then
             draw(O.IN_COMBAT)
@@ -378,6 +388,14 @@ function O.Declare(k)
         end
         -- The suggested game settings' button (F-14): the one press that
         -- applies them, through Settings/GameSuggest's own guard.
+        -- F-12: the picks set the ticks (and say when a default is not known).
+        if type(value) == "string" and value:sub(1, #"gameSuggest.pick.") == "gameSuggest.pick." then
+            local S = ns.GameSuggestSection
+            if type(S) ~= "table" or type(S.Pick) ~= "function" then return false end
+            local said = S.Pick(ctx and ctx.client, value:sub(#"gameSuggest.pick." + 1))
+            draw(said or "")
+            return true, said
+        end
         if value == "gameSuggest.apply" then
             local S = ns.GameSuggestSection
             if type(S) ~= "table" or type(S.Apply) ~= "function" then return false end

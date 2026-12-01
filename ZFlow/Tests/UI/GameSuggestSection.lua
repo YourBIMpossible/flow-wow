@@ -20,10 +20,12 @@ local function client()
     return ns.make.fakeClient()
 end
 
+-- F-12: the rows are ticks now (kind "toggle"), each still showing the
+-- suggestion, the value now and "Already matches".
 local function infoRows(rows)
     local out = {}
     for _, r in ipairs(rows) do
-        if r.kind == "info" then out[#out + 1] = r end
+        if r.kind == "toggle" then out[#out + 1] = r end
     end
     return out
 end
@@ -46,7 +48,7 @@ tests["game settings section: one row per suggestion, all of it on the row"] = f
     t.eq(rows[2].text, "Game settings that help while levelling.", "the sub-line in plain words")
     local infos = infoRows(rows)
     t.eq(#infos, #GS.LIST, "one row per entry of the list")
-    t.eq(infos[1].label, "autoLootDefault", "the first row is the list's first entry")
+    t.eq(infos[1].label:sub(1, #"autoLootDefault"), "autoLootDefault", "the first row is the list's first entry")
     t.eq(infos[1].desc, GS.LIST[1].why, "the why stands on the row, not behind a hover")
     t.ok(infos[1].shown:find("Suggests: 1", 1, true) ~= nil, "the suggested value shows: " .. tostring(infos[1].shown))
     t.ok(infos[1].shown:find("Yours now: 1", 1, true) ~= nil, "the value now shows")
@@ -159,6 +161,120 @@ tests["game settings section: the result lines leave when the player closes the 
     t.eq(c.kitClose(ns.SettingsWindow.ID), true, "the player closes the window")
     local notes = noteTexts(S.Rows(c))
     t.ok(notes:find("— Done", 1, true) == nil, "and the lines are gone: " .. notes)
+    S.Clear()
+end
+
+-- F-12 (lead section 1080; Flow Modules/Setup.lua b657e6e5:1-4, :340-344):
+-- a tick on each row, every one ticked as the window opens; five picks; the
+-- one button writes only the ticked rows. The choice lives as long as the
+-- window. Fails before: rows were information only.
+local function ticks(rows)
+    local out = {}
+    for _, r in ipairs(rows) do
+        if r.kind == "toggle" then out[r.key] = r.value end
+    end
+    return out
+end
+
+tests["game settings section F-12: every row ticked as made; a tick and Apply write only those"] = function(t)
+    if type(S.Tick) ~= "function" then return t.ok(false, "no S.Tick") end
+    S.Clear()
+    local c = client()
+    c.setCombat(false)
+    local tk = ticks(S.Rows(c))
+    t.eq(tk[S.TICK .. "autoLootDefault"], true, "ticked as made")
+    for _, e in ipairs(GS.LIST) do S.Tick(e.name, false) end
+    S.Tick("statusText", true)
+    t.eq(ticks(S.Rows(c))[S.TICK .. "autoLootDefault"], false)
+    S.Apply(c)
+    t.eq(#c.gameSettingWrites, 1, "one row ticked, one write")
+    t.eq(c.gameSettingWrites[1][1], "statusText")
+    S.Clear()
+    t.eq(ticks(S.Rows(c))[S.TICK .. "autoLootDefault"], true, "the window closed: back to every row")
+end
+
+tests["game settings section F-12: the five picks, in our own words; the default is not known yet"] = function(t)
+    if type(S.Pick) ~= "function" then return t.ok(false, "no S.Pick") end
+    S.Clear()
+    local c = client()
+    c.putGameSetting("autoLootDefault", "1")
+    local rows = S.Rows(c)
+    local picks
+    for _, r in ipairs(rows) do
+        if r.kind == "actions" and r.label == S.PICKS_LABEL then picks = r.actions end
+    end
+    t.ok(picks ~= nil, "a row of picks")
+    if not picks then return end
+    local labels = {}
+    for i, a in ipairs(picks) do labels[i] = a.label end
+    t.eq(labels, { S.PICK_WORDS.all, S.PICK_WORDS.none, S.PICK_WORDS.suggest, S.PICK_WORDS.default, S.PICK_WORDS.reset })
+    -- Lazy's CH2: named for what it does (it ticks where the game's own
+    -- value is the suggestion; it does not restore the game's values).
+    t.eq(S.PICK_WORDS.default, "Only where the game agrees")
+    -- Lazy's N1: "As set now" ticks none, so a press writes nothing.
+    S.Pick(c, "reset")
+    for _, e in ipairs(GS.LIST) do
+        t.eq(ticks(S.Rows(c))[S.TICK .. e.name], false, "as set now: " .. e.name .. " unticked")
+    end
+    for _, l in ipairs(labels) do
+        t.ok(not l:find("Flow", 1, true), "no pick names Flow: " .. l)
+    end
+    S.Pick(c, "none")
+    t.eq(ticks(S.Rows(c))[S.TICK .. "autoLootDefault"], false)
+    S.Pick(c, "suggest")
+    t.eq(ticks(S.Rows(c))[S.TICK .. "autoLootDefault"], false, "already matches: not ticked")
+    t.eq(ticks(S.Rows(c))[S.TICK .. "statusText"], true, "not known now: ticked")
+    local said = S.Pick(c, "default")
+    t.ok(type(said) == "string" and said:find(S.NO_DEFAULT_HEAD, 1, true) ~= nil, "says the default is not known: " .. tostring(said))
+    S.Clear()
+end
+
+tests["game settings section F-12: click: a tick and a pick in the settings window"] = function(t)
+    S.Clear()
+    local c = client()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    local k = ns.Kernel({}, c)
+    ns.Diag.Start(k)
+    -- Lazy's CH1 (lead section 1084): the general page draws its sections
+    -- (the game settings among them) only when it holds a setting of its
+    -- own; with none it is the one "nothing here" note and nothing to click.
+    -- One setting on it, as the window-close test above has.
+    k:Setting({ key = "look.plain", scope = "account", type = "bool", default = true,
+        label = "Plain look", group = "general.windows" })
+    local api = O.Declare(k)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon)
+    c.fire("PLAYER_LOGIN")
+    c.fire("PLAYER_ENTERING_WORLD")
+    c.setCombat(false)
+    t.eq(api.open({ topic = O.ACTIONS_TOPIC }), true)
+    local ok1, hit = pcall(c.kitClick, ns.SettingsWindow.ID, S.TICK .. "autoLootDefault")
+    t.eq({ ok1, hit }, { true, true }, "the tick is drawn and clicks")
+    t.eq(ticks(S.Rows(c))[S.TICK .. "autoLootDefault"], false, "untick by a click")
+    local ok2, done = pcall(c.kitClick, ns.SettingsWindow.ID, S.PICK .. "none")
+    t.eq({ ok2, done }, { true, true }, "a pick clicks")
+    t.eq(ticks(S.Rows(c))[S.TICK .. "statusText"], false, "none ticked")
+    c.kitClick(ns.SettingsWindow.ID, "gameSuggest.apply")
+    t.eq(#c.gameSettingWrites, 0, "nothing ticked: the press writes nothing")
+    S.Clear()
+end
+
+-- F-12 on the lead's read (a7c45b1a, c.gameSettingDefault): "Only where the game
+-- agrees" ticks the rows whose game default is the suggestion, unticks the
+-- rest it knows, and names only the ones it does not.
+tests["game settings section F-12: Only where the game agrees, with the game's own values"] = function(t)
+    if type(S.Pick) ~= "function" then return t.ok(false, "no S.Pick") end
+    S.Clear()
+    local c = client()
+    for _, e in ipairs(GS.LIST) do c.setGameSettingDefault(e.name, "0") end
+    c.setGameSettingDefault("autoLootDefault", "1")          -- the game comes with the suggestion
+    c.setGameSettingDefault("statusText", nil)                -- not said
+    local said = S.Pick(c, "default")
+    local tk = ticks(S.Rows(c))
+    t.eq(tk[S.TICK .. "autoLootDefault"], true, "default is the suggestion: ticked")
+    t.eq(tk[S.TICK .. "instantQuestText"], false, "default is not: unticked")
+    t.eq(tk[S.TICK .. "statusText"], true, "not known: as it was")
+    t.eq(said, S.NO_DEFAULT:format("statusText"), "only the unknown one is named")
     S.Clear()
 end
 
