@@ -209,4 +209,18 @@ tests["XP line A2-16: the tracker says a step's XP only when it is known"] = fun
     t.eq(rows[2].detail, "Wolves: 0/4", "XP not known: no XP")
 end
 
+-- A2-15 CHANGES-1 (Plexy, lead section 975): with no XP known for any stop,
+-- the route is the shortest walk, near first on or off, so T.SORT_NO_XP is
+-- true. Fails before: near first still weighed the stops.
+tests["near first A2-15: no XP known at all: every weight 1, even with near first on"] = function(t)
+    if type(T().Weights) ~= "function" then return t.ok(false, "no Weights") end
+    local stops = {
+        stop("Far", 0.5, 0.5 + 1000 / 10000, { quest = 1 }),
+        stop("Near", 0.5, 0.5 + 100 / 10000, { quest = 2 }),
+    }
+    local here, size = { map = 1, x = 0.5, y = 0.5 }, { w = 10000, h = 10000 }
+    t.eq(T().Weights(stops, function() return nil end, here, size, true), { 1, 1 })
+    t.ok(T().SORT_NO_XP:find("game", 1, true) ~= nil, "the line names the game's XP too")
+end
+
 return tests
