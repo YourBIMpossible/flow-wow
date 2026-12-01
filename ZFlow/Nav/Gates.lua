@@ -289,6 +289,10 @@ Gates.NAME = "gates"
 Gates.KIND = "gate"
 Gates.PATH = "learned.places.gates"
 Gates.EVERY = 0.5      -- seconds between watcher ticks (a first guess)
+-- Twin's CHANGES on 9240a906 (lead section 1110): waiting passes for map
+-- corners before the session stops trying (a first guess: 10 seconds of
+-- samples).
+Gates.WAIT_CAP = 20
 Gates.NEAR = 10        -- yards from the gate that count as there (as N.PROF_NEAR)
 
 -- One read of the client, or nil when it has no such read or it fails.
@@ -306,6 +310,7 @@ function Gates.Declare(k)
     local sampledAt, lastReport = nil, nil
     local converted = false   -- B-04: every world gate settled this session
     local tried = {}          -- B-04 r2: world gates whose corners came and still did not convert
+    local waits = 0           -- B-04 r3: passes spent waiting on corners this session
 
     -- B-04 (lead section 1101): the gates kept as world points (imported
     -- from Flow) get their map shares through the client's map corners;
@@ -345,7 +350,13 @@ function Gates.Declare(k)
             end
         end
         if any then pcall(ctx.store.set, ctx.store, "account", Gates.PATH, list) end
-        if not waiting then converted = true end
+        if not waiting then
+            converted = true
+        else
+            -- B-04 r3: maps that never give corners are not asked for ever.
+            waits = waits + 1
+            if waits >= Gates.WAIT_CAP then converted = true end
+        end
     end
 
     local function saved()
@@ -410,7 +421,7 @@ function Gates.Declare(k)
         start = function(c) ctx = c end,
         stop = function()
             tracker = N.GateTracker()
-            converted, tried = false, {}
+            converted, tried, waits = false, {}, 0
         end,
     })
     return api
