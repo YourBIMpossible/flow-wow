@@ -124,4 +124,39 @@ return {
         c.setDamageMeter(nil)
         t.eq(c.damageMeter(), nil)
     end,
+
+    -- Twin's review of d4c2fb96, N2: the three cases with no test.
+    ["c.damageMeter: a hidden isLocalPlayer is not you; the row is kept"] = function(t)
+        local c = ns.make.client(env({
+            Enum = { DamageMeterSessionType = { Current = 1 }, DamageMeterType = { DamageDone = 0 } },
+            C_DamageMeter = { GetCombatSessionFromType = function()
+                return { combatSources = { { name = "Ann", amountPerSecond = 90, isLocalPlayer = SECRET } } }
+            end },
+        }))
+        local rows = c.damageMeter()
+        t.eq(#rows, 1)
+        t.eq(rows[1].me, false)
+        t.eq(rows[1].hidden, false)
+        t.eq(rows[1].value, 90)
+    end,
+
+    ["c.damageMeter: a hidden session or a hidden list is no read"] = function(t)
+        local enum = { DamageMeterSessionType = { Current = 1 }, DamageMeterType = { DamageDone = 0 } }
+        t.eq(ns.make.client(env({ Enum = enum, C_DamageMeter = {
+            GetCombatSessionFromType = function() return SECRET end } })).damageMeter(), nil, "session")
+        t.eq(ns.make.client(env({ Enum = enum, C_DamageMeter = {
+            GetCombatSessionFromType = function() return { combatSources = SECRET } end } })).damageMeter(), nil,
+            "list")
+    end,
+
+    ["c.groupThreat: the group not read is no read"] = function(t)
+        local c = ns.make.client(env({
+            UnitExists = function(u)
+                if u == "target" then return true end
+                error("no")
+            end,
+            UnitDetailedThreatSituation = function() return false, 1, 40 end,
+        }))
+        t.eq(c.groupThreat(), nil)
+    end,
 }

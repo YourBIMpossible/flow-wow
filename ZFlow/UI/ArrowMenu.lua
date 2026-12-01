@@ -502,6 +502,30 @@ function M.RouteCounts(all, on)
     return { steps = { #on, math.max(#on, #all) }, zones = { nOn, nAll }, dungeons = { dOn, dAll } }
 end
 
+-- FLOW-PARITY B-50 (Flow b657e6e5 Modules/Nav/Dungeons.lua ModeItems): the
+-- prepared dungeon run's row in the Route level, and its level: the run's
+-- line (Nav/DungeonRun.lua Line), then its choices (Items' rows with an
+-- action; the grey count rows stay in the Dungeon quests window and the
+-- "dungeon run" word, so the level is short). run: { line, items }; nil
+-- with no line (no run prepared). A choice changes only the player's own
+-- route plan.
+M.RUN = "dungeonRun"
+M.RUN_TEXT = "Dungeon run"
+function M.RunRow(run)
+    if type(run) ~= "table" or type(run.line) ~= "string" then return nil end
+    local children = { { key = M.RUN .. ".line", text = run.line, disabled = true } }
+    local items = run.items
+    if type(items) ~= "table" then items = {} end
+    for _, it in ipairs(items) do
+        if type(it) == "table" and type(it.action) == "string" and type(it.text) == "string" then
+            local row = { key = M.RUN .. "." .. it.action, text = it.text }
+            if it.checked ~= nil then row.checked = it.checked == true end
+            children[#children + 1] = row
+        end
+    end
+    return { key = M.RUN, text = M.RUN_TEXT, children = children }
+end
+
 -- The top-level Route row and its level: the count rows (ticked when the
 -- route holds any), then the Suggest dungeons switch.
 -- route: { all, on, suggest } as M.RouteCounts takes them.
@@ -515,6 +539,9 @@ function M.RouteRow(route)
             checked = c[1] > 0, disabled = true }
     end
     children[#children + 1] = { key = M.ROUTE .. ".suggest", text = M.SUGGEST_TEXT, checked = route.suggest == true }
+    -- FLOW-PARITY B-50: the prepared dungeon run, one level down.
+    local run = M.RunRow(route.run)
+    if run then children[#children + 1] = run end
     return { key = M.ROUTE, text = M.ROUTE_TEXT:format(n.steps[1], n.steps[2]), children = children }
 end
 
@@ -705,6 +732,19 @@ function M.Action(key, state)
         local row = M.WalkRow(s.travel)
         if not row then return nil end
         return { walk = row.text == M.WALK_TEXT }
+    end
+    -- B-50: the Dungeon run level, and { run = action } for a choice it
+    -- offers (Nav/DungeonRun.lua Act); its line chooses nothing.
+    if key == M.RUN or key:sub(1, #M.RUN + 1) == M.RUN .. "." then
+        local run
+        if type(state) == "table" and type(state.route) == "table" then run = state.route.run end
+        local row = M.RunRow(run)
+        if not row then return nil end
+        if key == M.RUN then return { open = key } end
+        for _, r in ipairs(row.children) do
+            if r.key == key and r.disabled ~= true then return { run = key:sub(#M.RUN + 2) } end
+        end
+        return nil
     end
     -- Lead section 387 R3: the Route level; its count rows choose nothing.
     if key == M.ROUTE then return { open = key } end

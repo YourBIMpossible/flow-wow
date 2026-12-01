@@ -1215,6 +1215,15 @@ function Arrow.Start(k, diag, own)
             local okLine, line = pcall(party.Line)
             if okLine and type(line) == "string" then lines.quest[#lines.quest + 1] = line end
         end
+        -- FLOW-PARITY B-50: the prepared dungeon run's line, under the
+        -- quest arrow's lines (Nav/DungeonRun.lua Line; for Flow b657e6e5
+        -- Modules/Nav/Dungeons.lua RefreshToggle). It says only.
+        local dungeonRun = k.use and k.use("dungeonRun")
+        if type(dungeonRun) == "table" and type(dungeonRun.Line) == "function" and type(lines.quest) == "table"
+            and #lines.quest > 0 then
+            local okLine, line = pcall(dungeonRun.Line)
+            if okLine and type(line) == "string" then lines.quest[#lines.quest + 1] = line end
+        end
         for _, key in ipairs(N.ARROW_KEYS) do
             local ops, h = view[key], handles[key]
             -- A bare needle keeps its frame for its text when the lines are
@@ -1500,6 +1509,17 @@ function Arrow.Start(k, diag, own)
             if ok and type(current) == "table" and type(current.stops) == "table" then out.on = current.stops end
         end
         if k.settings and k.settings:row(M.SUGGEST_SETTING) then out.suggest = k.settings:get(M.SUGGEST_SETTING) == true end
+        -- FLOW-PARITY B-50: the prepared dungeon run, for the Dungeon run
+        -- level (its line and its choices).
+        local dungeonRun = k.use and k.use("dungeonRun")
+        if type(dungeonRun) == "table" and type(dungeonRun.Line) == "function"
+            and type(dungeonRun.Items) == "function" then
+            local okLine, line = pcall(dungeonRun.Line)
+            local okItems, items = pcall(dungeonRun.Items)
+            if okLine and type(line) == "string" and okItems and type(items) == "table" then
+                out.run = { line = line, items = items }
+            end
+        end
         return out
     end
     -- The menu's state with the route added (kept apart from menuState so
@@ -1652,6 +1672,23 @@ function Arrow.Start(k, diag, own)
                 end
             end
             if h and type(h.menu) == "function" then showMenu(h, M.DUNGEONS_RUN .. tostring(action.dungeon)) end
+        elseif action.run ~= nil then
+            -- B-50: a choice of the Dungeon run level (leave, back, get
+            -- ready, cancel). Only the player's own route plan changes.
+            -- The level stays open while there is a run; after cancel the
+            -- Route level is shown.
+            run("the dungeon run", using("dungeonRun", "Act"), action.run)
+            relayout()
+            if h and type(h.menu) == "function" then
+                local state = using("dungeonRun", "State")
+                local okState, left = false, nil
+                if state then okState, left = pcall(state) end
+                if okState and left ~= nil then
+                    showMenu(h, M.RUN)
+                else
+                    showMenu(h, M.ROUTE)
+                end
+            end
         elseif action.settings then
             openSettings(action.settings)
         elseif action.feedback then
