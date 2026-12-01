@@ -1440,7 +1440,9 @@ return {
     -- they went to settings.nav.zonesOn, which nothing reads.
     ["import A1-24 r3: Flow's picked zones arrive as the zone filter's picks"] = function(t)
         local result = Import.FromFlow({}, { data = { ["nav.zonesOn"] = { [1411] = true, [1412] = true } } })
-        local char = result.char or {}
+        -- Through the merge, as the import word writes it.
+        local _, merged = Import.Merge(nil, nil, result)
+        local char = merged or {}
         t.eq(type(char.nav) == "table" and char.nav.zonesOn, { [1411] = true, [1412] = true })
         t.ok(type(char.settings) ~= "table" or type(char.settings.nav) ~= "table" or char.settings.nav.zonesOn == nil,
             "not under settings, where nothing reads it")
