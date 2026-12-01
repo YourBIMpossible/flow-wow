@@ -146,6 +146,22 @@ tests["zone filter e2e: an empty pick is every zone, and is not seeded again"] =
     t.eq(mod.Selected(), nil, "an empty pick is the player's: no new seed")
 end
 
+-- The row the words below read and write: account, off by default,
+-- in the route group (Settings/Rows.lua).
+tests["zone filter: the zones-first row is an account switch, off by default"] = function(t)
+    local want = { key = "nav.zonesFirst", scope = "account", type = "bool", default = false, group = "travel.route" }
+    local found
+    for _, row in ipairs(ns.Settings.Rows.ROWS) do
+        if row.key == want.key then found = row end
+    end
+    t.ok(found ~= nil, "the row is listed")
+    if found == nil then return end
+    t.eq(found.scope, want.scope)
+    t.eq(found.type, want.type)
+    t.eq(found.default, want.default)
+    t.eq(found.group, want.group)
+end
+
 tests["zone filter e2e: the route zones words set the setting and say so"] = function(t)
     local c, addon = boot({ QA, QB })
     t.eq(addon.settings:get("nav.zonesFirst"), false, "off by default, as Flow")
