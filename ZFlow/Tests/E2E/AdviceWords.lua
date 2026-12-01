@@ -106,4 +106,27 @@ tests["advice words C-46: the bare word still opens the panel"] = function(t)
     t.ok(not has(lines, ns.Advisor.LIST_HEAD or "no head"), "no list: as before")
 end
 
+-- Lead section 1046: the slash path lowercases the word's rest (Diag.Split)
+-- and hands the rest as typed beside it. "advice show <key>" matches the
+-- key case-blind, through the real slash path, so a key with capitals is
+-- found however it is typed. Fails before: only the exact key matched.
+tests["advice words C-46: show <key> finds a key with capitals, typed in any case"] = function(t)
+    local A = ns.Advisor
+    if type(A.BACK) ~= "string" then return t.ok(false, "no Advisor.BACK") end
+    local c, addon = boot()
+    addon.advisor.Add("test.Mixed", "Learn Cooking.", 5)
+    addon.advisor.Add("test.Other", "Repair your gear.", 3)
+    said(c, "advice hide 1")
+    said(c, "advice hide 1")
+    t.eq(shownIds(addon), {}, "both hidden")
+    local back = said(c, "advice show test.mixed")
+    t.ok(has(back, A.BACK:format("Learn Cooking.")), "lower case: " .. table.concat(back, " | "))
+    t.eq(shownIds(addon), { "test.Mixed" })
+    back = said(c, "Advice SHOW TEST.OTHER")
+    t.ok(has(back, A.BACK:format("Repair your gear.")), "upper case: " .. table.concat(back, " | "))
+    t.eq(shownIds(addon), { "test.Mixed", "test.Other" })
+    local none = said(c, "advice show Test.Gone")
+    t.ok(has(none, A.NO_HIDDEN:format("Test.Gone")), "not hidden, said as typed: " .. table.concat(none, " | "))
+end
+
 return tests
