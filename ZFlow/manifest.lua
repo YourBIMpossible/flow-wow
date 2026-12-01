@@ -401,6 +401,8 @@ return {
     "UI/BuffStrip.lua",
     -- C-32: the "Keep gear for:" strip under the bags (Muse's drawing on Gear/KeepDock).
     "UI/KeepStrip.lua",
+    -- C-37: the role badge row on each quest reward choice (Muse's drawing on Gear/RewardMark's board).
+    "UI/RewardBadges.lua",
     -- Old-Flow parity A2-21: the game's quest tracker and Questie's tracker, each on or off by its own row (needs two client calls: CLIENT NEED).
     "UI/QuestTrackers.lua",
     -- P-QUEST (lead section 354 item 4): quest advice text (after QuestRead and the advisor).

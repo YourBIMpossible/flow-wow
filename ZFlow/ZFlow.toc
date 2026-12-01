@@ -309,6 +309,7 @@ UI\StepCard.lua
 UI\PartyOffer.lua
 UI\BuffStrip.lua
 UI\KeepStrip.lua
+UI\RewardBadges.lua
 UI\QuestTrackers.lua
 Nav\QuestAdvice.lua
 Nav\QuestShare.lua
