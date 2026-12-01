@@ -166,7 +166,10 @@ tests["trail continent A1-20a CH1: two maps of 4000 on one continent lose no poi
     if type(P().ContKey) ~= "function" then return t.ok(false, "no TrailFollow.ContKey") end
     local G = ns.Nav.TrailGraph
     local ga, gb = loose(4000, 10), loose(4000, 10)
-    local k = start({ learned = { paths = { [A] = ga, [B] = gb } } })
+    local k, c = start({ learned = { paths = { [A] = ga, [B] = gb } } })
+    -- The move runs at the first look (P.EVERY), not at boot (lead section
+    -- 1094: White saw no continent graph because no look had run yet).
+    c.advance(P().EVERY + 0.1, 2)
     local all = graphs(k)
     local cont = all[P().ContKey(1)]
     t.ok(cont ~= nil, "a continent graph")
@@ -190,6 +193,38 @@ tests["trail continent A1-20a CH1: two maps of 4000 on one continent lose no poi
         end
     end
     t.ok(all[A] ~= nil or all[B] ~= nil, "both cannot fit: one map stays saved per map")
+end
+
+-- Lazy's N2 (lead section 1094): when the move thinned the continent graph
+-- to make room, that graph counts as thinned this session, as one look's
+-- thinning does (api.look :331), so it is not thinned again at once.
+-- A saved continent graph of 4000 points in one straight line (thinnable)
+-- and a map of 1000 loose points: 5000 passes G.MAX_NODES * P.THIN_AT.
+-- Fails before: move() never set thinned[key] (no api.thinned either).
+local function line(n, y)
+    local g = { x = {}, y = {}, adj = {}, indoor = {}, t = {} }
+    for i = 1, n do
+        g.x[i], g.y[i], g.adj[i] = 5000 + i * 10, y, {}
+        if i > 1 then
+            g.adj[i][#g.adj[i] + 1] = i - 1
+            g.adj[i - 1][#g.adj[i - 1] + 1] = i
+        end
+    end
+    return g
+end
+
+tests["trail continent A1-20a N2: a move that thinned the continent graph marks it thinned"] = function(t)
+    if type(P().ContKey) ~= "function" then return t.ok(false, "no TrailFollow.ContKey") end
+    local key = P().ContKey(1)
+    local k, c, api = start({ learned = { paths = { [key] = line(4000, 2000), [A] = loose(1000, 10) } } })
+    if type(api.thinned) ~= "function" then return t.ok(false, "no api.thinned") end
+    t.eq(api.thinned(key), false, "nothing thinned before the first look")
+    c.advance(P().EVERY + 0.1, 2)
+    local all = graphs(k)
+    t.eq(all[A], nil, "the map moved whole")
+    local cont = all[key]
+    t.ok(cont ~= nil and #cont.x < 5000, "the continent graph was thinned to make room")
+    t.eq(api.thinned(key), true, "and counts as thinned this session")
 end
 
 return tests
