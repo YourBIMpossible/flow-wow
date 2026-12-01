@@ -731,12 +731,13 @@ local function onLines(stops, lines)
     return out, any
 end
 
--- A1-47 (DISPATCH 967): Flow's line when nothing of the custom route can be
--- done here (Modules/Nav/Focus.lua F.Filter, its idle line), said when a
--- planned route turns waiting. Flow's "click the bar" is not said: there is
--- no bar yet.
-T.FOCUS_WAITING = "Custom route: nothing in it can be done from here right now, so your usual route is showing."
-T.FOCUS_CLEAR = " %s focus clear clears it."
+-- A1-47 (DISPATCH 967): said when a planned route turns waiting, after
+-- Flow's idle line (Modules/Nav/Focus.lua F.Filter) in our own words
+-- (DISPATCH 982). Flow's "click the bar" is not said: there is no bar
+-- yet.
+T.FOCUS_WAITING = "Custom route: none of its quests can be done where you are, so the route shows your usual one"
+    .. " for now."
+T.FOCUS_CLEAR = " %s focus clear empties the list."
 
 -- Pure: was = waiting before; route = the route just planned (nil: none);
 -- its route.focusWaiting (route.waiting is A2-17's pick-ups, DISPATCH 969).
