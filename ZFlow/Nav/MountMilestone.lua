@@ -164,13 +164,23 @@ function M.MountStep(vendor, place)
     return step
 end
 
+-- A2-08 (b) delta (lead section 1148, §611): only a price a window showed
+-- (Prices.OBSERVED) counts, never an estimate.
+local function shownPrice(book, key)
+    local P = ns.Prices
+    if type(P) ~= "table" then return nil end
+    local price = P.Get(book, key, "vendor")
+    if price.basis ~= P.OBSERVED or not finite(price.value) or price.value <= 0 then return nil end
+    return price.value
+end
+
 function M.MountPrice(wares, book, npc)
-    local VW, P = ns.VendorWares, ns.Prices
-    if type(npc) ~= "string" or type(VW) ~= "table" or type(P) ~= "table" then return nil end
+    local VW = ns.VendorWares
+    if type(npc) ~= "string" or type(VW) ~= "table" then return nil end
     local best = nil
     for _, key in ipairs(VW.ByVendor(wares, npc)) do
-        local price = P.Get(book, key, "vendor")
-        if finite(price.value) and price.value > 0 and (best == nil or price.value < best) then best = price.value end
+        local value = shownPrice(book, key)
+        if value ~= nil and (best == nil or value < best) then best = value end
     end
     return best
 end
@@ -306,7 +316,7 @@ function M.Declare(k, diag)
         local names = nil
         if type(c.itemInfo) == "function" then names = IP.Names(c.itemInfo) end
         for _, key in ipairs(items) do
-            local price = coin(ns.Prices.Get(book, key, "vendor").value)
+            local price = coin(shownPrice(book, key))
             if price == nil then price = M.NO_PRICE end
             say("  " .. IP.Name(key, names) .. ": " .. price)
         end
