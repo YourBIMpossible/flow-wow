@@ -568,4 +568,29 @@ tests["window: the map alone shows the list; both closed hides it (A2-22)"] = fu
     t.eq(h.api.Shown(), false, "both closed: hidden, as today")
 end
 
+-- B-20 (lead section 1044; Flow Modules/Nav/MapOverlay.lua:1971-1975): a
+-- row with a place carries onHover(on); in, it tells the hover its place,
+-- out, nil. A row with no place tells nothing.
+tests["parts: pointing at a row tells the route hover its place (B-20)"] = function(t)
+    local rows, more, nLeft, counts = TL().Rows(view(), HERE)
+    local told = {}
+    local kids = RL().Children(rows, more, nLeft, counts, nil, nil, function() end, function() end,
+        function(place) told[#told + 1] = place or false end)
+    local stop2 = byKey(kids, "stop2")
+    t.ok(type(stop2.onHover) == "function", "a placed row can be pointed at")
+    stop2.onHover(true)
+    stop2.onHover(false)
+    local placeOf
+    for _, r in ipairs(rows) do if r.n == 2 then placeOf = r.place end end
+    t.eq(told[1], placeOf, "in: its place")
+    t.eq(told[2], false, "out: nothing")
+    local none = RL().Children(rows, more, nLeft, counts, nil, nil, function() end, function() end)
+    t.eq(byKey(none, "stop2").onHover, nil, "no hover given: no pointer part")
+end
+
+tests["module: the window's rows reach the route hover (B-20)"] = function(t)
+    local H = ns.Nav.RouteHover
+    t.ok(type(RL().HOVER_NAME) == "string" and RL().HOVER_NAME == H.NAME, "the list asks the route hover by its name")
+end
+
 return tests
