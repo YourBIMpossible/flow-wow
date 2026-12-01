@@ -213,7 +213,7 @@ return {
         t.eq(s.forQuests[11], true)
         t.eq(s.forQuests[12], true)
         t.eq(s.forQuests[13], nil)
-        t.eq(s.details[1], "3 steps of yours are in the East, where the route cannot take you on foot:")
+        t.eq(s.details[1], "3 steps of yours are in the East, where the route cannot take you by land:")
         t.eq(s.details[2], "- Hand in the letter")
         t.eq(s.details[4], "- Find the camp")
         t.eq(s.details[5], "Board at Tower; it lands at Far Tower.")
@@ -228,7 +228,7 @@ return {
         })
         steps[1].place.x = 0.99
         t.eq(list[1].a.x, 0.5)
-        t.eq(steps[1].details[1], "1 step of yours is on another continent, where the route cannot take you on foot:")
+        t.eq(steps[1].details[1], "1 step of yours is on another continent, where the route cannot take you by land:")
         t.eq(steps[1].weight, 1.1, "stone not said to be ready")
     end,
 
