@@ -12,11 +12,13 @@ local _, ns = ...
 -- Learning (a look every P.EVERY seconds while P.SETTING is on): the
 -- player's spot in yards on the map (client.position() times
 -- client.mapSize()). No look on a taxi, dead, as a ghost, or standing
--- still. A new point every G.SPACING yards, the same point when one is
--- within G.SNAP; each point joined to the one before, with the seconds
--- the stretch took when that is a walk (G.EdgeSeconds). A move of more
--- than G.MAX_EDGE yards between two looks (a flight, a port; the client
--- has no flying read here) or a new map breaks the stretch. Points are
+-- still. A look while flying (client.flying() true) records no point and
+-- breaks the stretch; a look while client.moving() is false records no
+-- point (an unknown read, nil, is neither). A new point every G.SPACING
+-- yards, the same point when one is within G.SNAP; each point joined to
+-- the one before, with the seconds the stretch took when that is a walk
+-- (G.EdgeSeconds). A move of more than G.MAX_EDGE yards between two looks
+-- (a port) or a new map breaks the stretch. Points are
 -- learned indoors too, as Flow does (Nav.lua :369-372), and marked indoor
 -- when client.indoors() is true, so G.Thin keeps them and G.WorthIt allows
 -- the longer cave ways. At 0.8 of G.MAX_NODES the map's graph is thinned
@@ -153,10 +155,12 @@ function P.Declare(k)
             return
         end
         local p = here()
-        if not p or ask("onTaxi") == true or ask("dead") == true or ask("ghost") == true then
+        if not p or ask("onTaxi") == true or ask("dead") == true or ask("ghost") == true
+            or ask("flying") == true then
             lastLook, lastNode = nil, nil
             return
         end
+        if ask("moving") == false then return end
         local t = now()
         if lastLook and lastLook.map == p.map and lastLook.x == p.x and lastLook.y == p.y then return end
         if lastLook and (lastLook.map ~= p.map or dist(lastLook.x, lastLook.y, p.x, p.y) > G.MAX_EDGE) then
