@@ -2776,6 +2776,14 @@ function ns.make.client(env)
     --                   below is the only circle), so hollow draws the
     --                   same solid dot until a texture path is named.
     --                   The call is kept so only this function changes.
+    --   h.marks(points, size, r, g, b) -> how many marks are drawn
+    --                   (A2-23): one small disc per point, each { x, y }
+    --                   from the pin's own middle, in the colour given;
+    --                   the pin's dot is hidden while any mark shows.
+    --                   No points (nil, or none that are two numbers)
+    --                   hides the marks and gives the dot back. Marks are
+    --                   made once and kept. A first guess: not seen in
+    --                   game.
     -- Slice 4: the mark is a round dot — the portrait disc
     -- (TempPortraitAlphaMask, as routePins draws) tinted with the
     -- spec's colour; a spec with no colour keeps it near-black, never a
@@ -2870,6 +2878,119 @@ function ns.make.client(env)
             end
             isHollow = want
             tint(lastR, lastG, lastB)
+        end
+        local markList = {}
+        function h.marks(points, markSize, r, g, b)
+            local n = 0
+            local mr, mg, mb = colourOf(r, g, b)
+            local each = tonumber(markSize)
+            if each == nil or each ~= each or each <= 0 then each = 3 end
+            if type(points) == "table" then
+                for _, p in ipairs(points) do
+                    if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number"
+                        and p[1] == p[1] and p[2] == p[2] then
+                        local m = markList[n + 1]
+                        if m == nil then
+                            local okM, made = method(f, "CreateTexture", nil, layer)
+                            if okM and made ~= nil then
+                                m = made
+                                method(m, "SetTexture", "Interface\\CharacterFrame\\TempPortraitAlphaMask")
+                            else
+                                m = false
+                            end
+                            markList[n + 1] = m
+                        end
+                        if not m then break end
+                        n = n + 1
+                        if not method(m, "SetSize", each, each) then
+                            method(m, "SetWidth", each)
+                            method(m, "SetHeight", each)
+                        end
+                        method(m, "ClearAllPoints")
+                        method(m, "SetPoint", "CENTER", f, "CENTER", p[1], p[2])
+                        method(m, "SetVertexColor", mr, mg, mb, fillAlpha)
+                        method(m, "Show")
+                    end
+                end
+            end
+            for i = n + 1, #markList do
+                if markList[i] then method(markList[i], "Hide") end
+            end
+            if tex then
+                if n > 0 then method(tex, "Hide") else method(tex, "Show") end
+            end
+            return n
+        end
+        return h
+    end
+
+    -- c.minimapStrip(spec) -> h, or nil when there is no minimap, no
+    -- frame, or the client draws no lines (A2-23, Twin's need).
+    --   spec = { name = global frame name or nil, width = line thickness
+    --            (2 when not given), r =, g =, b =, alpha = (1) }
+    --   h.draw(points) -> how many pieces are drawn: one line from each
+    --            point to the next, each { x, y } in minimap units from
+    --            the minimap's middle. Points that are not two numbers
+    --            are left out; under two good points nothing is drawn
+    --            and the strip hides.
+    --   h.hide()
+    -- It takes no mouse and holds no action. Lines are made once and kept.
+    -- Docs (warcraft.wiki.gg, UIOBJECT Line): CreateLine, SetThickness,
+    -- SetStartPoint, SetEndPoint, SetColorTexture, as the arrow's shapes
+    -- and the map path use. A first guess: not seen in game.
+    function c.minimapStrip(spec)
+        if type(spec) ~= "table" then spec = {} end
+        local map = env.Minimap
+        if map == nil then return nil end
+        local ok, f = call(env.CreateFrame, "Frame", spec.name, map)
+        if not ok or f == nil then return nil end
+        method(f, "Hide")
+        local okLine, lineFn = pcall(function() return f.CreateLine end)
+        if not okLine or type(lineFn) ~= "function" then return nil end
+        method(f, "SetAllPoints", map)
+        method(f, "EnableMouse", false)
+        local width = tonumber(spec.width)
+        if width == nil or width ~= width or width <= 0 then width = 2 end
+        local function part(v, default)
+            if type(v) == "number" and v == v then return v end
+            return default
+        end
+        local r, g, b = part(spec.r, 1), part(spec.g, 1), part(spec.b, 1)
+        local a = math.max(0, math.min(1, part(spec.alpha, 1)))
+        local lineList = {}
+        local h = {}
+        function h.hide() method(f, "Hide") end
+        function h.draw(points)
+            local good = {}
+            if type(points) == "table" then
+                for _, p in ipairs(points) do
+                    if type(p) == "table" and type(p[1]) == "number" and type(p[2]) == "number"
+                        and p[1] == p[1] and p[2] == p[2] then
+                        good[#good + 1] = p
+                    end
+                end
+            end
+            local n = 0
+            for i = 1, #good - 1 do
+                local l = lineList[n + 1]
+                if l == nil then
+                    local okL, made = method(f, "CreateLine", nil, "OVERLAY")
+                    if okL and made ~= nil then l = made else l = false end
+                    lineList[n + 1] = l
+                end
+                if not l then break end
+                n = n + 1
+                method(l, "SetThickness", width)
+                method(l, "SetStartPoint", "CENTER", f, good[i][1], good[i][2])
+                method(l, "SetEndPoint", "CENTER", f, good[i + 1][1], good[i + 1][2])
+                method(l, "SetColorTexture", r, g, b, a)
+                method(l, "Show")
+            end
+            for i = n + 1, #lineList do
+                if lineList[i] then method(lineList[i], "Hide") end
+            end
+            if n > 0 then method(f, "Show") else method(f, "Hide") end
+            return n
         end
         return h
     end
