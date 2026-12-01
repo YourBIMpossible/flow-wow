@@ -89,7 +89,9 @@ function RT.Cap(hereOn, routeShown)
     if TL and type(TL.MaxShown) == "function" then return TL.MaxShown(routeShown) end
     return nil
 end
-RT.HERE_COUNT = "%d here, %d steps"
+-- In our own words (Plexy, lead section 1009); Flow's title said "%d here,
+-- %d steps" (RouteTracker.lua:479).
+RT.HERE_COUNT = "%d around you of %d steps"
 RT.EMPTY = { "No route planned.", "Plan one with the trip or route word." }
 RT.SKIP = "Skip this stop"
 RT.MORE = "and %d more"
