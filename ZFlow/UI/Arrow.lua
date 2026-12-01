@@ -38,6 +38,8 @@ Arrow.UNKNOWN_TURN = "direction unknown"
 -- Where the arrow's step came from, when it is a quest to take (A2-03).
 -- Said by "arrow why" only (quest step from ...); not drawn on the arrow.
 Arrow.PICKUP_FROM = "a new quest you can take"
+-- Where the auction stop comes from (C-11). Said by "arrow why" only.
+Arrow.AUCTION_FROM = "a quest item to buy"
 -- Where the arrow's words came from while on a flight (A1-18). Said by
 -- "arrow why" only.
 Arrow.FLIGHT_FROM = "the flight you are on"
@@ -893,6 +895,17 @@ function Arrow.Start(k, diag, own)
                 if ok and type(ct) == "table" and type(ct.place) == "table" then
                     step = ct
                     from = "a class trainer stop"
+                end
+            end
+            -- Then the auctioneer to buy a quest item at (C-11,
+            -- Nav/AuctionBuyStep.lua): after the trainer stops, before a
+            -- flight path to learn. Look only: it points, it buys nothing.
+            local auctionBuy = k.use and k.use("auctionBuyStep")
+            if step == nil and auctionBuy and type(auctionBuy.Step) == "function" then
+                local ok, ab = pcall(auctionBuy.Step)
+                if ok and type(ab) == "table" and type(ab.place) == "table" then
+                    step = ab
+                    from = Arrow.AUCTION_FROM
                 end
             end
             -- Then a flight path to learn (S30, Nav/FlightStep.lua), only while

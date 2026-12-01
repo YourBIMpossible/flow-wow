@@ -14,8 +14,8 @@ local _, ns = ...
 -- no such planner, so here it stands only while an auctioneer is on the map
 -- you are on. Its can-pay gate is kept (section 993): with your money known
 -- (c.money), a buy you cannot pay for even once at the seen price is dropped.
--- The arrow's call (after the trainer stops, before a flight path to learn)
--- is a LEAD NEED: UI/Arrow.lua is lead-held.
+-- The quest arrow asks for the step after the trainer stops and before a
+-- flight path to learn (UI/Arrow.lua).
 --
 -- LOOK ONLY. Nothing here buys, bids, clicks or opens anything.
 --
