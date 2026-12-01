@@ -64,6 +64,10 @@ PQ.NAME = "plateQuests"
 PQ.WORD = "questmarks"
 PQ.HELP = "quest marks on enemy nameplates: what shows and why; questmarks on or questmarks off switches it"
 PQ.OFF = "plateQuests.off"
+-- C-17/C-18 (lead section 1042): an icon beside the count on a quest mob's
+-- plate; the count stays. On by default. The drawing waits for the lead's
+-- client.plateIcon; this row and PQ.IconOf are what it will read.
+PQ.ICONS = "plateQuests.icons"
 -- When it appears, in one line (lead section 296): its settings row and the
 -- buttons word say it, so a player who sees nothing can find out why.
 PQ.WHEN = "Shows over an enemy that counts toward an unfinished objective in your quest log."
@@ -199,6 +203,43 @@ function PQ.MonsterKind(quest, text)
         return "use"
     end
     return "kill"
+end
+
+-- C-17/C-18 (lead section 1042; Flow Modules/QuestMarks.lua :22-23 uses the
+-- same game icons, its own choice of which): the game's raid target icons.
+-- Our choice: kill the skull (8), loot the diamond (3), use the square (6);
+-- your target's marker the star (1).
+PQ.ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_%d"
+PQ.ICON_OF = { kill = 8, loot = 3, use = 6 }
+PQ.TARGET_ICON = 1
+-- The fixed order when a plate counts several ways: the first kind here
+-- that the mark has gives the icon. Objectives in your log come before a
+-- quest you could still pick up.
+PQ.ICON_ORDER = { "kill", "loot", "use", "starts" }
+
+-- Pure: a mark as api.markOf gives it ({ kinds, label, target }) ->
+-- icon, targetIcon. icon: a texture path, or PQ.MARK for a quest starter
+-- alone; nil with no kind it knows. targetIcon: the marker when
+-- mark.target is true, else nil (also when there is no icon).
+function PQ.IconOf(mark)
+    if type(mark) ~= "table" or type(mark.kinds) ~= "table" then return nil end
+    local has = {}
+    for _, kind in ipairs(mark.kinds) do
+        if type(kind) == "string" then has[kind] = true end
+    end
+    local icon = nil
+    for _, kind in ipairs(PQ.ICON_ORDER) do
+        if icon == nil and has[kind] then
+            if kind == "starts" then
+                icon = PQ.MARK
+            else
+                icon = PQ.ICON:format(PQ.ICON_OF[kind])
+            end
+        end
+    end
+    if icon == nil then return nil end
+    if mark.target == true then return icon, PQ.ICON:format(PQ.TARGET_ICON) end
+    return icon
 end
 
 -- The kinds in a plate's list, each once, in PQ.KINDS order.
@@ -657,6 +698,11 @@ function PQ.Declare(k, diag)
     k:Setting({ key = PQ.OFF, scope = "account", type = "bool", default = false,
         label = "Hide quest marks on enemy nameplates", group = "combat.plates", help = PQ.WHEN,
         synonyms = { "quest", "nameplate", "objective", "mark", "kill" } })
+    -- C-17/C-18: one row; the icon sits beside the count, never in its place.
+    k:Setting({ key = PQ.ICONS, scope = "account", type = "bool", default = true,
+        label = "Icons on quest mobs", group = "combat.plates",
+        help = "An icon beside the count on a quest mob's nameplate: what it counts for.",
+        synonyms = { "quest", "nameplate", "icon", "mark" } })
 
     k:Module({
         name = PQ.NAME,
