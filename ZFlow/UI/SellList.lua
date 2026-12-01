@@ -295,6 +295,10 @@ function SellList.Listing(client, store, grants, r)
     -- profession plans' steps name, and gathered goods of a profession the
     -- player has are kept (Disposition's professionMaterial), never sold.
     if type(ns.Materials) == "table" then ns.Materials.Apply(context, client, store, stacks) end
+    -- E-36 (lead section 1119): an item whose lost deposits passed the gain is sold.
+    if type(ns.Posting) == "table" and type(ns.Posting.Apply) == "function" then
+        ns.Posting.Apply(context, client, store)
+    end
     -- P-SETS G13: gear better for another role of yours is kept (the
     -- setting gear.keepOffspec), an upgrade for your chosen role too.
     if type(ns.GearOffSpec) == "table" then ns.GearOffSpec.Apply(context, client, store, ns.Packs, stacks) end

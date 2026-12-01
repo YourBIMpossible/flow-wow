@@ -25,7 +25,26 @@ local _, ns = ...
 --   Posting.Note(record, outcome) -> the new { expired, sold }, or nil
 --   Posting.Declare(k, diag) -> api   (api.runs(), api.tipBuilds())
 --
---   <slash> auctions   the list
+-- FLOW-PARITY E-36 (b)(c)(d) (lead sections 1117 and 1119; Flow
+-- Modules/Items/Posting.lua b657e6e5:16-21, :360-375). The deposit of each
+-- of the player's own posts is the game's own figure (client.watchAuctionPosts,
+-- Core/Client.lua); it is kept as the item's last deposit. An expired auction
+-- adds that deposit to lost, only when it is known: no deposit is ever
+-- estimated (owner section 611), and an expired one whose deposit is not
+-- known leaves lost as it was (the tooltip says the deposits are not known).
+-- The record (char Po.UNSOLD, by item ID) is { expired, sold[, deposit,
+-- lost, paid] }; paid counts the expired ones whose deposit was known.
+--   Posting.Deposit(record, deposit) -> the new record, or nil (no deposit said)
+--   Posting.List(bag, decide, seen, unsold) hands lost (and the next deposit,
+--     once something was lost) to Verdict: a "vendor" verdict leaves the list
+--   Posting.GaveUp(bag, seen, unsold) -> { [key] = { expired } } the items
+--     whose deposits now cost more than the auction would gain; Disposition's
+--     auctionGaveUp rule sells them (context.auctionGaveUp, Posting.Apply)
+--   Posting.Apply(context, client, store) sets context.auctionGaveUp
+--   A sale clears what was lost (Note). `auctions forget` empties the record.
+--
+--   <slash> auctions          the list
+--   <slash> auctions forget   forgets every unsold count and lost deposit
 local Po = {}
 ns.Posting = Po
 
@@ -45,6 +64,11 @@ Po.RESERVATIONS_UNKNOWN = "Reservations not known: nothing is offered for the au
 Po.UNSOLD = "learned.auction.unsold"   -- char: itemID -> { expired, sold }
 Po.TIP_CACHE = 5    -- seconds one bag read serves a run of tooltips
 Po.COLOUR = { 1, 0.82, 0 }
+-- E-36, our own words.
+Po.GAVE_UP = "came back unsold %d time(s); the deposits now cost more than the auction would gain"
+Po.DEPOSITS_UNKNOWN = " (deposits not known)"
+Po.DEPOSITS_LOST = " (%s in deposits lost)"
+Po.FORGOT = "forgot the auction record of %d item(s)."
 
 -- Keep rules that are only a fallback: what they keep may still be offered.
 local GENERIC = { notGear = true }
@@ -96,9 +120,26 @@ function Po.Candidate(decision, item)
     return decision.rule == nil or GENERIC[decision.rule] == true
 end
 
+-- E-36: what was lost and the next deposit for the verdict, from an item's
+-- record; 0 and 0 while nothing whose deposit was known has expired.
+local function lostOf(rec)
+    if type(rec) ~= "table" or not isCount(rec.lost) or rec.lost <= 0 then return 0, 0 end
+    local deposit = 0
+    if isCount(rec.deposit) then deposit = rec.deposit end
+    return rec.lost, deposit
+end
+
+local function recordOf(unsold, key)
+    if type(unsold) ~= "table" then return nil end
+    local id = ns.Items.Id(key)
+    if id == nil then return nil end
+    return unsold[id]
+end
+
 -- bag: entries as Bank.Entries makes them; decide(item) -> a decision;
--- seen(key) -> { price =, at = } (the latest look), or nil.
-function Po.List(bag, decide, seen)
+-- seen(key) -> { price =, at = } (the latest look), or nil; unsold: the
+-- records by item ID (E-36), or nil.
+function Po.List(bag, decide, seen, unsold)
     local out = {}
     if type(bag) ~= "table" or type(decide) ~= "function" or type(seen) ~= "function" then return out end
     for _, item in ipairs(bag) do
@@ -111,10 +152,13 @@ function Po.List(bag, decide, seen)
             if each and (Po.WorthAuction(price, item.sellPrice) or item.classID == Po.TRADE_GOODS) then
                 local count = isCount(item.count) and item.count or 1
                 local vendor = isCount(item.sellPrice) and item.sellPrice or 0
-                local _, left = Po.Verdict(each, vendor, count, 0, 0)
-                out[#out + 1] = { id = item.key, name = item.name, quality = item.quality, count = count, each = each, seen = price,
-                                  seenAt = isCount(s.at) and s.at or nil, vendor = vendor,
-                                  gain = math.floor(left + 0.5) }
+                local lost, deposit = lostOf(recordOf(unsold, item.key))
+                local verdict, left = Po.Verdict(each, vendor, count, lost, deposit)
+                if verdict == "post" or lost == 0 then
+                    out[#out + 1] = { id = item.key, name = item.name, quality = item.quality, count = count, each = each, seen = price,
+                                      seenAt = isCount(s.at) and s.at or nil, vendor = vendor,
+                                      gain = math.floor(left + 0.5) }
+                end
             end
         end
     end
@@ -123,6 +167,60 @@ function Po.List(bag, decide, seen)
         return tostring(a.id) < tostring(b.id)
     end)
     return out
+end
+
+function Po.GaveUp(bag, seen, unsold)
+    local out = {}
+    if type(bag) ~= "table" or type(seen) ~= "function" or type(unsold) ~= "table" then return out end
+    for _, item in ipairs(bag) do
+        if type(item) == "table" and item.key ~= nil then
+            local rec = recordOf(unsold, item.key)
+            local lost, deposit = lostOf(rec)
+            if lost > 0 then
+                local okS, s = pcall(seen, item.key)
+                local price = nil
+                if okS and type(s) == "table" then price = s.price end
+                local each = nil
+                if isCount(price) then each = Po.Price(price) end
+                if each then
+                    local count = 1
+                    if isCount(item.count) and item.count > 0 then count = item.count end
+                    local vendor = 0
+                    if isCount(item.sellPrice) then vendor = item.sellPrice end
+                    if Po.Verdict(each, vendor, count, lost, deposit) == "vendor" then
+                        out[item.key] = { expired = rec.expired }
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- The latest look at an item in the player's own searches on this realm.
+function Po.SeenOn(store, client)
+    local rk = ns.AuctionLog.RealmKey(client.realm(), client.faction())
+    local saved = rk and store:get("account", ns.AuctionLog.PATH .. "." .. rk)
+    return function(key)
+        local id = ns.Items.Id(key)
+        local e = type(saved) == "table" and id and saved[id] or nil
+        if not e then return nil end
+        local points = ns.PriceChart.Points(e)
+        return points[#points]
+    end
+end
+
+-- E-36: context.auctionGaveUp for Disposition, from the bags now; anything
+-- that raises leaves the context as it was.
+function Po.Apply(context, client, store)
+    if type(context) ~= "table" or type(client) ~= "table" or type(store) ~= "table" then return end
+    local ok, gave = pcall(function()
+        local unsold = store:get("char", Po.UNSOLD)
+        if type(unsold) ~= "table" then return nil end
+        local bag = ns.Bank.Entries(client.bagItems(), client.itemInfo)
+        return Po.GaveUp(bag, Po.SeenOn(store, client), unsold)
+    end)
+    if ok and type(gave) == "table" and next(gave) ~= nil then context.auctionGaveUp = gave end
 end
 
 local function coin(n) return ns.Prices.Coin(n) or "?" end
@@ -134,23 +232,58 @@ end
 
 -- One expired or sold line for an item: a sale clears the unsold count
 -- (legacy P.Note). nil when the outcome is neither.
+-- E-36: the deposit kept, and on expiry added to lost only when known; a
+-- sale clears what was lost.
 function Po.Note(rec, outcome)
     if outcome ~= "sold" and outcome ~= "expired" then return nil end
     local expired = type(rec) == "table" and isCount(rec.expired) and rec.expired or 0
     local sold = type(rec) == "table" and isCount(rec.sold) and rec.sold or 0
-    if outcome == "sold" then return { expired = 0, sold = sold + 1 } end
-    return { expired = expired + 1, sold = sold }
+    local deposit = nil
+    if type(rec) == "table" and isCount(rec.deposit) then deposit = rec.deposit end
+    if outcome == "sold" then return { expired = 0, sold = sold + 1, deposit = deposit } end
+    local out = { expired = expired + 1, sold = sold, deposit = deposit }
+    if deposit ~= nil then
+        local lost, paid = 0, 0
+        if isCount(rec.lost) then lost = rec.lost end
+        if isCount(rec.paid) then paid = rec.paid end
+        out.lost, out.paid = lost + deposit, paid + 1
+    elseif type(rec) == "table" and isCount(rec.lost) then
+        out.lost, out.paid = rec.lost, rec.paid
+    end
+    return out
 end
 
--- The tooltip line for a listed row; nil without a price.
-function Po.TipLine(row, now, unsold)
+-- E-36: the player's own post said this deposit (copper); nil when it did not.
+function Po.Deposit(rec, deposit)
+    if not isCount(deposit) then return nil end
+    local out = { expired = 0, sold = 0 }
+    if type(rec) == "table" then
+        for key, v in pairs(rec) do out[key] = v end
+    end
+    out.deposit = deposit
+    return out
+end
+
+-- The tooltip line for a listed row; nil without a price. rec (E-36): the
+-- item's record: what was lost, or that the deposits are not known.
+function Po.TipLine(row, now, unsold, rec)
     if type(row) ~= "table" or not isCount(row.each) or not isCount(row.seen) then return nil end
     local text = "Auction: ask " .. coin(row.each) .. " each (" .. coin(row.seen - row.each) .. " under "
         .. coin(row.seen)
     if isCount(now) and isCount(row.seenAt) and now >= row.seenAt then
         text = text .. ", seen " .. ns.PriceChart.Span(now - row.seenAt) .. " ago"
     end
-    return text .. ")" .. unsoldText(unsold), Po.COLOUR[1], Po.COLOUR[2], Po.COLOUR[3]
+    text = text .. ")" .. unsoldText(unsold)
+    if type(rec) == "table" then
+        local paid = 0
+        if isCount(rec.paid) then paid = rec.paid end
+        if isCount(rec.lost) and rec.lost > 0 then
+            text = text .. Po.DEPOSITS_LOST:format(coin(rec.lost))
+        elseif isCount(rec.expired) and rec.expired > paid then
+            text = text .. Po.DEPOSITS_UNKNOWN
+        end
+    end
+    return text, Po.COLOUR[1], Po.COLOUR[2], Po.COLOUR[3]
 end
 
 function Po.Lines(rows, now, title, max, unsold)
@@ -185,18 +318,7 @@ function Po.Declare(k, diag)
     function api.runs() return runs end
     function api.tipBuilds() return builds end
 
-    -- The latest look at an item in the player's own searches on this realm.
-    local function seenOn(store, client)
-        local rk = ns.AuctionLog.RealmKey(client.realm(), client.faction())
-        local saved = rk and store:get("account", ns.AuctionLog.PATH .. "." .. rk)
-        return function(key)
-            local id = ns.Items.Id(key)
-            local e = type(saved) == "table" and id and saved[id] or nil
-            if not e then return nil end
-            local points = ns.PriceChart.Points(e)
-            return points[#points]
-        end
-    end
+    local seenOn = Po.SeenOn
 
     -- The rows now, and whether the reservations were known. What a goal
     -- holds is kept (Disposition's held count), so it is never a candidate;
@@ -208,7 +330,9 @@ function Po.Declare(k, diag)
         local context = ns.BankList.Context(store, ns.SellList.Held(r))
         -- E-46 (lead section 1106): profession reagents are kept off the list.
         if type(ns.Materials) == "table" then ns.Materials.Apply(context, c, store, nil) end
-        return Po.List(bag, function(item) return ns.Disposition.Decide(item, context) end, seenOn(store, c)), true
+        local unsold = store:get("char", Po.UNSOLD)
+        if type(unsold) ~= "table" then unsold = nil end
+        return Po.List(bag, function(item) return ns.Disposition.Decide(item, context) end, seenOn(store, c), unsold), true
     end
 
     -- itemID -> how many came back unsold since the last sale.
@@ -266,9 +390,34 @@ function Po.Declare(k, diag)
         store:set("char", Po.UNSOLD, t)
     end
 
-    local function run()
+    -- E-36: the player's own post said its deposit.
+    local function posted(store, id, deposit)
+        local key = ns.Items.Id(id)
+        if key == nil then return end
+        local saved = store:get("char", Po.UNSOLD)
+        local t = {}
+        if type(saved) == "table" then for k2, v in pairs(saved) do t[k2] = v end end
+        local rec = Po.Deposit(t[key], deposit)
+        if not rec then return end
+        t[key] = rec
+        store:set("char", Po.UNSOLD, t)
+    end
+
+    local function run(rest)
         local client = k.client
         if not ctx then client.print(k.id.title .. ": " .. Po.WORD .. ": not started yet") return end
+        -- E-36: `auctions forget` empties the record.
+        local word = ""
+        if type(rest) == "string" then word = rest:lower():match("^%s*(.-)%s*$") end
+        if word == "forget" then
+            local saved = ctx.store:get("char", Po.UNSOLD)
+            local n = 0
+            if type(saved) == "table" then for _ in pairs(saved) do n = n + 1 end end
+            ctx.store:set("char", Po.UNSOLD, nil)
+            tipRows = nil
+            client.print(k.id.title .. ": " .. Po.FORGOT:format(n))
+            return
+        end
         runs = runs + 1
         local store = ctx.store
         local ok, lines = pcall(function()
@@ -310,7 +459,10 @@ function Po.Declare(k, diag)
                         if id == nil then return nil end
                         for _, row in ipairs(tipList(client, c.store)) do
                             if ns.Items.Id(row.id) == id then
-                                return Po.TipLine(row, client.clock(), unsoldCounts(c.store)[id])
+                                local saved = c.store:get("char", Po.UNSOLD)
+                                local rec = nil
+                                if type(saved) == "table" then rec = saved[id] end
+                                return Po.TipLine(row, client.clock(), unsoldCounts(c.store)[id], rec)
                             end
                         end
                         return nil
@@ -319,7 +471,16 @@ function Po.Declare(k, diag)
                 end)
             end
             if type(client.onSystemMessage) == "function" and type(client.auctionOutcome) == "function" then
-                cancelSystem = client.onSystemMessage(function(line) pcall(outcome, client, c.store, line) end)
+                cancelSystem = client.onSystemMessage(function(line)
+                    pcall(outcome, client, c.store, line)
+                    tipRows = nil
+                end)
+            end
+            -- E-36: the deposit of each of the player's own posts.
+            if type(client.watchAuctionPosts) == "function" then
+                pcall(client.watchAuctionPosts, function(id, deposit)
+                    if ctx then pcall(posted, ctx.store, id, deposit) end
+                end)
             end
         end,
         stop = function()

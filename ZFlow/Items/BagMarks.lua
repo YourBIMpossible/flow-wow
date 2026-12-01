@@ -312,6 +312,10 @@ function B.Context(client, store, settings, slots, packs, held)
     -- E-46 (lead section 1106): the recipe book, the plan and gathered
     -- goods, the same materials every keep-or-sell reader uses.
     if type(ns.Materials) == "table" then ns.Materials.Apply(context, client, store, nil) end
+    -- E-36 (lead section 1119): an item whose lost deposits passed the gain is sold.
+    if type(ns.Posting) == "table" and type(ns.Posting.Apply) == "function" then
+        ns.Posting.Apply(context, client, store)
+    end
     -- G5: the same facts the sell list gives the outgrown food and drink
     -- rule, so a mark and the list agree. Not tested in game.
     if type(client) == "table" then
