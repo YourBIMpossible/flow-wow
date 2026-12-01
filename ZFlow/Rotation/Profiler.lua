@@ -41,6 +41,15 @@ local _, ns = ...
 --     records count damage and heal events, not casts.
 --   api.Insights(kind) -> those lines for your role and level now; {} when
 --     off or not enough. The profiler word says them too.
+--
+-- C-51(b) (lead sections 1040, 1042; Flow P:Analyze :316-320, Insights
+-- :386-388): a row carries follow = { n, hit } when you chose casts in the
+-- fight (Fights.lua rec:sawCast: casts through Flow's key are not in it).
+--   PR.Follow(rows, kind, role, level) -> top, bottom: the share of those
+--     casts that were the suggestion, averaged over the best and the worst
+--     third of the fights that have counts; nil under MIN_SAMPLES of them.
+--   PR.Insights puts PR.FOLLOW first when top and bottom are FOLLOW_GAP or
+--     more apart.
 local PR = {}
 ns.Profiler = PR
 
@@ -59,6 +68,9 @@ PR.WAIT = 0.5          -- seconds after a fight ends before its record is read
 PR.INSIGHTS_MAX = 3
 PR.INSIGHT = "%s fights: %s hit %.1f times a minute in your best ones, %.1f in your worst."
 PR.KIND_WORD = { solo = "Solo", elite = "Elite", group = "Group" }
+PR.FOLLOW_GAP = 0.15
+PR.FOLLOW = "%s fights: of the casts you chose yourself, %d%% were the suggested spell in your best ones,"
+    .. " %d%% in your worst."
 
 local function finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
@@ -99,7 +111,12 @@ function PR.Row(f, role, level)
             end
         end
     end
-    return { kind = kind, role = role, level = level, dur = dur, v = v, hits = hits }
+    local row = { kind = kind, role = role, level = level, dur = dur, v = v, hits = hits }
+    -- C-51(b): the casts you chose, when there were any.
+    if finite(f.chosen) and f.chosen > 0 and finite(f.followed) then
+        row.follow = { n = f.chosen, hit = f.followed }
+    end
+    return row
 end
 
 function PR.Third(n) return math.max(2, math.floor(n / 3)) end
@@ -116,17 +133,45 @@ end
 
 -- Pure: the analysis for one bucket, or nil when fewer than MIN_SAMPLES
 -- fights count.
-function PR.Analyze(rows, kind, role, level)
+-- The rows of one bucket that pass want(r), best first; nil when fewer
+-- than MIN_SAMPLES.
+local function bucket(rows, kind, role, level, want)
     if type(rows) ~= "table" or not finite(level) then return nil end
     local use = {}
     for _, r in ipairs(rows) do
         if type(r) == "table" and r.kind == kind and r.role == role and finite(r.v) and finite(r.dur)
-            and r.dur > 0 and finite(r.level) and math.abs(r.level - level) <= PR.LEVEL_SPAN then
+            and r.dur > 0 and finite(r.level) and math.abs(r.level - level) <= PR.LEVEL_SPAN and want(r) then
             use[#use + 1] = r
         end
     end
     if #use < PR.MIN_SAMPLES then return nil end
     table.sort(use, function(a, b) return a.v > b.v end)
+    return use
+end
+
+local function any() return true end
+
+-- C-51(b): a row with counts of casts you chose.
+local function followed(r)
+    local f = r.follow
+    return type(f) == "table" and finite(f.n) and f.n > 0 and finite(f.hit) and f.hit >= 0 and f.hit <= f.n
+end
+
+function PR.Follow(rows, kind, role, level)
+    local use = bucket(rows, kind, role, level, followed)
+    if use == nil then return nil end
+    local third = PR.Third(#use)
+    local function avg(from, to)
+        local s = 0
+        for i = from, to do s = s + use[i].follow.hit / use[i].follow.n end
+        return s / (to - from + 1)
+    end
+    return avg(1, third), avg(#use - third + 1, #use)
+end
+
+function PR.Analyze(rows, kind, role, level)
+    local use = bucket(rows, kind, role, level, any)
+    if use == nil then return nil end
     local third = PR.Third(#use)
     local function rate(r, spell)
         local h = type(r.hits) == "table" and r.hits[spell] or nil
@@ -183,6 +228,11 @@ function PR.Insights(rows, kind, role, level)
     if a == nil then return out end
     local word = PR.KIND_WORD[kind]
     if word == nil then word = tostring(kind) end
+    -- C-51(b): first, how often the casts you chose were the suggestion.
+    local top, bottom = PR.Follow(rows, kind, role, level)
+    if top ~= nil and math.abs(top - bottom) >= PR.FOLLOW_GAP then
+        out[1] = PR.FOLLOW:format(word, math.floor(top * 100 + 0.5), math.floor(bottom * 100 + 0.5))
+    end
     for _, d in ipairs(a.spells) do
         if #out >= PR.INSIGHTS_MAX then break end
         if counts(d) then out[#out + 1] = PR.INSIGHT:format(word, tostring(d.spell), d.top, d.bottom) end
