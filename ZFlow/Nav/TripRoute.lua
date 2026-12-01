@@ -142,6 +142,15 @@ T.WEAPON_UNSEEN = "place not known yet: a city guard can point you to one"
 -- caution as its detail (step.detail), else these words; only a master
 -- the player saw is said to teach the skill.
 T.WEAPON_UNVISITED = "Not visited yet: which weapons they teach is not known."
+-- FLOW-PARITY A2-09 (lead section 1003; Flow Goals.lua:684 navGoal
+-- "errands", route kind "professions"): the trainer of a profession at its
+-- cap, or whose next rank is ready, as Z-Flow's own trainer step finds it
+-- (Nav/ProfStep.lua N.ProfStepFrom: a trainer seen for that profession, of
+-- your faction), is a stop when on this map; on another map, a line under
+-- the route. Trainer steps only. No price: none is read for a rank.
+T.PROF_DETAIL = "Train the next %s rank there; nothing is trained for you."
+T.PROF_DETAIL_PLAIN = "Train the next rank there; nothing is trained for you."
+T.PROF_OTHER = "on another map"
 T.WEAPON_OTHER = "not on this map: %s"
 -- FLOW-PARITY A1-24 (lead sections 693 and 697): the arrow walks the route
 -- planned by itself, as legacy Flow's arrow walks its plan (Nav.lua choose(),
@@ -405,7 +414,10 @@ end
 --         repair = RepairStep's step { label, place } (or nil),
 --         riding = RidingStep's step { label, name, place } (or nil),
 --         weaponMaster = WeaponMasterStep's step { label, name, skill,
---                        place } (or nil; A2-07) }
+--                        place } (or nil; A2-07),
+--         profTrainer = { label, prof, place } or { label, prof, still,
+--                       elsewhere } (N.ProfStepFrom's step and its
+--                       profession, or nil; A2-09) }
 -- -> stops, aside: aside are { label, why } lines for a stop whose place is
 -- not known on this map (the riding trainer or weapon master not seen here).
 -- A place not on this map gives no stop: nothing is guessed.
@@ -468,6 +480,19 @@ function T.Town(o)
             aside[#aside + 1] = { label = label, why = T.WEAPON_OTHER:format(wm.name) }
         else
             aside[#aside + 1] = { label = label, why = T.WEAPON_UNSEEN }
+        end
+    end
+    local pt = o.profTrainer
+    if type(pt) == "table" then
+        local label = "Profession trainer"
+        if townName(pt.label) then label = pt.label end
+        if here(pt.place) then
+            local detail = T.PROF_DETAIL_PLAIN
+            if townName(pt.prof) then detail = T.PROF_DETAIL:format(pt.prof) end
+            out[#out + 1] = { kind = "profTrainer", label = label, detail = detail, must = true,
+                              place = { map = pt.place.map, x = pt.place.x, y = pt.place.y } }
+        elseif type(pt.elsewhere) == "table" or type(pt.place) == "table" then
+            aside[#aside + 1] = { label = label, why = T.PROF_OTHER }
         end
     end
     local inn = o.inn
@@ -998,13 +1023,15 @@ end
 
 -- Twin's plan, note 1 (lead sections 545 and 552): a town stop is done when
 -- the thing is done, not when you stand at it.
-T.TOWN_KINDS = { sell = true, hearth = true, repair = true, riding = true, weaponMaster = true }
+T.TOWN_KINDS = { sell = true, hearth = true, repair = true, riding = true, weaponMaster = true,
+                 profTrainer = true }
 
 -- Pure: is this town stop done? true, false, or nil when it cannot be told.
 --   now = { free   = free bag slots, or nil when the bags are not read,
 --           repair = true while a repair is still due, false when not, nil unknown,
 --           riding = the same for the riding trainer,
 --           weaponMaster = the same for the weapon master (A2-07),
+--           profTrainer = the same for the profession trainer (A2-09),
 --           home   = { map, x, y }: where your home is, as saved when you
 --                    set it (Nav/HearthSeen.lua), or nil when not known,
 --           sizeOf = fn(map) -> { w, h } in yards, or nil }
@@ -1021,7 +1048,8 @@ function T.TownDone(stop, now)
         if not finite(now.free) then return nil end
         return now.free > T.SELL_NEAR
     end
-    if stop.kind == "repair" or stop.kind == "riding" or stop.kind == "weaponMaster" then
+    if stop.kind == "repair" or stop.kind == "riding" or stop.kind == "weaponMaster"
+        or stop.kind == "profTrainer" then
         local due = now[stop.kind]
         if due == true then return false end
         if due == false then return true end
@@ -1319,6 +1347,27 @@ function T.Declare(k, diag)
         return not (ok and v == false)
     end
 
+    -- A2-09: the profession trainer step (N.ProfStepFrom) and its
+    -- profession, or nil; off with the profession arrow's own setting.
+    local function profTrainerOf(c)
+        if type(N.ProfStepFrom) ~= "function" or not ctx then return nil end
+        if ctx.settings and N.PROF_SETTING and ctx.settings:get(N.PROF_SETTING) == false then return nil end
+        local ok, st = pcall(N.ProfStepFrom, c, ctx.store)
+        if not ok or type(st) ~= "table" then return nil end
+        local prof = nil
+        if type(N.ProfCovers) == "function" then prof = N.ProfCovers(st) end
+        return { label = st.label, prof = prof, place = st.place, still = st.still, elsewhere = st.elsewhere }
+    end
+
+    -- A2-09: true while a profession trainer step is due, false when not,
+    -- nil when it cannot be told.
+    local function profTrainerDue(c)
+        if type(N.ProfStepFrom) ~= "function" or not ctx then return nil end
+        local ok, st = pcall(N.ProfStepFrom, c, ctx.store)
+        if not ok then return nil end
+        return st ~= nil
+    end
+
     -- Note 1: what T.TownDone asks, read as townStops reads it. A module
     -- that is not there or a read that raises leaves its part not known.
     local function townNow(c)
@@ -1332,6 +1381,7 @@ function T.Declare(k, diag)
         end
         now.repair, now.riding = due("repairStep"), due("ridingStep")
         now.weaponMaster = due("weaponMasterStep")
+        now.profTrainer = profTrainerDue(c)
         -- Where your home is, as townStops reads it: the place saved under
         -- the name the game gives your home now.
         local bind = ask(c, "bindLocation")
@@ -1385,7 +1435,8 @@ function T.Declare(k, diag)
             if okW then weaponMaster = st end
         end
         return T.Town({ map = here.map, free = T.FreeSlots(ask(c, "bags")), vendor = vendor, inn = inn,
-                        repair = repair, riding = riding, weaponMaster = weaponMaster })
+                        repair = repair, riding = riding, weaponMaster = weaponMaster,
+                        profTrainer = profTrainerOf(c) })
     end
 
     local function hereNow()
@@ -1702,7 +1753,8 @@ function T.Declare(k, diag)
                     if reached(s, here) then
                         town = town or townNow(c)
                         if T.TownDone(s, town) == false then s.seen = true else s.gone = true end
-                    elseif route.auto and (s.kind == "repair" or s.kind == "riding" or s.kind == "weaponMaster") then
+                    elseif route.auto and (s.kind == "repair" or s.kind == "riding" or s.kind == "weaponMaster"
+                        or s.kind == "profTrainer") then
                         -- Planned by itself, the route is walked in the quest
                         -- arrow's slot behind the repair and riding steps
                         -- (A1-24): a stop for one no longer due is gone, so
@@ -1976,13 +2028,15 @@ function T.Declare(k, diag)
 
     k:Setting({ key = T.TOWN_SETTING, scope = "account", type = "bool", default = true,
         -- Twin, lead section 545: this row gates all the town stops (townOn(): the sell
-        -- stop, the repair stop, the riding trainer stop, the weapon master stop (A2-07)
-        -- and the set-hearthstone stop), so the label and the help name them all.
-        label = "Add town stops: selling, repair, riding trainer, weapon master and hearthstone",
+        -- stop, the repair stop, the riding trainer stop, the weapon master stop (A2-07),
+        -- the profession trainer stop (A2-09) and the set-hearthstone stop), so the
+        -- label and the help name them all.
+        label = "Add town stops: selling, repair, riding and profession trainers, weapon master, hearthstone",
         group = "travel.route",
         help = "Acts when you plan a quest route with the route word. It adds a vendor you have seen when your bags fill,"
             .. " a repair vendor you have seen when your gear is worn, the riding trainer you have seen when riding is due,"
             .. " a weapon master when you were shown a weapon you have not trained,"
+            .. " the trainer of a profession at its cap that you have seen,"
             .. " and a seen inn near most of your quests to set your hearthstone."
             .. " You sell, repair, train and set it; nothing is done for you.",
         -- Not "sell": that word and "junk" each belong to the bags topic alone, and the
