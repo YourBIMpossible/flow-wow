@@ -447,6 +447,7 @@ return {
     "UI/Lite.lua",
     -- G44 (section 397 item 14): the class trainer route step (after TrainAdvice and the packs).
     "Nav/ClassTrainerStep.lua",
+    "Nav/AuctionBuyStep.lua", -- C-11: after Items/QuestBags.lua and ServiceNearest.
     -- G4 (section 395): keep or sell on item tooltips (after LootNote, SellList, Reservations).
     "Items/DispositionTip.lua",
     -- A10: the import word's "now", which copies the earlier add-on's saved data in (after Diag, SettingsShare).

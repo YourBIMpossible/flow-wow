@@ -850,6 +850,16 @@ function Arrow.Start(k, diag, own)
                     from = "a class trainer stop"
                 end
             end
+            -- Then the auctioneer for a quest item the advice names to buy there
+            -- (C-11, Nav/AuctionBuyStep.lua): a seen auctioneer on this map. Points only.
+            local auctionBuy = k.use and k.use("auctionBuyStep")
+            if step == nil and auctionBuy and type(auctionBuy.Step) == "function" then
+                local okA, ab = pcall(auctionBuy.Step)
+                if okA and type(ab) == "table" and type(ab.place) == "table" then
+                    step = ab
+                    from = "a quest item to buy"
+                end
+            end
             -- Then a flight path to learn (S30, Nav/FlightStep.lua), only while
             -- its master is a short detour away. Look only: it points.
             local flightStep = k.use and k.use("flightStep")

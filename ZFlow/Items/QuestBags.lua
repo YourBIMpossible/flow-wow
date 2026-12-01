@@ -383,7 +383,7 @@ local EVENTS = { "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_REMOVED", "BAG_UP
 
 function Q.Declare(k)
     local api = {}
-    local refresh, answersNow
+    local refresh, answersNow, auctionNow
 
     -- C-10: the answers as of now, {} before the module starts.
     function api.Answers()
@@ -391,10 +391,17 @@ function Q.Declare(k)
         return {}
     end
 
+    -- C-11 route step (lead section 966): the auction buys as of now, {}
+    -- with the setting off or before the module starts.
+    function api.AuctionBuys()
+        if auctionNow then return auctionNow() end
+        return {}
+    end
+
     k:Module({
         name = Q.NAME,
         needs = { "client", "store", "bus", "settings", "advisor" },
-        provides = { Answers = api.Answers },
+        provides = { Answers = api.Answers, AuctionBuys = api.AuctionBuys },
         settings = { {
             key = Q.SETTING, scope = "char", type = "bool", default = true,
             label = "Quest items in your bags",
@@ -475,6 +482,13 @@ function Q.Declare(k)
                 return type(p) == "table" and type(p.value) == "number"
             end
 
+            auctionNow = function()
+                if ctx.settings:get(Q.SETTING) == false then return {} end
+                local rows = ns.Nav.QuestLogRows(client)
+                if type(rows) ~= "table" then return {} end
+                return Q.AuctionBuys(rows, itemOf, ahPrice, vendorSells)
+            end
+
             refresh = function()
                 local rows = ns.Nav.QuestLogRows(client)
                 local owners = ctx.store:table("char", Q.PATH)
@@ -500,7 +514,7 @@ function Q.Declare(k)
             refresh()
         end,
         stop = function()
-            refresh, answersNow = nil, nil
+            refresh, answersNow, auctionNow = nil, nil, nil
         end,
     })
     return api
