@@ -145,4 +145,30 @@ tests["low quests: include quests off with a failing write: the quests summary, 
     t.ok(all:find(ns.Nav.TripRoute.LOW_NOT_SAVED, 1, true) == nil, "no not-saved line: " .. all)
 end
 
+-- Lead section 995: both saves fail (the low-level setting raises, the store
+-- refuses the kinds). Both lines are said, and never the "on" summary nor
+-- any summary at all.
+tests["low quests: lowquests on with both saves failing: both lines, no summary"] = function(t)
+    local c, addon = boot()
+    local restore = failingSet(addon)
+    local realStore = addon.store.set
+    addon.store.set = function(self, scope, path, value)
+        if path == ns.Nav.TripRoute.KINDS_PATH then return false, "made-up refusal" end
+        return realStore(self, scope, path, value)
+    end
+    local before = #c.printed
+    c.slashes[ns.id.slash]("route include lowquests on")
+    c.advance(1, 5)
+    addon.store.set = realStore
+    restore()
+    local said = {}
+    for i = before + 1, #c.printed do said[#said + 1] = tostring(c.printed[i]) end
+    local all = table.concat(said, " / ")
+    t.ok(all:find(ns.Nav.TripRoute.NOT_KEPT, 1, true) ~= nil, "kinds not saved: " .. all)
+    t.ok(all:find(ns.Nav.TripRoute.LOW_NOT_SAVED, 1, true) ~= nil, "low not saved: " .. all)
+    t.ok(all:find(ns.Nav.RouteKinds.WITH_LOW, 1, true) == nil, "no on summary: " .. all)
+    t.ok(all:find(ns.Nav.TripRoute.KINDS_SAID:format("everything"), 1, true) == nil, "no summary: " .. all)
+    t.eq(addon.settings:get(ns.Nav.LowQuests.SETTING), false, "still off")
+end
+
 return tests
