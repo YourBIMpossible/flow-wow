@@ -112,4 +112,18 @@ tests["way party A1-41 e2e: the row off leaves party places out; the none line s
     end
 end
 
+-- Lazy's N1 (lead section 1125): the reason comes only to a caller that
+-- hands in use (as /way does); the errand route of stops, and any caller
+-- with none, gets nil and no reason.
+tests["way party A1-41 r2: no use handed in: nil and no reason"] = function(t)
+    if type(N.NO_QUESTIE) ~= "string" then return t.ok(false, "no N.NO_QUESTIE") end
+    local c, addon = boot({ on = false })
+    local n = select("#", N.Nearest("banker", c, addon.store))
+    local place, why = N.Nearest("banker", c, addon.store)
+    t.eq({ place, why }, { nil, nil })
+    t.eq(n, 1, "one value only")
+    local _, withUse = N.Nearest("banker", c, addon.store, addon.use)
+    t.eq(withUse, N.NO_QUESTIE, "with use: the reason")
+end
+
 return tests

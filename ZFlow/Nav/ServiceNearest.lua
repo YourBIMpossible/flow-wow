@@ -273,7 +273,9 @@ function N.Nearest(kind, client, store, use)
     local q, reading = fromQuestie(kind, client, use)
     local place = N.NearerOf(kind, saved, q, places, here)
     if place == nil and reading then return nil, N.READING end
-    -- A1-41 (b): none, and why.
+    -- A1-41 (b): none, and why. Only here, past the return above for a caller
+    -- that hands in no use (Lazy's N1, lead section 1125): such a caller gets
+    -- the saved place or nil, with no reason.
     if place == nil then
         if ask(client, "questieModule", "QuestieDB") == nil then return nil, N.NO_QUESTIE end
         return nil, N.NONE_NEAR
