@@ -48,7 +48,9 @@ L.NO_QUESTIE = "the class quest list needs the Questie add-on; none is loaded."
 L.NO_CLASS = "your class is not known yet; try again in a moment."
 L.HEAD = "class quests for your class not done: %d (done: %d)"
 L.NONE = "no class quest left for your class in Questie's data."
-L.UNKNOWN_DONE = " (not known whether you handed it in)"
+-- One string with ClassQuests M.UNSURE (A2-04 (b) r2, Twin's N2):
+-- Spells/ClassQuests.lua loads first (manifest.lua).
+L.UNKNOWN_DONE = ns.ClassQuests.UNSURE
 L.SPELLS_HEAD = "where each class-quest spell's quest stands:"
 
 L.CLASS_ID = {
@@ -140,7 +142,21 @@ local function numbers(v)
     return out
 end
 
-function L.Row(db, zones, id, done, inLog)
+-- who = { classId, raceId } (optional): row.mine is whether the quest is
+-- for your race and class (Questie's requiredRaces and requiredClasses
+-- masks; 0 or none is anyone), nil when who is not given (A2-04 (b) r2).
+local function forWho(db, id, who)
+    if type(who) ~= "table" then return nil end
+    local races = tonumber(call(db.QueryQuestSingle, id, "requiredRaces"))
+    if races and races > 0 and type(who.raceId) == "number" and not hasBit(races, who.raceId) then return false end
+    local classes = tonumber(call(db.QueryQuestSingle, id, "requiredClasses"))
+    if classes and classes > 0 and type(who.classId) == "number" and not hasBit(classes, who.classId) then
+        return false
+    end
+    return true
+end
+
+function L.Row(db, zones, id, done, inLog, who)
     if type(db) ~= "table" or type(id) ~= "number" then return nil end
     local row = { id = id }
     local name = call(db.QueryQuestSingle, id, "name")
@@ -157,6 +173,7 @@ function L.Row(db, zones, id, done, inLog)
     end
     row.preSingle = numbers(call(db.QueryQuestSingle, id, "preQuestSingle"))
     row.preGroup = numbers(call(db.QueryQuestSingle, id, "preQuestGroup"))
+    row.mine = forWho(db, id, who)
     local d
     if type(done) == "function" then d = call(done, id) end
     if type(inLog) == "table" and inLog[id] then
@@ -284,9 +301,10 @@ function L.Declare(k, diag)
                 local okGet, all = pcall(k.store.get, k.store, "account", M.PATH)
                 if okGet and type(all) == "table" and type(all[token]) == "table" then kept = all[token] end
             end
+            local who = { classId = L.ClassId(token), raceId = call(client.raceId) }
             local function read(id)
                 if type(db) ~= "table" then return nil end
-                return L.Row(db, zones, id, client.questDone, inLog)
+                return L.Row(db, zones, id, client.questDone, inLog, who)
             end
             client.print("  " .. L.SPELLS_HEAD)
             for _, line in ipairs(M.StateLines(spells, kept, read, inLog, call(client.level))) do

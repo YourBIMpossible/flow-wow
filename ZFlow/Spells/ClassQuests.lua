@@ -196,25 +196,41 @@ local function idList(v)
     return out
 end
 
--- The quests up to and ending at id, earliest first: every one of a
--- preGroup, and the first of a preSingle when none of it is done.
-local function chain(read, id, seen, out)
-    if seen[id] or #out >= M.MAX_CHAIN then return end
-    seen[id] = true
-    local row = readRow(read, id)
-    if row ~= nil then
-        for _, p in ipairs(idList(row.preGroup)) do chain(read, p, seen, out) end
-        local single = idList(row.preSingle)
-        if #single > 0 then
-            local any = false
-            for _, p in ipairs(single) do
-                local r = readRow(read, p)
-                if r ~= nil and r.state == "done" then any = true end
-            end
-            if not any then chain(read, single[1], seen, out) end
-        end
+-- A2-04 (b) r2 (lead section 1134, Twin's CH1 and N1; Flow b657e6e5
+-- Modules/Quests/QuestData.lua:635-664 Q.ChainStep): the step before a
+-- quest that is still to do, or nil when none is. Every one of a preGroup
+-- comes first; of a preSingle, none done, one is needed: the first for
+-- your race or class (row.mine, L.Row), else the lowest id.
+local function before(read, row)
+    for _, p in ipairs(idList(row.preGroup)) do
+        local r = readRow(read, p)
+        if r == nil or r.state ~= "done" then return p end
     end
-    out[#out + 1] = { id = id, row = row }
+    local single = idList(row.preSingle)
+    if #single == 0 then return nil end
+    for _, p in ipairs(single) do
+        local r = readRow(read, p)
+        if r ~= nil and r.state == "done" then return nil end
+    end
+    for _, p in ipairs(single) do
+        local r = readRow(read, p)
+        if r ~= nil and r.mine == true then return p end
+    end
+    return single[1]
+end
+
+-- The line for one quest to pick up (or to wait for).
+local function pickUp(spell, name, row, level)
+    local state, min, giver = nil, nil, nil
+    if row ~= nil then
+        state, min = row.state, row.minLevel
+        if nonEmpty(row.giver) then giver = row.giver end
+    end
+    if finite(level) and finite(min) and min > level then return M.NEEDS_LEVEL:format(spell, name, min) end
+    local unsure = ""
+    if state ~= "not done" then unsure = M.UNSURE end
+    if giver then return M.PICK_UP_FROM:format(spell, name, giver) .. unsure end
+    return M.PICK_UP:format(spell, name) .. unsure
 end
 
 function M.StateLine(spell, kept, read, inLog, level)
@@ -230,31 +246,28 @@ function M.StateLine(spell, kept, read, inLog, level)
         end
     end
     if keptId == nil then return M.NOT_KNOWN:format(spell.name) end
-    local steps = {}
-    chain(read, keptId, {}, steps)
-    for _, step in ipairs(steps) do
-        local row = step.row
-        local name = title
-        if step.id ~= keptId and row ~= nil and nonEmpty(row.name) then name = row.name end
-        if step.id ~= keptId and not nonEmpty(name) then name = "Quest " .. step.id end
-        local state = nil
-        if row ~= nil then state = row.state end
-        if inLog[step.id] or state == "in log" then return M.STATE_IN_LOG:format(spell.name, name) end
-        if state ~= "done" then
-            local min = nil
-            if row ~= nil then min = row.minLevel end
-            if finite(level) and finite(min) and min > level then
-                return M.NEEDS_LEVEL:format(spell.name, name, min)
-            end
-            local unsure = ""
-            if state ~= "not done" then unsure = M.UNSURE end
-            local giver = nil
-            if row ~= nil and nonEmpty(row.giver) then giver = row.giver end
-            if giver then return M.PICK_UP_FROM:format(spell.name, name, giver) .. unsure end
-            return M.PICK_UP:format(spell.name, name) .. unsure
+    -- The teaching quest first: done, then in your log.
+    local row = readRow(read, keptId)
+    local state = nil
+    if row ~= nil then state = row.state end
+    if state == "done" then return M.STATE_DONE:format(spell.name) end
+    if inLog[keptId] or state == "in log" then return M.STATE_IN_LOG:format(spell.name, title) end
+    -- Then back along the chain to the step to do now.
+    local id, name, seen = keptId, title, { [keptId] = true }
+    for _ = 1, M.MAX_CHAIN do
+        if row == nil then break end
+        local prev = before(read, row)
+        if prev == nil or seen[prev] then break end
+        seen[prev] = true
+        local prevRow = readRow(read, prev)
+        id, row = prev, prevRow
+        name = "Quest " .. prev
+        if prevRow ~= nil and nonEmpty(prevRow.name) then name = prevRow.name end
+        if inLog[id] or (row ~= nil and row.state == "in log") then
+            return M.STATE_IN_LOG:format(spell.name, name)
         end
     end
-    return M.STATE_DONE:format(spell.name)
+    return pickUp(spell.name, name, row, level)
 end
 
 function M.StateLines(spells, kept, read, inLog, level)
