@@ -17,6 +17,7 @@ local _, ns = ...
 --     (UnitDetailedThreatSituation(unit, "target"), the share of the
 --     tank's threat in percent), in the group's order
 --   client.damageMeter() -> { { name, value, me, hidden } } | nil
+--   (grouped: client.grouped(), IsInGroup; true only on a plain yes)
 --     the current fight's damage per second, per player
 --     (C_DamageMeter.GetCombatSessionFromType(current, damage done),
 --     amount per second; me = isLocalPlayer), in the game's order
@@ -118,11 +119,16 @@ local function amount(e)
     return M.HIDDEN
 end
 
+-- Twin's CH1 (lead section 1086): a hidden row's name goes straight to
+-- string.format under pcall, before anything compares it; on the real
+-- client a secret may say its type is "string".
 local function nameOf(e)
+    if e.hidden == true then
+        local ok, text = pcall(string.format, "%s", e.name)
+        if ok and type(text) == "string" then return text end
+        return M.UNNAMED
+    end
     if type(e.name) == "string" and e.name ~= "" then return e.name end
-    if e.name == nil then return M.UNNAMED end
-    local ok, text = pcall(string.format, "%s", e.name)
-    if ok and type(text) == "string" then return text end
     return M.UNNAMED
 end
 
@@ -168,8 +174,9 @@ function M.Declare(k, diag)
     end
 
     function api.Lines()
-        local _, party = ask("party")
-        local grouped = type(party) == "table" and #party > 0
+        -- Twin's N1: the game's own "in a group" read (IsInGroup).
+        local _, inGroup = ask("grouped")
+        local grouped = inGroup == true
         local _, target = ask("targetName")
         if not M.Show(grouped, target) then return { M.NOT_SHOWN } end
         local out = {}
