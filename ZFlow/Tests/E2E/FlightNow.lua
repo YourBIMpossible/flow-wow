@@ -162,4 +162,47 @@ tests["flight now e2e: the learned time of a path, or nil"] = function(t)
     t.eq(FN.Total(nil, "Stonegate", "Rivermouth"), nil, "nothing learned")
 end
 
+-- The pick the player made on the flight map (c.taxiPicked) is a fact.
+tests["flight now e2e: the flight the player picked is said, with its own time"] = function(t)
+    local c, addon = boot({ ["Stonegate>Rivermouth"] = 90, ["Stonegate>Highpass"] = 200 })
+    plan(addon)
+    c.setTaxiPicked("Highpass")
+    c.advance(2, 2)
+    c.setOnTaxi(true); c.advance(30, 30)
+    local got = now(addon)
+    t.ok(got ~= nil, "the flight has words")
+    if not got then return end
+    t.eq(got.title, "In the air")
+    t.eq(got.sub, "You picked Highpass on the flight map (about 3m 20s last time)")
+    noFact(t, got)
+end
+
+tests["flight now e2e: a picked flight never flown says no time, not the advised one"] = function(t)
+    local c, addon = boot({ ["Stonegate>Rivermouth"] = 90 })
+    plan(addon)
+    c.setTaxiPicked("Highpass")
+    c.setOnTaxi(true); c.advance(30, 30)
+    local got = now(addon)
+    t.eq(got and got.sub, "You picked Highpass on the flight map")
+end
+
+tests["flight now e2e: an old pick is not this flight"] = function(t)
+    local c, addon = boot({ ["Stonegate>Rivermouth"] = 90 })
+    plan(addon)
+    c.setTaxiPicked("Highpass")
+    c.advance(ns.Nav.FlightNow.PICK_AGE + 30, 60)
+    c.setOnTaxi(true); c.advance(30, 30)
+    local got = now(addon)
+    t.eq(got and got.sub, ADVICE .. " (about 1m 30s last time)")
+end
+
+tests["flight now e2e: a pick of the point you stand at is not said"] = function(t)
+    local c, addon = boot({ ["Stonegate>Rivermouth"] = 90 })
+    plan(addon)
+    c.setTaxiPicked("Stonegate")
+    c.setOnTaxi(true); c.advance(30, 30)
+    local got = now(addon)
+    t.eq(got and got.sub, ADVICE .. " (about 1m 30s last time)")
+end
+
 return tests
