@@ -78,6 +78,9 @@ Travel.WORD = "walk"
 Travel.HELP = "walk to this step instead of the shortcut; say it again for the shortcut"
 Travel.NEAR = 10               -- yards from a ride's master that count as there
 Travel.THEN = "Then: %s"
+-- B-01 (1), lead section 1102: after the detail of a step on a crossing a
+-- party member sent (Nav/PartyCrossings.lua), whose it is.
+Travel.FROM = " (from %s)"
 -- Shown under a step whose place is on another continent with no way there
 -- known yet (lead section 187).
 Travel.FAR = "On another continent: no boat or zeppelin learned yet"
@@ -103,6 +106,14 @@ local function wayStep(way, how, step)
     local out = {}
     for key, v in pairs(way) do out[key] = v end
     out.detail = thenLine(step)
+    if type(way.sharedBy) == "string" and way.sharedBy ~= "" then
+        local from = Travel.FROM:format(way.sharedBy)
+        if out.detail == nil then
+            out.detail = from:sub(2)
+        else
+            out.detail = out.detail .. from
+        end
+    end
     out.via = how
     return out
 end

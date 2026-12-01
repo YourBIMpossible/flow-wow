@@ -568,6 +568,35 @@ function Crossings.Declare(k)
         return key, what
     end
 
+    -- B-01 (1), lead section 1102: the crossings party members sent
+    -- (Nav/PartyCrossings.lua, kept apart) after the player's own; one that
+    -- joins the same two maps as a usable crossing of your own is left out
+    -- (your own wins).
+    local function withParty(own, faction)
+        local PC = N.PartyCrossings
+        if type(PC) ~= "table" or type(PC.STORE) ~= "string" then return own end
+        local okP, party = pcall(ctx.store.get, ctx.store, "account", PC.STORE)
+        if not okP or type(party) ~= "table" then return own end
+        local function pairOf(cr)
+            local m1, m2 = cr.a.map, cr.b.map
+            if m1 > m2 then m1, m2 = m2, m1 end
+            return tostring(m1) .. ">" .. tostring(m2)
+        end
+        local out, mine = {}, {}
+        for _, cr in ipairs(type(own) == "table" and own or {}) do
+            out[#out + 1] = cr
+            if N.CrossingUsable(cr, faction) then mine[pairOf(cr)] = true end
+        end
+        local keys = {}
+        for key in pairs(party) do keys[#keys + 1] = key end
+        table.sort(keys, function(x, y) return tostring(x) < tostring(y) end)
+        for _, key in ipairs(keys) do
+            local cr = party[key]
+            if joins(cr) and cr.source == "party" and not mine[pairOf(cr)] then out[#out + 1] = cr end
+        end
+        return out
+    end
+
     function api.way(place)
         if not ctx or not whole(place) then return nil end
         local okS, on = pcall(ctx.settings.get, ctx.settings, N.CROSSING_SETTING)
@@ -581,7 +610,8 @@ function Crossings.Declare(k)
         -- A travel preview (Nav/Try.lua, <slash> try crossing) hands in a
         -- made-up crossing, in memory only: it is used here in place of the
         -- saved ones and never saved (api.sample reads only saved()).
-        local list = saved()
+        local faction = ask(client, "faction")
+        local list = withParty(saved(), faction)
         local okTry, try = pcall(function() return k.use and k.use("try") or nil end)
         if okTry and type(try) == "table" and type(try.Crossings) == "function" then
             local okList, made = pcall(try.Crossings)
@@ -595,6 +625,12 @@ function Crossings.Declare(k)
         local step = N.CrossingStepFor(target.cont, steps)
         if step == nil then return nil end
         step.radius = Crossings.NEAR
+        -- B-01 (1): a member's crossing says whose it is (Nav/Travel.lua).
+        for _, cr in ipairs(type(list) == "table" and list or {}) do
+            if type(cr) == "table" and cr.key == step.crossing and cr.source == "party" and type(cr.from) == "string" then
+                step.sharedBy = cr.from
+            end
+        end
         return step
     end
 
