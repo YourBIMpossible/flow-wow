@@ -3,7 +3,8 @@ local _, ns = ...
 -- Flow's N:FillTooltip (Modules/Nav/Nav.lua b657e6e5:3199-3252):
 --   the quest's title with its level tag (:3203),
 --   what the level says (:3205-3208; the bands are Flow's
---     Modules/Quests/QuestLevels.lua :50-58, the words :39-44),
+--     Modules/Quests/QuestLevels.lua :50-58; the sentences and the line
+--     form are Z-Flow's own, Zen CHANGES-1, section 1077),
 --   the objectives, done ones marked (:3223-3232),
 --   the quest text, cut at 260 (:3233-3238; Questie's text, :3164-3169),
 --   the XP (:3244).
@@ -27,15 +28,24 @@ ns.Nav.QuestTip = QT
 QT.NAME = "questTip"
 QT.TEXT_MOST = 260
 
--- Flow QuestLevels.lua :39-44 (the words) and :50-58 (the bands, level - mine).
-local BANDS = {
-    { least = 5, says = "5 or more levels above you: you can't do it yet" },
-    { least = 3, says = "3 or 4 levels above you: hard" },
-    { least = -2, says = "about your level: full XP" },
-    { least = -5, says = "a few levels below you: easy, still full XP" },
-    { least = -9, says = "well below you: the XP is dropping" },
+-- The bands (level - mine) are Flow QuestLevels.lua :50-58; the words are ours.
+QT.SAY = {
+    TOO_HIGH = "too far above you to take on yet",
+    HARD = "a stretch, expect a tough fight",
+    EVEN = "right at your level, full experience",
+    EASY = "under your level, quick work, experience still whole",
+    FADING = "low for you, the experience is falling off",
+    LOWEST = "long outgrown, little experience left",
 }
-local LOWEST = "far below you: next to no XP"
+QT.LINE = "Quest level %d, %s"
+
+local BANDS = {
+    { least = 5, says = QT.SAY.TOO_HIGH },
+    { least = 3, says = QT.SAY.HARD },
+    { least = -2, says = QT.SAY.EVEN },
+    { least = -5, says = QT.SAY.EASY },
+    { least = -9, says = QT.SAY.FADING },
+}
 
 local function number(v)
     return type(v) == "number" and v == v
@@ -47,7 +57,7 @@ function QT.Says(level, mine)
     for _, band in ipairs(BANDS) do
         if d >= band.least then return band.says end
     end
-    return LOWEST
+    return QT.SAY.LOWEST
 end
 
 function QT.Cut(text, most)
@@ -74,7 +84,7 @@ function QT.Lines(p)
         out[#out + 1] = p.title .. tag
     end
     if number(p.level) and type(p.says) == "string" then
-        out[#out + 1] = string.format("Level %d: %s", math.floor(p.level), p.says)
+        out[#out + 1] = string.format(QT.LINE, math.floor(p.level), p.says)
     end
     if type(p.objectives) == "table" then
         local first = true
