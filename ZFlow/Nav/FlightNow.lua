@@ -24,8 +24,8 @@ local _, ns = ...
 --             flight point, advised = the route's flight from there, or nil.
 --   on board  Now(nextText) -> { title, sub }; on the ground or before a
 --             take-off was seen (a flight under way at login): nil.
--- Not on the arrow yet: UI/Arrow.lua is the lead's, and the hook that would
--- show these two lines on the quest arrow is a pending LEAD NEED.
+-- On the quest arrow: UI/Arrow.lua asks Now(nextText) while it builds its
+-- step and says the two lines in place of the step (words only).
 -- Compared with Flow Modules/Nav/Nav.lua N.FlightWords, N.FlightNow and
 -- N.TaxiLeft: Flow knows the picked destination (its TakeTaxiNode hook) and
 -- says "Flying to <place>, landing in <time>"; it also guesses an unknown

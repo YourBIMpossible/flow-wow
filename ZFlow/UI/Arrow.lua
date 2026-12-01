@@ -38,6 +38,9 @@ Arrow.UNKNOWN_TURN = "direction unknown"
 -- Where the arrow's step came from, when it is a quest to take (A2-03).
 -- Said by "arrow why" only (quest step from ...); not drawn on the arrow.
 Arrow.PICKUP_FROM = "a new quest you can take"
+-- Where the arrow's words came from while on a flight (A1-18). Said by
+-- "arrow why" only.
+Arrow.FLIGHT_FROM = "the flight you are on"
 Arrow.DEMO = {
     questDistance = 300, nearDistance = 10, profDistance = 150,
     own = { 0.55, 0.8, 1 },    -- the needle's own colour while stacked
@@ -952,6 +955,25 @@ function Arrow.Start(k, diag, own)
             if profStep and type(profStep.Step) == "function" then
                 local okProf, got = pcall(profStep.Step)
                 if okProf then prof = got end
+            end
+            -- On a flight (A1-18, Nav/FlightNow.lua): the quest arrow says the
+            -- flight's words in place of its step, and the step it would
+            -- point to is said next. Words only: no arrow, nothing clicked.
+            -- The player's pick on the flight map is not read, so no line
+            -- names where the flight lands as a fact.
+            local flightNow = k.use and k.use("flightNow")
+            if entered and Arrow.QuestArrowOn(k) and flightNow and type(flightNow.Now) == "function" then
+                local nextText = nil
+                if type(step) == "table" and type(step.label) == "string" then nextText = step.label end
+                local okFlight, words = pcall(flightNow.Now, nextText)
+                if okFlight and type(words) == "table" and type(words.title) == "string" then
+                    local lines = { words.title }
+                    if type(words.sub) == "string" and words.sub ~= "" then lines[2] = words.sub end
+                    step = { still = true, lines = lines, flight = true }
+                    from = Arrow.FLIGHT_FROM
+                    mine = false
+                    saying = true
+                end
             end
             -- No quest step: the quest arrow says why (lead section 294 item 5),
             -- once the world is entered (nothing is shown under the loading
