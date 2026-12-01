@@ -387,6 +387,65 @@ tests["c.plateLabel threat: with no SetFormattedText, the formatted text is set"
 end
 
 -- ------------------------------------------------------------ combo bar
+-- C-17: the same picture on the quest mark over a plate (its own frame).
+tests["c.plateQuestMark icon: one of the game's eight target pictures, made once, after the mark's text"] = function(t)
+    local env, plate = labelEnv()
+    local c = ns.make.client(env)
+    local h = c.plateQuestMark("nameplate1")
+    if type(h) ~= "table" or type(h.icon) ~= "function" then return t.ok(false, "no h.icon") end
+    local f = madeUnder(env, plate)[1]
+    local fs = regionOf(env, "FontString", f)
+    t.eq(regionOf(env, "Texture", f), nil, "no picture made until one is asked for")
+    t.eq(h.icon(8), true)
+    local tex = regionOf(env, "Texture", f)
+    t.ok(tex ~= nil, "a picture on the mark's frame")
+    if tex == nil then return end
+    t.ok(hasCall(tex, "SetTexture", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"), "the game's own file")
+    t.ok(hasCall(tex, "SetPoint", "LEFT", fs, "RIGHT", 2, 0), "after the text")
+    t.ok(hasCall(tex, "SetSize", 12, 12))
+    t.eq(tex.isShown, true)
+    t.eq(h.icon(nil), false)
+    t.eq(tex.isShown, false, "nil takes it away")
+    for _, odd in ipairs({ 0, 9, 1.5, "3", true }) do
+        t.eq(h.icon(odd), false, tostring(odd) .. " is no picture")
+    end
+    local again = c.plateQuestMark("nameplate1")
+    t.eq(again.icon(2), true)
+    t.ok(hasCall(tex, "SetTexture", "Interface\\TargetingFrame\\UI-RaidTargetingIcon_2"))
+    t.eq(countCalls(tex, "SetPoint"), 1, "the same plate: the same picture, placed once")
+    t.eq(#madeUnder(env, plate), 1, "and the same frame")
+    local label = c.plateLabel("nameplate1")
+    t.eq(label.icon(5), true)
+    t.eq(countCalls(tex, "SetTexture"), 2, "the threat label's picture is another one")
+end
+
+tests["c.plateQuestMark icon: a client that makes no picture says false, the text stays"] = function(t)
+    local env, plate = labelEnv()
+    env.refuse = { CreateTexture = true }
+    local c = ns.make.client(env)
+    local h = c.plateQuestMark("nameplate1")
+    if type(h) ~= "table" or type(h.icon) ~= "function" then return t.ok(false, "no h.icon") end
+    t.eq(h.icon(8), false)
+    t.eq(h.icon(nil), false)
+    h.text("!")
+    local fs = regionOf(env, "FontString", madeUnder(env, plate)[1])
+    t.ok(hasCall(fs, "SetText", "!"))
+end
+
+tests["fake c.plateQuestMark icon: the number kept, nil and odd values take it away"] = function(t)
+    local c = ns.make.fakeClient()
+    c.addPlate("nameplate1")
+    local h = c.plateQuestMark("nameplate1")
+    if type(h) ~= "table" or type(h.icon) ~= "function" then return t.ok(false, "no h.icon") end
+    t.eq(h.icon(8), true)
+    t.eq(h.iconNow, 8)
+    t.eq(h.icon(9), false)
+    t.eq(h.iconNow, nil)
+    t.eq(h.icon(1), true)
+    t.eq(h.icon(nil), false)
+    t.eq(h.iconNow, nil)
+end
+
 local function comboEnv(extra)
     local env = secretEnv(frameEnv(extra))
     env.plates = {}

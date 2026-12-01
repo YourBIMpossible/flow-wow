@@ -10550,6 +10550,10 @@ function ns.make.client(env)
     --     plate, one frame per plate frame, its own (never the threat
     --     label). nil: no plate unit, no plate on screen, no frames.
     --     h.show(on), h.text(s), h.color(r, g, b)
+    --     h.icon(n) -> true | false   as plateLabel's: n whole, 1..8, the
+    --                 game's own raid target picture of that number after
+    --                 the mark's text (made once for each mark frame);
+    --                 anything else takes it away. false: none shown now.
     -- FIRST GUESSES, not seen in game on 16001. UnitGUID on a nameplate
     -- unit and the GUID's field order are from warcraft.wiki.gg (API
     -- UnitGUID, GUID page: Creature-0-[serverID]-[instanceID]-[zoneUID]-
@@ -10558,6 +10562,8 @@ function ns.make.client(env)
     -- CreateFrame, UnitGUID and STANDARD_TEXT_FONT are in Diag.NAMES.
     do
         local MARK_RAISE, MARK_FONT = 2, 12
+        local MARK_ICON_FILE = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
+        local MARK_ICON_SIZE, MARK_ICON_GAP = 12, 2
         local CREATURE_KINDS = { Creature = true, Vehicle = true }
 
         local function isPlate(unit)
@@ -10620,6 +10626,37 @@ function ns.make.client(env)
                 if fs ~= nil and type(r) == "number" and type(g) == "number" and type(b) == "number" then
                     method(fs, "SetTextColor", r, g, b)
                 end
+            end
+            -- C-17: the picture is kept with the mark frame, so a plate
+            -- has one; a plate used again keeps it until icon(nil).
+            function h.icon(n)
+                local tex = m.icon
+                local good = type(n) == "number" and n == math.floor(n) and n >= 1 and n <= 8
+                if not good then
+                    if tex ~= nil then method(tex, "Hide") end
+                    return false
+                end
+                if tex == nil then
+                    local okTex, made2 = method(f, "CreateTexture", nil, "OVERLAY")
+                    if not okTex or made2 == nil then return false end
+                    tex = made2
+                    m.icon = tex
+                    if not method(tex, "SetSize", MARK_ICON_SIZE, MARK_ICON_SIZE) then
+                        method(tex, "SetWidth", MARK_ICON_SIZE)
+                        method(tex, "SetHeight", MARK_ICON_SIZE)
+                    end
+                    if fs ~= nil then
+                        method(tex, "SetPoint", "LEFT", fs, "RIGHT", MARK_ICON_GAP, 0)
+                    else
+                        method(tex, "SetPoint", "BOTTOM", f, "BOTTOM", 0, 0)
+                    end
+                end
+                if not method(tex, "SetTexture", MARK_ICON_FILE .. n) then
+                    method(tex, "Hide")
+                    return false
+                end
+                method(tex, "Show")
+                return true
             end
             return h
         end

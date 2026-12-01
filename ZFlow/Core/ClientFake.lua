@@ -3768,7 +3768,8 @@ function ns.make.fakeClient(opts)
     --   c.setPlateCreature(unit, npcId) (nil: not known);
     --   c.setPlateCreatureFails(on): the read raises while on (lead
     --   section 236: a read that fails, then recovers).
-    -- c.plateQuestMarks[i]: .unit, .shown, .says, .rgb; one per call, as
+    -- c.plateQuestMarks[i]: .unit, .shown, .says, .rgb, .iconNow (h.icon's
+    --   number, nil when none); one per call, as
     --   plateLabels. A mark needs the plate on screen (c.addPlate).
     do
         local creatures = {}
@@ -3799,6 +3800,14 @@ function ns.make.fakeClient(opts)
             end
             function h.color(r, g, b)
                 if type(r) == "number" and type(g) == "number" and type(b) == "number" then h.rgb = { r, g, b } end
+            end
+            function h.icon(n)
+                if type(n) == "number" and n == math.floor(n) and n >= 1 and n <= 8 then
+                    h.iconNow = n
+                    return true
+                end
+                h.iconNow = nil
+                return false
             end
             c.plateQuestMarks[#c.plateQuestMarks + 1] = h
             return h
