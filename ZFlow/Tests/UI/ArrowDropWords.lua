@@ -28,7 +28,8 @@ local function fakeLines()
         end
         return out
     end
-    function L.Lines(rows, levelOf)
+    function L.Lines(rows, levelOf, rateOf)
+        L.rateOf = rateOf
         local out = {}
         for i, r in ipairs(rows) do
             local name = r.name
@@ -124,6 +125,20 @@ tests["drop words: the level reader comes from the client's Questie, or is nil"]
     end)
     ns.Nav.MobLevel = saved
     if not ok then error(err, 0) end
+end
+
+-- FLOW-PARITY A2-12 (b): the rate reader (Nav/DropLines.lua RateFor) is
+-- handed on to the lines; anything that is not a function is left out.
+-- Red before the code: DropWords took no fifth value.
+tests["drop words: the rate reader is handed to the lines, or nothing"] = function(t)
+    local L = fakeLines()
+    withLines(L, function()
+        local function rateOf() return 12 end
+        ns.Arrow.DropWords(worded(), BOOK, nameOf, nil, rateOf)
+        t.ok(L.rateOf == rateOf, "the reader reaches the lines")
+        ns.Arrow.DropWords(worded(), BOOK, nameOf, nil, "x")
+        t.eq(L.rateOf, nil, "not a function: left out")
+    end)
 end
 
 return tests
