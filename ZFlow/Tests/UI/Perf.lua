@@ -219,7 +219,8 @@ tests["perf F-07 r2: the total says the add-on's memory when the client reads it
     local report = { a = { calls = 1, ms = 2, errors = 0 } }
     local lines = P.Lines(report, nil, "/x", nil, 2047.6)
     t.eq(lines[#lines], "In all: 2.0 ms in 1 call; " .. P.MEMORY_KB:format(2048) .. ".")
-    t.eq(P.Lines(report, nil, "/x", nil, nil)[2], "In all: 2.0 ms in 1 call; " .. P.MEMORY .. ".", "not read: as before")
+    local unread = P.Lines(report, nil, "/x", nil, nil)
+    t.eq(unread[#unread], "In all: 2.0 ms in 1 call; " .. P.MEMORY .. ".", "not read: as before")
     local k, c = start()
     local asked = 0
     local real = c.addonMemory

@@ -270,7 +270,7 @@ tests["slice 3: expired lines are counted and shown as a floor"] = function(t)
     c.systemMessage("Linen Cloth did not sell.")
     t.eq(unsold(k), { [2589] = { expired = 2, sold = 0 } })
     t.eq(c.showItemTooltip(2589),
-        { line("Auction: ask 2s each (1s under 3s, seen 1 h ago) (unsold at least 2x)") })
+        { line("Auction: ask 2s each (1s under 3s, seen 1 h ago) (unsold at least 2x) (deposits not known)") })
     local before = #c.printed
     c.slashes[ns.id.slash]("auctions")
     t.eq(c.printed[before + 2], "20 x Linen Cloth: ask 2s each (seen 3s, 1 h ago; a vendor pays 13c; "
