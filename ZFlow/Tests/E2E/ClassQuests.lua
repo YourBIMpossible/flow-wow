@@ -151,4 +151,57 @@ tests["class quests: a log that can not be read at first, then recovers"] = func
     t.eq(kept(c), { [QUEST] = { title = TITLE, spell = "Bear Form" } })
 end
 
+-- C-07 (lead section 1034), through the add-on on a made-up Questie: a
+-- druid at level 10 with no quest kept is told the open druid quest of
+-- that level, its giver and zone, from the player's own Questie. Without
+-- Questie the words are today's (the first test above).
+local function questie()
+    local quests = {
+        [7001] = { name = "Test Bear Quest", requiredClasses = 1024, questLevel = 10, requiredLevel = 10,
+                   startedBy = { { 801 } } },
+        [7002] = { name = "Warrior Thing", requiredClasses = 1, questLevel = 10, requiredLevel = 10,
+                   startedBy = { { 801 } } },
+        [7003] = { name = "Later Druid Thing", requiredClasses = 1024, questLevel = 20, requiredLevel = 20,
+                   startedBy = { { 801 } } },
+    }
+    local npcs = { [801] = { name = "Test Giver", spawns = { [40] = { { 50, 50 } } } } }
+    local db = { QuestPointers = { [7001] = true, [7002] = true, [7003] = true }, NPCPointers = { [801] = true } }
+    function db.QueryQuestSingle(id, field)
+        local q = quests[id]
+        if not q then return nil end
+        return q[field]
+    end
+    function db.QueryNPCSingle(id, field)
+        local n = npcs[id]
+        if not n then return nil end
+        return n[field]
+    end
+    local zones = {}
+    function zones.GetUiMapIdByAreaId(area) if area == 40 then return 1438 end return nil end
+    return db, zones
+end
+
+tests["class quests C-07: a druid at level 10 is told the open druid quest, its giver and zone"] = function(t)
+    local M = ns.ClassQuests
+    if type(M.OPEN_FROM_IN) ~= "string" then return t.ok(false, "no M.OPEN_FROM_IN") end
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    c.setClass("DRUID"); c.setLevel(10)
+    c.setSpellId("Bear Form", BEAR); c.setSpell(BEAR, { known = false })
+    c.setQuestLog({})
+    for _, id in ipairs({ 7001, 7002, 7003 }) do c.setQuestDone(id, false) end
+    local db, zones = questie()
+    c.setQuestieModule("QuestieDB", db); c.setQuestieModule("ZoneDB", zones)
+    c.setMapName(1438, "Test Glade")
+    local addon = ns.offline.addon(c)
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    c.advance(5, 20)
+    t.eq(prompt(addon), M.OPEN_FROM_IN:format("Bear Form", "Test Bear Quest", "Test Giver", "Test Glade"))
+    -- Handed in: no longer open, so the words are as before.
+    c.setQuestDone(7001, true)
+    c.fire("QUEST_TURNED_IN", 7001); c.fire("QUEST_LOG_UPDATE")
+    c.advance(1, 5)
+    t.eq(prompt(addon), ASK, "none open now")
+end
+
 return tests
