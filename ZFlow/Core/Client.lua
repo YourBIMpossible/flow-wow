@@ -4791,6 +4791,19 @@ function ns.make.client(env)
         return rank
     end
 
+    -- FLOW-PARITY D-28 (fight types; Flow b657e6e5
+    -- Modules/Fight/FightTypes.lua :33-43): your target's level as the
+    -- client gives it. UnitLevel("target"): a whole number above zero, or
+    -- -1 for a level the game shows as a skull. nil with no target, when
+    -- hidden, or any other answer. First guess, not seen in game on 16001.
+    function c.targetLevel()
+        local ok, level = call(env.UnitLevel, "target")
+        if not ok or hidden(level) or type(level) ~= "number" or level ~= level then return nil end
+        if level ~= math.floor(level) then return nil end
+        if level == -1 or level >= 1 then return level end
+        return nil
+    end
+
     -- The combat-log read of this client: C_CombatLog.GetCurrentEventInfo
     -- when it is a function, else CombatLogGetCurrentEventInfo when it is
     -- one, else nil. Looked up again at each event; a lookup that raises

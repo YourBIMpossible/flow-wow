@@ -1615,6 +1615,10 @@ function ns.make.fakeClient(opts)
     -- guid, setGuid, playerGUID and petGUID are above, with the errand reads.
     local logWatchers = {}
     function c.targetRank() return s.targetRank end
+    -- D-28: targetLevel(), unknown (nil) until setTargetLevel(n); -1 is a
+    -- skull level.
+    function c.targetLevel() return s.targetLevel end
+    function c.setTargetLevel(level) s.targetLevel = level end
     function c.setTargetRank(rank) s.targetRank = type(rank) == "string" and rank ~= "" and rank or nil end
     function c.watchCombatLog(fn)
         if type(fn) ~= "function" then return nil end

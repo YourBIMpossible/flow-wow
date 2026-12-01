@@ -155,6 +155,32 @@ return {
         t.eq(c.luaMemory(), 100)
     end,
 
+    ["c.targetLevel: the target's level, -1 for a skull; nil for anything else"] = function(t)
+        if type(ns.make.client({}).targetLevel) ~= "function" then return t.ok(false, "no c.targetLevel") end
+        local asked
+        local function with(answer)
+            return ns.make.client({ issecretvalue = function(v) return v == SECRET end,
+                UnitLevel = function(unit)
+                    asked = unit
+                    if answer == "raise" then error("no") end
+                    return answer
+                end }).targetLevel()
+        end
+        t.eq(with(23), 23)
+        t.eq(asked, "target")
+        t.eq(with(-1), -1, "a skull")
+        t.eq(with(0), nil, "no target")
+        t.eq(with(2.5), nil)
+        t.eq(with("x"), nil)
+        t.eq(with(SECRET), nil)
+        t.eq(with("raise"), nil)
+        t.eq(ns.make.client({}).targetLevel(), nil)
+        local c = ns.make.fakeClient()
+        t.eq(c.targetLevel(), nil)
+        c.setTargetLevel(-1)
+        t.eq(c.targetLevel(), -1)
+    end,
+
     ["fake client: a played post tells the watchers; memory is unknown until set"] = function(t)
         local c = ns.make.fakeClient()
         if type(c.watchAuctionPosts) ~= "function" then return t.ok(false, "no fake c.watchAuctionPosts") end
