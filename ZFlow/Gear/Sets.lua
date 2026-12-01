@@ -542,11 +542,18 @@ end
 
 -- A line's colour by its tone, as the gear tooltip colours its lines.
 Sets.COLOUR = {
-    good = { 0.1, 1, 0.1 },
     same = { 1, 1, 1 },
-    bad = { 1, 0.3, 0.3 },
     none = { 0.6, 0.6, 0.6 },
 }
+
+-- F-23: a tone's r, g, b. Good and bad are the theme's (blue and orange with
+-- the colour-blind setting); the others are this file's.
+function Sets.Colour(tone, store)
+    local r, g, b = ns.KitTheme.Tone(tone, store)
+    if r then return r, g, b end
+    local c = Sets.COLOUR[tone] or Sets.COLOUR.none
+    return c[1], c[2], c[3]
+end
 
 function Sets.Declare(k, diag)
     local api = {}
@@ -591,8 +598,8 @@ function Sets.Declare(k, diag)
                     return
                 end
                 for i = 1, #(lines or {}) do
-                    local colour = Sets.COLOUR[lines[i].tone] or Sets.COLOUR.none
-                    add(lines[i].text, colour[1], colour[2], colour[3])
+                    local r, g, b = Sets.Colour(lines[i].tone, ctx.store)
+                    add(lines[i].text, r, g, b)
                 end
             end)
             if type(got) == "function" then
