@@ -11,14 +11,25 @@ local _, ns = ...
 -- owner section 611. Flow estimated unmeasured runs; that is left out.
 --
 --   B.Best(list) -> the run with the highest measured ratio, or nil
---     list: { { key, name, ratio } }
+--     list: { { key, name, ratio, count } }. B-54 (lead section 1031; Flow
+--     Dungeons.lua D:Best :957-963): only a run with count (the quests for
+--     you now, a whole number) at least B.MIN_QUESTS and ratio at least
+--     B.THRESHOLD; a tie goes to the lower name.
+--   B.CountOf(st, client, key) -> the quests for you now in that dungeon:
+--     the Dungeon Quests pane's quests in your log and to pick up
+--     (Nav/DungeonRead.lua R.Pane, "log" and "pickup"), or nil when the
+--     pane cannot say.
 --   B.Status(s) -> badge | nil
 --     s = { inside, prepared = run, best = run, solo, tip = lines }
 --     badge = { key, text, tone ("good" | "muted"), tip, action
 --               ("prepare" | "cancel"), clickText }
---   B.Build(k, st) -> s, for Status (lead section 639): the refresh hook is
---     one call, B.Status(B.Build(k, st)). k: the add-on's kit (k.client,
---     k.use); st: the Dungeon Quests reader's state (Nav/DungeonRead.lua).
+--   B.Build(k, st[, countOf]) -> s, for Status (lead section 639): the
+--     refresh hook is one call, B.Status(B.Build(k, st)). k: the add-on's
+--     kit (k.client, k.use, k.settings); st: the Dungeon Quests reader's
+--     state (Nav/DungeonRead.lua); countOf(key) -> count, B.CountOf by
+--     default. B-54: a run is suggested only while "Suggest dungeons"
+--     (B.SUGGEST_SETTING, off by default) is on; the prepared run, the
+--     player's own, shows either way.
 --     prepared comes from the "dungeonRun" module (Nav/DungeonRun.lua,
 --     branch zflow-zen3-b50-wire): nil while that module is not loaded.
 --     Ratios come from "dungeonVisit" (Ratio); nil without it.
@@ -29,19 +40,47 @@ B.PREPARE = "Prepare this run"
 B.CANCEL = "Cancel this run"
 B.NEEDS_GROUP = "Needs a group."
 B.UNKNOWN = "?"
+-- B-54 (lead sections 1029, 1031): Flow's D.MIN_QUESTS and D.THRESHOLD
+-- (Dungeons.lua :35-36), checked against the player's own reads: the
+-- quests for you now (B.CountOf) and your measured ratio (dungeonVisit).
+B.MIN_QUESTS = 3
+B.THRESHOLD = 1.25
+B.SUGGEST_SETTING = "nav.dungeonSuggest"
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
+local function whole(v)
+    return finite(v) and v >= 0 and math.floor(v) == v
+end
+
 function B.Best(list)
     local best
-    for _, run in ipairs(type(list) == "table" and list or {}) do
-        if type(run) == "table" and finite(run.ratio) and run.ratio > 0 then
-            if not best or run.ratio > best.ratio then best = run end
+    if type(list) ~= "table" then return nil end
+    for _, run in ipairs(list) do
+        if type(run) == "table" and finite(run.ratio) and run.ratio >= B.THRESHOLD
+            and whole(run.count) and run.count >= B.MIN_QUESTS then
+            local better = best == nil or run.ratio > best.ratio
+            if not better and run.ratio == best.ratio then better = tostring(run.name) < tostring(best.name) end
+            if better then best = run end
         end
     end
     return best
+end
+
+function B.CountOf(st, client, key)
+    local R = ns.DungeonRead
+    if type(R) ~= "table" or type(R.Pane) ~= "function" or type(st) ~= "table" or key == nil then return nil end
+    local ok, pane = pcall(R.Pane, st, client, key)
+    if not ok or type(pane) ~= "table" or pane.why ~= nil or type(pane.groups) ~= "table" then return nil end
+    local n = 0
+    for _, g in ipairs(pane.groups) do
+        if type(g) == "table" and (g.id == "log" or g.id == "pickup") and type(g.rows) == "table" then
+            n = n + #g.rows
+        end
+    end
+    return n
 end
 
 function B.Status(s)
@@ -77,9 +116,20 @@ local function use(k, name)
     return nil
 end
 
-function B.Build(k, st)
+-- B-54: "Suggest dungeons" is on; a setting that cannot be read is off.
+local function suggestOn(k)
+    local s = k.settings
+    if type(s) ~= "table" or type(s.get) ~= "function" then return false end
+    local ok, v = pcall(s.get, s, B.SUGGEST_SETTING)
+    return ok and v == true
+end
+
+function B.Build(k, st, countOf)
     if type(k) ~= "table" then return {} end
     local c = k.client
+    if type(countOf) ~= "function" then
+        countOf = function(key) return B.CountOf(st, c, key) end
+    end
     local inst = ask(c, "instance")
     local inside = type(inst) == "table" and inst.inside == true and KINDS[inst.kind] == true
     local visit = use(k, "dungeonVisit")
@@ -95,12 +145,20 @@ function B.Build(k, st)
     end
     local list = {}
     local R = ns.DungeonRead
-    if R and type(R.List) == "function" then
+    local suggest = suggestOn(k)
+    if suggest and R and type(R.List) == "function" then
         for _, d in ipairs(R.List(st)) do
-            list[#list + 1] = { key = d.key, name = d.name, ratio = ratio(d.name) }
+            local run = { key = d.key, name = d.name, ratio = ratio(d.name) }
+            -- The pane only for a run measured well enough to be suggested.
+            if finite(run.ratio) and run.ratio >= B.THRESHOLD then
+                local okC, n = pcall(countOf, d.key)
+                if okC then run.count = n end
+            end
+            list[#list + 1] = run
         end
     end
-    local best = B.Best(list)
+    local best = nil
+    if suggest then best = B.Best(list) end
     local shown = prepared or best
     local tip = {}
     if type(shown) == "table" then
