@@ -62,13 +62,27 @@ local function motion(arrived)
     return m
 end
 
+-- Twin's CHANGES on 1017ad7e: a line is { x1, y1, x2, y2, ... }
+-- (Nav/ArrowStyles.lua line()), not l[1], l[2]; both ends are read.
 local function linesOf(s)
     local out = {}
     for i = 1, s.nl do
         local l = s.lines[i]
-        out[#out + 1] = string.format("%.3f,%.3f", l[1], l[2])
+        out[#out + 1] = { l.x1, l.y1, l.x2, l.y2 }
     end
     return out
+end
+
+-- The same lines within a tolerance, so -0 and 0 (and a whole turn's
+-- rounding) count as the same place.
+local function sameLines(a, b)
+    if #a ~= #b then return false end
+    for i = 1, #a do
+        for j = 1, 4 do
+            if not near(a[i][j], b[i][j]) then return false end
+        end
+    end
+    return true
 end
 
 tests["intro play F-21: the ring turns by m.spin, the same dots, turned"] = function(t)
@@ -79,10 +93,11 @@ tests["intro play F-21: the ring turns by m.spin, the same dots, turned"] = func
     m1.spin = TWO_PI / 32
     local turned = linesOf(N.ArrowShapes("3d", m1, nil, 0))
     t.eq(#turned, #still, "the same number of pillars")
-    t.ok(table.concat(turned, ";") ~= table.concat(still, ";"), "turned")
+    t.ok(#still > 0, "the ring has pillars")
+    t.ok(not sameLines(turned, still), "turned")
     local m2 = motion(true)
     m2.spin = TWO_PI * 6
-    t.eq(linesOf(N.ArrowShapes("3d", m2, nil, 0)), still, "whole turns: where it started")
+    t.ok(sameLines(linesOf(N.ArrowShapes("3d", m2, nil, 0)), still), "whole turns: where it started")
 end
 
 tests["intro play F-21: m.noBall leaves out the ball; the flat arrow turns by m.spin"] = function(t)
@@ -97,7 +112,13 @@ tests["intro play F-21: m.noBall leaves out the ball; the flat arrow turns by m.
     local mf = motion(false)
     mf.spin = math.pi / 2
     local f1 = linesOf(N.ArrowShapes("flat", mf, nil, 0))
-    t.ok(table.concat(f0, ";") ~= table.concat(f1, ";"), "the flat arrow turns itself")
+    -- N1: the flat arrow has lines to turn, turns, and comes back after a
+    -- whole turn, read by both ends within a tolerance.
+    t.ok(#f0 > 0, "the flat arrow has lines")
+    t.ok(not sameLines(f0, f1), "the flat arrow turns itself")
+    local fw = motion(false)
+    fw.spin = TWO_PI
+    t.ok(sameLines(linesOf(N.ArrowShapes("flat", fw, nil, 0)), f0), "a whole turn: where it started")
 end
 
 -- ------------------------------------------------------------ the status
