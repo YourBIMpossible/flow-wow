@@ -71,7 +71,8 @@ end
 
 local function text(addon)
     local list = cards(addon)
-    return list[1] and list[1].text or nil
+    if list[1] == nil then return nil end
+    return list[1].text
 end
 
 local function noneActs(t, c)
