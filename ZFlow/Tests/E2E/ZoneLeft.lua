@@ -159,6 +159,9 @@ end
 
 -- FLOW-PARITY B-33: training left behind is said on leaving, as Flow's
 -- Leaving.lua lists training and profession work, not only quests.
+-- Lead section 1015 (ruling A): every due training item, wherever its
+-- trainer stands (Flow's L.Checklist has no zone test, Leaving.lua:33-39),
+-- the trainer named where one is saved; in our own words.
 local NEW = { "Charge", "Rend", "Hamstring", "Thunder Clap" }
 local OLD = { "Attack", "Battle Stance", "Heroic Strike", "Battle Shout", "Sunder Armor" }
 
@@ -175,47 +178,70 @@ local function trainerSeen(c, map)
     c.advance(ns.Nav.ZoneLeft.EVERY + 1, 10)
 end
 
-tests["zone left: class training left in the zone is said once on leaving it"] = function(t)
+tests["zone left: class training waiting is said once on leaving the zone"] = function(t)
     local c, addon = boot({ FAR })
     trainerSeen(c, MAP)
     local before, base = #c.printed, problems(addon)
     cross(c)
-    t.ok(said(c, "Still to do in the zone behind you: Class trainer: Ander Germaine (4 new spells).", before) ~= nil,
-        "the training left behind is named")
+    t.ok(said(c, "Training still waits: 4 new class spells at Ander Germaine.", before) ~= nil,
+        "the training waiting is named")
     local after = #c.printed
     c.fire("ZONE_CHANGED_NEW_AREA"); c.advance(1, 5)
-    t.eq(said(c, "Still to do in", after), nil, "not said again in the same zone")
+    t.eq(said(c, "Training still waits", after), nil, "not said again in the same zone")
     t.eq(problems(addon), base, "nothing new went wrong")
 end
 
-tests["zone left: a trainer on another map, or the setting off: no training line"] = function(t)
+tests["zone left: a trainer on another map is still named (ruling A); the setting off: no training line"] = function(t)
     local c = boot({ FAR })
     trainerSeen(c, NEXT)
     local before = #c.printed
     cross(c)
-    t.eq(said(c, "Still to do in", before), nil, "the trainer is not in the zone left")
+    t.ok(said(c, "4 new class spells at Ander Germaine", before) ~= nil,
+        "the trainer stands elsewhere and the training is still said")
     local addon
     c, addon = boot({ FAR })
     trainerSeen(c, MAP)
     addon.settings:set(ns.Nav.LEAVING_SETTING, false)
     before = #c.printed
     cross(c)
-    t.eq(said(c, "Still to do in", before), nil, "the setting is off")
+    t.eq(said(c, "Training still waits", before), nil, "the setting is off")
 end
 
-tests["zone left: the work line keeps steps on the map left and names the zone"] = function(t)
+tests["zone left B-33: the training list, in our words, up to six"] = function(t)
     local Z = ns.Nav.ZoneLeft
-    local steps = {
-        { label = "Class trainer: Ander", count = 1, place = { map = MAP } },
-        { label = "Mining node", place = { map = NEXT } },
-        { label = "Cooking trainer" .. (ns.Nav.PROF_OTHER_MAP or ""), elsewhere = { map = MAP } },
-        { label = "No place" },
-    }
-    t.eq(Z.Work(steps, MAP), { "Class trainer: Ander (1 new spell)", "Cooking trainer" })
-    t.eq(Z.Work(steps, nil), {})
-    -- B-33 (lead section 982): said after crossing, so it says "behind you".
-    t.eq(Z.WorkNotice({ "Cooking trainer" }, "Westfall"), "Still to do in Westfall, behind you: Cooking trainer.")
+    if type(Z.Training) ~= "function" then return t.ok(false, "no Z.Training") end
+    t.eq(Z.Training({ count = 4, name = "Ander" }, { { prof = "Cooking", trainer = "Bob" }, { prof = "Mining" } }),
+        { "4 new class spells at Ander", "the next Cooking rank at Bob", "the next Mining rank (no trainer seen yet)" })
+    t.eq(Z.Training({ count = 1 }, {}), { "1 new class spell (no trainer seen yet)" })
+    t.eq(Z.Training(nil, nil), {})
+    t.eq(Z.Training({ count = 0, name = "Ander" }, {}), {}, "nothing waiting")
+    local many = {}
+    for i = 1, 8 do many[i] = { prof = "Prof" .. i } end
+    local list = Z.Training(nil, many)
+    t.eq(#list, 6, "six at most")
+    t.eq(list[6], Z.MORE:format("the next Prof6 rank (no trainer seen yet)", 2), "then how many more")
+    -- Said after crossing, and before leaving.
+    t.eq(Z.WorkNotice({ "the next Cooking rank at Bob" }, "Westfall"),
+        "Training still waits after Westfall: the next Cooking rank at Bob.")
     t.eq(Z.WorkNotice({}, "Westfall"), nil)
+end
+
+-- B-33 (lead section 1015): every profession due, with its trainer of your
+-- faction named, wherever it stands. Fails before: only the profession
+-- arrow's one step was read.
+tests["zone left B-33: every profession due is listed, its trainer named"] = function(t)
+    local N = ns.Nav
+    if type(N.ProfDueList) ~= "function" then return t.ok(false, "no N.ProfDueList") end
+    local readings = { Cooking = { skill = 75, max = 75 }, Mining = { skill = 75, max = 75 },
+                       Fishing = { skill = 40, max = 75 } }
+    local npcs = {
+        Bob = { trains = { Cooking = true }, factions = { Alliance = true }, map = NEXT, x = 0.5, y = 0.5 },
+        Gor = { trains = { Mining = true }, factions = { Horde = true }, map = MAP, x = 0.5, y = 0.5 },
+    }
+    local here = { position = { map = MAP, x = 0.5, y = 0.5 }, faction = "Alliance", level = 20 }
+    t.eq(N.ProfDueList(readings, npcs, nil, here),
+        { { prof = "Cooking", trainer = "Bob" }, { prof = "Mining" } },
+        "Fishing not due; Mining's only trainer is of the other faction: none named")
 end
 
 -- B-33 (lead section 982), as Flow's Leaving.lua L.Due (:43-46) and its
@@ -233,8 +259,9 @@ tests["zone left B-33: due before leaving when the next step is elsewhere, once"
     t.eq(Z.LeaveDue(MAP, MAP, nil), false, "next step here")
     t.eq(Z.LeaveDue(MAP, nil, nil), false, "next step not known")
     t.eq(Z.LeaveDue(nil, NEXT, nil), false, "where you are not known")
-    t.eq(Z.LeaveNotice({ "Cooking trainer" }, "Westfall"), "Still to do in Westfall before you go on: Cooking trainer.")
-    t.eq(Z.LeaveNotice({ "Cooking trainer" }, nil), "Still to do here before you go on: Cooking trainer.")
+    t.eq(Z.LeaveNotice({ "the next Cooking rank at Bob" }, "Westfall"),
+        "Before you go on from Westfall, training waits: the next Cooking rank at Bob.")
+    t.eq(Z.LeaveNotice({ "the next Cooking rank at Bob" }, nil), "Before you go on, training waits: the next Cooking rank at Bob.")
     t.eq(Z.LeaveNotice({}, "Westfall"), nil)
 end
 
@@ -242,26 +269,36 @@ tests["zone left B-33: the work line is said before you leave, and not again on 
     local Z = ns.Nav.ZoneLeft
     if type(Z.LeaveDue) ~= "function" then return t.ok(false, "no LeaveDue") end
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    c.setSaved(ns.id.accountDB, { learned = { places = { npcs = {
+        Bob = { trains = { Cooking = true }, factions = { Alliance = true }, map = NEXT, x = 0.5, y = 0.5 } } } } })
+    c.setSaved(ns.id.charDB, { learned = { facts = { profSkill = {
+        Cooking = { skill = 75, max = 75 }, Mining = { skill = 75, max = 75 } } } } })
+    c.setFaction("Alliance"); c.setLevel(20)
     c.setZone(1, MAP); c.setPosition(MAP, 0.5, 0.5)
     c.setQuestLog({})
     local k = ns.Kernel({}, c)
     local next = { label = "Far Things", place = { map = NEXT, x = 0.5, y = 0.5 } }
     k:Module({ name = "tripRoute", provides = { Step = function() return next end } })
     k:Module({ name = "classTrainerStep", provides = { Step = function()
-        return { label = "Class trainer: Ander", count = 4, place = { map = MAP } } end } })
+        return { label = "Class trainer: Ander", name = "Ander", count = 4, place = { map = MAP } } end } })
+    -- The profession arrow's step is a gathering node here: never listed
+    -- as training (lead section 1015). Fails before: "Mining node" was.
+    k:Module({ name = "profStep", provides = { Step = function()
+        return { label = "Mining node", place = { map = MAP, x = 0.4, y = 0.4 } } end } })
     Z.Declare(k, nil)
     k:Boot()
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN")
     local before = #c.printed
     c.advance(Z.EVERY + 1, 10)
-    t.ok(said(c, "before you go on: Class trainer: Ander (4 new spells).", before) ~= nil, "said before leaving")
+    t.ok(said(c, "Before you go on, training waits: 4 new class spells at Ander, the next Cooking rank at Bob,"
+        .. " the next Mining rank (no trainer seen yet).", before) ~= nil, "said before leaving, every item")
+    t.eq(said(c, "Mining node", before), nil, "never a gathering node")
     local after = #c.printed
     c.advance(Z.EVERY + 1, 10)
-    t.eq(said(c, "Still to do", after), nil, "once")
+    t.eq(said(c, "training waits", after), nil, "once")
     c.setZone(1, NEXT); c.setPosition(NEXT, 0.9, 0.5)
     c.fire("ZONE_CHANGED_NEW_AREA"); c.advance(1, 5)
-    t.eq(said(c, "Still to do", after), nil, "not said again on crossing")
+    t.eq(said(c, "Training still waits", after), nil, "not said again on crossing")
 end
 
 return tests

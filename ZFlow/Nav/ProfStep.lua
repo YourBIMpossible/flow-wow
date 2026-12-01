@@ -146,20 +146,28 @@ function N.ProfNextRankReady(r, said, level)
     return r.skill >= said.skill and level >= said.level
 end
 
+-- Why a profession's training is not due now, or nil when it is (B-33:
+-- the one rule forProfession and N.ProfDueList share).
+local function notDue(r, said, here)
+    if r.skill < r.max and not N.ProfNextRankReady(r, said, here.level) then return "not capped" end
+    if r.visitedAtCap == r.max then return "visited" end
+    if type(said) == "table" and said.category == "unavailable" and said.cap == r.max then
+        return "unavailable"
+    end
+    if type(said) == "table" and said.cap == r.max and finite(said.level) and finite(here.level)
+        and here.level < said.level then
+        return "level"
+    end
+    return nil
+end
+
 -- One profession: its trainer and whether that is on the player's map, or
 -- nil and the reason.
 local function forProfession(prof, r, npcs, tierSeen, here)
     local said
     if type(tierSeen) == "table" then said = tierSeen[prof] end
-    if r.skill < r.max and not N.ProfNextRankReady(r, said, here.level) then return nil, "not capped" end
-    if r.visitedAtCap == r.max then return nil, "visited" end
-    if type(said) == "table" and said.category == "unavailable" and said.cap == r.max then
-        return nil, "unavailable"
-    end
-    if type(said) == "table" and said.cap == r.max and finite(said.level) and finite(here.level)
-        and here.level < said.level then
-        return nil, "level"
-    end
+    local why = notDue(r, said, here)
+    if why then return nil, why end
     local placed, usable = false, {}
     if type(npcs) == "table" then
         for name, e in pairs(npcs) do
@@ -248,6 +256,50 @@ function N.ProfStep(readings, npcs, tierSeen, here)
     return covers(priced(step, prof, readings, tierSeen), prof)
 end
 
+-- B-33 (lead section 1015, ruling A; Flow Leaving.lua L.Checklist): every
+-- profession whose training is due now (the same rule as N.ProfStep), by
+-- name, each with the trainer of your faction saved for it (the nearest,
+-- this map first), wherever it stands; none named when none is saved.
+--   N.ProfDueList(readings, npcs, tierSeen, here) -> { { prof, trainer } }
+function N.ProfDueList(readings, npcs, tierSeen, here)
+    local out = {}
+    if type(readings) ~= "table" then return out end
+    if type(here) ~= "table" then here = {} end
+    local names = {}
+    for prof, r in pairs(readings) do
+        if type(prof) == "string" and type(r) == "table" and finite(r.skill) and finite(r.max) and r.max > 0 then
+            names[#names + 1] = prof
+        end
+    end
+    table.sort(names)
+    for _, prof in ipairs(names) do
+        local said
+        if type(tierSeen) == "table" then said = tierSeen[prof] end
+        if notDue(readings[prof], said, here) == nil then
+            local usable = {}
+            if type(npcs) == "table" then
+                for name, e in pairs(npcs) do
+                    if type(name) == "string" and type(e) == "table" and type(e.trains) == "table"
+                        and e.trains[prof] == true and finite(e.map) and share(e.x) and share(e.y)
+                        and type(here.faction) == "string" and type(e.factions) == "table"
+                        and e.factions[here.faction] == true then
+                        local seen = nil
+                        if finite(e.seen) then seen = e.seen end
+                        usable[#usable + 1] = { name = name, map = e.map, x = e.x, y = e.y, seen = seen }
+                    end
+                end
+            end
+            local row = { prof = prof }
+            if #usable > 0 then
+                local c = choose(usable, here)
+                if type(c) == "table" then row.trainer = c.name end
+            end
+            out[#out + 1] = row
+        end
+    end
+    return out
+end
+
 -- One read of the client, or nil when it has no such read or the read fails.
 local function ask(client, name, ...)
     if type(client) ~= "table" or type(client[name]) ~= "function" then return nil end
@@ -262,6 +314,21 @@ local function saved(store, scope, path)
     local ok, v = pcall(store.get, store, scope, path)
     if not ok then return nil end
     return v
+end
+
+-- B-33: N.ProfDueList from the saved readings, as N.ProfStepFrom reads them.
+function N.ProfDueListFrom(client, store)
+    return N.ProfDueList(
+        saved(store, "char", "learned.facts.profSkill"),
+        saved(store, "account", "learned.places.npcs"),
+        saved(store, "char", "learned.facts.tierSeen"),
+        {
+            position = ask(client, "position"),
+            zone = ask(client, "zone"),
+            faction = ask(client, "faction"),
+            mapSize = function(map) return ask(client, "mapSize", map) end,
+            level = ask(client, "level"),
+        })
 end
 
 function N.ProfStepFrom(client, store)

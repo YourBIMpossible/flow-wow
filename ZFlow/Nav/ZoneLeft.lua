@@ -63,16 +63,22 @@ Z.LEFT = "You left %d quests unfinished in the zone behind you: %s. Go back for 
 Z.LEFT_ONE_IN = "You left 1 quest unfinished in %s: %s. Go back for it, or carry on."
 Z.LEFT_IN = "You left %d quests unfinished in %s: %s. Go back for them, or carry on."
 Z.MORE = "%s and %d more"
-Z.WORK_ONE_SPELL = "%s (1 new spell)"
-Z.WORK_SPELLS = "%s (%d new spells)"
 -- B-33 (lead section 982): before you leave (the route's next step is on
 -- another map) the line says "before you go on"; said only on crossing, it
--- says what is behind you.
-Z.LEAVE_IN = "Still to do in %s before you go on: %s."
-Z.LEAVE = "Still to do here before you go on: %s."
-Z.WORK_IN = "Still to do in %s, behind you: %s."
-Z.WORK = "Still to do in the zone behind you: %s."
-Z.WORK_FROM = { "classTrainerStep", "profStep" } -- training first, as Flow lists it
+-- says it still waits. Lead section 1015 (ruling A, Flow Leaving.lua
+-- L.Checklist :33-39, no zone test): every training item due, wherever its
+-- trainer stands, the trainer named where one is saved (Z.Training).
+Z.LEAVE_IN = "Before you go on from %s, training waits: %s."
+Z.LEAVE = "Before you go on, training waits: %s."
+Z.WORK_IN = "Training still waits after %s: %s."
+Z.WORK = "Training still waits: %s."
+Z.TRAIN_MAX = 6          -- items at most, then how many more (Flow's L.MAX)
+Z.CLASS_ONE_AT = "1 new class spell at %s"
+Z.CLASS_AT = "%d new class spells at %s"
+Z.CLASS_ONE = "1 new class spell (no trainer seen yet)"
+Z.CLASS = "%d new class spells (no trainer seen yet)"
+Z.PROF_AT = "the next %s rank at %s"
+Z.PROF = "the next %s rank (no trainer seen yet)"
 Z.EVERY = 5              -- seconds: Flow's Leaving.lua ticker
 Z.NAME_MAX = 60          -- bytes: a longer name is not a zone's name
 
@@ -174,10 +180,8 @@ function Z.Notice(list, name)
     return Z.LEFT:format(#list, said)
 end
 
--- FLOW-PARITY B-33 (Flow Modules/Nav/Leaving.lua:33-49 counts training and
--- profession items): the route's own class-trainer and profession steps
--- whose place is on the map just left, as short names. A step with no
--- known place says nothing; the map is never guessed.
+-- The map of a step's place (or of where it is elsewhere), or nil: the
+-- route's next step, for Z.LeaveDue.
 local function stepMap(step)
     if type(step) ~= "table" then return nil end
     if type(step.place) == "table" and step.place.map ~= nil then return step.place.map end
@@ -185,21 +189,48 @@ local function stepMap(step)
     return nil
 end
 
-function Z.Work(steps, map)
+-- B-33 (lead section 1015): the training due, as items to say: the class
+-- step's count and trainer (classTrainerStep's Step: count, name), then
+-- each profession due (N.ProfDueList rows { prof, trainer }), up to
+-- Z.TRAIN_MAX, the last then saying how many more. Nothing else: the
+-- profession arrow's step (a gathering node, a craft) is not training.
+local function nameText(v)
+    return type(v) == "string" and v ~= "" and #v <= Z.NAME_MAX and not v:find("[%c|%%]")
+end
+
+function Z.Training(class, profs)
     local out = {}
-    if map == nil or type(steps) ~= "table" then return out end
-    for _, step in ipairs(steps) do
-        local label
-        if type(step) == "table" then label = step.label end
-        if type(label) == "string" and label ~= "" and stepMap(step) == map then
-            local other = N.PROF_OTHER_MAP
-            if type(other) == "string" and label:sub(-#other) == other then label = label:sub(1, -#other - 1) end
-            local n = step.count
-            if type(n) == "number" and n >= 1 and n % 1 == 0 then
-                label = n == 1 and Z.WORK_ONE_SPELL:format(label) or Z.WORK_SPELLS:format(label, n)
+    if type(class) == "table" then
+        local n = class.count
+        if type(n) == "number" and n >= 1 and n % 1 == 0 then
+            local named = nameText(class.name)
+            if n == 1 and named then
+                out[#out + 1] = Z.CLASS_ONE_AT:format(class.name)
+            elseif named then
+                out[#out + 1] = Z.CLASS_AT:format(n, class.name)
+            elseif n == 1 then
+                out[#out + 1] = Z.CLASS_ONE
+            else
+                out[#out + 1] = Z.CLASS:format(n)
             end
-            out[#out + 1] = label
         end
+    end
+    if type(profs) ~= "table" then profs = {} end
+    for _, row in ipairs(profs) do
+        if type(row) == "table" and nameText(row.prof) then
+            if nameText(row.trainer) then
+                out[#out + 1] = Z.PROF_AT:format(row.prof, row.trainer)
+            else
+                out[#out + 1] = Z.PROF:format(row.prof)
+            end
+        end
+    end
+    if #out > Z.TRAIN_MAX then
+        local more = #out - Z.TRAIN_MAX
+        local cut = {}
+        for i = 1, Z.TRAIN_MAX do cut[i] = out[i] end
+        cut[Z.TRAIN_MAX] = Z.MORE:format(cut[Z.TRAIN_MAX], more)
+        out = cut
     end
     return out
 end
@@ -301,19 +332,33 @@ function Z.Declare(k, diag)
         return lines
     end
 
-    -- The class-trainer and profession steps as the route has them now.
-    local function workSteps()
-        local use = ctx and ctx.use or k.use
-        local steps = {}
-        if type(use) ~= "function" then return steps end
-        for _, from in ipairs(Z.WORK_FROM) do
-            local okUse, mod = pcall(use, from)
+    -- B-33 (lead section 1015): the training due now (Z.Training): the
+    -- class trainer step and every profession due (N.ProfDueListFrom; off
+    -- with the profession arrow's setting). Not the profession arrow's
+    -- step, which can be a gathering node or a craft.
+    local function training()
+        local use = k.use
+        if ctx and type(ctx.use) == "function" then use = ctx.use end
+        local class = nil
+        if type(use) == "function" then
+            local okUse, mod = pcall(use, "classTrainerStep")
             if okUse and type(mod) == "table" and type(mod.Step) == "function" then
                 local ok, step = pcall(mod.Step)
-                if ok and type(step) == "table" then steps[#steps + 1] = step end
+                if ok and type(step) == "table" then class = step end
             end
         end
-        return steps
+        local profs = {}
+        local profOn = true
+        local s = ctx and ctx.settings
+        if N.PROF_SETTING and type(s) == "table" and type(s.get) == "function" then
+            local ok, v = pcall(s.get, s, N.PROF_SETTING)
+            if ok and v == false then profOn = false end
+        end
+        if profOn and ctx and ctx.store and type(N.ProfDueListFrom) == "function" then
+            local ok, list = pcall(N.ProfDueListFrom, client(), ctx.store)
+            if ok and type(list) == "table" then profs = list end
+        end
+        return Z.Training(class, profs)
     end
 
     -- The player's zone changed: say once what was left behind.
@@ -333,7 +378,7 @@ function Z.Declare(k, diag)
         if line then tell(line) end
         local work
         if held and held.map == was.map then work = held.work end
-        if not work then work = Z.Work(workSteps(), was.map) end
+        if not work then work = training() end
         held = nil
         -- B-33: said already before leaving this map: not again.
         if saidMap ~= was.map then
@@ -347,7 +392,7 @@ function Z.Declare(k, diag)
         local map
         if type(pos) == "table" then map = pos.map end
         if map == nil then return end
-        held = { map = map, work = Z.Work(workSteps(), map) }
+        held = { map = map, work = training() }
         -- B-33, as Flow's Leaving.lua (:43-54): the route's next step.
         local nextMap = nil
         local use = k.use
