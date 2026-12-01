@@ -34,6 +34,19 @@ local _, ns = ...
 --     todo is ProfDock.Todo's rows, under "Still to do".
 --   ProfDock.Todo(cardPrompts, learnPrompts, prof) -> rows   pure
 --   ProfDock.Dock(rect, screenW, screenH, height) -> point, width | nil
+--
+-- FLOW-PARITY E-53 (lead section 1115; Flow Modules/Crafting/CraftHint.lua
+-- b657e6e5:497-530), in our own words, look only (no Make button):
+--   ProfDock.MakeNow(step, input) -> n | nil   pure: for a "make" step, how
+--     many crafts the bags cover now, read off one plan (Items/CraftHint.lua
+--     MakeNow), so it agrees with the rows; nil when the bags are not read,
+--     the recipe is not in the book, or the step makes nothing
+--   ProfDock.MakeNowLine(n) -> line | nil
+--   ProfDock.Done(prof, skill, nextLabel) -> { text, sub } | nil
+--   ProfDock.DoneFor(next, input, nextLabel) -> the done line when the plan
+--     has nothing that gives a point ("no recipe") and the skill is read
+--   model.makeNow and model.done stand under the next step as lines; the
+--   next label is the route's step (Nav/TripRoute.lua), when there is one.
 --   ProfDock.Declare(k) -> api
 --
 -- A free primary profession slot (queue item A3, G17/G18): while the panel
@@ -71,6 +84,12 @@ D.FRAMES = { "TradeSkillFrame", "ProfessionsFrame" }
 D.DEFAULT_POINT = { "TOPLEFT", "TOPLEFT", 16, -560 }
 
 D.HEAD_NEXT = "Next step"
+-- E-53: the make-now line and the done lines, each D.LINE_HEIGHT tall.
+D.LINE_HEIGHT = 24
+D.MAKE_NOW = "Your bags make %d of these now"
+D.MAKE_NONE = "Your bags make none of these yet"
+D.DONE = "Done for now: %s is %d"
+D.DONE_NEXT = "Next: %s"
 D.HEAD_LIST = "Cheapest skill points"
 D.HEAD_TODO = "Still to do"
 -- The skill at the top: a line and the bar under it; the "Still to
@@ -434,10 +453,67 @@ function D.HasSkill(prof, skill, max)
     return max > 0
 end
 
+-- E-53: how many crafts of a make step the bags cover now.
+function D.MakeNow(step, input)
+    if type(step) ~= "table" or step.kind ~= "craft" or not text(step.recipe) then return nil end
+    if type(input) ~= "table" or type(input.book) ~= "table" or type(input.bags) ~= "table" then return nil end
+    local e = input.book[step.recipe]
+    if type(e) ~= "table" or e.makes == nil or type(e.mats) ~= "table" then return nil end
+    local H = ns.CraftHint
+    if type(H) ~= "table" or type(H.Build) ~= "function" then return nil end
+    local times = 1
+    if whole(step.count) then times = step.count end
+    local yield = 1
+    if whole(e.yield) then yield = e.yield end
+    local context = {
+        recipes = { [step.recipe] = { makes = e.makes, yield = yield, mats = e.mats } },
+        snapshot = { bags = input.bags, bank = input.bank, bankKnown = type(input.bank) == "table" },
+    }
+    local ok, hint = pcall(H.Build, { recipe = step.recipe, count = times * yield }, context)
+    if not ok or type(hint) ~= "table" or hint.ok ~= true then return nil end
+    local n = hint.makeNow
+    if type(n) ~= "number" or n ~= n or n < 0 or n == math.huge then return nil end
+    return math.floor(n)
+end
+
+function D.MakeNowLine(n)
+    if type(n) ~= "number" or n ~= n or n < 0 or n == math.huge then return nil end
+    if n == 0 then return D.MAKE_NONE end
+    return string.format(D.MAKE_NOW, math.floor(n))
+end
+
+function D.Done(prof, skill, nextLabel)
+    if not text(prof) or not whole(skill) then return nil end
+    local out = { text = string.format(D.DONE, prof, skill) }
+    if text(nextLabel) then out.sub = string.format(D.DONE_NEXT, nextLabel) end
+    return out
+end
+
+function D.DoneFor(nextStep, input, nextLabel)
+    if type(nextStep) ~= "table" or nextStep.empty ~= true or nextStep.why ~= "no recipe" then return nil end
+    if type(input) ~= "table" then return nil end
+    return D.Done(input.prof, input.skill, nextLabel)
+end
+
+-- E-53: the lines under the next step, as { key, text }.
+local function extraLines(model)
+    local out = {}
+    if type(model) ~= "table" then return out end
+    local line = D.MakeNowLine(model.makeNow)
+    if line then out[#out + 1] = { key = "makeNow", text = line } end
+    if type(model.done) == "table" and text(model.done.text) then
+        out[#out + 1] = { key = "done", text = model.done.text }
+        if text(model.done.sub) then out[#out + 1] = { key = "doneNext", text = model.done.sub } end
+    end
+    return out
+end
+
 function D.Height(rows, pick, more)
     local n = type(rows) == "table" and #rows or 0
     local p = type(pick) == "table" and #pick or 0
     local h = D.BASE_HEIGHT
+    -- E-53: the make-now and done lines under the next step.
+    if type(more) == "table" and whole(more.lines) then h = h + more.lines * D.LINE_HEIGHT end
     if type(more) == "table" and more.bar then h = h + D.SKILL_LINE + D.BAR end
     if n > 0 then h = h + D.LIST_HEAD + n * D.ROW_HEIGHT end
     local todo = 0
@@ -477,6 +553,10 @@ function D.View(model)
     children[#children + 1] = { kind = "section", key = "nextHead", text = D.HEAD_NEXT }
     children[#children + 1] = { kind = "card", key = "next", text = nextStep.text, sub = nextStep.sub,
         icon = nextStep.icon, wrap = true }
+    local extra = extraLines(model)
+    for _, l in ipairs(extra) do
+        children[#children + 1] = { kind = "line", key = l.key, text = l.text, wrap = true }
+    end
     if #rows > 0 then
         children[#children + 1] = { kind = "section", key = "listHead", text = D.HEAD_LIST }
         for i, row in ipairs(rows) do
@@ -504,7 +584,7 @@ function D.View(model)
                 icon = row.icon, tooltip = row.tooltip }
         end
     end
-    local more = { bar = hasSkill, todo = #todo }
+    local more = { bar = hasSkill, todo = #todo, lines = #extra }
     return {
         id = D.ID,
         title = text(model.prof) and string.format(D.TITLE, title(), model.prof)
@@ -524,6 +604,7 @@ function D.Plain(model)
     end
     out[#out + 1] = { kind = "info", text = D.HEAD_NEXT .. ": " .. nextStep.text }
     if text(nextStep.sub) then out[#out + 1] = { kind = "info", text = nextStep.sub } end
+    for _, l in ipairs(extraLines(model)) do out[#out + 1] = { kind = "info", text = l.text } end
     for _, row in ipairs(type(model) == "table" and type(model.rows) == "table" and model.rows or {}) do
         out[#out + 1] = { kind = "info", text = row.name .. ": " .. (row.ready and D.READY or need(row)) }
     end
@@ -687,6 +768,20 @@ function D.Declare(k)
                 return D.Todo(card, learn, prof)
             end
 
+            -- E-53: the label of the route's step now, or nil.
+            local function routeLabel()
+                if type(ctx.use) ~= "function" then return nil end
+                local okU, tr = pcall(ctx.use, "tripRoute")
+                if not okU or type(tr) ~= "table" then return nil end
+                for _, word in ipairs({ "Step", "AutoStep" }) do
+                    if type(tr[word]) == "function" then
+                        local okS, step = pcall(tr[word])
+                        if okS and type(step) == "table" and text(step.label) then return step.label end
+                    end
+                end
+                return nil
+            end
+
             local function build()
                 local P = ns.ProfPlan
                 local prof, skill, max, known, icons = window()
@@ -723,10 +818,18 @@ function D.Declare(k)
                 end
                 local pick = pickRows(input.here)
                 local todo = todoRows(prof)
-                local height = D.Height(rows, pick, { bar = D.HasSkill(prof, skill, max), todo = #todo })
+                -- E-53: how many the bags make now; when nothing gives a point,
+                -- done and the route's next step.
+                local makeNow = nil
+                if not nextStep.empty and type(steps) == "table" then makeNow = D.MakeNow(steps[1], input) end
+                local done = D.DoneFor(nextStep, input, routeLabel())
+                local extra = extraLines({ makeNow = makeNow, done = done })
+                local height = D.Height(rows, pick, { bar = D.HasSkill(prof, skill, max), todo = #todo,
+                    lines = #extra })
                 local point, width = slot(height)
                 return { prof = prof, skill = skill, max = max, next = nextStep, rows = rows, pick = pick,
-                    todo = todo, height = height, width = width or D.WIDTH, point = point }
+                    todo = todo, height = height, width = width or D.WIDTH, point = point,
+                    makeNow = makeNow, done = done }
             end
 
             local function draw()
