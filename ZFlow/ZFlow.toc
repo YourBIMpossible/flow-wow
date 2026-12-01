@@ -271,6 +271,7 @@ Nav\LearnedForget.lua
 Nav\TripRoute.lua
 Nav\TrackerList.lua
 Nav\QuestLevel.lua
+Nav\QuestTip.lua
 Nav\ZoneLeft.lua
 Nav\RouteHere.lua
 Nav\AlsoHere.lua

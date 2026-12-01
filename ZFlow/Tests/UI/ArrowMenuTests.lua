@@ -176,6 +176,31 @@ return {
         t.ok(tip[4]:find("Ctrl", 1, true) ~= nil, "and how to move the arrow")
     end,
 
+    -- A1-12: the step's quest (Nav/QuestTip.lua) under the step's lines,
+    -- on the quest arrow only; arrived, the hint says so first.
+    ["tip: the step's quest follows the step's lines, on the quest arrow only"] = function(t)
+        if not has(t) then return end
+        local tip = M.Tip({ key = "quest", stacked = false, quest = { "Boar Trouble", "XP: 120" },
+                            lines = { quest = { "Kill ten boars" }, prof = { "Copper Vein" } } })
+        t.eq(tip[2], "Kill ten boars")
+        t.eq(tip[3], "Boar Trouble")
+        t.eq(tip[4], "XP: 120")
+        t.eq(#tip, 5)
+        t.eq(tip[5], "Right-click: menu. Ctrl-drag: move.")
+        local needle = M.Tip({ key = "prof", stacked = false, quest = { "Boar Trouble" },
+                               lines = { prof = { "Copper Vein" } } })
+        t.eq(#needle, 3, "the needle does not carry the quest")
+    end,
+
+    ["tip: arrived, the hint says you're there first"] = function(t)
+        if not has(t) then return end
+        local tip = M.Tip({ key = "quest", drawer = true, here = { header = "Also here", lines = { "A" } },
+                            lines = { quest = { "Kill ten boars" } } })
+        t.eq(tip[#tip], "You're there. Click: details. Right-click: menu. Ctrl-drag: move.")
+        local needle = M.Tip({ key = "prof", here = { lines = {} }, lines = { prof = { "Copper Vein" } } })
+        t.eq(needle[#needle], "Right-click: menu. Ctrl-drag: move.")
+    end,
+
     ["tip: the needle has its own name and lines"] = function(t)
         if not has(t) then return end
         local tip = M.Tip({ key = "prof", stacked = false,

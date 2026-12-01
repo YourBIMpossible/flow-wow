@@ -832,6 +832,8 @@ function M.Tip(state)
     local lines = type(state.lines) == "table" and state.lines or {}
     local out = { NAMES[state.key] }
     add(out, lines[state.key])
+    -- A1-12: the step's quest (Nav/QuestTip.lua), under the step's lines.
+    if state.key == "quest" then add(out, state.quest) end
     if state.key == "quest" then add(out, state.route) end
     local here = state.here
     if state.key == "quest" and type(here) == "table" and type(here.lines) == "table" and #here.lines > 0 then
@@ -843,6 +845,9 @@ function M.Tip(state)
         out[#out + 1] = NAMES.prof
         add(out, lines.prof)
     end
-    out[#out + 1] = (state.drawer and "Click: details. " or "") .. "Right-click: menu. Ctrl-drag: move."
+    local usage = "Right-click: menu. Ctrl-drag: move."
+    if state.drawer then usage = "Click: details. " .. usage end
+    if state.key == "quest" and type(here) == "table" then usage = "You're there. " .. usage end
+    out[#out + 1] = usage
     return out
 end

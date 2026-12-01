@@ -1475,9 +1475,16 @@ function Arrow.Start(k, diag, own)
             local okHere, found = pcall(also.Lines)
             if okHere and type(found) == "table" then here = found end
         end
+        -- A1-12: the step's quest on the quest arrow's hover (Nav/QuestTip.lua).
+        local questLines
+        if key == "quest" and stepQuest and ns.Nav and ns.Nav.QuestTip then
+            local okQ, got = pcall(ns.Nav.QuestTip.For, k, stepQuest)
+            if okQ and type(got) == "table" then questLines = got end
+        end
         return M.Tip({ key = key, stacked = current.prof.behind == true,
                        both = current.quest.shown == true and current.prof.shown == true,
-                       drawer = drawer ~= nil, lines = shownLines, route = route, here = here })
+                       drawer = drawer ~= nil, lines = shownLines, route = route, here = here,
+                       quest = questLines })
     end
     -- Lead section 387 R3: the trip list, the stops the arrow walks and the
     -- Suggest dungeons switch, for the menu's Route level. Read only.
