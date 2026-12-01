@@ -75,7 +75,8 @@ return {
         }
         for _, c in ipairs(cases) do
             local s = state({ step = { name = "x", from = c[1] } })
-            t.eq(row(M.Items(s), M.HIDE).text, "Hide this step")
+            t.eq(row(M.Items(s), M.HIDE).text, "Leave this step off the route")
+            t.eq(M.HIDE_TEXT, "Leave this step off the route")
             t.ok(not row(M.Items(s), M.HIDE).disabled, c[1] .. " can be hidden")
             local a = M.Action(M.HIDE, s)
             t.eq(a and a.hide, c[2], c[1])
