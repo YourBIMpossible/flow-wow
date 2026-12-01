@@ -497,15 +497,47 @@ tests["advisor button data: the count and the hover list, in shown order"] = fun
     t.eq(api.Count(), 1, "a prompt taken back")
 end
 
-tests["advisor button data: none open, and more than the hover holds"] = function(t)
+-- Lazy's CH2 (lead section 1055; Flow Advisor.lua Adv.TipLines :144-157):
+-- at most TIP_MAX shown rows, then "(N hidden)" for the prompts you hid
+-- that would show now; no "and N more". Fails before: "and 2 more".
+tests["advisor button data: none open, at most ten rows, and how many you hid"] = function(t)
     t.eq(A.TipLines({}, "T"), { "T", A.NONE })
     local list = {}
     for i = 1, A.TIP_MAX + 2 do list[i] = { text = "p" .. i } end
     local lines = A.TipLines(list, "T")
-    t.eq(#lines, A.TIP_MAX + 2, "title, the kept ones, and the rest")
+    t.eq(#lines, A.TIP_MAX + 1, "the title and ten rows; the rest are not counted out")
     t.eq(lines[2], "1. p1")
-    t.eq(lines[#lines], "and 2 more")
+    t.eq(lines[#lines], A.TIP_MAX .. ". p" .. A.TIP_MAX)
+    t.eq(A.TipLines(list, "T", 2)[A.TIP_MAX + 2], A.HIDDEN_COUNT:format(2), "then how many you hid")
+    t.eq(A.HIDDEN_COUNT:format(2), "(2 hidden)")
+    t.eq(A.TipLines({}, "T", 1), { "T", A.NONE, "(1 hidden)" }, "all hidden")
+    t.eq(A.TipLines(list, "T", 0)[A.TIP_MAX + 2], nil, "none hidden: no such line")
     t.eq(A.TipLines(nil, "T"), { "T", A.NONE }, "no list")
+end
+
+-- Lazy's N1 (Flow Advisor.lua Adv:Refresh :289): the count on the button.
+-- Fails before: no CountText.
+tests["advisor button data: the count text, 99+ above 99"] = function(t)
+    if type(A.CountText) ~= "function" then return t.ok(false, "no Advisor.CountText") end
+    t.eq(A.CountText(0), "0")
+    t.eq(A.CountText(1), "1")
+    t.eq(A.CountText(99), "99")
+    t.eq(A.CountText(100), "99+")
+    t.eq(A.CountText(nil), "0")
+    local _, _, api = start({ prompts = { { "a", "One.", 1 } } })
+    t.eq(type(api.CountText), "function")
+    if type(api.CountText) == "function" then t.eq(api.CountText(), "1") end
+end
+
+tests["advisor button data: the hover says how many of the prompts that would show you hid"] = function(t)
+    local _, _, api = start({})
+    if type(api.Tip) ~= "function" or type(api.Hide) ~= "function" then return t.ok(false, "no Tip or Hide") end
+    api.Add("a", "One.", 2)
+    api.Add("b", "Two.", 1)
+    api.Hide("a")
+    t.eq(api.Tip(), { TITLE, "1. Two.", A.HIDDEN_COUNT:format(1) })
+    api.Remove("a")
+    t.eq(api.Tip(), { TITLE, "1. Two." }, "hidden but not asked for now: not counted")
 end
 
 tests["advisor button data: reached through needs"] = function(t)
