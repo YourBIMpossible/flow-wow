@@ -245,4 +245,23 @@ tests["game settings section F-12: click: a tick and a pick in the settings wind
     S.Clear()
 end
 
+-- F-12 on the lead's read (a7c45b1a, c.gameSettingDefault): "As the game
+-- comes" ticks the rows whose game default is the suggestion, unticks the
+-- rest it knows, and names only the ones it does not.
+tests["game settings section F-12: As the game comes, with the game's own values"] = function(t)
+    if type(S.Pick) ~= "function" then return t.ok(false, "no S.Pick") end
+    S.Clear()
+    local c = client()
+    for _, e in ipairs(GS.LIST) do c.setGameSettingDefault(e.name, "0") end
+    c.setGameSettingDefault("autoLootDefault", "1")          -- the game comes with the suggestion
+    c.setGameSettingDefault("statusText", nil)                -- not said
+    local said = S.Pick(c, "default")
+    local tk = ticks(S.Rows(c))
+    t.eq(tk[S.TICK .. "autoLootDefault"], true, "default is the suggestion: ticked")
+    t.eq(tk[S.TICK .. "instantQuestText"], false, "default is not: unticked")
+    t.eq(tk[S.TICK .. "statusText"], true, "not known: as it was")
+    t.eq(said, S.NO_DEFAULT:format("statusText"), "only the unknown one is named")
+    S.Clear()
+end
+
 return tests
