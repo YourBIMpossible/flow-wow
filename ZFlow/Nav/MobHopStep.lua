@@ -52,6 +52,11 @@ local _, ns = ...
 --   HS.Open(rows, current) -> { { quest, objective, key, title } }
 --   HS.Halted(client) -> "taxi", "dead" or nil
 --   HS.Remap(state, oldIds, newIds) -> state with its groups by new index
+--   HS.YardsTo(group, here, size) -> yards to the group's nearest spot (its
+--       middle when it has none), as MobHop.lua's header and Flow H.YardsTo
+--       :80-88 measure; Zen's note (f), lead section 1012
+--   HS.Inside(groups, here, size, yards) -> the nearest group on here.map
+--       within MH.INSIDE of a spot, or nil; fills yards[i] for each group
 -- Not tested in game.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
@@ -133,6 +138,37 @@ function HS.Open(rows, current)
         end
     end
     return out
+end
+
+function HS.YardsTo(g, here, size)
+    if type(g) ~= "table" or type(here) ~= "table" or type(size) ~= "table" then return nil end
+    local function to(x, y)
+        if type(x) ~= "number" or type(y) ~= "number" then return nil end
+        local dx, dy = (x - here.x) * size.w, (y - here.y) * size.h
+        return math.sqrt(dx * dx + dy * dy)
+    end
+    local best
+    if type(g.spots) == "table" then
+        for _, sp in ipairs(g.spots) do
+            local d = type(sp) == "table" and to(sp.x, sp.y) or nil
+            if d and (best == nil or d < best) then best = d end
+        end
+    end
+    return best or to(g.x, g.y)
+end
+
+function HS.Inside(groups, here, size, yards)
+    local MH = N.MobHop
+    local inside, near
+    for i, g in ipairs(type(groups) == "table" and groups or {}) do
+        local d = HS.YardsTo(g, here, size)
+        if type(yards) == "table" then yards[i] = d end
+        if d and MH and type(here) == "table" and g.map == here.map and d <= MH.INSIDE
+            and (near == nil or d < near) then
+            inside, near = i, d
+        end
+    end
+    return inside
 end
 
 function HS.Halted(client)
@@ -337,13 +373,8 @@ function HS.Declare(k)
         if type(size) ~= "table" or not finite(size.w) or not finite(size.h) then
             return step
         end
-        local inside, yardsTo = nil, {}
-        local MH = N.MobHop
-        for i, g in ipairs(list) do
-            local dx, dy = (g.x - here.x) * size.w, (g.y - here.y) * size.h
-            yardsTo[i] = math.sqrt(dx * dx + dy * dy)
-            if inside == nil and g.map == here.map and MH and yardsTo[i] <= MH.INSIDE then inside = i end
-        end
+        local yardsTo = {}
+        local inside = HS.Inside(list, here, size, yardsTo)
         local f = { inside = inside, now = ask(c, "now"), busy = busy, done = step.done, yards = yardsTo }
         local n = HS.Next(state, #list, f)
         if not n then return step end
