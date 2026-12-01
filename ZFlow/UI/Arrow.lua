@@ -354,18 +354,41 @@ end
 -- used where the guide names none of its own.
 -- A2-25: the next mob group's distance, one line under a kill step that
 -- hops between groups (Nav/MobHopStep.lua sets step.hop.next). Whole yards,
--- rounded down. Returns a copy with nextGroup; with no next group or no
--- distance for it, the step handed in.
+-- rounded down. A group that is another open objective's is named by that
+-- objective (hop.title, hop.next.title; the step's own groups have none):
+-- hopFor for the group pointed at, and the name after the next group's
+-- distance. Our own words (Flow's AreaHop says its lines otherwise). Returns
+-- a copy with hopFor and nextGroup, each only when there is one; with
+-- neither, the step handed in.
 Arrow.NEXT_GROUP = "More %d yd away"
+Arrow.NEXT_GROUP_FOR = "More %d yd away: %s"
+Arrow.HOP_FOR = "This group: %s"
+local function hopTitle(v)
+    if type(v) == "string" and v ~= "" then return v end
+    return nil
+end
 function Arrow.NextGroup(step)
     if type(step) ~= "table" or type(step.hop) ~= "table" then return step end
+    local hopFor, nextGroup
+    local title = hopTitle(step.hop.title)
+    if title ~= nil then hopFor = Arrow.HOP_FOR:format(title) end
     local nextHop = step.hop.next
-    if type(nextHop) ~= "table" or type(nextHop.yards) ~= "number" then return step end
-    local yards = nextHop.yards
-    if yards ~= yards or yards < 0 or yards == math.huge then return step end
+    if type(nextHop) == "table" and type(nextHop.yards) == "number" then
+        local yards = nextHop.yards
+        if yards == yards and yards >= 0 and yards ~= math.huge then
+            local nextTitle = hopTitle(nextHop.title)
+            if nextTitle ~= nil then
+                nextGroup = Arrow.NEXT_GROUP_FOR:format(math.floor(yards), nextTitle)
+            else
+                nextGroup = Arrow.NEXT_GROUP:format(math.floor(yards))
+            end
+        end
+    end
+    if hopFor == nil and nextGroup == nil then return step end
     local out = {}
     for key, v in pairs(step) do out[key] = v end
-    out.nextGroup = Arrow.NEXT_GROUP:format(math.floor(yards))
+    out.hopFor = hopFor
+    out.nextGroup = nextGroup
     return out
 end
 
@@ -419,7 +442,9 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
             if intro.title ~= nil then out[1] = tostring(intro.title) end
         elseif type(step.lines) == "table" then
             for i = 1, #step.lines do out[i] = tostring(step.lines[i]) end
-            -- A2-25: the next mob group's distance (Arrow.NextGroup).
+            -- A2-25: whose group this is, then the next mob group's
+            -- distance (Arrow.NextGroup).
+            if step.hopFor ~= nil then out[#out + 1] = tostring(step.hopFor) end
             if step.nextGroup ~= nil then out[#out + 1] = tostring(step.nextGroup) end
             -- How to get there, or why there is no way (section 286).
             if step.hint ~= nil then out[#out + 1] = tostring(step.hint) end
@@ -438,7 +463,9 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
             end
             -- A step may say one more line of its own under its label (S43).
             if step.detail ~= nil then out[#out + 1] = tostring(step.detail) end
-            -- A2-25: the next mob group's distance (Arrow.NextGroup).
+            -- A2-25: whose group this is, then the next mob group's
+            -- distance (Arrow.NextGroup).
+            if step.hopFor ~= nil then out[#out + 1] = tostring(step.hopFor) end
             if step.nextGroup ~= nil then out[#out + 1] = tostring(step.nextGroup) end
             -- Lead section 416 item 2: the other professions' next steps
             -- (Nav/ProfFeed.lua F.Also), one line each. Not tested in game.
@@ -451,7 +478,11 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
             if step.use ~= nil then out[#out + 1] = tostring(step.use) end
             if type(d) == "number" then
                 local word = more[key].compass
-                if arrived then
+                if arrived and type(step.hop) == "table" and not step.corpse then
+                    -- A2-25: in a mob group the step is not done by being
+                    -- there; the words are the area's.
+                    out[#out + 1] = Arrow.AREA_TEXT
+                elseif arrived then
                     out[#out + 1] = step.corpse and Arrow.CORPSE_HERE or Arrow.HERE_TEXT
                 elseif step.area == true and d < N.AREA_YARDS then
                     out[#out + 1] = Arrow.AREA_TEXT
