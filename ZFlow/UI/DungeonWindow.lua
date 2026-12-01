@@ -33,7 +33,14 @@ ns.DungeonWindow = W
 W.NAME = "dungeonWindow"
 W.ID = "dungeons"
 W.WORD = "dungeons"
-W.HELP = "open the Dungeon Quests window; with a dungeon's name, plan that run"
+W.HELP = "open the Dungeon Quests window; with a dungeon's name, plan that run;"
+    .. " long and a dungeon's name: plan its longer lead-ins too, or not"
+-- B-53 (lead section 1029): "dungeons long <name>" turns longer lead-ins on
+-- or off for that dungeon (Nav/DungeonRun.lua SetLong) and says how many
+-- quests there are to pick up before you go now. Our own words.
+W.LONG_ON = "longer lead-ins are planned now: %d to pick up before you go."
+W.LONG_OFF = "longer lead-ins are left for a later run again: %d to pick up before you go."
+W.LONG_NOT_SAVED = "that choice could not be saved; nothing changed."
 -- FLOW-PARITY B-49 (lead section 496 item 2): the word with a dungeon's name
 -- plans that run from chat, by the code of the Plan the run button, and
 -- says the planned stops.
@@ -391,36 +398,45 @@ function W.Declare(k, diag)
     -- B-49: the word with a name. Plans by planRun, the button's own code,
     -- and says what was planned, stop by stop. Changes nothing else: the
     -- window is not opened.
+    -- The quests read, else why not, said (B-49; shared with B-53's word).
+    local function readyOrSay(say)
+        index()
+        if type(st) == "table" and st.state == "ready" then return true end
+        local why = R.WHY_BUILDING
+        if type(st) ~= "table" or st.state == "noquestie" then
+            why = ns.DungeonStates.WHY.noQuestie
+        elseif st.state == "failed" then
+            why = st.why or R.WHY_LIST
+        end
+        say(why[1])
+        if why[2] then say(why[2], true) end
+        return false
+    end
+
+    -- The dungeon a name means, else nil with the close matches said.
+    local function findOrSay(text, say)
+        local d, wing, close = R.Find(st, text)
+        if d then return d, wing end
+        say(W.NO_SUCH:format(tostring(text)))
+        if type(close) == "table" and #close > 0 then
+            local names = {}
+            for i = 1, math.min(#close, W.CLOSE_MAX) do names[i] = close[i] end
+            say(W.CLOSE:format(table.concat(names, ", ")), true)
+        else
+            say(W.SEE_ALL:format(tostring(id.slash)), true)
+        end
+        return nil
+    end
+
     function api.PlanNamed(text)
         local c = client()
         if type(c) ~= "table" or type(c.print) ~= "function" then return false end
         local function say(line, more)
             if more then c.print("  " .. line) else c.print(id.title .. ": " .. line) end
         end
-        index()
-        if type(st) ~= "table" or st.state ~= "ready" then
-            local why = R.WHY_BUILDING
-            if type(st) ~= "table" or st.state == "noquestie" then
-                why = ns.DungeonStates.WHY.noQuestie
-            elseif st.state == "failed" then
-                why = st.why or R.WHY_LIST
-            end
-            say(why[1])
-            if why[2] then say(why[2], true) end
-            return false
-        end
-        local d, wing, close = R.Find(st, text)
-        if not d then
-            say(W.NO_SUCH:format(tostring(text)))
-            if type(close) == "table" and #close > 0 then
-                local names = {}
-                for i = 1, math.min(#close, W.CLOSE_MAX) do names[i] = close[i] end
-                say(W.CLOSE:format(table.concat(names, ", ")), true)
-            else
-                say(W.SEE_ALL:format(tostring(id.slash)), true)
-            end
-            return false
-        end
+        if not readyOrSay(say) then return false end
+        local d, wing = findOrSay(text, say)
+        if not d then return false end
         local was = view.said
         local planned = planRun(d, wing)
         local said = view.said
@@ -450,9 +466,49 @@ function W.Declare(k, diag)
         return true
     end
 
+    -- B-53: "dungeons long <name>": longer lead-ins on or off for it, and
+    -- how many to pick up before you go now (the pane's pickup group).
+    function api.LongNamed(text)
+        local c = client()
+        if type(c) ~= "table" or type(c.print) ~= "function" then return false end
+        local function say(line, more)
+            if more then c.print("  " .. line) else c.print(id.title .. ": " .. line) end
+        end
+        if not readyOrSay(say) then return false end
+        local d, wing = findOrSay(text, say)
+        if not d then return false end
+        local runs = k.use and k.use("dungeonRun")
+        if type(runs) ~= "table" or type(runs.SetLong) ~= "function" or type(runs.LongOn) ~= "function" then
+            say(W.LONG_NOT_SAVED)
+            return false
+        end
+        local on = not runs.LongOn(d.key)
+        local okSet, saved = pcall(runs.SetLong, d.key, on)
+        if not okSet or saved ~= true then
+            say(W.LONG_NOT_SAVED)
+            return false
+        end
+        local n = 0
+        local pane = R.Pane(st, client(), d.key, wing)
+        local groups = {}
+        if type(pane) == "table" and type(pane.groups) == "table" then groups = pane.groups end
+        for _, g in ipairs(groups) do
+            if type(g) == "table" and g.id == "pickup" and type(g.rows) == "table" then n = #g.rows end
+        end
+        local name = R.WingTitle(st, d.key, wing) or tostring(d.name)
+        if on then say(name .. ": " .. W.LONG_ON:format(n)) else say(name .. ": " .. W.LONG_OFF:format(n)) end
+        if type(render) == "function" then pcall(render) end
+        return true
+    end
+
     if diag and type(diag.commands) == "table" then
         diag.commands[W.WORD] = function(rest)
             local text = tostring(rest or ""):match("^%s*(.-)%s*$")
+            local long = text:match("^[Ll][Oo][Nn][Gg]%s+(.+)$")
+            if long then
+                api.LongNamed(long)
+                return
+            end
             if text ~= "" then
                 api.PlanNamed(text)
                 return
@@ -465,7 +521,8 @@ function W.Declare(k, diag)
     k:Module({
         name = W.NAME,
         needs = { "client", "store", "sched" },
-        provides = { Open = api.Open, Close = api.Close, Shown = api.Shown, PlanNamed = api.PlanNamed },
+        provides = { Open = api.Open, Close = api.Close, Shown = api.Shown, PlanNamed = api.PlanNamed,
+                     LongNamed = api.LongNamed },
         start = function(c)
             ctx = c
             -- B-50: "Back on the dungeon route" and "Get ready" plan the

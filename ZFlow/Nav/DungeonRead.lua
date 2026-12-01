@@ -611,6 +611,24 @@ local function waiting(why, title)
 end
 
 -- wing (B-57): only that wing's quests, and the ones whose wing is not known.
+-- B-53 (lead section 1029; Flow D:LongLeadIns, Dungeons.lua :786-790,
+-- :889): the dungeons with longer lead-ins chosen ({ [key] = true }, the
+-- character's choice, set by Nav/DungeonRun.lua). R.Pane lets a lead-in of
+-- up to S.LONG_STEPS quests through for them.
+local longSet = {}
+
+function R.SetLong(set)
+    longSet = {}
+    if type(set) ~= "table" then return end
+    for key, on in pairs(set) do
+        if on == true then longSet[key] = true end
+    end
+end
+
+function R.LongOn(key)
+    return key ~= nil and longSet[key] == true
+end
+
 function R.Pane(st, client, key, wing)
     if type(st) ~= "table" or st.state == "noquestie" then return S.Pane({ available = false }) end
     if st.state == "failed" then return waiting(st.why or R.WHY_LIST) end
@@ -646,6 +664,7 @@ function R.Pane(st, client, key, wing)
         inside = function(q) return q.startsByItem == true or giverInside(q, d) end,
         atEntrance = function(q) return giverAtEntrance(q, d) end,
     }
+    if R.LongOn(key) then ctx.maxSteps = S.LONG_STEPS end
     local quests = {}
     for _, id in ipairs(d.ids) do
         local own = R.WingOf(st, id)
