@@ -5407,6 +5407,33 @@ do
     end
 end
 
+-- § A1-17 (Nav/PlateThere.lua): the fake side of client.plateName and
+-- client.plateDead.
+--   c.setPlateName(unit, text) (nil: not read); as made, no plate has one.
+--   c.setPlateDead(unit, v) (true, false, or nil: not known); as made,
+--     every plate is alive (false).
+do
+    local make = ns.make.fakeClient
+    ns.make.fakeClient = function(...)
+        local c = make(...)
+        local names, dead, deadSet = {}, {}, {}
+        function c.setPlateName(unit, text) names[unit] = text end
+        function c.setPlateDead(unit, v)
+            dead[unit] = v
+            deadSet[unit] = true
+        end
+        function c.plateName(unit)
+            if type(names[unit]) ~= "string" or names[unit] == "" then return nil end
+            return names[unit]
+        end
+        function c.plateDead(unit)
+            if not deadSet[unit] then return false end
+            return dead[unit]
+        end
+        return c
+    end
+end
+
 -- § D-12 (Rotation/BuffItemPick.lua; lead section 704): one CLIENT NEED,
 -- stubbed here only. Core/Client.lua does not have it yet.
 --   c.itemSpellName(item) -> the name of the item's use spell, or nil;

@@ -112,6 +112,34 @@ return {
         t.eq(last(plain), A.HERE_TEXT, "a step with no groups keeps its words")
     end,
 
+    ["arrow there: arrived with a quest mob's plate in view, the last line names it"] = function(t)
+        local _, c = start()
+        local function last(step)
+            local got = A.GuideSource(c, {}, { quest = step }).lines.quest
+            return got[#got]
+        end
+        t.eq(A.THERE_TEXT, "In view: %s")
+        local here = kill(nil)
+        here.place = { cont = 1, map = 1411, x = 0.5, y = 0.5 }
+        here.there = "Mottled Boar"
+        t.eq(last(here), "In view: Mottled Boar")
+        here.there = ""
+        t.eq(last(here), A.HERE_TEXT, "an empty name is no name")
+        here.there = 7
+        t.eq(last(here), A.HERE_TEXT, "a name that is not words")
+        local far = kill(nil)
+        far.there = "Mottled Boar"
+        t.ok(last(far) ~= "In view: Mottled Boar", "not arrived: the distance stays")
+        local corpse = kill(nil)
+        corpse.place = { cont = 1, map = 1411, x = 0.5, y = 0.5 }
+        corpse.corpse, corpse.there = true, "Mottled Boar"
+        t.eq(last(corpse), A.CORPSE_HERE, "a corpse step keeps its own line")
+        local group = kill({ n = 1, of = 3, yards = 0 })
+        group.place = { cont = 1, map = 1411, x = 0.5, y = 0.5 }
+        group.there = "Mottled Boar"
+        t.eq(last(group), A.AREA_TEXT, "a mob group keeps the area's words")
+    end,
+
     ["arrow step kind: provided, the family and the label"] = function(t)
         local k, _, a = start()
         local arrow = k.use(A.NAME)
