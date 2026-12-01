@@ -235,7 +235,7 @@ function G.Thin(g, gap, off)
             end
         end
     end
-    return out, dropped
+    return out, dropped, map
 end
 
 -- Binary heap of { cost, node } by cost.
@@ -314,7 +314,7 @@ function G.WorthIt(trail, direct, inside)
     if type(trail) ~= "number" or type(direct) ~= "number" then return false end
     local most = G.WORTH_OUT
     if inside then most = G.WORTH_IN end
-    return trail <= direct * most
+    return trail < direct * most
 end
 
 -- The lead (lx, ly) is within G.HEADING degrees of the target (gx, gy) as

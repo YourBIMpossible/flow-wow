@@ -16,9 +16,12 @@ local _, ns = ...
 -- within G.SNAP; each point joined to the one before, with the seconds
 -- the stretch took when that is a walk (G.EdgeSeconds). A move of more
 -- than G.MAX_EDGE yards between two looks (a flight, a port; the client
--- has no flying read here) or a new map breaks the stretch. A point is
--- marked indoors when client.indoors() is true. At 0.8 of G.MAX_NODES
--- the map's graph is thinned (G.Thin).
+-- has no flying read here) or a new map breaks the stretch. Points are
+-- learned indoors too, as Flow does (Nav.lua :369-372), and marked indoor
+-- when client.indoors() is true, so G.Thin keeps them and G.WorthIt allows
+-- the longer cave ways. At 0.8 of G.MAX_NODES the map's graph is thinned
+-- (G.Thin), once per map per session (Flow thins once at load); the last
+-- point is carried over to the thinned graph so the walk stays joined.
 --
 -- Saved, account P.PATH: { [map] = graph } (TrailGraph's shape, yards).
 --
@@ -28,7 +31,9 @@ local _, ns = ...
 -- one, a walked way found (G.Search) no longer than G.WorthIt allows, and
 -- the lead within G.HEADING degrees: the step points at the lead
 -- (G.Carrot) and is marked trail = true. A refused lead keeps that target
--- straight for G.HEADING_OFF seconds. Off the route by G.OFF_PATH yards,
+-- straight for G.HEADING_OFF seconds; a target with no worthwhile way is
+-- not searched again for G.REPLAN seconds. Held targets are let go when
+-- their time is up. Off the route by G.OFF_PATH yards,
 -- the way is planned again (at most every G.REPLAN seconds). Within
 -- G.ARRIVED yards of the route's end the arrow goes straight.
 -- Not tested in game.
@@ -64,6 +69,21 @@ function P.Declare(k)
     local lastNodeAt = 0      -- when lastNode was reached
     local route               -- { map, gx, gy, nodes, at, planned }
     local refused = {}        -- goal key -> until
+    local thinned = {}        -- map -> true once thinned this session
+
+    local function hold(key, untilAt, t)
+        for k2, at in pairs(refused) do
+            if at <= t then refused[k2] = nil end
+        end
+        refused[key] = untilAt
+    end
+
+    -- How many targets are held now (tests).
+    function api.held()
+        local n = 0
+        for _ in pairs(refused) do n = n + 1 end
+        return n
+    end
 
     local function ask(name, ...)
         local client = ctx and ctx.client
@@ -156,12 +176,15 @@ function P.Declare(k)
             if seconds then G.SetTime(g, lastNode, i, seconds) end
         end
         lastNode, lastNodeAt = i, t
-        if #g.x >= G.MAX_NODES * P.THIN_AT then
-            local thin = G.Thin(g)
-            all[p.map] = thin
-            grids[p.map] = nil
-            lastNode = nil
-            route = nil
+        if not thinned[p.map] and #g.x >= G.MAX_NODES * P.THIN_AT then
+            thinned[p.map] = true
+            local thin, dropped, kept = G.Thin(g)
+            if dropped > 0 then
+                all[p.map] = thin
+                grids[p.map] = nil
+                lastNode = kept[lastNode]
+                route = nil
+            end
         end
     end
 
@@ -191,7 +214,7 @@ function P.Declare(k)
         local t = now()
         local key = p.map .. ":" .. math.floor(gx + 0.5) .. ":" .. math.floor(gy + 0.5)
         if refused[key] and t < refused[key] then return nil end
-        refused[key] = nil
+        if refused[key] then refused[key] = nil end
         if route and (route.map ~= p.map or route.gx ~= gx or route.gy ~= gy) then route = nil end
         if route then
             route.at = G.Advance(g, route.nodes, route.at, p.x, p.y)
@@ -203,7 +226,10 @@ function P.Declare(k)
         end
         if not route then
             route = plan(g, grid, p, gx, gy, t)
-            if not route then return nil end
+            if not route then
+                hold(key, t + G.REPLAN, t)
+                return nil
+            end
             route.at = G.Advance(g, route.nodes, 1, p.x, p.y)
         end
         local last = route.nodes[#route.nodes]
@@ -211,7 +237,7 @@ function P.Declare(k)
         local lead = route.nodes[G.Carrot(g, route.nodes, route.at, p.x, p.y)]
         local lx, ly = g.x[lead], g.y[lead]
         if not G.HeadingOk(p.x, p.y, lx, ly, gx, gy) then
-            refused[key] = t + G.HEADING_OFF
+            hold(key, t + G.HEADING_OFF, t)
             route = nil
             return nil
         end
@@ -224,7 +250,7 @@ function P.Declare(k)
 
     k:Setting({ key = P.SETTING, scope = "account", type = "bool", default = true,
         label = "Arrow follows paths you've walked", group = "travel.route",
-        help = "Remembers the paths you walk outdoors; when a path you walked is the better way to the arrow's target (round a cliff, along a ridge), the arrow leads along it instead of straight.",
+        help = "Remembers the paths you walk; when a path you walked is the better way to the arrow's target (round a cliff, along a ridge), the arrow leads along it instead of straight.",
         synonyms = { "path", "trail", "route", "walked", "learn" } })
 
     k:Module({
@@ -237,7 +263,7 @@ function P.Declare(k)
         start = function(c) ctx = c end,
         stop = function()
             lastLook, lastNode, route = nil, nil, nil
-            grids, refused = {}, {}
+            grids, refused, thinned = {}, {}, {}
         end,
     })
     return api
