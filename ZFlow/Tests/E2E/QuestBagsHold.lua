@@ -2,9 +2,11 @@ local _, ns = ...
 -- F-044 (lead DISPATCH section 371, P-HOLD): bags full, a quest item that a
 -- quest in the log needs, and a keep goal on it. End to end on the whole
 -- add-on loaded on a fake client: the sell list does not offer the quest
--- item (its line says why it is kept), it is not junk, the bank prompt and
--- the banker word do not move it out, and the goal holds it. Look only:
--- nothing here sells or moves anything. Made-up items. Not tested in game.
+-- item (its line says why it is kept), it is not junk, the bank list and
+-- the banker word do not move it out, and the goal holds it. (The bank
+-- prompt that once repeated the list is retired, owner fault 19.) Look
+-- only: nothing here sells or moves anything. Made-up items. Not tested
+-- in game.
 local tests = {}
 
 local FANG, LINEN, BONE = 3410, 2589, 3411
@@ -71,12 +73,19 @@ tests["quest bags hold: full bags, a quest item with a keep goal is not offered 
     t.eq(newProblems(addon), 0)
 end
 
-tests["quest bags hold: full bags, the bank prompt and the banker word leave the quest item"] = function(t)
+tests["quest bags hold: full bags, the bank list and the banker word leave the quest item"] = function(t)
     local c, addon = boot()
     c.setBankOpen(true)
-    local text = promptOf(addon)
-    t.ok(type(text) == "string" and text:find("Linen Cloth", 1, true) ~= nil, "the prompt banks the linen: " .. tostring(text))
-    t.ok(type(text) == "string" and text:find("Gnarled Fang", 1, true) == nil, "not the quest item: " .. tostring(text))
+    t.eq(promptOf(addon), nil, "no bank prompt (fault 19)")
+    addon.bankList.show()
+    local linen, fangBanked = false, false
+    for _, l in ipairs(c.lists.BankList.last() or {}) do
+        local line = ns.ItemPresent.Plain(l)
+        if line:find("Linen Cloth", 1, true) and line:find("kept for later", 1, true) then linen = true end
+        if line:find("Gnarled Fang", 1, true) and line:find("kept for later", 1, true) then fangBanked = true end
+    end
+    t.ok(linen, "the list banks the linen")
+    t.ok(not fangBanked, "the list does not bank the quest item")
     local from = #c.printed
     c.slashes[ns.id.slash]("banker")
     for i = from + 1, #c.printed do

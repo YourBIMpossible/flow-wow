@@ -195,10 +195,20 @@ tests["bank words: unread items are said, and 'nothing to bank' is only said whe
     t.ok(not has(mixed, Present.NOTHING_TO_BANK))
 end
 
-tests["bank: nothing in here deposits, withdraws or moves anything"] = function(t)
+-- Owner fault 19 (2026-12-01): the pick half still acts on nothing; the
+-- one acting half is the deposit runner, and only through the client's
+-- bank call. The names carrying "deposit" are exactly that half's.
+tests["bank: only the deposit half acts, and only through its runner (fault 19)"] = function(t)
+    local known = { DEPOSIT_KEY = true, DEPOSIT_TEXT = true, DEPOSITING = true,
+        DEPOSIT_NOTHING = true, DEPOSIT_NOT_READ = true, DEPOSIT_NOT_WHOLE = true,
+        DEPOSIT_TIPS = true, DEPOSIT_TIP = true, DEPOSIT_WHY = true,
+        DepositTip = true, Plan = true, Note = true, Runner = true }
     for name in pairs(B) do
         local n = tostring(name):lower()
-        t.ok(not (n:find("deposit") or n:find("withdraw") or n:find("move") or n:find("use")), "no acting function: " .. n)
+        if n:find("deposit") then
+            t.ok(known[name] == true, "a named part of the deposit half: " .. tostring(name))
+        end
+        t.ok(not (n:find("withdraw") or n:find("move") or n:find("use")), "no other acting function: " .. n)
     end
 end
 

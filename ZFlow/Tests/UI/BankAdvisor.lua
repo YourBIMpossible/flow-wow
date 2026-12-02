@@ -1,11 +1,13 @@
 local _, ns = ...
 
--- Tests for the bank list's advisor prompt (L6-D follow-up, §111): when
--- there is something to bank, ZFlow/UI/BankList.lua registers one prompt
--- with the advisor (UI/Advisor.lua, U-A) and takes it away when there is
--- nothing, or when that can't be told. The advisor is the real one
--- (Advisor.Declare(k)); the tests read its List() and count the calls that
--- reach its Add and Remove.
+-- Tests for the bank list's advisor prompt (L6-D follow-up, §111).
+-- Owner fault 19 (2026-12-01): the prompt is RETIRED — at the bank it only
+-- repeated the list the bank window's own button opens ("Put in your bank
+-- for later: ..." was the owner's screenshot complaint). These tests now
+-- hold that no prompt is ever raised, whatever the bags hold and whatever
+-- the advisor does, and that the list itself still works when asked for.
+-- The advisor is the real one (Advisor.Declare(k)); the tests read its
+-- List() and count the calls that reach its Add and Remove.
 
 local L, Present = ns.BankList, ns.ItemPresent
 local tests = {}
@@ -29,8 +31,8 @@ local function info(item)
 end
 
 -- opts: bag (stacks; false: unread), advisor (false: none), setting, noInfo,
--- away (true: the bank is not opened). Since lead sections 340/341 the
--- prompt is raised only at the bank, so start opens it unless told not to.
+-- away (true: the bank is not opened). Start opens the bank unless told
+-- not to, so the at-the-bank cases are the default read.
 local function start(opts)
     opts = opts or {}
     local c = ns.make.fakeClient()
@@ -92,30 +94,33 @@ tests["bank prompt words: the items by name, or nothing to say"] = function(t)
     t.eq(Present.BankPrompt(nil), nil)
 end
 
--- At the bank now, not on entering the world (sections 340/341).
-tests["bank prompt: at the bank, what could be banked is one prompt"] = function(t)
-    local _, _, _, away = start({ away = true })
+-- Retired (fault 19): at the bank there is no prompt any more, and none
+-- away from it either. The id stays named so an old prompt can be read.
+tests["bank prompt: at the bank there is no prompt any more (fault 19)"] = function(t)
+    local _, _, _, away, awayCalls = start({ away = true })
     t.eq(away[L.PROMPT_ID], nil, "away from the bank: none")
-    local _, _, _, prompts = start()
-    local p = prompts[L.PROMPT_ID]
+    t.eq(awayCalls.add, 0, "Add is never reached")
+    local _, _, _, prompts, calls = start()
     t.eq(L.PROMPT_ID, "l6d.bank")
-    t.ok(p ~= nil, "registered")
-    t.eq(p and p.text, "Put in your bank for later: Linen Cloth x20, Light Leather x4")
-    t.eq(p.priority, L.PROMPT_PRIORITY)
+    t.eq(prompts[L.PROMPT_ID], nil, "at the bank, with things to bank: still none")
+    t.eq(calls.add, 0, "Add is never reached at the bank either")
 end
 
--- The prompt now follows the bags at the bank and goes when it closes (sections 340/341).
-tests["bank prompt: it follows the bags at the bank, and goes when the bank closes"] = function(t)
-    local _, c, _, prompts = start()
+-- Retired (fault 19): the prompt does not follow the bags, and none comes
+-- or goes with the bank.
+tests["bank prompt: it does not follow the bags, and none comes or goes with the bank (fault 19)"] = function(t)
+    local _, c, _, prompts, calls = start()
     c.setBagItems({ { item = 2318, count = 4 } })       -- the linen went in
     c.fire(L.BAG_EVENT)
-    t.eq(prompts[L.PROMPT_ID] and prompts[L.PROMPT_ID].text, "Put in your bank for later: Light Leather x4")
+    t.eq(prompts[L.PROMPT_ID], nil)
     c.setBankOpen(false)
-    t.eq(prompts[L.PROMPT_ID], nil, "the bank closed: the prompt is gone")
+    t.eq(prompts[L.PROMPT_ID], nil, "the bank closed: still none")
     c.setBankOpen(true)
     c.setBagItems({ { item = 858, count = 5 } })
     c.fire(L.BAG_EVENT)
-    t.eq(prompts[L.PROMPT_ID], nil, "nothing left to bank: the prompt is gone")
+    t.eq(prompts[L.PROMPT_ID], nil, "nothing left to bank: still none")
+    t.eq(calls.add, 0)
+    t.eq(calls.remove, 0, "Remove is never reached either")
 end
 
 tests["bank prompt: nothing to bank, bags unread or facts unread: no prompt"] = function(t)
@@ -128,42 +133,48 @@ tests["bank prompt: nothing to bank, bags unread or facts unread: no prompt"] = 
     t.eq(p3[L.PROMPT_ID], nil, "item facts not read: not known, so nothing is claimed")
 end
 
-tests["bank prompt: bank.list off gives no prompt, and takes one away"] = function(t)
+tests["bank prompt: bank.list off or on, no prompt (fault 19)"] = function(t)
     local _, _, _, prompts = start({ setting = false })
     t.eq(prompts[L.PROMPT_ID], nil)
-    local k, c, _, prompts2 = start({ setting = true })
-    t.ok(prompts2[L.PROMPT_ID] ~= nil)
+    local k, c, _, prompts2, calls2 = start({ setting = true })
+    t.eq(prompts2[L.PROMPT_ID], nil, "on: still none")
     k.settings:set(L.SETTING, false)
     c.fire(L.BAG_EVENT)
-    t.eq(prompts2[L.PROMPT_ID], nil, "turned off: removed at the next check")
+    t.eq(prompts2[L.PROMPT_ID], nil, "turned off: still none")
+    t.eq(calls2.add, 0)
+    t.eq(calls2.remove, 0)
 end
 
 tests["bank prompt: with no advisor the list still works"] = function(t)
     local k, c, api = start({ advisor = false, away = true })
     t.eq((k:ModuleState(L.NAME)), "started")
     c.setBankOpen(true)
-    t.eq(api.shows(), 1)
+    t.eq(api.shows(), 0, "not asked for: nothing shown (fault 19)")
+    t.eq(api.show(), true)
+    t.eq(api.shows(), 1, "asked for: shown")
 end
 
-tests["bank prompt: an advisor that refuses leaves the list working and no prompt behind"] = function(t)
+tests["bank prompt: an advisor that refuses costs the module nothing (fault 19)"] = function(t)
     local k, c, api, prompts, calls = start({ refuse = true, away = true })
     c.setBankOpen(true)
-    t.eq(calls.add, 1, "Add was reached, and refused")
+    t.eq(calls.add, 0, "Add is never reached now, so its refusal is never met")
     t.eq(prompts[L.PROMPT_ID], nil, "nothing was registered")
     t.eq((k:ModuleState(L.NAME)), "started")
-    t.eq(api.shows(), 1, "the bank list still shows")
+    t.eq(api.show(), true)
+    t.eq(api.shows(), 1, "the bank list still shows when asked")
 end
 
-tests["bank prompt: an advisor that raises on Add and on Remove costs the module nothing"] = function(t)
+tests["bank prompt: an advisor that raises on Add and on Remove costs the module nothing (fault 19)"] = function(t)
     local k, c, api, _, calls = start({ raise = true, away = true })
     c.setBankOpen(true)
-    t.eq(calls.add, 1, "Add was reached, and raised")
-    t.eq((k:ModuleState(L.NAME)), "started", "the error did not switch the module off")
-    t.eq(k.problems:count("handler"), 0, "nor count as a handler error")
-    t.eq(api.shows(), 1, "the bank list still shows")
+    t.eq(calls.add, 0, "Add is never reached now, so its raise is never met")
+    t.eq((k:ModuleState(L.NAME)), "started")
+    t.eq(k.problems:count("handler"), 0, "no handler error")
+    t.eq(api.show(), true)
+    t.eq(api.shows(), 1, "the bank list still shows when asked")
     c.setBagItems({ { item = 858, count = 5 } })
     c.setBankOpen(false)
-    t.eq(calls.remove, 1, "Remove was reached, and raised")
+    t.eq(calls.remove, 0, "Remove is never reached either")
     t.eq((k:ModuleState(L.NAME)), "started")
 end
 

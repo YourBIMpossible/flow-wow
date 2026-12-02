@@ -1,7 +1,9 @@
 local _, ns = ...
 
--- Tests for ZFlow/UI/BankList.lua (L6-D): the look-only list of what to bank,
--- shown while the bank window is open. Fake client; not tested in game.
+-- Tests for ZFlow/UI/BankList.lua (L6-D): the list of what to bank, shown
+-- when asked for while the bank window is open (owner fault 19: it no
+-- longer opens uninvited, and its Deposit button acts). Fake client; not
+-- tested in game.
 -- Item facts come through client.itemInfo(item) (CLIENT NEED, as for the
 -- sell list); until the fake has setItemInfo the read is put on it directly.
 
@@ -81,9 +83,11 @@ tests["bank list panel: started, and hidden until the bank opens"] = function(t)
     t.eq(api.shows(), 0)
 end
 
-tests["bank list panel: the bank window shows what to bank"] = function(t)
+tests["bank list panel: asked for at the bank, it shows what to bank"] = function(t)
     local _, c, api = start()
     c.setBankOpen(true)
+    t.eq(panelOf(c).shown, false, "the bank opening alone shows nothing (fault 19)")
+    t.eq(api.show(), true)
     local p = panelOf(c)
     t.eq(p.shown, true)
     t.ok(has(p.lines, "20 x Linen Cloth: kept for later"), "trade goods to the bank")
@@ -94,34 +98,44 @@ tests["bank list panel: the bank window shows what to bank"] = function(t)
 end
 
 tests["bank list panel: bags not read say so"] = function(t)
-    local _, c = start({ bag = false })
+    local _, c, api = start({ bag = false })
     c.setBankOpen(true)
+    api.show()
     t.eq(panelOf(c).lines, { "Can't list what to bank: the bags have not been read yet" })
 end
 
 tests["bank list panel: without the item read it says so, not 'nothing to bank'"] = function(t)
-    local _, c = start()
+    local _, c, api = start()
     c.itemInfo = nil
     if type(c.setItemInfo) == "function" then c.setItemInfo(nil) end
     c.setBankOpen(true)
+    api.show()
     t.eq(panelOf(c).lines, { "Can't tell what to bank: 2 items were not read yet." })
 end
 
 tests["bank list panel: the player's carry choice is honoured"] = function(t)
-    local _, c = start({ saved = { settings = { banker = { rules = { [2589] = "carry" } } } } })
+    local _, c, api = start({ saved = { settings = { banker = { rules = { [2589] = "carry" } } } } })
     c.setBankOpen(true)
+    api.show()
     t.ok(has(panelOf(c).lines, ns.ItemPresent.NOTHING_TO_BANK), "carried by choice")
 end
 
-tests["bank list panel: bank.list off shows nothing; on by default without a row"] = function(t)
+-- Owner fault 19: "bank.list" gated the automatic opening; there is no
+-- automatic opening any more, so the setting no longer gates anything in
+-- this module. Off or on, the bank opening shows nothing and asking does.
+tests["bank list panel: bank.list no longer gates the list (fault 19)"] = function(t)
     local _, c, api = start({ setting = false })
     c.setBankOpen(true)
     t.eq(panelOf(c).shown, false)
     t.eq(api.shows(), 0)
     t.eq(L.SETTING, "bank.list")
-    local _, c2 = start()
+    t.eq(api.show(), true, "asked for: shown even with the setting off")
+    t.eq(panelOf(c).shown, true)
+    local _, c2, api2 = start()
     c2.setBankOpen(true)
-    t.eq(panelOf(c2).shown, true, "no row yet: on")
+    t.eq(panelOf(c2).shown, false, "no row yet: the bank opening still shows nothing")
+    t.eq(api2.show(), true)
+    t.eq(panelOf(c2).shown, true, "asked for: shown")
 end
 
 tests["bank list panel: look only - only the bag and item reads, no acting names"] = function(t)

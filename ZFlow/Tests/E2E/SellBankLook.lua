@@ -4,8 +4,10 @@ local _, ns = ...
 -- 294 item 3 and 303): at a default profile the merchant window has its
 -- button, a merchant opening draws a kit window of item lines, and the bank
 -- does the same. Every read the lists need is set in each fixture (the bag
--- stacks, each item's facts and icon, the merchant window). Look only:
--- nothing here sells or moves anything. Made-up icons. Not tested in game.
+-- stacks, each item's facts and icon, the merchant window). Nothing here
+-- sells or moves anything: the bank list is opened by asking for it (owner
+-- fault 19) and its Deposit button is never pressed here (the fake has no
+-- bank call). Made-up icons. Not tested in game.
 --
 -- Fails before the change: c.kitWindows().SellList is nil at the first
 -- check of every test ("a kit window", got false), and the merchant button
@@ -191,9 +193,12 @@ tests["sell and bank look: the bank window draws the kit bank list"] = function(
     t.ok(shows(win, "empty", "No bank data yet."), "before the first visit")
     c.setBankOpen(true)
     win = c.kitWindows().BankList
+    t.eq(win.shown, false, "the bank opening alone does not show it (fault 19)")
+    t.eq(addon.bankList.show(), true)
+    win = c.kitWindows().BankList
     t.eq(win.shown, true)
     t.ok(shows(win, "itemLine", "Linen Cloth"), "the cloth to bank, as an item line")
-    t.eq(count(win, "button"), 0, "nothing to press")
+    t.eq(count(win, "button"), 1, "the one Deposit button (fault 19)")
     t.eq(textPanel(c, "BankList"), nil, "no bare text panel")
     c.setBankOpen(false)
     t.eq(c.kitWindows().BankList.shown, false)

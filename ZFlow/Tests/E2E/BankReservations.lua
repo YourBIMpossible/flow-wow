@@ -2,9 +2,10 @@ local _, ns = ...
 -- Lead section 204. Bank reservations end to end, on the whole add-on loaded
 -- on a fake client: a goal's claims (ItemPlan.Claims, through a
 -- Reservations source) -> one Resources.Take and Resolve -> the bank list
--- panel, the advisor's bank prompt and the banker word. Each test sets what
--- the client answers and what the goals want, and reads what the player is
--- shown in all three.
+-- panel and the banker word. Each test sets what the client answers and
+-- what the goals want, and reads what the player is shown in both. (The
+-- advisor's bank prompt that once repeated the panel is retired, owner
+-- fault 19; promptAtBank below now reads that none is raised.)
 -- Offline: the reads are the fake client's, not the game's. Not tested in game.
 local tests = {}
 -- Item names carry the game's quality colour (Items/Present.lua, Tint; the
@@ -126,6 +127,7 @@ end
 -- be the same lines.
 local function visit(t, c)
     c.setBankOpen(true)
+    c.lists.BankList.show()   -- the list is asked for now (fault 19)
     local lines = panelOf(c).lines
     local word = banker(c)
     t.eq(word.bank, lines, "the banker word lists what the panel lists")
@@ -133,8 +135,8 @@ local function visit(t, c)
     return lines, word
 end
 
--- The prompt is raised only at the bank (sections 340/341): read it during a
--- short visit.
+-- The prompt was raised only at the bank (sections 340/341) and is retired
+-- (fault 19): read during a short visit that none is raised.
 local function promptAtBank(c, addon)
     c.setBankOpen(true)
     local text = promptOf(addon)
@@ -153,8 +155,8 @@ tests["bank reservations: the reserved part stays, the free part goes to the ban
     t.ok(has(lines, "12 x Linen Cloth: kept for later"), "the free 12 to the bank: " .. joined(lines))
     t.ok(not has(lines, "20 x Linen Cloth: kept for later"), "not all 20")
     t.ok(has(lines, ns.ItemPresent.HELD_HEADER) and has(lines, "8 x Linen Cloth"), "8 held: " .. joined(lines))
-    -- The prompt names the items now and is read at the bank (sections 340/341).
-    t.eq(promptAtBank(c, addon), "Put in your bank for later: Linen Cloth x12", "the prompt names the same rows")
+    -- No prompt repeats the rows now (fault 19); the panel above names them.
+    t.eq(promptAtBank(c, addon), nil, "no prompt at the bank")
 end
 
 tests["bank reservations: a goal that holds every stack leaves nothing to bank"] = function(t)
@@ -181,14 +183,13 @@ tests["bank reservations: a goal made, changed and dropped; nothing stale"] = fu
     -- Made.
     goals[1] = { owner = "goal:bolts", item = LINEN, count = 20 }
     bumpBags(c)
-    t.eq(promptAtBank(c, addon), nil, "the prompt follows the goal at the bank")
+    t.eq(promptAtBank(c, addon), nil, "no prompt follows the goal at the bank (fault 19)")
     lines = visit(t, c)
     t.ok(has(lines, ns.ItemPresent.NOTHING_TO_BANK), "all held now: " .. joined(lines))
     -- Changed.
     goals[1].count = 5
     bumpBags(c)
-    -- Named and read at the bank now (sections 340/341).
-    t.eq(promptAtBank(c, addon), "Put in your bank for later: Linen Cloth x15")
+    t.eq(promptAtBank(c, addon), nil, "no prompt at the bank (fault 19)")
     lines = visit(t, c)
     t.ok(has(lines, "15 x Linen Cloth: kept for later") and has(lines, "5 x Linen Cloth"), joined(lines))
     -- Dropped.
@@ -247,6 +248,7 @@ tests["bank reservations: unavailable says so and offers nothing for sale"] = fu
     local c, addon = start({ source = function() error("goals could not be read") end,
                              char = { learned = { bankCounts = { at = 1000, counts = { [PELT] = 3 } } } } })
     c.setBankOpen(true)
+    c.lists.BankList.show()   -- the list is asked for now (fault 19)
     local lines = panelOf(c).lines
     local word = banker(c)
     c.setBankOpen(false)
@@ -292,8 +294,7 @@ tests["bank reservations: a saved goal holds its count, the rest goes to the ban
     local lines = visit(t, c)
     t.ok(has(lines, "12 x Linen Cloth: kept for later"), "the free 12 to the bank: " .. joined(lines))
     t.ok(has(lines, ns.ItemPresent.HELD_HEADER) and has(lines, "8 x Linen Cloth"), "8 held: " .. joined(lines))
-    -- Named and read at the bank now (sections 340/341).
-    t.eq(promptAtBank(c, addon), "Put in your bank for later: Linen Cloth x12")
+    t.eq(promptAtBank(c, addon), nil, "no prompt at the bank (fault 19)")
 end
 
 tests["bank reservations: a goal added with the goal word holds at the next look"] = function(t)
@@ -304,8 +305,7 @@ tests["bank reservations: a goal added with the goal word holds at the next look
     bumpBags(c)
     lines = visit(t, c)
     t.ok(has(lines, "12 x Linen Cloth: kept for later") and has(lines, "8 x Linen Cloth"), joined(lines))
-    -- Named and read at the bank now (sections 340/341).
-    t.eq(promptAtBank(c, addon), "Put in your bank for later: Linen Cloth x12")
+    t.eq(promptAtBank(c, addon), nil, "no prompt at the bank (fault 19)")
 end
 
 -- The sell side (UI/SellList.lua, one evaluation per merchant visit) holds

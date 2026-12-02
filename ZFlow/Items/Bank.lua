@@ -6,9 +6,33 @@ local _, ns = ...
 --   ok, why = Bank.Banks(row, needed, rules, waits)
 --   pick = Bank.Pick(bag, context)
 --
--- LOOK ONLY. Nothing here deposits, withdraws, moves or picks up anything,
--- and nothing reads the game: the stacks, the item read, the claims and the
--- choices are passed in. Present.BankLines words the result.
+-- The pick half is LOOK ONLY: nothing in it deposits, withdraws, moves
+-- or picks up anything, and nothing reads the game: the stacks, the item
+-- read, the claims and the choices are passed in. Present.BankLines words
+-- the result.
+--
+-- The deposit half (owner fault 19, 2026-12-01: the bank list window was
+-- "a duplicate of my bank but with words and zero function") is the bank
+-- list's Deposit button (UI/BankList.lua), shaped as the sell list's
+-- button (Items/SellThese.lua, lead section 337 item 1): one click, one
+-- stack per frame, each slot read again before it is banked; a bank
+-- closing, combat or a refused deposit stops the run.
+--
+--   steps, why = Bank.Plan(pick, slots)   the button's steps, or why not
+--   runner = Bank.Runner(client, sched, done)   runs the steps
+--   text = Bank.Note(result)              what a run did, to say on the list
+--
+-- A row is banked only when the list banks every one of that item in the
+-- bags: a stack can't be split here, so a row the list banks only part
+-- of (a step or a goal holds the rest) is left alone, as with SellThese.
+--
+-- Reads and calls (through the injected client):
+--   client.bankOpen(), client.combatLockdown()   before each deposit
+--   client.bagSlot(bag, slot)                    the slot read again
+--   client.bankBagItem(bag, slot) -> true, or nil and why   ACTING: the
+--     deposit (CLIENT NEED: the mirror of client.sellBagItem with the
+--     bank as its gate; until the client has it, a run ends "noCall"
+--     and the list says so, and nothing pretends to move).
 --
 -- The rule is Flow's banker (Modules/Items/Banker.lua:42-93), ported to
 -- Z-Flow's decisions: what Z-Flow keeps for you but nothing on your route
@@ -192,4 +216,152 @@ function Bank.Pick(bag, context)
         return tostring(a.name or a.key) < tostring(b.name or b.key)
     end)
     return { ok = true, rows = rows, held = held, unread = unread }
+end
+
+-- The deposit half: the button's words, its plan and its runner. The
+-- words are the player's, as SellThese' are: why the button can't be
+-- pressed stands on the button, and what a run did stands on the list.
+Bank.DEPOSIT_KEY = "bankDeposit"
+Bank.DEPOSIT_TEXT = "Deposit"
+Bank.DEPOSITING = "Depositing..."
+-- The button's words when it can't be pressed: why, said on the button.
+Bank.DEPOSIT_NOTHING = "Nothing to bank"
+Bank.DEPOSIT_NOT_READ = "Bags not read"
+Bank.DEPOSIT_NOT_WHOLE = "Can't bank part"
+Bank.DEPOSIT_TIPS = {
+    [Bank.DEPOSIT_NOTHING] = "Nothing in your bags is on the bank list.",
+    [Bank.DEPOSIT_NOT_READ] = "Your bags or their items were not read yet. Reopen the bank window.",
+    [Bank.DEPOSIT_NOT_WHOLE] = "Part of each item listed is held for a step or a goal, and a stack can't be split here. Bank those by hand.",
+    [Bank.DEPOSITING] = "Putting the listed items in your bank, one stack at a time.",
+}
+Bank.DEPOSIT_TIP = "Puts the items listed above into your bank, one stack at a time."
+-- Why a run stopped, in the player's words.
+Bank.DEPOSIT_WHY = {
+    combat = "you are in combat",
+    closed = "the bank window closed",
+    noCall = "this game client can't put items in the bank",
+    raised = "the game refused the deposit",
+    bad = "a bag slot could not be read",
+}
+
+function Bank.DepositTip(why)
+    return Bank.DEPOSIT_TIPS[why] or Bank.DEPOSIT_TIP
+end
+
+local function plural(n, one, many)
+    if n == 1 then return one end
+    return many
+end
+
+local function bySlot(a, b)
+    if a.bag ~= b.bag then return a.bag < b.bag end
+    return a.slot < b.slot
+end
+
+-- The steps a click would bank: every stack of every row the pick lists,
+-- in bag then slot order. A row whose count is not all the bags have of
+-- it (a step or a goal holds the rest) can't be split, so it is left
+-- out; when no row is left whole, that is the why.
+function Bank.Plan(pick, slots)
+    if type(pick) ~= "table" or not pick.ok or type(pick.rows) ~= "table" then
+        return nil, Bank.DEPOSIT_NOT_READ
+    end
+    if #pick.rows == 0 then
+        if (tonumber(pick.unread) or 0) > 0 then return nil, Bank.DEPOSIT_NOT_READ end
+        return nil, Bank.DEPOSIT_NOTHING
+    end
+    if type(slots) ~= "table" then return nil, Bank.DEPOSIT_NOT_READ end
+    local byKey, total = {}, {}
+    for _, s in ipairs(slots) do
+        local key
+        if type(s) == "table" then key = ns.Items.Key(s.item) end
+        if key ~= nil and isWhole(s.count) and isWhole(s.bag) and isWhole(s.slot) then
+            local held = byKey[key] or {}
+            byKey[key] = held
+            held[#held + 1] = { bag = s.bag, slot = s.slot, key = key, count = s.count }
+            total[key] = (total[key] or 0) + s.count
+        end
+    end
+    local steps = {}
+    for _, row in ipairs(pick.rows) do
+        if isWhole(row.count) and row.count > 0 and total[row.key] == row.count then
+            for _, step in ipairs(byKey[row.key]) do steps[#steps + 1] = step end
+        end
+    end
+    if #steps == 0 then return nil, Bank.DEPOSIT_NOT_WHOLE end
+    table.sort(steps, bySlot)
+    return steps
+end
+
+function Bank.Note(result)
+    if type(result) ~= "table" then result = {} end
+    local banked = tonumber(result.banked) or 0
+    local skipped = tonumber(result.skipped) or 0
+    local text = "Nothing deposited"
+    if banked > 0 then text = "Deposited " .. banked .. " " .. plural(banked, "item", "items") end
+    if result.stopped ~= nil then
+        local why = Bank.DEPOSIT_WHY[result.stopped] or tostring(result.stopped)
+        if banked > 0 then text = text .. ", then stopped: " .. why else text = text .. ": " .. why end
+    end
+    if skipped > 0 then
+        local its = "their bag slots"
+        if skipped == 1 then its = "its bag slot" end
+        text = text .. "; " .. skipped .. " " .. plural(skipped, "stack", "stacks")
+            .. " skipped, as " .. its .. " changed"
+    end
+    text = text .. "."
+    return text
+end
+
+-- The run a click starts: one deposit now, then one each frame. The
+-- bank and the combat lock are read before each, and each slot is read
+-- again just before it is banked and skipped when it no longer holds
+-- the same item and count. Never automatic: only runner.start deposits,
+-- and only the button's click calls it.
+function Bank.Runner(client, sched, done)
+    local runner = {}
+    local run = nil     -- { steps, at, banked, skipped, items }
+
+    local function finish(stopped)
+        if run == nil then return end
+        local result = { banked = run.banked, skipped = run.skipped, stopped = stopped, items = run.items }
+        run = nil
+        sched:off(Bank.DEPOSIT_KEY)
+        if type(done) == "function" then done(result) end
+    end
+
+    local function step()
+        if run == nil then return end
+        if client.bankOpen() ~= true then return finish("closed") end
+        if client.combatLockdown() ~= false then return finish("combat") end
+        if type(client.bankBagItem) ~= "function" then return finish("noCall") end
+        while run.at <= #run.steps do
+            local s = run.steps[run.at]
+            run.at = run.at + 1
+            local item, count = client.bagSlot(s.bag, s.slot)
+            local same = false
+            if item then same = ns.Items.Key(item) == s.key and count == s.count end
+            if same then
+                local ok, why = client.bankBagItem(s.bag, s.slot)
+                if not ok then return finish(why or "raised") end
+                run.banked = run.banked + s.count
+                run.items[#run.items + 1] = { key = s.key, item = item, count = s.count }
+                if run.at > #run.steps then return finish(nil) end
+                sched:nextFrame(Bank.DEPOSIT_KEY, step)
+                return
+            end
+            run.skipped = run.skipped + 1
+        end
+        finish(nil)
+    end
+
+    function runner.running() return run ~= nil end
+    function runner.start(steps)
+        if run ~= nil or type(steps) ~= "table" or #steps == 0 then return false end
+        run = { steps = steps, at = 1, banked = 0, skipped = 0, items = {} }
+        step()
+        return true
+    end
+    function runner.stop(why) finish(why) end
+    return runner
 end

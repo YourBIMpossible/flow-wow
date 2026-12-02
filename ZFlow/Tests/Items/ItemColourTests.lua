@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- Item names in the colour of their quality (Items/Present.lua: Tint, Plain,
 -- Names), in the lists that name an item: the loot note, the merchant's sell
--- list and its kept section, the bank list and its prompt. Offline, over the
+-- list and its kept section, the bank list. Offline, over the
 -- fake client with made-up items; how the colours look against the game's
 -- own windows was not looked at in game.
 
@@ -129,11 +129,12 @@ tests["item colour module: the merchant's list names each item in its own colour
     t.eq(#addon.problems:list(), before, "no problem recorded")
 end
 
-tests["item colour module: the bank list and its prompt name the cloth in white"] = function(t)
+tests["item colour module: the bank list names the cloth in white"] = function(t)
     local c, addon = start(t, { { item = LINK.cloth, count = 20 } })
     if not c then return end
     local before = #addon.problems:list()
     c.setBankOpen(true)
+    addon.bankList.show()   -- the list is asked for now (fault 19)
     c.advance(1, 4)
     local lines = addon.bankList.last() or {}
     t.ok(finds(lines, "20 x " .. tint(WHITE, "Test Cloth")), "the row: " .. table.concat(lines, " / "))

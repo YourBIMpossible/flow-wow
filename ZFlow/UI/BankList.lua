@@ -7,7 +7,17 @@
 -- name in the item's quality colour, its count and why. A client that
 -- cannot draw the kit gets the same listing as text on a plain panel.
 --
--- LOOK ONLY. No buttons; nothing here deposits, withdraws, moves or clicks.
+-- The window opens only when asked for (the bank window's "Bank list"
+-- button, or api.show): the bank opening no longer opens it uninvited
+-- (owner fault 19, 2026-12-01: the window was "unnecessary... a duplicate
+-- of my bank but with words and zero function"). Its one button acts:
+-- Deposit, in the footer, banks the rows the list shows, one stack per
+-- frame, on the player's click only (Items/Bank.lua's runner, shaped as
+-- the sell list's, lead section 337 item 1). The deposit asks the
+-- client's c.bankBagItem(bag, slot) (CLIENT NEED: the mirror of
+-- c.sellBagItem with the bank as its gate); until the client has it, a
+-- click ends the run at once and the list says this client can't do it.
+-- Nothing else here deposits, withdraws, moves or clicks.
 --
 --   BankList.Lines(client, store, grants, r) -> lines   one listing as text
 --   BankList.Tree(client, store, grants, r, id) -> a Kit.Window spec of the
@@ -20,7 +30,9 @@
 --     Only while the bank window is open. -> true, or false and why.
 --
 -- Setting: "bank.list" (bool, on by default); the row is the lead's to add.
--- Until it is there the list is on.
+-- It gated the automatic opening and the prompt; both are gone (fault
+-- 19), so the module no longer reads it: the list is shown when asked
+-- for, whatever it says. The constant stays for the lead's row.
 -- Reads: client.watchBank / BANKFRAME_OPENED / BANKFRAME_CLOSED,
 -- Reservations.CHANGED (internal, sent by a source),
 -- client.bagItems(), client.itemInfo(item) (CLIENT NEED, as the sell list).
@@ -31,9 +43,10 @@
 -- Saved data (written): where the player left the window and its size, at
 -- BankList.LAYOUT (account).
 -- grants: what the bags hold for the player's goals, from one Reservations
--- evaluation (Reservations.HeldIn(grants, "bags")). The prompt and the panel
--- of one bank visit share that evaluation; a Reservations.CHANGED while the
--- bank is open makes a new one and lists again, once (section 219). When it
+-- evaluation (Reservations.HeldIn(grants, "bags")). One bank visit's
+-- listings share that evaluation; a Reservations.CHANGED while the bank
+-- is open and the list is shown makes a new one and lists again, once
+-- (section 219). When it
 -- is unavailable nothing is shown as held, and the list says the
 -- reservations are not known.
 -- Not tested in game.
@@ -63,11 +76,12 @@ BankList.NOTHING_HOW = "Nothing in your bags is kept for later."
 BankList.UNREAD_HEAD = "Can't list what to bank"
 BankList.NEVER_SEEN = "No bank data yet."
 BankList.DEFAULT_POINT = { "TOPLEFT", "TOPLEFT", 360, -120 }
--- The advisor prompt (UI/Advisor.lua: Add(id, text, priority), Remove(id)):
--- "Put in your bank for later: Linen Cloth x12, Copper Ore x5" (ItemPresent.BankPrompt) while
--- the bank window is open and there is something to bank; removed when the
--- bank closes (lead sections 340/341: raised only at the bank).
--- A low priority, a first guess: it is a chore, not a warning.
+-- The advisor prompt that once duplicated this list at the bank
+-- ("Put in your bank for later: ...", lead sections 340/341) is retired
+-- (owner fault 19): at the bank the list itself is one click away on the
+-- bank window's button, and the card only repeated it. Nothing here
+-- raises a prompt now; PROMPT_ID stays so a prompt raised by an older
+-- build can still be named.
 BankList.ADVISOR = "advisor"
 BankList.PROMPT_ID = "l6d.bank"
 BankList.PROMPT_PRIORITY = 10
@@ -138,7 +152,10 @@ end
 -- the quality colours (SellList.Look, the same read as the sell list's).
 -- r: the evaluation the grants came from; unavailable adds the line that
 -- says so, as in Lines. id: the identity the title names the add-on from.
-function BankList.TreeOf(pick, client, r, id)
+-- action: the Deposit button and the last run's note (Items/Bank.lua), as
+-- the sell list's TreeOf takes. The count of kinds stands in the header
+-- only: the footer carries the button, never the count again (fault 19).
+function BankList.TreeOf(pick, client, r, id, action)
     id = type(id) == "table" and id or ns.id
     pick = type(pick) == "table" and pick or {}
     local Present = ns.ItemPresent
@@ -148,7 +165,7 @@ function BankList.TreeOf(pick, client, r, id)
     local rows = pick.ok and type(pick.rows) == "table" and pick.rows or {}
     local held = pick.ok and type(pick.held) == "table" and pick.held or {}
     local unread = type(pick.unread) == "number" and pick.unread > 0 and pick.unread or 0
-    local title, says = BankList.TITLE, BankList.TITLE
+    local title = BankList.TITLE
     local body = {}
     if not pick.ok then
         body[#body + 1] = { kind = "empty", text = BankList.UNREAD_HEAD .. ".", how = Present.BAGS_UNREAD }
@@ -158,11 +175,9 @@ function BankList.TreeOf(pick, client, r, id)
             how = Present.BankUnreadText(unread, true) }
     elseif #rows == 0 then
         title = Present.NOTHING_TO_BANK
-        says = Present.NOTHING_TO_BANK
         body[#body + 1] = { kind = "empty", text = BankList.NOTHING, how = BankList.NOTHING_HOW }
     else
         title = plural(#rows, "kind", "kinds") .. " of item to bank"
-        says = title
         body[#body + 1] = { kind = "section", text = BankList.BANK_SECTION }
         for _, row in ipairs(rows) do
             local line = ns.SellList.ItemLine(row, look)
@@ -174,7 +189,6 @@ function BankList.TreeOf(pick, client, r, id)
         end
     end
     if #held > 0 then
-        says = says .. ", " .. #held .. " staying with you"
         body[#body + 1] = { kind = "section", text = BankList.HELD_SECTION }
         for _, row in ipairs(held) do
             local line = ns.SellList.ItemLine(row, look)
@@ -186,13 +200,20 @@ function BankList.TreeOf(pick, client, r, id)
     if pick.ok and type(r) == "table" and r.status == ns.Reservations.UNAVAILABLE then
         body[#body + 1] = { kind = "line", text = BankList.RESERVATIONS_UNKNOWN, tone = "warn" }
     end
+    if type(action) == "table" and type(action.note) == "table" then
+        table.insert(body, 1, { kind = "line", text = action.note.text, tone = action.note.tone })
+    end
+    local footer = { kind = "footer" }
+    if type(action) == "table" and type(action.button) == "table" then
+        footer.buttons = { action.button }
+    end
     return {
         id = BankList.KIT_ID, title = tostring(id.title) .. ": " .. BankList.TITLE,
         width = BankList.KIT_WIDTH, height = BankList.KIT_HEIGHT, point = BankList.DEFAULT_POINT,
         children = {
             { kind = "header", title = title },
             { kind = "scroll", height = BankList.LIST_HEIGHT, children = body },
-            { kind = "footer", text = says },
+            footer,
         },
     }
 end
@@ -240,6 +261,8 @@ function BankList.Declare(k)
     -- win: the kit window. panel: the text panel, made only when the kit
     -- cannot draw.
     local win, panel
+    -- The Deposit run (Items/Bank.lua's runner), made at the start.
+    local depositRunner = nil
     -- The player closed the window (its close button, Escape): it stays
     -- closed for that bank visit; the next BANKFRAME_OPENED clears it.
     local closed = false
@@ -261,12 +284,15 @@ function BankList.Declare(k)
 
     k:Module({
         name = BankList.NAME,
-        needs = { "client", "store", "bus", "settings" },
+        needs = { "client", "store", "bus", "settings", "sched" },
         provides = { Last = api.last, Shows = api.shows, Show = function() return api.show() end },
         start = function(ctx)
             local client = ctx.client
             local id = k.id or ns.id
             if type(client.watchBank) == "function" then client.watchBank() end
+            -- list: the listing, defined below; the Deposit run's end and
+            -- its click call it, so it is declared here.
+            local list
             -- The text panel: the same listing on a client that cannot
             -- draw the kit. Made once, when first needed.
             local function textPanel()
@@ -280,37 +306,56 @@ function BankList.Declare(k)
                 return panel
             end
             -- The kit window of a pick: true when it was drawn.
+            -- shownPick: the pick the window shows, which a click banks.
+            local open
+            local shownPick = nil
+            local actionOf, depositClicked
             local function draw(pick, r)
                 if not win then return false end
-                local tree = ns.Kit.Window(BankList.TreeOf(pick, client, r, id))
+                shownPick = pick
+                local tree = ns.Kit.Window(BankList.TreeOf(pick, client, r, id, actionOf(pick)))
                 if not tree or win.update(tree) == false then return false end
                 win.show(true)
                 return true
             end
-            -- The advisor prompt. The advisor is looked up each time and never
-            -- needed: without it, or when it raises, the list works as before.
-            -- Given only on a change of the text, so nothing is re-added on
-            -- every check and nothing is removed that was never added.
-            local prompted = nil
-            local open
-            local function prompt(r)
-                local text = nil
-                if open and ctx.settings:get(BankList.SETTING) ~= false then
-                    r = r or BankList.Current(ctx.use)
-                    local ok, pick = pcall(BankList.Pick, client, ctx.store, BankList.Held(r))
-                    text = ok and ns.ItemPresent.BankPrompt(pick) or nil
+            -- The Deposit button and its note (Items/Bank.lua), as the
+            -- sell list's are (UI/SellList.lua). note: what the last run
+            -- or click did, this visit.
+            local Bank = ns.Bank
+            local note = nil
+            local function bagSlots()
+                if type(client.bagSlots) ~= "function" then return nil end
+                return client.bagSlots()
+            end
+            depositRunner = Bank.Runner(client, ctx.sched, function(result)
+                local tone = "warn"
+                if result.banked > 0 and result.stopped == nil and result.skipped == 0 then tone = "good" end
+                note = { text = Bank.Note(result), tone = tone }
+                list()
+            end)
+            depositClicked = function()
+                if not open or depositRunner.running() then return end
+                local steps, why = Bank.Plan(shownPick, bagSlots())
+                if steps then
+                    depositRunner.start(steps)
+                else
+                    note = { text = Bank.DepositTip(why), tone = "warn" }
                 end
-                if text == prompted then return end
-                prompted = text
-                local ok, advisor = pcall(ctx.use, BankList.ADVISOR)
-                if not ok or type(advisor) ~= "table" then return end
-                if text then
-                    if type(advisor.Add) == "function" then
-                        pcall(advisor.Add, BankList.PROMPT_ID, text, BankList.PROMPT_PRIORITY)
+                list()
+            end
+            actionOf = function(pick)
+                local button = { kind = "button", key = Bank.DEPOSIT_KEY, text = Bank.DEPOSIT_TEXT,
+                    tooltip = Bank.DEPOSIT_TIP, onClick = depositClicked }
+                if depositRunner.running() then
+                    button.text, button.enabled = Bank.DEPOSITING, false
+                    button.tooltip = Bank.DepositTip(Bank.DEPOSITING)
+                else
+                    local steps, why = Bank.Plan(pick, bagSlots())
+                    if not steps then
+                        button.text, button.enabled, button.tooltip = why, false, Bank.DepositTip(why)
                     end
-                elseif type(advisor.Remove) == "function" then
-                    pcall(advisor.Remove, BankList.PROMPT_ID)
                 end
+                return { button = button, note = note }
             end
             -- The bank window is open: read at the start, so a start while
             -- the bank stays open (an interface load at the bank, lead
@@ -319,14 +364,13 @@ function BankList.Declare(k)
             -- not open. Needs game test: the first read before any bank
             -- event is BankFrame:IsShown() (Core/Client.lua).
             open = type(client.bankOpen) == "function" and client.bankOpen() == true
-            -- One evaluation for the prompt and the panel: made when the bank
-            -- opens, and again when the reservations change while it is open.
-            -- asked: the player asked for it (the bank window's button), so
-            -- it is shown with "bank.list" off too, until the bank closes.
-            local function list()
+            -- One evaluation for the list: made when the player asks for
+            -- it (the bank window's button), and again when the
+            -- reservations change while it is shown. Not asked for, or
+            -- closed by the player, it is not drawn (fault 19).
+            list = function()
                 local r = BankList.Current(ctx.use)
-                prompt(r)
-                if not asked and ctx.settings:get(BankList.SETTING) == false then
+                if not asked or closed then
                     hide()
                     return
                 end
@@ -353,35 +397,26 @@ function BankList.Declare(k)
                 list()
                 return true
             end
-            ctx.bus:on(BankList.NAME, "PLAYER_ENTERING_WORLD", function() prompt() end)
+            -- The bank opening no longer opens the list (fault 19): it
+            -- starts closed on every visit and is shown when asked for.
             ctx.bus:on(BankList.NAME, "BANKFRAME_OPENED", function()
                 open = true
                 closed = false
-                list()
+                asked = false
             end)
             ctx.bus:on(BankList.NAME, "BANKFRAME_CLOSED", function()
                 open = false
                 closed = false
                 asked = false
+                if depositRunner then depositRunner.stop("closed") end
                 hide()
-                prompt()      -- away from the bank: the prompt goes
             end)
             -- A source's claims changed (lead section 219): with the bank
-            -- open, the list and the prompt are made again, once. With the
-            -- bank closed nothing is drawn.
+            -- open and the list shown, it is made again, once. With the
+            -- bank closed, or the list not asked for, nothing is drawn.
             ctx.bus:on(BankList.NAME, ns.Reservations.CHANGED, function()
                 if not open then return end
-                if closed then
-                    prompt()
-                    return
-                end
                 list()
-            end)
-            -- The bags changed: at the bank the prompt follows them, and goes
-            -- when there is nothing left to bank; away from it there is none.
-            -- A first guess: not seen in game.
-            ctx.bus:on(BankList.NAME, BankList.BAG_EVENT, function()
-                prompt()
             end)
             -- The kit window, where the player left it; hidden until the
             -- bank opens. A function of the window's that raises is a
@@ -415,10 +450,11 @@ function BankList.Declare(k)
             end
         end,
         stop = function()
-            hide()
+            asked = false
             closed = false
             showNow = nil
-            asked = false
+            if depositRunner then depositRunner.stop("closed") end
+            hide()
         end,
     })
     return api

@@ -68,18 +68,22 @@ tests["advisor bank box: the plain panel shows the same title above its prompts"
     t.eq(p and p.lines, { TITLE, "Repair your gear." })
 end
 
-tests["advisor bank box: the bank prompt names the items and their counts"] = function(t)
+-- Owner fault 19 (2026-12-01): the bank prompt is retired. At the bank it
+-- only repeated the bank list, which the bank window's own button opens.
+-- The wording function's own tests stay above; what is pinned here is
+-- that the prompt is never raised.
+tests["advisor bank box: at the bank there is no bank prompt (fault 19)"] = function(t)
     local c, addon = start()
     c.setBankOpen(true)
-    t.eq(promptOf(addon), "Put in your bank for later: Linen Cloth x12, Copper Ore x5")
+    t.eq(promptOf(addon), nil, "items to bank, and no prompt naming them")
     c.setBankOpen(false)
 end
 
-tests["advisor bank box: the bank prompt names three, then counts the rest"] = function(t)
+tests["advisor bank box: many items to bank raise no prompt either (fault 19)"] = function(t)
     local c, addon = start({ bag = { { item = LINEN, count = 20 }, { item = WOOL, count = 10 },
         { item = COPPER, count = 5 }, { item = LEATHER, count = 4 } } })
     c.setBankOpen(true)
-    t.eq(promptOf(addon), "Put in your bank for later: Linen Cloth x20, Wool Cloth x10, Copper Ore x5, and 1 more")
+    t.eq(promptOf(addon), nil)
 end
 
 tests["advisor bank box: a name not read yet is said so, never an item number"] = function(t)
@@ -88,38 +92,32 @@ tests["advisor bank box: a name not read yet is said so, never an item number"] 
     t.ok(not tostring(text):find("818", 1, true), "no item number")
 end
 
-tests["advisor bank box: the bank prompt is there only while the bank is open"] = function(t)
+tests["advisor bank box: no bank prompt at the bank, away, or on entering the world (fault 19)"] = function(t)
     local c, addon = start()
     t.eq(promptOf(addon), nil, "away from the bank: no bank prompt")
     c.fire(addon.BankList.BAG_EVENT)
     t.eq(promptOf(addon), nil, "a bag change away from the bank raises none")
     c.setBankOpen(true)
-    t.ok(promptOf(addon) ~= nil, "at the bank: the prompt")
+    t.eq(promptOf(addon), nil, "at the bank: none either")
     c.setBankOpen(false)
-    t.eq(promptOf(addon), nil, "the bank closed: the prompt is gone")
+    t.eq(promptOf(addon), nil, "the bank closed: none")
     c.fire("PLAYER_ENTERING_WORLD")
-    t.eq(promptOf(addon), nil, "and entering the world does not bring it back")
+    t.eq(promptOf(addon), nil, "and entering the world does not bring one back")
 end
 
--- Owner, 2026-11-23: the box at the bank read as "one kind of item to put
--- in the bank" and the owner could not tell what it was. Fails before: the
--- line began with the one word "Bank:".
-tests["advisor bank box: the line at the bank says what to do with the items, in the titled advice window"] = function(t)
+-- Owner, 2026-12-01 (fault 19): the advice card at the bank repeated the
+-- bank list word for word and did nothing; it is retired. What is pinned
+-- here is that the advice window carries no bank line at the bank.
+tests["advisor bank box: at the bank the advice window carries no bank list line (fault 19)"] = function(t)
     local c, addon = start()
     local before = addon.problems:count()
     c.setBankOpen(true)
-    local text = promptOf(addon)
-    t.eq(text, "Put in your bank for later: Linen Cloth x12, Copper Ore x5")
+    t.eq(promptOf(addon), nil, "no bank prompt is registered")
     local w = c.kitWindows().Advisor
-    t.ok(type(w) == "table" and w.shown == true, "the advice window is shown at the bank")
-    local said = false
-    -- Lead section 408: the title is in the title bar, not a part.
-    t.eq(w and w.title, TITLE, "under the add-on's own title")
     for _, p in ipairs((w and w.parts) or {}) do
-        if p.text == text then said = true end
+        t.ok(not (type(p.text) == "string" and p.text:find("Put in your bank", 1, true) ~= nil),
+            "no part of the advice window repeats the bank list")
     end
-    t.ok(said, "the line is on the window, whole")
-    t.ok(not tostring(text):find("kind of item", 1, true), "never a bare count of kinds")
     t.eq(addon.problems:count(), before)
 end
 

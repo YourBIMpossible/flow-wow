@@ -62,11 +62,13 @@ tests["bank button: a click brings back the list the player closed"] = function(
     local c, addon, before = boot()
     if type(c.kitWindows().BankList) ~= "table" then t.ok(false, "a kit window") return end
     atBank(c)
-    t.eq(listShown(c), true, "the list opens with the bank")
-    c.kitClose("BankList")
-    t.eq(listShown(c), false, "closed by the player")
+    t.eq(listShown(c), false, "the list no longer opens with the bank (fault 19)")
     local h = button(c)
     if not h then t.ok(false, "a button") return end
+    h.click()
+    t.eq(listShown(c), true, "the button opens it")
+    c.kitClose("BankList")
+    t.eq(listShown(c), false, "closed by the player")
     h.click()
     t.eq(listShown(c), true, "the button shows it again")
     t.eq(addon.problems:count(), before)

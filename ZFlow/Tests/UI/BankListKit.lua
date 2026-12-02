@@ -2,8 +2,9 @@ local _, ns = ...
 
 -- The bank list on the shared window kit (lead sections 287, 291 item 3 and
 -- 303): a kit window of item lines, not text on a bare frame. Fake client;
--- c.kitWindows() is what was drawn. Look only: nothing here moves an item.
--- Not tested in game.
+-- c.kitWindows() is what was drawn. The window carries a Deposit button
+-- (owner fault 19); nothing here presses it, and the fake has no bank
+-- call, so nothing here moves an item. Not tested in game.
 --
 -- Fails before the change: ns.BankList.Tree is nil ("the bank list has a
 -- tree", got "nil"), and c.kitWindows().BankList is nil (the text panel is
@@ -86,9 +87,11 @@ tests["bank list kit: the bank window draws a kit window of item lines, and no b
     local _, c, api = start()
     t.ok(type(drawn(c)) == "table", "a kit window is made at the start")
     if type(drawn(c)) ~= "table" then return end
-    t.eq(drawn(c).shown, false, "hidden until the bank opens")
+    t.eq(drawn(c).shown, false, "hidden until asked for")
     t.ok(shows(drawn(c), "empty", "No bank data yet."), "before the first visit it says what is missing")
     c.setBankOpen(true)
+    t.eq(drawn(c).shown, false, "the bank opening alone does not show it (fault 19)")
+    t.eq(api.show(), true)
     local rec = drawn(c)
     t.eq(rec.shown, true)
     t.ok(shows(rec, "itemLine", "Linen Cloth"), "the cloth, as an item line")
@@ -116,10 +119,15 @@ tests["bank list kit: the title is the add-on's own, and a line carries quality,
     t.eq(line.note, "kept for later", "why it goes to the bank")
     t.eq(line.item, CLOTH)
     t.eq(line.money, nil, "no price on the bank list")
+    -- The count of kinds stands in the header only (fault 19: it stood in
+    -- the header and the footer both). Tree() carries no action, so its
+    -- footer has neither the count nor a button.
+    local header = part(tree, "header")
+    t.eq(header.title, "1 kind of item to bank")
     local footer = part(tree, "footer")
-    t.eq(footer.text, "1 kind of item to bank")
+    t.eq(footer.text, nil, "the footer does not repeat the count")
     t.eq(footer.slot, nil, "no action slot")
-    t.eq(#footer.buttons, 0)
+    t.eq(#footer.buttons, 0, "no button without an action")
     K.Each(tree, function(p) t.ok(p.kind ~= "button" and p.onClick == nil, "nothing to press: " .. p.kind) end)
 end
 
@@ -148,6 +156,7 @@ tests["bank list kit: a client that cannot draw the kit falls back to the text p
     local _, c, api = start({ kitFails = true })
     t.eq(drawn(c), nil, "no kit window")
     c.setBankOpen(true)
+    t.eq(api.show(), true)
     local p = textPanel(c)
     t.ok(p ~= nil, "the text panel in its place")
     if not p then return end
@@ -177,16 +186,19 @@ tests["bank list kit: an icon given as a file number is kept on the line"] = fun
 end
 
 tests["bank list kit: closed by the player, it stays closed for that bank visit"] = function(t)
-    local k, c = start()
+    local k, c, api = start()
     if type(drawn(c)) ~= "table" then t.ok(false, "a kit window") return end
     c.setBankOpen(true)
+    t.eq(api.show(), true)
     t.eq(drawn(c).shown, true)
     t.eq(c.kitClose("BankList"), true)
     k.bus:emit(ns.Reservations.CHANGED)
     t.eq(drawn(c).shown, false, "a change of the claims does not bring it back")
     c.setBankOpen(false)
     c.setBankOpen(true)
-    t.eq(drawn(c).shown, true, "the next bank visit shows it again")
+    t.eq(drawn(c).shown, false, "the next visit starts closed too (fault 19)")
+    t.eq(api.show(), true)
+    t.eq(drawn(c).shown, true, "asked for, it shows again")
 end
 
 return tests

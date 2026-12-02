@@ -1,10 +1,13 @@
 local _, ns = ...
 -- Lead section 219. A goal added or removed with the goal word while the
--- bank window is open: the open bank list and the bank prompt follow it at
--- once, in the same visit, the list drawn once per change. With the bank
--- closed a change draws nothing. The banker word, run after a mid-visit
--- goal add, holds the goal back too. Whole add-on on a fake client, the
--- "goals" source, no test-only source.
+-- bank window is open: the open bank list follows it at once, in the same
+-- visit, the list drawn once per change. With the bank closed a change
+-- draws nothing. The banker word, run after a mid-visit goal add, holds
+-- the goal back too. Whole add-on on a fake client, the "goals" source,
+-- no test-only source.
+-- Owner fault 19 (2026-12-01): the list is open only when asked for (the
+-- tests ask with bankList.show(), as the bank window's button does), and
+-- the bank prompt that once followed the goal too is retired.
 -- Offline: the reads are the fake client's, not the game's. Not tested in game.
 local tests = {}
 -- Item names carry the game's quality colour (Items/Present.lua, Tint; the
@@ -93,6 +96,7 @@ local KEPT12 = "12 x Linen Cloth: kept for later"
 tests["goal mid bank visit: added then removed while the bank is open, the open list follows, once each"] = function(t)
     local c, addon = start()
     c.setBankOpen(true)
+    addon.bankList.show()
     local made = addon.bankList.shows()
     t.ok(has(shown(c), KEPT20), "no goal: all 20 to the bank: " .. joined(shown(c)))
     word(c, "goal add " .. LINEN .. " 8")
@@ -109,22 +113,23 @@ tests["goal mid bank visit: added then removed while the bank is open, the open 
     c.setBankOpen(false)
 end
 
-tests["goal mid bank visit: the bank prompt follows the goal while the bank is open"] = function(t)
+-- Retired (fault 19): no bank prompt follows anything now.
+tests["goal mid bank visit: no bank prompt follows the goal while the bank is open (fault 19)"] = function(t)
     local c, addon = start()
     c.setBankOpen(true)
-    -- The prompt names the items now (sections 340/341).
-    t.eq(promptOf(addon), "Put in your bank for later: Linen Cloth x20", "no goal: the linen to bank")
+    t.eq(promptOf(addon), nil, "no goal: no prompt")
     word(c, "goal add " .. LINEN .. " 20")
-    t.eq(promptOf(addon), nil, "every Linen held: nothing to bank, no prompt")
+    t.eq(promptOf(addon), nil, "every Linen held: no prompt")
     word(c, "goal remove " .. LINEN)
-    t.eq(promptOf(addon), "Put in your bank for later: Linen Cloth x20", "goal gone: the prompt is back")
+    t.eq(promptOf(addon), nil, "goal gone: still no prompt")
     c.setBankOpen(false)
-    t.eq(promptOf(addon), nil, "the bank closed: the prompt is gone")
+    t.eq(promptOf(addon), nil, "the bank closed: no prompt")
 end
 
 tests["goal mid bank visit: the banker word after a mid-visit goal add holds the 8 back"] = function(t)
-    local c = start()
+    local c, addon = start()
     c.setBankOpen(true)
+    addon.bankList.show()
     word(c, "goal add " .. LINEN .. " 8")
     local said = banker(c)
     t.ok(has(said, KEPT12), "the word: twelve to bank: " .. joined(said))
@@ -152,7 +157,9 @@ tests["goal mid bank visit: with the bank closed a goal change draws nothing; th
     t.ok(addon.bankList.last() == kept, "the last listing is still the visit")
     t.eq(shown(c), nil, "no panel shown")
     c.setBankOpen(true)
-    t.eq(addon.bankList.shows() - made, 1, "the next visit lists once")
+    t.eq(addon.bankList.shows() - made, 0, "the next visit's opening lists nothing (fault 19)")
+    addon.bankList.show()
+    t.eq(addon.bankList.shows() - made, 1, "asked for, the next visit lists once")
     t.ok(has(shown(c), KEPT12) and has(shown(c), "8 x Linen Cloth"), "the next visit holds 8: " .. joined(shown(c)))
     c.setBankOpen(false)
 end
@@ -160,6 +167,7 @@ end
 tests["goal mid bank visit: a goal word that changes nothing does not list again"] = function(t)
     local c, addon = start()
     c.setBankOpen(true)
+    addon.bankList.show()
     local made = addon.bankList.shows()
     word(c, "goal list")
     word(c, "goal remove " .. LINEN)
@@ -191,6 +199,7 @@ end
 tests["goal mid bank visit: started with the bank already open, a goal change lists once"] = function(t)
     local c, addon = startAt(true)
     t.eq(c.bankOpen(), true, "the bank is open at the start")
+    addon.bankList.show()
     local made = addon.bankList.shows()
     word(c, "goal add " .. LINEN .. " 8")
     t.eq(addon.bankList.shows() - made, 1, "the goal change lists once")

@@ -1,6 +1,7 @@
--- The bag-change event (F5 item 3): the sell list and the bank prompt
--- follow the bags without a window being closed and opened again. Fake
--- client; the event name is a first guess, not tested in game.
+-- The bag-change event (F5 item 3): the sell list follows the bags without
+-- a window being closed and opened again. The bank prompt that once
+-- followed them too is retired (owner fault 19). Fake client; the event
+-- name is a first guess, not tested in game.
 local _, ns = ...
 
 local S, B = ns.SellList, ns.BankList
@@ -86,24 +87,20 @@ return {
         t.eq(k.problems:count(), 0)
     end,
 
-    -- Raised only at the bank and naming the items now (sections 340/341).
-    ["bag event: the bank prompt follows the bags at the bank, none away from it"] = function(t)
+    -- Retired (fault 19): no bank prompt follows the bags anywhere now.
+    ["bag event: no bank prompt follows the bags, at the bank or away from it (fault 19)"] = function(t)
         local k, c, _, advisor = start({ { item = 2589, count = 20 }, { item = 2318, count = 4 } }, bankWithAdvisor)
         t.eq(bankPrompt(advisor), nil, "away from the bank: none")
         c.fire(B.BAG_EVENT)
         t.eq(bankPrompt(advisor), nil, "a bag change away from the bank: still none")
         c.setBankOpen(true)
-        local p = bankPrompt(advisor)
-        t.ok(p ~= nil, "registered at the bank")
-        if not p then return end
-        t.eq(ns.ItemPresent.Plain(p.text), "Put in your bank for later: Linen Cloth x20, Light Leather x4")
+        t.eq(bankPrompt(advisor), nil, "at the bank: none either")
         c.setBagItems({ { item = 2318, count = 4 } })
         c.fire(B.BAG_EVENT)
-        p = bankPrompt(advisor)
-        t.eq(p and ns.ItemPresent.Plain(p.text), "Put in your bank for later: Light Leather x4")
+        t.eq(bankPrompt(advisor), nil, "the bags changed at the bank: still none")
         c.setBagItems({ { item = 858, count = 5 } })
         c.fire(B.BAG_EVENT)
-        t.eq(bankPrompt(advisor), nil, "nothing left to bank: the prompt is gone")
+        t.eq(bankPrompt(advisor), nil, "nothing left to bank: still none")
         t.eq(k.problems:count(), 0)
     end,
 
