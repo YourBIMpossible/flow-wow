@@ -5,7 +5,9 @@ local _, ns = ...
 -- an auctioneer (G36),
 -- for N.Nearest (Nav/ServiceNearest.lua) to read. The same pattern as
 -- Nav/ProfSeen.lua: only what this client showed, nothing authored,
--- nothing printed. It only reads; it opens no window and talks to no one.
+-- nothing printed. The recorder only reads; it opens no window and talks
+-- to no one. The one exception is the bank pick below, which is the
+-- owner's own ask, not the recorder's doing.
 --
 -- What is taken as seen, each from one event the player caused:
 --   MERCHANT_SHOW     a vendor; also a repair vendor when
@@ -35,6 +37,25 @@ local _, ns = ...
 --                     by language, the icons are not known here. Whether a
 --                     vendor repairs or sells trade goods is not asked at
 --                     the gossip; those marks stay as saved.
+--
+-- The bank pick (owner ask, 2026-12-01; a new feature, not upstream
+-- Flow's, whose AutoTurnIn only auto-picks quest gossip): with the
+-- setting nav.bankStraightAway on (the default), a gossip window whose
+-- options hold exactly one bank option has that option picked at once,
+-- so talking to a banker opens the bank without the "I would like to
+-- look at my bank interface" step. The bank option is known the same
+-- way this module knows a banker at all: the game's own option type
+-- (GOSSIP_KINDS' banker). The option's words are never read, so an npc
+-- whose talk merely mentions a bank is never picked. Two bank options,
+-- or one with no id to pick by, pick nothing. While the bank is
+-- already open nothing is picked, and a pick is one per talk window:
+-- no state is carried between talks. The pick goes through
+-- client.gossipSelect(id) (CLIENT NEED: C_GossipInfo.SelectOption by
+-- the gossipOptionID client.gossipOptions() gives; true when the game
+-- took the pick, false when it refused, as in a fight). With no such
+-- call on the client the pick is not attempted at all: the module is
+-- inert and the talk is the plain game's. A refused pick, and one that
+-- raises, changes nothing else; the talk window stands as it was.
 --
 -- Saved per character, char "learned.places.services"[key] =
 --   { name, guid, map, x, y, kinds = { [kind] = true }, seen, n }
@@ -86,9 +107,18 @@ local _, ns = ...
 --     not counted again (n stays), though what it says is still taken.
 --   ServiceSeen.GossipKinds(options)      -> kinds    pure: the option rule
 --   ServiceSeen.Gossip(client, store)     -> report or nil   one gossip read
+--   ServiceSeen.BankOption(options)       -> option or nil   pure: the one
+--     bank option of a gossip window (see the bank pick above)
+--   ServiceSeen.BankSkip(client, settings) -> report or nil   one talk's
+--     bank pick; nil while the client has no pick call (nothing attempted)
 --   ServiceSeen.Declare(k)                -> api      declares the module
 --     api.last()   the report of the last event read, nil before the first
---   ns.use(ServiceSeen.NAME) -> { Last = api.last }
+--     api.bankLast()   the report of the last bank pick, nil while none
+--       was attempted
+--
+--   bank report = { kind = "bankSkip", ok, id (the option picked, when
+--              ok), reason (when not ok) }
+--   ns.use(ServiceSeen.NAME) -> { Last = api.last, BankLast = api.bankLast }
 --
 --   report = { kind = "service", service (the kind), ok, reason (when not
 --              ok), key, name, repair (vendor: true / false / nil),
@@ -135,6 +165,10 @@ ServiceSeen.EVENTS = {
 -- seen in game.
 ServiceSeen.GOSSIP_EVENT = "GOSSIP_SHOW"
 ServiceSeen.GOSSIP_KINDS = { vendor = "vendor", taxi = "flight", banker = "banker", binder = "innkeeper" }
+
+-- The bank pick's setting: Bags, Vendors and Bank, on unless the player
+-- switches it off.
+ServiceSeen.BANK_SETTING = "nav.bankStraightAway"
 
 local KINDS = { vendor = true, banker = true, flight = true, innkeeper = true, mailbox = true, auction = true }
 
@@ -394,7 +428,8 @@ function ServiceSeen.GossipKinds(options)
     return out
 end
 
--- One gossip window read: the options are read once, never chosen. Nil,
+-- One gossip window read: the options are read once, never chosen (the
+-- choosing is BankSkip's, on its own read). Nil,
 -- and nothing written, when the client has no gossip read, the read
 -- raises or answers no list, or no option is a service; else the report
 -- of the one sighting saved (or refused) for all the kinds shown.
@@ -407,19 +442,82 @@ function ServiceSeen.Gossip(client, store)
     return save(kinds[1], client, store, kinds)
 end
 
+-- Pure: the one bank option of a gossip window, or nil. An option is
+-- the bank option when this module's own rule calls it one (GOSSIP_KINDS
+-- maps its game type to banker); its words are never read. Nil when
+-- there is no bank option, when two or more disagree about which to
+-- pick, or when the one bank option carries no id to pick by.
+function ServiceSeen.BankOption(options)
+    if type(options) ~= "table" then return nil end
+    local found
+    for _, o in ipairs(options) do
+        if type(o) == "table" and ServiceSeen.GOSSIP_KINDS[o.type] == "banker" then
+            if found then return nil end
+            found = o
+        end
+    end
+    if found == nil then return nil end
+    if type(found.id) ~= "number" then return nil end
+    return found
+end
+
+local function bankRefuse(reason)
+    return { kind = "bankSkip", ok = false, reason = reason }
+end
+
+-- One talk's bank pick (see the header). Nil, and nothing attempted,
+-- while the client has no pick call or no gossip read: the module is
+-- inert and the talk is the plain game's. Else a report: ok with the
+-- picked option's id, or not ok with the reason nothing was picked (or
+-- the pick did not take). A pick that does not take changes nothing:
+-- no state is kept here at all.
+function ServiceSeen.BankSkip(client, settings)
+    if type(client) ~= "table" then return nil end
+    if type(client.gossipSelect) ~= "function" then return nil end
+    if type(client.gossipOptions) ~= "function" then return nil end
+    local on
+    if type(settings) == "table" and type(settings.get) == "function" then
+        local okGet, v = pcall(settings.get, settings, ServiceSeen.BANK_SETTING)
+        if okGet then on = v end
+    end
+    if on ~= true then return bankRefuse("the setting is off") end
+    if type(client.bankOpen) == "function" then
+        local okOpen, open = pcall(client.bankOpen)
+        if okOpen and open == true then return bankRefuse("the bank is already open") end
+    end
+    local okOpts, options = pcall(client.gossipOptions)
+    if not okOpts or type(options) ~= "table" then return bankRefuse("the options cannot be read") end
+    local option = ServiceSeen.BankOption(options)
+    if option == nil then return bankRefuse("this talk has no one bank option to pick") end
+    local okPick, picked = pcall(client.gossipSelect, option.id)
+    if not okPick or picked ~= true then return bankRefuse("the pick was refused") end
+    return { kind = "bankSkip", ok = true, id = option.id }
+end
+
 -- Declares the module on kernel k. Usable at once: before the first event
 -- last() is nil.
 function ServiceSeen.Declare(k)
     local api = {}
     local last
+    -- The report of the last bank pick attempted; nil while none was
+    -- (the client has no pick call: nothing is attempted).
+    local bankLast
     -- The key of the place the last gossip window was saved under: one
     -- visit, counted once (lead section 657). Kept for the session only.
     local visit
     function api.last() return last end
+    function api.bankLast() return bankLast end
     k:Module({
         name = ServiceSeen.NAME,
-        needs = { "client", "store", "bus" },
-        provides = { Last = api.last },
+        needs = { "client", "store", "settings", "bus" },
+        settings = { {
+            key = ServiceSeen.BANK_SETTING, scope = "account", type = "bool", default = true,
+            label = "Open the bank straight away",
+            help = "When you talk to a banker, the bank opens at once: the talk window's bank option "
+                .. "is picked for you. Turn this off to pick it yourself, as the plain game does.",
+            group = "bags", synonyms = { "bank", "banker", "talk", "gossip" },
+        } },
+        provides = { Last = api.last, BankLast = api.bankLast },
         -- Registered here, after the watches of the client, and not in
         -- `events`, so the client hears each window before this does (the
         -- same order as Nav/ProfSeen.lua).
@@ -445,6 +543,14 @@ function ServiceSeen.Declare(k)
                     -- windows are not counted again.
                     if report.ok then visit = report.key end
                 end
+            end)
+            -- The bank pick, after the sighting above: the same talk,
+            -- picked while it stands. Registered after it, so the
+            -- sighting is saved first; the pick reads the options for
+            -- itself and keeps no state between talks.
+            ctx.bus:on(ServiceSeen.NAME, ServiceSeen.GOSSIP_EVENT, function()
+                local report = ServiceSeen.BankSkip(ctx.client, ctx.settings)
+                if report then bankLast = report end
             end)
         end,
     })
