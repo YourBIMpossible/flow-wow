@@ -2,9 +2,10 @@
 -- (owner ask, 2026-12-01): when the player talks to a banker, the talk
 -- window's bank option is picked for them the moment it appears, so the
 -- bank opens without the "I would like to look at my bank interface"
--- step. The pick needs a client call the client does not have yet
--- (CLIENT NEED: c.gossipSelect(id)), so a made-up one is set on the
--- test's own fake here; with no such call the module is inert. Made-up
+-- step. The pick goes through the client's pick call
+-- (c.gossipSelect(id)); the harness sets a recording one of its own on
+-- the fake here, and takes the fake's own away for the no-pick-call
+-- test; with no such call the module is inert. Made-up
 -- npcs and options, test only. Not tested in game.
 local _, ns = ...
 
@@ -34,7 +35,13 @@ local function start(opts)
             return opts.options
         end
     end
-    if opts.select ~= false then
+    if opts.select == false then
+        -- The fake carries a pick call of its own (the wired client
+        -- need): a client with no pick call is made by taking it away —
+        -- leaving it in place would let the pick happen and the inert
+        -- test below would lie.
+        c.gossipSelect = nil
+    else
         c.gossipSelect = function(id)
             held.picks[#held.picks + 1] = id
             if opts.selectMode == "raise" then error("the pick broke") end

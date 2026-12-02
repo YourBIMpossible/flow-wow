@@ -30,7 +30,9 @@ local _, ns = ...
 --                     one npc. client.gossipOptions() -> a list of
 --                     { type = the option type, icon = number or nil }
 --                     (CLIENT NEED: C_GossipInfo.GetOptions, else the older
---                     GetGossipOptions); read once, never chosen. With no
+--                     GetGossipOptions); read once per talk, that one
+--                     read shared with the bank pick below, and the
+--                     recorder itself never chooses an option. With no
 --                     such read, a read that raises, or no option of a
 --                     known type, nothing is written. The option's words
 --                     and its icon are not read as a kind: the words differ
@@ -428,8 +430,19 @@ function ServiceSeen.GossipKinds(options)
     return out
 end
 
--- One gossip window read: the options are read once, never chosen (the
--- choosing is BankSkip's, on its own read). Nil,
+-- The sighting half of one talk, from options already read: the report
+-- of the one sighting saved (or refused) for all the kinds shown, or
+-- nil when no option is a service. A read that raised hands in no list,
+-- and no list shows no kind: nil, nothing written. The recorder itself
+-- never chooses an option; the choosing is the bank pick's, from the
+-- same read (see Declare: one talk, one read, shared by both halves).
+local function gossipFromOptions(options, client, store)
+    local kinds = ServiceSeen.GossipKinds(options)
+    if not kinds[1] then return nil end
+    return save(kinds[1], client, store, kinds)
+end
+
+-- One gossip window read: the options are read once, never chosen. Nil,
 -- and nothing written, when the client has no gossip read, the read
 -- raises or answers no list, or no option is a service; else the report
 -- of the one sighting saved (or refused) for all the kinds shown.
@@ -437,9 +450,7 @@ function ServiceSeen.Gossip(client, store)
     if type(client) ~= "table" or type(client.gossipOptions) ~= "function" then return nil end
     local ok, options = pcall(client.gossipOptions)
     if not ok then return nil end
-    local kinds = ServiceSeen.GossipKinds(options)
-    if not kinds[1] then return nil end
-    return save(kinds[1], client, store, kinds)
+    return gossipFromOptions(options, client, store)
 end
 
 -- Pure: the one bank option of a gossip window, or nil. An option is
@@ -465,16 +476,14 @@ local function bankRefuse(reason)
     return { kind = "bankSkip", ok = false, reason = reason }
 end
 
--- One talk's bank pick (see the header). Nil, and nothing attempted,
--- while the client has no pick call or no gossip read: the module is
--- inert and the talk is the plain game's. Else a report: ok with the
--- picked option's id, or not ok with the reason nothing was picked (or
--- the pick did not take). A pick that does not take changes nothing:
--- no state is kept here at all.
-function ServiceSeen.BankSkip(client, settings)
-    if type(client) ~= "table" then return nil end
+-- The pick half of one talk, from options already read (a read that
+-- raised, or answered no list, hands in no table). Nil, and nothing
+-- attempted, while the client has no pick call: the module is inert.
+-- Else a report: ok with the picked option's id, or not ok with the
+-- reason nothing was picked (or the pick did not take). A pick that
+-- does not take changes nothing: no state is kept here at all.
+local function bankPickFromOptions(options, client, settings)
     if type(client.gossipSelect) ~= "function" then return nil end
-    if type(client.gossipOptions) ~= "function" then return nil end
     local on
     if type(settings) == "table" and type(settings.get) == "function" then
         local okGet, v = pcall(settings.get, settings, ServiceSeen.BANK_SETTING)
@@ -485,13 +494,26 @@ function ServiceSeen.BankSkip(client, settings)
         local okOpen, open = pcall(client.bankOpen)
         if okOpen and open == true then return bankRefuse("the bank is already open") end
     end
-    local okOpts, options = pcall(client.gossipOptions)
-    if not okOpts or type(options) ~= "table" then return bankRefuse("the options cannot be read") end
+    if type(options) ~= "table" then return bankRefuse("the options cannot be read") end
     local option = ServiceSeen.BankOption(options)
     if option == nil then return bankRefuse("this talk has no one bank option to pick") end
     local okPick, picked = pcall(client.gossipSelect, option.id)
     if not okPick or picked ~= true then return bankRefuse("the pick was refused") end
     return { kind = "bankSkip", ok = true, id = option.id }
+end
+
+-- One talk's bank pick (see the header). Nil, and nothing attempted,
+-- while the client has no pick call or no gossip read: the module is
+-- inert and the talk is the plain game's. Else a report: ok with the
+-- picked option's id, or not ok with the reason nothing was picked (or
+-- the pick did not take).
+function ServiceSeen.BankSkip(client, settings)
+    if type(client) ~= "table" then return nil end
+    if type(client.gossipSelect) ~= "function" then return nil end
+    if type(client.gossipOptions) ~= "function" then return nil end
+    local okOpts, options = pcall(client.gossipOptions)
+    if not okOpts then options = nil end
+    return bankPickFromOptions(options, client, settings)
 end
 
 -- Declares the module on kernel k. Usable at once: before the first event
@@ -533,24 +555,25 @@ function ServiceSeen.Declare(k)
                     if type(last) == "table" and last.ok and last.key ~= visit then visit = nil end
                 end)
             end
-            -- A window with no service among its options is no sighting:
-            -- the last report stays.
+            -- One talk, one read: the options are read once here, and
+            -- the one read feeds both halves of the talk — the sighting
+            -- first, the bank pick after it, picked while the talk
+            -- stands. A window with no service among its options is no
+            -- sighting: the last report stays. The pick keeps no state
+            -- between talks.
             ctx.bus:on(ServiceSeen.NAME, ServiceSeen.GOSSIP_EVENT, function()
-                local report = ServiceSeen.Gossip(ctx.client, ctx.store)
+                if type(ctx.client) ~= "table" or type(ctx.client.gossipOptions) ~= "function" then return end
+                local okRead, options = pcall(ctx.client.gossipOptions)
+                if not okRead then options = nil end
+                local report = gossipFromOptions(options, ctx.client, ctx.store)
                 if report then
                     last = report
                     -- The visit this gossip window began: its service
                     -- windows are not counted again.
                     if report.ok then visit = report.key end
                 end
-            end)
-            -- The bank pick, after the sighting above: the same talk,
-            -- picked while it stands. Registered after it, so the
-            -- sighting is saved first; the pick reads the options for
-            -- itself and keeps no state between talks.
-            ctx.bus:on(ServiceSeen.NAME, ServiceSeen.GOSSIP_EVENT, function()
-                local report = ServiceSeen.BankSkip(ctx.client, ctx.settings)
-                if report then bankLast = report end
+                local pick = bankPickFromOptions(options, ctx.client, ctx.settings)
+                if pick then bankLast = pick end
             end)
         end,
     })
