@@ -276,6 +276,71 @@ tests["goals: the source reads the evaluating kernel's saved goals"] = function(
 end
 
 -------------------------------------------------------------------------------
+-- Set and Remove: the goal word's saves, for a picker (lead section 1172, F7
+-- data needs). They print nothing and answer ok plus a reason.
+-------------------------------------------------------------------------------
+
+local function quiet(c, f)
+    local from = #c.printed
+    local a, b = f()
+    return a, b, #c.printed - from
+end
+
+tests["goal set: saves the goal, prints nothing; a second set changes the count"] = function(t)
+    local c, addon = start(nil)
+    local G = addon.ItemGoals
+    local ok, why, n = quiet(c, function() return G.Set(addon, LINEN, 8) end)
+    t.eq({ ok, why, n }, { true, nil, 0 })
+    t.eq(saved(c), { { item = LINEN, count = 8 } })
+    t.eq({ G.Set(addon, LINEN, 5) }, { true })
+    t.eq(saved(c), { { item = LINEN, count = 5 } }, "one goal, not two")
+end
+
+tests["goal set: a recipe is saved with the goal"] = function(t)
+    local c, addon = start(nil)
+    t.eq({ addon.ItemGoals.Set(addon, BOLT, 3, BOLT_RECIPE) }, { true })
+    t.eq(saved(c), { { item = BOLT, count = 3, recipe = BOLT_RECIPE } })
+end
+
+tests["goal set: a bad item or count is refused and saves nothing"] = function(t)
+    local c, addon = start(nil)
+    local G = addon.ItemGoals
+    t.eq({ G.Set(addon, nil, 3) }, { false, G.BAD })
+    t.eq({ G.Set(addon, LINEN, 0) }, { false, G.BAD })
+    t.eq({ G.Set(addon, LINEN, 1.5) }, { false, G.BAD })
+    t.eq({ G.Set(addon, LINEN, G.MAX_COUNT + 1) }, { false, G.BAD })
+    t.eq(saved(c), nil)
+end
+
+tests["goal remove: takes it off, prints nothing; a goal not there says so"] = function(t)
+    local c, addon = start({ { item = LINEN, count = 8 }, { item = POTION, count = 2 } })
+    local G = addon.ItemGoals
+    local ok, why, n = quiet(c, function() return G.Remove(addon, LINEN) end)
+    t.eq({ ok, why, n }, { true, nil, 0 })
+    t.eq(saved(c), { { item = POTION, count = 2 } })
+    t.eq({ G.Remove(addon, LINEN) }, { false, G.NOT_GOAL })
+end
+
+tests["goal set/remove: an unreadable store refuses and changes nothing"] = function(t)
+    local c, addon = start("junk")
+    local G = addon.ItemGoals
+    t.eq({ G.Set(addon, LINEN, 8) }, { false, G.UNREADABLE })
+    t.eq({ G.Remove(addon, LINEN) }, { false, G.UNREADABLE })
+    t.eq(saved(c), "junk", "not written over")
+    local _, closed = unopened({ { item = LINEN, count = 8 } })
+    t.eq({ closed.ItemGoals.Set(closed, LINEN, 2) }, { false, G.NOT_LOADED })
+    t.eq({ closed.ItemGoals.Remove(closed, LINEN) }, { false, G.NOT_LOADED })
+end
+
+tests["goal set/remove: entries that can't be read are kept"] = function(t)
+    local c, addon = start({ "junk", { item = LINEN, count = 8 } })
+    t.eq({ addon.ItemGoals.Set(addon, POTION, 2) }, { true })
+    t.eq(saved(c), { "junk", { item = LINEN, count = 8 }, { item = POTION, count = 2 } })
+    t.eq({ addon.ItemGoals.Remove(addon, LINEN) }, { true })
+    t.eq(saved(c), { "junk", { item = POTION, count = 2 } })
+end
+
+-------------------------------------------------------------------------------
 -- The goal word
 -------------------------------------------------------------------------------
 

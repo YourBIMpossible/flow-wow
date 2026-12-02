@@ -59,6 +59,17 @@ local _, ns = ...
 --   ItemGoals.Unread(n) -> line   what the word says while n saved entries
 --                                 can't be read (section 225, GS-3)
 --   ItemGoals.Run(k, rest) -> lines, changed      the goal word
+--   ItemGoals.Set(k, item, count, recipe?) -> ok, reason
+--   ItemGoals.Remove(k, item) -> ok, reason
+--     the word's saves, for a picker (lead section 1172, F7 data needs).
+--     They print nothing and do not call Reservations.Changed (the caller
+--     does, as Start does for the word). Set sets the first saved entry for
+--     the item (and drops later ones) or adds one; Remove drops every one.
+--     Entries that can't be read are written back as they are. reason, when
+--     not ok: NOT_LOADED (store not open), UNREADABLE (a saved value that
+--     is no list; nothing written), BAD (no item, or no whole count in
+--     1..MAX_COUNT, or a recipe that is no name), NOT_GOAL (Remove: not
+--     there), FAILED (the store refused the save).
 --   ItemGoals.Start(k, diag) -> { run = fn }      adds the word
 --
 -- Precedence is Resources.Resolve's, unchanged: never-sell, bank and carry
@@ -81,6 +92,8 @@ Goals.OWNER = "goal:"
 
 Goals.NOT_LOADED = ns.ItemPresent.KEEP_NOT_LOADED
 Goals.FAILED = "That could not be saved, so nothing was changed."
+Goals.BAD = "bad goal"            -- Set's reason codes (section 1172)
+Goals.NOT_GOAL = "not a goal"
 Goals.MAX_COUNT = 100000      -- the most a goal keeps (section 223, G-6)
 Goals.RECIPE_MAX = 40         -- the most of a recipe part the list shows (G-8)
 do
@@ -459,6 +472,61 @@ local function save(k, list)
     return true
 end
 
+-- Section 1172: the saves behind add, make and remove.
+function Goals.Set(k, item, count, recipe)
+    if not loaded(k) or not storeOpen(k) then return false, Goals.NOT_LOADED end
+    local key = ns.Items.Key(item)
+    if key == nil or not isCount(count) or count > Goals.MAX_COUNT then return false, Goals.BAD end
+    if recipe ~= nil and type(recipe) ~= "string" then return false, Goals.BAD end
+    local raw = savedGoals(k)
+    if raw ~= nil and type(raw) ~= "table" then return false, Goals.UNREADABLE end
+    local seq, other = entries(raw or {})
+    local list, set = {}, false
+    for _, g in ipairs(seq) do
+        if readGoal(g) == key then
+            if not set then
+                local copy = {}
+                for field, value in pairs(g) do copy[field] = value end
+                copy.count = count
+                -- Section 233 (GR2-2): add keeps the item, not a recipe.
+                copy.recipe = recipe
+                list[#list + 1] = copy
+                set = true
+            end
+        else
+            list[#list + 1] = g
+        end
+    end
+    if not set then list[#list + 1] = { item = key, count = count, recipe = recipe } end
+    list = withOthers(list, other)
+    if not save(k, list) then return false, Goals.FAILED end
+    return true
+end
+
+function Goals.Remove(k, item)
+    if not loaded(k) or not storeOpen(k) then return false, Goals.NOT_LOADED end
+    local key = ns.Items.Key(item)
+    if key == nil then return false, Goals.BAD end
+    local raw = savedGoals(k)
+    if raw ~= nil and type(raw) ~= "table" then return false, Goals.UNREADABLE end
+    local seq, other = entries(raw or {})
+    local list, found = {}, false
+    for _, g in ipairs(seq) do
+        if readGoal(g) == key then found = true else list[#list + 1] = g end
+    end
+    if not found then return false, Goals.NOT_GOAL end
+    list = withOthers(list, other)
+    if not save(k, list) then return false, Goals.FAILED end
+    return true
+end
+
+-- A Set or Remove refusal as the word says it.
+local function refused(k, key, reason)
+    if reason == Goals.NOT_GOAL then return { nameOf(k, key) .. " is not one of your goals." } end
+    if reason == Goals.UNREADABLE or reason == Goals.NOT_LOADED or reason == Goals.FAILED then return { reason } end
+    return { Goals.USAGE }
+end
+
 function Goals.Run(k, rest)
     rest = trim(rest)
     if not loaded(k) or type(k.store) ~= "table" or not k.store.opened then return { Goals.NOT_LOADED }, false end
@@ -492,26 +560,9 @@ function Goals.Run(k, rest)
                 return { Goals.NoRecipe(nameOf(k, key)) }, false
             end
         end
-        local seq, other = entries(raw or {})
-        local list, set = {}, false
-        for _, g in ipairs(seq) do
-            if readGoal(g) == key then
-                if not set then
-                    local copy = {}
-                    for field, value in pairs(g) do copy[field] = value end
-                    copy.count = count
-                    -- Section 233 (GR2-2): add keeps the item, not a recipe.
-                    copy.recipe = recipe
-                    list[#list + 1] = copy
-                    set = true
-                end
-            else
-                list[#list + 1] = g
-            end
-        end
-        if not set then list[#list + 1] = { item = key, count = count, recipe = recipe } end
-        list = withOthers(list, other)
-        if not save(k, list) then return { Goals.FAILED }, false end
+        local ok, reason = Goals.Set(k, key, count, recipe)
+        if not ok then return refused(k, key, reason), false end
+        local list = savedGoals(k)
         local said
         if recipe ~= nil then
             said = "Goal set: make " .. count .. " x " .. nameOf(k, key) .. " (recipe: " .. shown(recipe) .. ")."
@@ -524,15 +575,9 @@ function Goals.Run(k, rest)
     if word == "remove" then
         local key = parseItem(more)
         if key == nil then return { Goals.USAGE }, false end
-        if raw ~= nil and type(raw) ~= "table" then return { Goals.UNREADABLE }, false end
-        local seq, other = entries(raw or {})
-        local list, found = {}, false
-        for _, g in ipairs(seq) do
-            if readGoal(g) == key then found = true else list[#list + 1] = g end
-        end
-        if not found then return { nameOf(k, key) .. " is not one of your goals." }, false end
-        list = withOthers(list, other)
-        if not save(k, list) then return { Goals.FAILED }, false end
+        local ok, reason = Goals.Remove(k, key)
+        if not ok then return refused(k, key, reason), false end
+        local list = savedGoals(k)
         return withUnread({ nameOf(k, key) .. " is off your goals." }, list), true
     end
 

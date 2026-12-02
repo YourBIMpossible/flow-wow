@@ -8,6 +8,16 @@ local _, ns = ...
 --
 --   steps, why = ProfPlan.Plan(input)        pure
 --   list       = ProfPlan.Candidates(input)  pure
+--   groups     = ProfPlan.Groups(input, known?)  pure (lead sections 1165,
+--                1172): the candidates as { { key, rows } }, only groups
+--                with rows, in order GROUP_NOW (the bags make one now; row
+--                .makes, most first), GROUP_BANK (one bank trip makes one,
+--                a bank seen only: input.bankAt; .makes from bags and bank),
+--                GROUP_NEEDS (the rest; .missing, the units short for one,
+--                fewest first). Inside a group sure before maybe, then the
+--                group's own order; a known price breaks only a tie (a price
+--                before none), then the name. known[recipe] == false (the
+--                window says not learned) leaves a recipe out.
 --   api        = ProfPlan.Declare(k)
 --     api.plan(profession) -> steps, why, say, read from the client and store
 --   ns.use(ProfPlan.NAME) -> { Plan = api.plan }
@@ -264,6 +274,72 @@ function P.Candidates(input)
         if a.cost ~= b.cost then return a.cost < b.cost end
         return a.recipe < b.recipe
     end)
+    return out
+end
+
+P.GROUP_NOW = "now"
+P.GROUP_BANK = "bank"
+P.GROUP_NEEDS = "needs"
+
+-- How many crafts the counts make, and the units short for one.
+local function makesFrom(mats, a, b)
+    local makes, short = math.huge, 0
+    for item, per in pairs(mats) do
+        local n = whole(per) and per or 0
+        local held = count(a, item) + count(b, item)
+        if n > 0 then
+            makes = math.min(makes, math.floor(held / n))
+            if held < n then short = short + (n - held) end
+        end
+    end
+    if makes == math.huge then makes = 0 end
+    return makes, short
+end
+
+function P.Groups(input, known)
+    local out = {}
+    if not usable(input) or not whole(input.skill) then return out end
+    if type(known) ~= "table" then known = {} end
+    local bankSeen = type(input.bankAt) == "number" and type(input.bank) == "table"
+    local now, bank, needs = {}, {}, {}
+    for _, c in ipairs(P.Candidates(input)) do
+        if known[c.recipe] ~= false then
+            local row = {}
+            for k, v in pairs(c) do row[k] = v end
+            local mats = c.entry.mats
+            local inBags, shortBags = makesFrom(mats, input.bags)
+            if inBags > 0 then
+                row.makes = inBags
+                now[#now + 1] = row
+            else
+                local withBank, shortAll = makesFrom(mats, input.bags, bankSeen and input.bank or nil)
+                if bankSeen and withBank > 0 then
+                    row.makes = withBank
+                    bank[#bank + 1] = row
+                else
+                    row.missing = bankSeen and shortAll or shortBags
+                    needs[#needs + 1] = row
+                end
+            end
+        end
+    end
+    local function order(more)
+        return function(a, b)
+            if a.chance ~= b.chance then return a.chance == "sure" end
+            local x, y = more(a), more(b)
+            if x ~= y then return x < y end
+            if (a.cost == nil) ~= (b.cost == nil) then return a.cost ~= nil end
+            if a.cost ~= nil and a.cost ~= b.cost then return a.cost < b.cost end
+            return a.recipe < b.recipe
+        end
+    end
+    local byMakes = order(function(r) return -r.makes end)
+    table.sort(now, byMakes)
+    table.sort(bank, byMakes)
+    table.sort(needs, order(function(r) return r.missing end))
+    if #now > 0 then out[#out + 1] = { key = P.GROUP_NOW, rows = now } end
+    if #bank > 0 then out[#out + 1] = { key = P.GROUP_BANK, rows = bank } end
+    if #needs > 0 then out[#out + 1] = { key = P.GROUP_NEEDS, rows = needs } end
     return out
 end
 
