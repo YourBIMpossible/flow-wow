@@ -169,9 +169,9 @@ function S.AdviceText(rows)
     for i = 1, math.min(#busy, S.ATTUNE_SHOWN) do
         parts[i] = busy[i].name .. " " .. math.floor(busy[i].percent + 0.5) .. "%"
     end
-    local text = "Attunements under way: " .. table.concat(parts, ", ")
+    local text = "Attunement progress: " .. table.concat(parts, ", ")
     if #busy > S.ATTUNE_SHOWN then text = text .. " and " .. (#busy - S.ATTUNE_SHOWN) .. " more" end
-    return text .. ".", #busy
+    return text .. ". Open the Attune addon to see the next step.", #busy
 end
 
 function S.DeclareAttune(k)

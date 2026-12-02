@@ -29,11 +29,11 @@ end
 tests["class quests: the words for one spell"] = function(t)
     local text = M().Text or function() return nil end
     local spell = { name = "Bear Form", level = 10 }
-    t.eq(text(spell, {}, {}), "Bear Form: ask your class trainer at level 10")
+    t.eq(text(spell, {}, {}), "You can learn Bear Form from your class trainer at level 10.")
     local kept = { [7] = { title = "Q", spell = "Bear Form" }, [8] = { title = "R", spell = "Aquatic Form" } }
     t.eq(text(spell, kept, {}), "Bear Form: ask your class trainer for Q")
-    t.eq(text(spell, kept, { [7] = true }), "Bear Form: Q is in your quest log")
-    t.eq(text({ name = "Cat Form", level = 20 }, kept, {}), "Cat Form: ask your class trainer at level 20")
+    t.eq(text(spell, kept, { [7] = true }), "Finish the quest \"Q\" to learn Bear Form.")
+    t.eq(text({ name = "Cat Form", level = 20 }, kept, {}), "You can learn Cat Form from your class trainer at level 20.")
 end
 
 -- FLOW-PARITY C-07 (lead section 1034; Flow ClassQuests.lua:185-200, CQ.Open
@@ -69,7 +69,7 @@ tests["class quests C-07: the prompt names the quest, its giver and zone"] = fun
     -- Plexy's CHANGES-1 (lead section 1038): said as a possibility, never as
     -- the quest that teaches the spell.
     t.eq(M().OPEN_FROM_IN:format("Bear Form", "Q", "G", "Z"),
-        "Bear Form may come from a class quest; one you have not done: Q from G (Z)")
+        "Bear Form may come from a class quest you have not done: \"Q\". Talk to G in Z to start it.")
     for _, f in ipairs({ M().OPEN_FROM_IN, M().OPEN_FROM, M().OPEN }) do
         t.ok(not f:lower():find("teach", 1, true), "never says it teaches the spell: " .. f)
     end
@@ -77,7 +77,7 @@ tests["class quests C-07: the prompt names the quest, its giver and zone"] = fun
     t.eq(M().Text(spell, {}, {}, { noZone }, zoneOf), M().OPEN_FROM:format("Bear Form", "Test Bear Quest", "Test Giver"))
     t.eq(M().Text(spell, {}, {}, { { id = 4, name = "Test Bear Quest" } }, zoneOf),
         M().OPEN:format("Bear Form", "Test Bear Quest"), "no giver known")
-    t.eq(M().Text(spell, {}, {}, {}, zoneOf), "Bear Form: ask your class trainer at level 10", "none open: as before")
+    t.eq(M().Text(spell, {}, {}, {}, zoneOf), "You can learn Bear Form from your class trainer at level 10.", "none open: as before")
     local kept = { [7] = { title = "Q", spell = "Bear Form" } }
     t.eq(M().Text(spell, kept, {}, { q }, zoneOf), "Bear Form: ask your class trainer for Q", "a kept quest still wins")
 end
@@ -91,11 +91,11 @@ tests["class quests C-07: a quest not known to be done has its own lead-in"] = f
     local zoneOf = function() return "Test Glade" end
     local q = { id = 4, name = "Test Bear Quest", state = "not known", giver = "Test Giver", place = { map = 1 } }
     t.eq(M().Text(spell, {}, {}, { q }, zoneOf),
-        "Bear Form may come from a class quest; one that may still be open for you: Test Bear Quest from Test Giver (Test Glade)")
+        "Bear Form may need the class quest \"Test Bear Quest\". Ask Test Giver in Test Glade. You may have done it already.")
     t.eq(M().Text(spell, {}, {}, { { id = 4, name = "Test Bear Quest", state = "not known", giver = "Test Giver" } }, nil),
-        "Bear Form may come from a class quest; one that may still be open for you: Test Bear Quest from Test Giver")
+        "Bear Form may need the class quest \"Test Bear Quest\". Ask Test Giver. You may have done it already.")
     t.eq(M().Text(spell, {}, {}, { { id = 4, name = "Test Bear Quest", state = "not known" } }, nil),
-        "Bear Form may come from a class quest; one that may still be open for you: Test Bear Quest")
+        "Bear Form may need the class quest \"Test Bear Quest\". You may have done it already.")
     t.eq(M().MAY_BE_DONE, nil, "no tail on the name any more")
     local sure = { id = 4, name = "Test Bear Quest", state = "not done" }
     t.eq(M().Text(spell, {}, {}, { sure }, nil), M().OPEN:format("Bear Form", "Test Bear Quest"))
@@ -129,7 +129,7 @@ tests["class quests A2-04 (b): the state line walks the chain to the first step 
     t.eq(line(bear, kept, chainRead(rows), {}, 12), 'Bear Form: pick up "Second Step" from Test Giver',
         "the first step not done, from its giver")
     rows[11].state = "in log"
-    t.eq(line(bear, kept, chainRead(rows), { [11] = true }, 12), 'Bear Form: "Second Step" is in your log')
+    t.eq(line(bear, kept, chainRead(rows), { [11] = true }, 12), 'Finish "Second Step" to learn Bear Form.')
     rows[11].state = "done"
     t.eq(line(bear, kept, chainRead(rows), {}, 12), 'Bear Form: "Last Step" needs level 14', "above your level")
     t.eq(line(bear, kept, chainRead(rows), {}, 14), 'Bear Form: pick up "Last Step" from Other Giver')
@@ -138,8 +138,8 @@ tests["class quests A2-04 (b): the state line walks the chain to the first step 
     rows[12].state = "done"
     t.eq(line(bear, kept, chainRead(rows), {}, 14), "Bear Form: done")
     t.eq(line({ name = "Aquatic Form", level = 16 }, kept, chainRead(rows), {}, 20),
-        "Aquatic Form: its quest is not known yet", "no quest kept for the spell")
-    t.eq(line(bear, {}, chainRead(rows), {}, 20), "Bear Form: its quest is not known yet")
+        "Aquatic Form comes from a quest this addon does not know yet. Ask your class trainer.", "no quest kept for the spell")
+    t.eq(line(bear, {}, chainRead(rows), {}, 20), "Bear Form comes from a quest this addon does not know yet. Ask your class trainer.")
 end
 
 tests["class quests A2-04 (b): a state line with no Questie, a group before it, a loop"] = function(t)
@@ -149,7 +149,7 @@ tests["class quests A2-04 (b): a state line with no Questie, a group before it, 
     local kept = { [12] = { title = "Last Step", spell = "Bear Form" } }
     t.eq(line(bear, kept, nil, {}, 20), 'Bear Form: pick up "Last Step"' .. M().UNSURE,
         "no Questie: the kept title, not known whether handed in")
-    t.eq(line(bear, kept, nil, { [12] = true }, 20), 'Bear Form: "Last Step" is in your log')
+    t.eq(line(bear, kept, nil, { [12] = true }, 20), 'Finish "Last Step" to learn Bear Form.')
     local rows = {
         [20] = { id = 20, name = "Left", state = "done" },
         [21] = { id = 21, name = "Right", giver = "Test Giver", state = "not known" },
@@ -181,7 +181,7 @@ tests["class quests A2-04 (b): one line per spell, in our own words"] = function
     local kept = { [12] = { title = "Last Step", spell = "Bear Form" } }
     t.eq(M().StateLines(spells, kept, chainRead(chainRows()), {}, 12), {
         'Bear Form: pick up "Second Step" from Test Giver',
-        "Aquatic Form: its quest is not known yet",
+        "Aquatic Form comes from a quest this addon does not know yet. Ask your class trainer.",
     })
     t.eq(M().StateLines(nil, kept, nil, {}, 12), {})
     for _, f in ipairs({ M().PICK_UP_FROM, M().PICK_UP, M().STATE_IN_LOG, M().STATE_DONE, M().NEEDS_LEVEL,
@@ -208,10 +208,10 @@ tests["class quests A2-04 (b) r2: the teaching quest is checked first"] = functi
     }
     t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), "Bear Form: done", "done, whatever came before")
     rows[2].state = "in log"
-    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), 'Bear Form: "B" is in your log',
+    t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), 'Finish "B" to learn Bear Form.',
         "in the log, whatever came before")
     rows[2].state = "not done"
-    t.eq(M().StateLine(bear, kept, chainRead(rows), { [2] = true }, 20), 'Bear Form: "B" is in your log',
+    t.eq(M().StateLine(bear, kept, chainRead(rows), { [2] = true }, 20), 'Finish "B" to learn Bear Form.',
         "in the log as the log says")
     t.eq(M().StateLine(bear, kept, chainRead(rows), {}, 20), 'Bear Form: pick up "A" from G', "else the step before")
 end

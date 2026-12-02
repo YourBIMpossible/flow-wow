@@ -40,7 +40,7 @@ return {
         local p = ns.TrainerListRankUp.Prompts(lists(), {}, 10)
         t.eq(#p, 1, "Wrath is above level 10; Thorns is not known at any rank")
         t.eq(p[1].id, "aps.rankup.Moonfire")
-        t.eq(p[1].text, "Moonfire Rank 2 can be learned at Loganaar.")
+        t.eq(p[1].text, "You can train Moonfire rank 2. Go to Loganaar.")
     end,
 
     ["prompts: a rank the spellbook already has gives nothing"] = function(t)
@@ -62,7 +62,7 @@ return {
         table.insert(l["Loganaar|class"].rows, { name = "Moonfire", rank = "Rank 3", state = "available", level = 10 })
         l["Ayanna|class"] = { npc = "Ayanna", rows = { { name = "Moonfire", rank = "Rank 3", state = "available", level = 10 } } }
         local p = ns.TrainerListRankUp.Prompts(l, {}, 10)
-        t.eq(p[1].text, "Moonfire Rank 3 can be learned at Ayanna or Loganaar.")
+        t.eq(p[1].text, "You can train Moonfire rank 3. Go to Ayanna or Loganaar.")
     end,
 
     ["sync: added, then removed once the rank is learned"] = function(t)
@@ -90,7 +90,7 @@ return {
         local shown = ns.TrainerListRankUp.Refresh(client, a, lists(), {}, nil)
         t.eq(asked, 1, "client.level read once")
         t.eq(shown, { ["aps.rankup.Moonfire"] = true })
-        t.eq(a.List()[1].text, "Moonfire Rank 2 can be learned at Loganaar.")
+        t.eq(a.List()[1].text, "You can train Moonfire rank 2. Go to Loganaar.")
     end,
 
     ["refresh: no client.level, or no answer, removes this module's prompts"] = function(t)

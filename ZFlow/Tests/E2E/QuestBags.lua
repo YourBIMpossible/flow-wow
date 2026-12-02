@@ -9,7 +9,7 @@ local tests = {}
 local PAW, WOOD = 725, 13872
 local GNOLL_Q, ERRAND_Q = 9101, 9102
 local LEFT = "Gnoll Paw is left over from a finished quest: you can sell or destroy it."
-local BUY = "Buy Bundle of Wood from a vendor for the quest Stormwind Errand."
+local BUY = "Buy Bundle of Wood for the quest Stormwind Errand. A trade goods vendor sells it."
 
 local function row(id, title, text, done)
     return { id = id, title = title, complete = false, objectives = { { text = text, done = done == true } } }

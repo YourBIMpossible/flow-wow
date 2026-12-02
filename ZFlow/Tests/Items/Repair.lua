@@ -105,13 +105,13 @@ end
 
 tests["repair: the warning names the share and the vendor"] = function(t)
     local lines = R.Lines({ pct = 0.15, slot = 5, low = 1 }, 0.2, { name = "Smith Near" })
-    t.ok(has(lines, "An item you wear is at 15% durability."), "the share")
-    t.ok(has(lines, "Repair at Smith Near."), "where")
+    t.ok(has(lines, "Your gear is worn down: one piece is at 15% durability. Repair it before it breaks."), "the share")
+    t.ok(has(lines, "You can repair at Smith Near."), "where")
 end
 
 tests["repair: more than one low item is counted"] = function(t)
     local lines = R.Lines({ pct = 0.05, slot = 1, low = 3 }, 0.2, nil)
-    t.ok(has(lines, "An item you wear is at 5% durability (3 items under 20%)."), "counted")
+    t.ok(has(lines, "Your gear is worn down: one piece is at 5% durability (3 items under 20%). Repair it before it breaks."), "counted")
     t.ok(has(lines, R.NO_VENDOR), "no vendor known: text only")
 end
 
@@ -164,7 +164,7 @@ tests["repair module: low gear warns once in chat, and the warning is kept"] = f
     local k, c, api = start({ durability = { [5] = { cur = 10, max = 100 } } })
     t.eq((k:ModuleState(R.NAME)), "started")
     t.eq(printedWith(c, "10% durability"), 1, "one chat line at login")
-    t.ok(has(api.current().lines, "An item you wear is at 10% durability."), "kept for the guide")
+    t.ok(has(api.current().lines, "Your gear is worn down: one piece is at 10% durability. Repair it before it breaks."), "kept for the guide")
     c.fire(R.EVENT)
     t.eq(printedWith(c, "10% durability"), 1, "not said again while still low")
     t.eq(R.SETTING, "repair.warnBelow", "the settings row's name")
@@ -186,7 +186,7 @@ tests["repair module: a failed read between two low reads leaves the warning as 
     t.eq(printedWith(c, "10% durability"), 1)
     setDurability(c, nil)
     c.fire(R.EVENT)
-    t.ok(api.current() ~= nil and has(api.current().lines, "An item you wear is at 10% durability."),
+    t.ok(api.current() ~= nil and has(api.current().lines, "Your gear is worn down: one piece is at 10% durability. Repair it before it breaks."),
         "not read: the last known warning stays for the guide")
     setDurability(c, { [5] = { cur = 10, max = 100 } })
     c.fire(R.EVENT)
@@ -210,7 +210,7 @@ end
 
 -- Finding 1: the no-vendor line must not promise learning that nothing does.
 tests["repair: the no-vendor line claims nothing that is not true"] = function(t)
-    t.eq(R.NO_VENDOR, "No repair vendor is known yet.")
+    t.eq(R.NO_VENDOR, "Repair at any blacksmith or armor vendor. Ask a city guard for one.")
 end
 
 -- Finding 5: a threshold of 0 means never warn; it is not turned into 20%.
@@ -248,7 +248,7 @@ tests["repair module: a known repair vendor gives a guide step"] = function(t)
     c.fire(R.EVENT)
     local cur = api.current()
     t.ok(cur and cur.step and cur.step.label == "Repair at Smith Near", "the step")
-    t.ok(has(cur.lines, "Repair at Smith Near."), "and the line")
+    t.ok(has(cur.lines, "You can repair at Smith Near."), "and the line")
 end
 
 tests["repair: look only - nothing repairs, buys or clicks"] = function(t)

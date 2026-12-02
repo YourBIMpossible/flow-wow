@@ -17,20 +17,20 @@ return {
         local p = ns.ProfCard.Prompts(readings(), npcs(), "Alliance",
             lists({ { name = "Cooking", rank = "Journeyman", state = "available", cost = 500 },
                     { name = "Spiced Wolf Ribs", state = "available", cost = 100 } }))
-        t.eq(p[1].text, "Cooking is at its cap (75/75). Trainer seen: Daryl Riknussun. Journeyman costs "
+        t.eq(p[1].text, "Cooking has reached its cap (75/75). Train the next level at Daryl Riknussun to keep raising it. Journeyman costs "
             .. ns.Prices.Coin(500) .. ".")
     end,
     ["prof card price: the rank in the name; known ranks are not next"] = function(t)
         local p = ns.ProfCard.Prompts(readings(), npcs(), "Alliance",
             lists({ { name = "Apprentice Cooking", state = "known", cost = 10 },
                     { name = "Journeyman Cooking", state = "unavailable", cost = 500 } }))
-        t.eq(p[1].text, "Cooking is at its cap (75/75). Trainer seen: Daryl Riknussun. Journeyman costs "
+        t.eq(p[1].text, "Cooking has reached its cap (75/75). Train the next level at Daryl Riknussun to keep raising it. Journeyman costs "
             .. ns.Prices.Coin(500) .. ".")
     end,
     ["prof card price: none seen, the prompt as before"] = function(t)
         t.eq(ns.ProfCard.Prompts(readings(), npcs(), "Alliance", lists({ { name = "Cooking", rank = "Journeyman", state = "available" } }))[1].text,
-            "Cooking is at its cap (75/75). Trainer seen: Daryl Riknussun.", "no cost read")
+            "Cooking has reached its cap (75/75). Train the next level at Daryl Riknussun to keep raising it.", "no cost read")
         t.eq(ns.ProfCard.Prompts(readings(), npcs(), "Alliance", nil)[1].text,
-            "Cooking is at its cap (75/75). Trainer seen: Daryl Riknussun.", "no lists")
+            "Cooking has reached its cap (75/75). Train the next level at Daryl Riknussun to keep raising it.", "no lists")
     end,
 }

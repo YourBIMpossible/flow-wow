@@ -12,7 +12,7 @@ local tests = {}
 local BEAR = 5487
 local QUEST, OTHER = 9001, 9002
 local TITLE, OTHER_TITLE = "Test class quest", "Test other quest"
-local ASK = "Bear Form: ask your class trainer at level 10"
+local ASK = "You can learn Bear Form from your class trainer at level 10."
 
 local function start(opts)
     opts = opts or {}
@@ -137,7 +137,7 @@ tests["class quests: a reload, then another druid on the account is told the que
     local _, a2 = start({ account = account })
     t.eq(prompt(a2), "Bear Form: ask your class trainer for " .. TITLE)
     local _, a3 = start({ account = account, log = { row(QUEST, TITLE) } })
-    t.eq(prompt(a3), "Bear Form: " .. TITLE .. " is in your quest log")
+    t.eq(prompt(a3), "Finish the quest \"" .. TITLE .. "\" to learn Bear Form.")
 end
 
 -- Section 236: a read that fails then recovers. The log can not be read at

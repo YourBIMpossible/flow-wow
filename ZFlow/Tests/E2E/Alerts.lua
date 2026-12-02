@@ -12,7 +12,7 @@ local PROGRESS = {
     { id = 1, name = "Molten Core", percent = 100 },
     { id = 2, name = "Onyxia", percent = 40 },
 }
-local LINE = "Attunements under way: Onyxia 40%."
+local LINE = "Attunement progress: Onyxia 40%. Open the Attune addon to see the next step."
 
 local function A() return ns.Alerts end
 

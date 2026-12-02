@@ -9,7 +9,7 @@ local tests = {}
 
 local MINING, MAP, NPC = 186, 1411, "Test Trainer"
 local ID = "aps.prof.Mining"
-local TEXT = "Mining is at its cap (75/75). Trainer seen: " .. NPC .. "."
+local TEXT = "Mining has reached its cap (75/75). Train the next level at " .. NPC .. " to keep raising it."
 
 local SEEN = { learned = { places = { npcs = {
     [NPC] = { map = MAP, x = 0.4, y = 0.6, trains = { Mining = true }, factions = { Horde = true }, seen = 10 },

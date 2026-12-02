@@ -192,7 +192,7 @@ tests["profiler follow: the line, first, when the gap is 0.15 or more; never of 
     if type(PR().FOLLOW) ~= "string" then return t.ok(false, "no PR.FOLLOW") end
     t.eq(PR().FOLLOW_GAP, 0.15)
     t.eq(PR().FOLLOW:format("Solo", 90, 50),
-        "Solo fights: of the casts you chose yourself, 90% were the suggested spell in your best ones, 50% in your worst.")
+        "In Solo fights, follow the suggested spell more. You followed it 90% of the time in your best fights. Only 50% in your worst.")
     local lines = PR().Insights(rows(6, 0.9, 0.5), "solo", "dps", 12)
     t.eq(lines[1], PR().FOLLOW:format("Solo", 90, 50))
     local close = PR().Insights(rows(6, 0.6, 0.5), "solo", "dps", 12)

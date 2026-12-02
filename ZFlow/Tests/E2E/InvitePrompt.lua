@@ -43,7 +43,7 @@ tests["invite line: a friend is named as one to accept; nothing is accepted"] = 
     local c, addon = boot(true)
     c.setFriend("Player-1-0000000A", true)
     invite(c, "Friendname", "Player-1-0000000A")
-    t.eq(line(addon), "Friendname invited you and is a friend: accept the invite.")
+    t.eq(line(addon), "Friendname invited you to a group. They are a friend, so it is safe to accept.")
     t.eq(c.grouped(), nil, "it joined no group")
 end
 
@@ -51,11 +51,11 @@ tests["invite line: a stranger, or no answer about the friends list, is up to yo
     local c, addon = boot(true)
     c.setFriend("Player-1-0000000B", false)
     invite(c, "Othername", "Player-1-0000000B")
-    t.eq(line(addon), "Othername invited you: up to you.")
+    t.eq(line(addon), "Othername invited you to a group. You don't know them. Accept only if you want to group.")
     invite(c, "Thirdname", nil)
-    t.eq(line(addon), "Thirdname invited you: up to you.")
+    t.eq(line(addon), "Thirdname invited you to a group. You don't know them. Accept only if you want to group.")
     invite(c, "Fourthname", "Player-1-0000000C")
-    t.eq(line(addon), "Fourthname invited you: up to you.")
+    t.eq(line(addon), "Fourthname invited you to a group. You don't know them. Accept only if you want to group.")
 end
 
 tests["invite line: gone when you join, when it is taken back, and after a while"] = function(t)

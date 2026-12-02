@@ -4,7 +4,7 @@ local _, ns = ...
 -- you on for a spell (Bear Form, Aquatic Form for a Druid), learned from the
 -- quest log of the player, never from a table of ids.
 --   before any is seen  one advisor prompt in words only:
---                       "Bear Form: ask your class trainer at level 10"
+--                       "You can learn Bear Form from your class trainer at level 10."
 --                       (the level is the pack spell level)
 --   when it is learned  a class-quest spell is learned (onSpellLearned)
 --                       within M.WINDOW seconds of exactly one quest leaving
@@ -64,28 +64,28 @@ M.NOTE = "class quest"
 -- still be matched.
 M.WINDOW = 5
 
-M.ASK_LEVEL = "%s: ask your class trainer at level %d"
+M.ASK_LEVEL = "You can learn %s from your class trainer at level %d."
 M.ASK_QUEST = "%s: ask your class trainer for %s"
-M.IN_LOG = "%s: %s is in your quest log"
+M.IN_LOG = "Finish the quest \"%s\" to learn %s."
 -- C-07: the open class quest from your own Questie, its giver and zone
 -- when known. Our own words, said as a possibility: Questie does not say
 -- which quest teaches the spell (Plexy CHANGES-1, lead section 1038). A
 -- quest the client does not say is handed in gets its own lead-in, the
 -- MAYBE lines (Plexy's nit, lead section 1047).
-M.OPEN_FROM_IN = "%s may come from a class quest; one you have not done: %s from %s (%s)"
-M.OPEN_FROM = "%s may come from a class quest; one you have not done: %s from %s"
-M.OPEN = "%s may come from a class quest; one you have not done: %s"
-M.MAYBE_FROM_IN = "%s may come from a class quest; one that may still be open for you: %s from %s (%s)"
-M.MAYBE_FROM = "%s may come from a class quest; one that may still be open for you: %s from %s"
-M.MAYBE = "%s may come from a class quest; one that may still be open for you: %s"
+M.OPEN_FROM_IN = "%s may come from a class quest you have not done: \"%s\". Talk to %s in %s to start it."
+M.OPEN_FROM = "%s may come from a class quest you have not done: \"%s\". Talk to %s to start it."
+M.OPEN = "%s may come from a class quest you have not done: \"%s\"."
+M.MAYBE_FROM_IN = "%s may need the class quest \"%s\". Ask %s in %s. You may have done it already."
+M.MAYBE_FROM = "%s may need the class quest \"%s\". Ask %s. You may have done it already."
+M.MAYBE = "%s may need the class quest \"%s\". You may have done it already."
 -- A2-04 (b), our own words.
 M.PICK_UP_FROM = '%s: pick up "%s" from %s'
 M.PICK_UP = '%s: pick up "%s"'
-M.STATE_IN_LOG = '%s: "%s" is in your log'
+M.STATE_IN_LOG = 'Finish "%s" to learn %s.'
 M.STATE_DONE = "%s: done"
 M.NEEDS_LEVEL = '%s: "%s" needs level %d'
-M.NOT_KNOWN = "%s: its quest is not known yet"
-M.UNSURE = " (not known whether you handed it in)"
+M.NOT_KNOWN = "%s comes from a quest this addon does not know yet. Ask your class trainer."
+M.UNSURE = " It may already be done."
 -- The most quests a chain is followed back through.
 M.MAX_CHAIN = 20
 
@@ -147,7 +147,7 @@ function M.Text(spell, kept, inLog, open, zoneOf)
     if type(kept) ~= "table" then kept = {} end
     for id, q in pairs(kept) do
         if type(q) == "table" and q.spell == spell.name and type(q.title) == "string" then
-            if type(inLog) == "table" and inLog[id] then return M.IN_LOG:format(spell.name, q.title) end
+            if type(inLog) == "table" and inLog[id] then return M.IN_LOG:format(q.title, spell.name) end
             if not found then found = q.title end
         end
     end
@@ -251,7 +251,7 @@ function M.StateLine(spell, kept, read, inLog, level)
     local state = nil
     if row ~= nil then state = row.state end
     if state == "done" then return M.STATE_DONE:format(spell.name) end
-    if inLog[keptId] or state == "in log" then return M.STATE_IN_LOG:format(spell.name, title) end
+    if inLog[keptId] or state == "in log" then return M.STATE_IN_LOG:format(title, spell.name) end
     -- Then back along the chain to the step to do now.
     local name, seen = title, { [keptId] = true }
     for _ = 1, M.MAX_CHAIN do
@@ -264,7 +264,7 @@ function M.StateLine(spell, kept, read, inLog, level)
         name = "Quest " .. prev
         if prevRow ~= nil and nonEmpty(prevRow.name) then name = prevRow.name end
         if inLog[prev] or (row ~= nil and row.state == "in log") then
-            return M.STATE_IN_LOG:format(spell.name, name)
+            return M.STATE_IN_LOG:format(name, spell.name)
         end
     end
     return pickUp(spell.name, name, row, level)

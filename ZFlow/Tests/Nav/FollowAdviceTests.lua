@@ -22,7 +22,7 @@ tests["follow advice: the leader far away gives one line with yards and a direct
     if not has(t) then return end
     local me = { map = MAP, x = 0.5, y = 0.5 }
     local at = { map = MAP, x = 0.5, y = 0.3 }   -- 200 yd north
-    t.eq(FA().Text("Ander", me, at, SIZE), "Your leader Ander is 200 yd away to the N: catch up.")
+    t.eq(FA().Text("Ander", me, at, SIZE), "Your group leader Ander is 200 yards away, to the N. Catch up.")
 end
 
 tests["follow advice: near, unknown, another map or no size: no line"] = function(t)

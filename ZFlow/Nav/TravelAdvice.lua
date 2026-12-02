@@ -59,9 +59,9 @@ T.RUN = 7          -- yards a second on foot (Nav/Legs.lua L.RUN)
 T.RIDE_AT = 75     -- riding skill rank of the first mount
 T.EVERY = 2        -- seconds between looks
 T.BIND = "learned.places.bind"
-T.RECALL = "Your %s is ready: it saves about %d minutes."
-T.TELEPORT = "%s would save about %d minutes."
-T.RIDE = "Ride your mount: it halves this walk."
+T.RECALL = "Use %s. It saves about %d minutes."
+T.TELEPORT = "Cast %s. It saves about %d minutes."
+T.RIDE = "Get on your mount. You reach the next stop twice as fast."
 
 -- Spell ids only; names come from the client. Maps are uiMapIDs.
 T.RECALL_SPELLS = { 556 }  -- Astral Recall (shaman)

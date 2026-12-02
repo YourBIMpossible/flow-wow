@@ -66,13 +66,13 @@ M.RANK = 75           -- the first riding rank
 M.SAVE_FROM = 5       -- levels before M.LEVEL the save-up line starts (Flow saveFrom)
 M.EVERY = 5           -- seconds between looks
 
-M.SAVE = "Riding at level %d costs about %s; you have %s. Start saving for it."
-M.SAVE_SHORT = "Riding at level %d costs about %s; you have it."
-M.SAVE_UNKNOWN = "Riding at level %d (price not seen yet): start saving for it."
-M.SAVE_NO_MONEY = "Riding at level %d costs about %s (money not readable): start saving for it."
-M.MOUNT = "Next: buy your first mount from a mount vendor (price not seen yet)."
+M.SAVE = "Riding unlocks at level %d. It costs about %s. You have %s, so start saving."
+M.SAVE_SHORT = "Riding unlocks at level %d. It costs about %s. You have enough."
+M.SAVE_UNKNOWN = "Riding unlocks at level %d. The price is not known yet. Start saving for it."
+M.SAVE_NO_MONEY = "Riding unlocks at level %d. It costs about %s. Start saving."
+M.MOUNT = "Buy your first mount. Ask a city guard for the mount vendor."
 -- A2-08 (b), our own words.
-M.MOUNT_PRICE = "Next: buy your first mount from %s; the cheapest their window showed costs %s."
+M.MOUNT_PRICE = "Buy your first mount. %s sells them. The cheapest costs %s."
 M.WORD = "mount"
 M.HELP = "the mount vendor for your race, and what their window showed, with prices"
 M.WORD_HEAD = "Mount vendor for your race: %s. What their window showed:"
@@ -82,9 +82,9 @@ M.NO_PRICE = "price not seen"
 M.LEARN = "Learn riding (%s)"
 M.LEARN_UNKNOWN = "Learn riding (price not seen yet)"
 -- A2-08, our own words.
-M.CLASS_MOUNT = "Next: %s comes from your class: ask your class trainer."   -- r3, Twin N1: a class quest
+M.CLASS_MOUNT = "%s comes from your class. Ask your class trainer for it."   -- r3, Twin N1: a class quest
 M.BUY = "Buy your first mount (%s)"
-M.LISTED = "That vendor's name is from a list kept for your race, which is approximate and may be out of date."
+M.LISTED = "This name comes from a list and may be wrong. Ask a guard if you can't find them."
 M.RADIUS = 10
 
 local function finite(v)

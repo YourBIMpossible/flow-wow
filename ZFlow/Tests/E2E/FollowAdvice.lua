@@ -49,7 +49,7 @@ end
 
 tests["follow advice e2e: leader far gives the line; nothing is followed or targeted"] = function(t)
     local _, addon, calls = start({ grouped = true, at = { 0.8, 0.5 } })
-    t.eq(prompt(addon), "Your leader Ander is 300 yd away to the E: catch up.")
+    t.eq(prompt(addon), "Your group leader Ander is 300 yards away, to the E. Catch up.")
     t.eq(calls(), 0, "no follow, target, assist or cast call")
 end
 
@@ -68,7 +68,7 @@ tests["follow advice e2e: the line comes when the leader moves away and goes whe
     t.eq(prompt(addon), nil)
     c.setUnitPosition("party1", MAP, 0.5, 0.2)
     c.advance(5, 20)
-    t.eq(prompt(addon), "Your leader Ander is 300 yd away to the N: catch up.")
+    t.eq(prompt(addon), "Your group leader Ander is 300 yards away, to the N. Catch up.")
     c.setUnitPosition("party1", MAP, 0.5, 0.49)
     c.advance(5, 20)
     t.eq(prompt(addon), nil)

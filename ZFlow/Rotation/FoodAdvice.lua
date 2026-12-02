@@ -38,7 +38,7 @@ function FA.PreFight(s, seen)
             if fits then
                 seen[it.name] = true
                 return { item = it.name, itemId = it.item, kind = it.kind, look = true,
-                         reason = "Before the fight: " .. it.name }
+                         reason = "Use " .. it.name .. " before the fight." }
             end
         end
     end
@@ -73,7 +73,7 @@ function FA.Recover(s, saved)
         if step == "drink" then need = s.manaLow == true else need = s.healthLow == true end
         if need and type(have[step]) == "string" then
             return { step = step, item = have[step], look = true,
-                     reason = "After the fight: " .. have[step] }
+                     reason = "Use " .. have[step] .. " to recover before the next fight." }
         end
     end
     return nil
@@ -90,7 +90,7 @@ function FA.Camp(s)
         if type(o) == "string" then steps[#steps + 1] = "place " .. o end
     end
     steps[#steps + 1] = "sit"
-    return { steps = steps, look = true, reason = "By the fire: " .. table.concat(steps, ", then ") }
+    return { steps = steps, look = true, reason = "Rest by the campfire: " .. table.concat(steps, ", then ") }
 end
 
 -- N11: status icons above the key, in the order registered.

@@ -310,9 +310,9 @@ tests["know 1: classquests says where each class-quest spell's quest stands"] = 
     local lines = typed(c, "classquests")
     t.ok(has(lines, "  " .. ns.ClassQuestList.SPELLS_HEAD), "the heading")
     t.ok(has(lines, '  Bear Form: pick up "Test class quest" from Test Giver'), "the kept quest, from its giver")
-    t.ok(has(lines, "  Aquatic Form: its quest is not known yet"), "no quest kept")
+    t.ok(has(lines, "  Aquatic Form comes from a quest this addon does not know yet. Ask your class trainer."), "no quest kept")
     c.setQuestLog({ { id = Q_OPEN, title = "Test class quest", complete = false, objectives = {} } })
-    t.ok(has(typed(c, "classquests"), '  Bear Form: "Test class quest" is in your log'), "in the log")
+    t.ok(has(typed(c, "classquests"), '  Finish "Test class quest" to learn Bear Form.'), "in the log")
     t.eq(addon.problems:count(), base, "no new problem")
 end
 
@@ -323,7 +323,7 @@ tests["know 1: classquests with no Questie still says where each spell's quest s
     local lines = typed(c, "classquests")
     t.ok(has(lines, ns.id.title .. ": the class quest list needs the Questie add-on; none is loaded."), "missing")
     t.ok(has(lines, '  Bear Form: pick up "Test class quest"' .. ns.ClassQuests.UNSURE), "the kept title only")
-    t.ok(has(lines, "  Aquatic Form: its quest is not known yet"), "no quest kept")
+    t.ok(has(lines, "  Aquatic Form comes from a quest this addon does not know yet. Ask your class trainer."), "no quest kept")
 end
 
 return tests

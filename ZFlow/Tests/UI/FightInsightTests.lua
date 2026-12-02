@@ -51,7 +51,7 @@ tests["fight insight: who killed you is whoever landed the last hit that named a
 end
 
 tests["fight insight: the line names the enemy and the count"] = function(t)
-    t.eq(FI.Text("Gnoll Brute", 2), "You have died to Gnoll Brute 2 times this session.")
+    t.eq(FI.Text("Gnoll Brute", 2), "Gnoll Brute has killed you 2 times this session. Skip it, or come back a few levels higher.")
     t.eq(FI.Text("", 2), nil)
     t.eq(FI.Text("Gnoll Brute", nil), nil)
 end
@@ -64,9 +64,9 @@ tests["fight insight: one death says nothing, the second to the same enemy is a 
     t.eq(w.prompt(), nil, "once is no pattern")
     t.eq(w.api.Deaths(), { ["Gnoll Brute"] = 1 })
     w.die(death("Gnoll Brute"))
-    t.eq(w.prompt(), "You have died to Gnoll Brute 2 times this session.")
+    t.eq(w.prompt(), "Gnoll Brute has killed you 2 times this session. Skip it, or come back a few levels higher.")
     w.die(death("Gnoll Brute"))
-    t.eq(w.prompt(), "You have died to Gnoll Brute 3 times this session.", "the count goes on")
+    t.eq(w.prompt(), "Gnoll Brute has killed you 3 times this session. Skip it, or come back a few levels higher.", "the count goes on")
     t.eq(w.k.problems:count(), 0)
 end
 
@@ -78,7 +78,7 @@ tests["fight insight: the prompt is for your last death, and goes when that was 
     t.eq(w.prompt(), nil, "a first death to another enemy")
     t.eq(w.api.Deaths(), { ["Gnoll Brute"] = 2, Murloc = 1 }, "the counts are kept")
     w.die(death("Gnoll Brute"))
-    t.eq(w.prompt(), "You have died to Gnoll Brute 3 times this session.")
+    t.eq(w.prompt(), "Gnoll Brute has killed you 3 times this session. Skip it, or come back a few levels higher.")
 end
 
 tests["fight insight: a death nobody is named for counts for nobody and guesses no enemy"] = function(t)
@@ -130,7 +130,7 @@ tests["fight insight C-51: the profiler's first insight for the last fight's kin
     local log = {}
     function log.fights() return { fight } end
     function log.death() return nil end
-    local said, asked = { "Solo fights: Wrath hit 6.0 times a minute in your best ones, 1.0 in your worst.", "two" }, nil
+    local said, asked = { "In Solo fights, use Wrath more. Your best fights used it 6.0 times a minute. Your worst used it 1.0.", "two" }, nil
     local prof = { Insights = function(kind) asked = kind; return said end }
     FI.Declare(k, function() return log end, function() return prof end)
     k:Boot()

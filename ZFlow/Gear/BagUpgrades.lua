@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- Bag upgrades as advice (parity rows C-30 and C-31): the items in your
 -- bags that are an upgrade you can wear now for the role you chose, as
--- advisor prompts ("Equip <item> from your bags: ...") and as the word
+-- advisor prompts ("Equip <item> from your bags: it is better than ...") and as the word
 -- `<slash> gear check`. ADVICE AND DISPLAY ONLY: nothing here equips,
 -- uses, sells, moves or binds an item; no button, key or secure frame is
 -- made. The player reads the line and equips the item themselves.
@@ -198,12 +198,13 @@ end
 -- One row as the player reads it. Words only.
 function U.Text(row)
     local what = tostring(row.what)
-    local text = "Equip " .. tostring(row.item) .. " from your bags: " .. signed(row.gain)
-        .. " for " .. tostring(row.role)
+    local text
     if row.empty == true then
-        text = text .. " over nothing worn (" .. what .. ")"
+        text = "Equip " .. tostring(row.item) .. " from your bags: nothing is worn in that slot (" .. what
+            .. "); it is better for " .. tostring(row.role) .. " (" .. signed(row.gain) .. ")"
     else
-        text = text .. " over " .. what
+        text = "Equip " .. tostring(row.item) .. " from your bags: it is better than " .. what
+            .. " for " .. tostring(row.role) .. " (" .. signed(row.gain) .. ")"
     end
     -- Weights that are a first guess: said, and never called a sure thing.
     if row.guess then text = text .. " (" .. U.GUESS_NOTE .. ")" end

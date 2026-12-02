@@ -85,9 +85,9 @@ end
 -- Words changed (sections 340/341): the prompt names the items, not a count of kinds.
 tests["bank prompt words: the items by name, or nothing to say"] = function(t)
     t.eq(Present.BankPrompt({ ok = true, rows = { { name = "A", count = 2 }, { name = "B" }, {} }, unread = 0 }),
-        "Put in your bank for later: A x2, B, item not read yet")
+        "Put these in your bank. You need them later: A x2, B, item not read yet")
     t.eq(Present.BankPrompt({ ok = true, rows = { { name = "Linen Cloth", count = 1 } }, unread = 0 }),
-        "Put in your bank for later: Linen Cloth x1")
+        "Put these in your bank. You need them later: Linen Cloth x1")
     t.eq(Present.BankPrompt({ ok = true, rows = {}, unread = 0 }), nil, "nothing to bank: no prompt")
     t.eq(Present.BankPrompt({ ok = true, rows = {}, unread = 4 }), nil, "can't tell: no prompt, not a guess")
     t.eq(Present.BankPrompt({ ok = false, rows = {} }), nil, "bags not read: no prompt")

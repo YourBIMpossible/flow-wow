@@ -88,7 +88,7 @@ end
 
 tests["advisor bank box: a name not read yet is said so, never an item number"] = function(t)
     local text = ns.ItemPresent.BankPrompt({ ok = true, rows = { { key = "818", count = 3 } }, unread = 0 })
-    t.eq(text, "Put in your bank for later: item not read yet x3")
+    t.eq(text, "Put these in your bank. You need them later: item not read yet x3")
     t.ok(not tostring(text):find("818", 1, true), "no item number")
 end
 

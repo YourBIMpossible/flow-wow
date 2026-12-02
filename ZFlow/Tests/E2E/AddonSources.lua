@@ -100,7 +100,7 @@ tests["addon sources 236: both loaded at login: nodes on this map, the attunemen
     t.eq(type(got) == "table" and #got or got, 2, "the two nodes on this map")
     t.eq(first(got, "source"), GM, "each node says where it came from")
     t.eq(first(got, "node"), "Copper Vein")
-    t.eq(advice(addon), "Attunements under way: Onyxia 40%.",
+    t.eq(advice(addon), "Attunement progress: Onyxia 40%. Open the Attune addon to see the next step.",
         "done (100%) and not known are left out")
     local line = diagLine(c)
     t.ok(has(line, "GatherMate2 2 nodes on this map"), line)
@@ -124,7 +124,7 @@ tests["addon sources 236: loaded late: ADDON_LOADED of each after login brings i
     t.eq(advice(addon), nil, "Attune still absent")
     c.setAttuneProgress(PROGRESS); c.setLoaded(AT, true)
     c.fire("ADDON_LOADED", AT)
-    t.eq(advice(addon), "Attunements under way: Onyxia 40%.")
+    t.eq(advice(addon), "Attunement progress: Onyxia 40%. Open the Attune addon to see the next step.")
 end
 
 tests["addon sources 236: a read that raises then recovers: no error, Diag says it failed, then back"] = function(t)
@@ -143,7 +143,7 @@ tests["addon sources 236: a read that raises then recovers: no error, Diag says 
     c.fire("ZONE_CHANGED_NEW_AREA")
     local got = nodes(addon)
     t.eq(type(got) == "table" and #got or got, 2, "recovered")
-    t.eq(advice(addon), "Attunements under way: Onyxia 40%.", "recovered")
+    t.eq(advice(addon), "Attunement progress: Onyxia 40%. Open the Attune addon to see the next step.", "recovered")
 end
 
 tests["addon sources 236: reload: nothing of theirs was saved; without them the second instance has none"] = function(t)
@@ -180,7 +180,7 @@ tests["addon sources 236: the settings off: nothing asked, no prompt, Diag says 
     c.advance(1, 2)
     local got = nodes(addon)
     t.eq(type(got) == "table" and #got or got, 2, "on again")
-    t.eq(advice(addon), "Attunements under way: Onyxia 40%.", "on again")
+    t.eq(advice(addon), "Attunement progress: Onyxia 40%. Open the Attune addon to see the next step.", "on again")
 end
 
 tests["addon sources: the rows are filed under professions and party"] = function(t)

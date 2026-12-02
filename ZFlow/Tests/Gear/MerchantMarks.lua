@@ -123,20 +123,20 @@ tests["merchant marks: the text names how many, then each one"] = function(t)
     local c = client({ row(WORSE), row(BETTER), row(BETTER) })
     local marks, info = M.Marks(c, packs())
     local text = M.Text(marks, info)
-    t.eq(text[1], "2 upgrades on sale here")
+    t.eq(text[1], "2 upgrades on sale here.")
     t.eq(text[2], BETTER .. ": Upgrade for your head piece (+5, dps)")
     t.eq(#text, 3)
     marks, info = M.Marks(client({ row(BETTER) }), packs())
-    t.eq(M.Text(marks, info)[1], "1 upgrade on sale here")
+    t.eq(M.Text(marks, info)[1], "1 upgrade on sale here.")
 end
 
 tests["merchant marks: no upgrades says so only when gear was looked at"] = function(t)
     local marks, info = M.Marks(client({ row(WORSE), row(POTION) }), packs())
-    t.eq(M.Text(marks, info), { "No upgrades on sale here" })
+    t.eq(M.Text(marks, info), { "No upgrades on sale here." })
     marks, info = M.Marks(client({ row(POTION) }), packs())
     t.eq(M.Text(marks, info), {}, "no gear on sale: nothing to say")
     marks, info = M.Marks(client({ row(UNREAD) }), packs())
-    t.eq(M.Text(marks, info), { "No upgrades on sale here; 1 item with no verdict" })
+    t.eq(M.Text(marks, info), { "No upgrades on sale here. 1 item could not be compared." })
     t.eq(M.Text(nil, { why = M.REASON.merchant }), {}, "no answer: nothing is said")
 end
 
@@ -168,9 +168,9 @@ tests["merchant marks: the price, and 'more than you have' only when money was r
     local marks, info = M.Marks(client({ row(BETTER, 2540) }), packs())
     t.eq(marks[1].price, 2540)
     local tail = "Upgrade for your head piece (+5, dps)"
-    t.eq(M.Text(marks, info, { money = 1000 })[2], BETTER .. ": " .. tail .. "; 25.4s, more than you have")
-    t.eq(M.Text(marks, info, { money = 2540 })[2], BETTER .. ": " .. tail .. "; 25.4s")
-    t.eq(M.Text(marks, info, {})[2], BETTER .. ": " .. tail .. "; 25.4s", "money not read")
+    t.eq(M.Text(marks, info, { money = 1000 })[2], BETTER .. ": " .. tail .. ". It costs 25.4s. You can't afford it yet.")
+    t.eq(M.Text(marks, info, { money = 2540 })[2], BETTER .. ": " .. tail .. ". It costs 25.4s.")
+    t.eq(M.Text(marks, info, {})[2], BETTER .. ": " .. tail .. ". It costs 25.4s.", "money not read")
     t.eq(M.Text(marks, info)[2], BETTER .. ": " .. tail, "no opts: as before")
 end
 

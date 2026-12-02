@@ -31,11 +31,13 @@ local _, ns = ...
 -- Builtins.lua professions source (:304-358). Below the cap, from the next
 -- rank in a trainer list the player opened (its level and skill are that
 -- window's own numbers, Spells/TrainerList.lua) and the player's level:
---   ready   your skill and level reach the rank: "Mining 55/75: you can
---           learn Journeyman Mining now from <trainer> (5s)."
+--   ready   your skill and level reach the rank: "Mining is at 55 of
+--           75. You can learn Journeyman Mining now from <trainer>. It
+--           costs 5s."
 --   behind  your level has reached the rank's, your skill has not: "Mining
---           is 40, behind your level: Journeyman Mining needs 50, and you
---           are past its level 10."
+--           is behind, at 40. Journeyman Mining needs 50 skill. Your level
+--           is high enough (it needs level 10). Raise the skill by using
+--           the profession, then train."
 -- One prompt a profession: the cap first, then ready, then behind. A list
 -- saved before the reading's max was first read (r.maxAt, kept by
 -- Nav/ProfSeen.lua) is stale, the rank may be learned since: it gives
@@ -104,9 +106,9 @@ local function nextRank(lists, profession, after)
     return bestRank, bestCost, bestRow, bestNpc
 end
 
-P.READY = "%s %d/%d: you can learn %s %s now%s (%s)."
+P.READY = "%s is at %d of %d. You can learn %s %s now%s. It costs %s."
 P.FROM = " from %s"
-P.BEHIND = "%s is %d, behind your level: %s %s needs %d, and you are past its level %d."
+P.BEHIND = "%s is behind, at %d. %s %s needs %d skill. Your level is high enough (it needs level %d). Raise the skill by using the profession, then train."
 
 -- C-50: the prompt for a profession below its cap, from its next rank, or
 -- nil. level: the player's.
@@ -137,7 +139,7 @@ function P.Prompts(readings, npcs, faction, lists, level)
             if #seen > 0 then
                 local who = seen[1]
                 if #seen > 1 then who = who .. ", and " .. (#seen - 1) .. " more" end
-                local text = string.format("%s is at its cap (%d/%d). Trainer seen: %s.", name, r.skill, r.max, who)
+                local text = string.format("%s has reached its cap (%d/%d). Train the next level at %s to keep raising it.", name, r.skill, r.max, who)
                 local rank, cost = nextRank(lists, name)
                 if rank then text = text .. " " .. rank .. " costs " .. ns.Prices.Coin(cost) .. "." end
                 out[#out + 1] = {

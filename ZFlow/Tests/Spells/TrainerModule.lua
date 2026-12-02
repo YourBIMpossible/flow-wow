@@ -48,7 +48,7 @@ tests["trainer module: an open trainer says what can be learned, with cost"] = f
     t.eq(k:ModuleState(M.NAME), "started")
     c.fire("TRAINER_SHOW")
     t.eq(prompt(advisor, M.PROMPT),
-        "2 spells to learn here: Moonfire (Rank 2), " .. ns.Prices.Coin(150) .. "; Wrath (Rank 3), "
+        "You can learn 2 spells here: Moonfire (Rank 2), " .. ns.Prices.Coin(150) .. "; Wrath (Rank 3), "
         .. ns.TrainerList.PRICE_UNKNOWN)
     c.fire("TRAINER_CLOSED")
     t.eq(prompt(advisor, M.PROMPT), nil, "gone when the window closes")
@@ -70,7 +70,7 @@ end
 tests["trainer module: a rank-up seen at a trainer, at your level, is a reminder"] = function(t)
     local _, c, advisor = start(14)
     c.fire("TRAINER_SHOW")
-    t.eq(prompt(advisor, ns.TrainerListRankUp.PREFIX .. "Thorns"), "Thorns Rank 2 can be learned at Bena Winterhoof.")
+    t.eq(prompt(advisor, ns.TrainerListRankUp.PREFIX .. "Thorns"), "You can train Thorns rank 2. Go to Bena Winterhoof.")
 end
 
 tests["trainer module: below the level it needs, no reminder until you level up"] = function(t)

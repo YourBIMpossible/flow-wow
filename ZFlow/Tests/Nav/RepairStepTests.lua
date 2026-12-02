@@ -11,7 +11,7 @@ local N = ns.Nav
 local T = {}
 
 local LOW = { worst = { pct = 0.10, slot = 5, low = 1 },
-              lines = { "An item you wear is at 10% durability.", "No repair vendor is known yet." } }
+              lines = { "Your gear is worn down: one piece is at 10% durability. Repair it before it breaks.", "Repair at any blacksmith or armor vendor. Ask a city guard for one." } }
 local NEAR = { kind = "repair", key = "Creature-0-1-2-3-54-0", name = "Kaita Deepforge",
                map = 1411, x = 0.5, y = 0.3, cont = 1, yards = 100 }
 
@@ -77,7 +77,7 @@ end
 
 T["repair step: the lines say the share and the nearest vendor"] = function(t)
     local lines = RS.Lines(LOW, RS.Of(LOW, NEAR))
-    t.eq(lines[1], "An item you wear is at 10% durability.")
+    t.eq(lines[1], "Your gear is worn down: one piece is at 10% durability. Repair it before it breaks.")
     t.eq(lines[2], "Nearest repair vendor you have seen: Kaita Deepforge, about 100 yd.")
     t.eq(#lines, 2)
     local noYards = RS.Lines(LOW, RS.Of(LOW, { kind = "repair", name = "Kaita Deepforge", map = 1411, x = 0.5, y = 0.3 }))

@@ -53,7 +53,7 @@ tests["merchant show: opening a merchant with an upgrade on sale shows it"] = fu
     local k, c, advisor, api = start({ row(WORSE), row(BETTER) })
     t.eq(k:ModuleState(M.NAME), "started")
     c.setMerchantOpen(true)
-    t.eq(texts(advisor), { "1 upgrade on sale here", BETTER .. ": Upgrade for your head piece (+5, dps); 1s" })
+    t.eq(texts(advisor), { "1 upgrade on sale here.", BETTER .. ": Upgrade for your head piece (+5, dps). It costs 1s." })
     t.eq(api.shown(), { M.ID .. 1, M.ID .. 2 })
 end
 
@@ -69,7 +69,7 @@ end
 tests["merchant show: no upgrade among the gear on sale says so"] = function(t)
     local _, c, advisor = start({ row(WORSE), row(POTION) })
     c.setMerchantOpen(true)
-    t.eq(texts(advisor), { "No upgrades on sale here" })
+    t.eq(texts(advisor), { "No upgrades on sale here." })
 end
 
 tests["merchant show: no gear on sale shows nothing"] = function(t)
@@ -84,7 +84,7 @@ tests["merchant show: a second merchant replaces the first one's prompts"] = fun
     c.setMerchantOpen(false)
     c.setMerchant({ row(WORSE) })
     c.setMerchantOpen(true)
-    t.eq(texts(advisor), { "No upgrades on sale here" })
+    t.eq(texts(advisor), { "No upgrades on sale here." })
 end
 
 tests["merchant show: the setting is on by default; off works nothing out"] = function(t)
@@ -109,16 +109,16 @@ tests["merchant show: an upgrade dearer than your money says so; money not read,
     local _, c, advisor = start({ row(BETTER) })
     c.setMoney(50)
     c.setMerchantOpen(true)
-    t.eq(texts(advisor)[2], BETTER .. ": Upgrade for your head piece (+5, dps); 1s, more than you have")
+    t.eq(texts(advisor)[2], BETTER .. ": Upgrade for your head piece (+5, dps). It costs 1s. You can't afford it yet.")
     c.setMerchantOpen(false)
     c.setMoney(nil)
     c.setMerchantOpen(true)
-    t.eq(texts(advisor)[2], BETTER .. ": Upgrade for your head piece (+5, dps); 1s")
+    t.eq(texts(advisor)[2], BETTER .. ": Upgrade for your head piece (+5, dps). It costs 1s.")
     c.setMerchantOpen(false)
     c.setMoney(50)
     c.setMoneyFails(true)
     c.setMerchantOpen(true)
-    t.eq(texts(advisor)[2], BETTER .. ": Upgrade for your head piece (+5, dps); 1s", "a raising read: no claim")
+    t.eq(texts(advisor)[2], BETTER .. ": Upgrade for your head piece (+5, dps). It costs 1s.", "a raising read: no claim")
     t.eq(#advisor.List(), 2)
 end
 

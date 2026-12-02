@@ -3,11 +3,11 @@ local _, ns = ...
 -- Quest advice (lead section 354 item 4, P-QUEST groundwork): words about
 -- the player's own quest log, shown as advisor prompts.
 --   ready to hand in   one prompt naming the quests that are complete in
---                      the log: "Ready to hand in: A, B". It goes when the
+--                      the log: "Quest done: A, B". It goes when the
 --                      player has handed them in, or the setting is off.
 --   share              in a group, one prompt naming the quests the client
---                      says can be shared: "You can share with your group:
---                      A, B". Only while you are known to be in a group; a
+--                      says can be shared: "Your group can take
+--                      A, B too". Only while you are known to be in a group; a
 --                      quest not known to be shareable is never named.
 --                      The line ends with the word that offers one
 --                      (Nav/QuestShare.lua, the player's own word).
@@ -61,12 +61,12 @@ A.SHARE_SETTING = "general.questShare"
 A.SHARE_PROMPT = "quest.share"
 A.PRIORITY = 1
 A.QUESTIE_PROMPT = "quest.installQuestie"
--- Flow's words, with this add-on's name.
-A.INSTALL_QUESTIE = "Install Questie + QuestieDB so %s can spot quests you skipped."
+-- Our own words; %s is this add-on's name.
+A.INSTALL_QUESTIE = "Optional: install the Questie addon. Then %s can show quests you missed."
 -- No more titles than this are named in one line.
 A.MAX_NAMES = 3
 
-A.TURN_IN = "Ready to hand in: %s."
+A.TURN_IN = "Quest done: %s."
 -- The next move, after the names (lead section 408). One quest, and who
 -- takes it is known:
 A.GO_SEE = " Go see %s."
@@ -75,7 +75,7 @@ A.SEE = "%s (see %s)"
 -- Who takes one of them is not known: what the game itself shows.
 A.LOOK = " Look for the yellow ? over who takes it."
 -- The names, then the slash word that offers one (Nav/QuestShare.lua).
-A.SHARE = "You can share with your group: %s. Type %s share to offer one."
+A.SHARE = "Your group can take %s too. Type %s share to offer it."
 A.MORE = "%s and %d more"
 
 function A.Ready(rows)
@@ -118,8 +118,8 @@ end
 
 -- A.TurnInText(rows[, who]) -> the hand-in line, or nil when none is ready.
 -- who(id) -> the name of who takes that quest, or nil when not known.
--- One quest:  "Ready to hand in: A. Go see N."
--- More:       "Ready to hand in: A (see N), B (see M)."
+-- One quest:  "Quest done: A. Go see N."
+-- More:       "Quest done: A (see N), B (see M)."
 -- A quest whose taker is not known gets no name, and the line ends with
 -- what to look for instead.
 function A.TurnInText(rows, who)

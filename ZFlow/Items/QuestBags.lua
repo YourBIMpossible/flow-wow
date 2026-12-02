@@ -8,7 +8,7 @@ local _, ns = ...
 --             can sell or destroy it."
 --   buy       while a vendor window is open, an item it sells that an open
 --             objective of a quest in the log still needs: "Buy Bundle of
---             Wood from a vendor for the quest Stormwind Errand."
+--             Wood for the quest Stormwind Errand. A trade goods vendor sells it."
 --   hand in   (parity row C-10) a quest item in the bags whose quest is in
 --             the log and complete: "Gnoll Paw is for Gnoll Trouble, which
 --             is ready to hand in."
@@ -16,8 +16,8 @@ local _, ns = ...
 --             still needs, with an auction price this player saw
 --             (Items/AuctionLog.lua) and no vendor price known (the price
 --             book's "vendor" kind): "Buy 5 Earthroot at the auction house
---             for the quest Gathering the Cure: about 12s each when you
---             last looked (1g)." The item's ID is Questie's (the quest's
+--             for the quest Gathering the Cure. Last price seen: about 12s
+--             each, 1g for all of them." The item's ID is Questie's (the quest's
 --             ObjectiveData[i], Type "item", as UI/PlateQuests.lua reads
 --             it); without Questie nothing is said. As Flow
 --             Modules/Quests/QuestBuy.lua QB.Steps / QB.Line: a price seen
@@ -83,7 +83,7 @@ Q.LINES = {
 Q.LINE_NO_QUEST = "%s: a quest item, but which quest it is for is not known."
 Q.LINE_NOT_KNOWN = "%s: for %s, which is not in your log; whether you handed it in is not known."
 Q.HANDIN_ONE = "%s is for %s, which is ready to hand in."
-Q.HANDIN_MANY = "Quest items ready to hand in: %s."
+Q.HANDIN_MANY = "Hand in %s. Go back to the quest giver."
 Q.PRIORITY = 2
 Q.QUEST_CLASS = 12
 -- C-10 slice 1 (lead section 1021): the "questbags" word lists the answers
@@ -102,13 +102,13 @@ Q.HEADS = {
 }
 Q.MAX_NAMES = 3
 -- C-10 slice 2 (lead section 1025): our words (section 757).
-Q.FREES = "Turn it in for %d bag %s back."
+Q.FREES = "Hand in the quest to free %d bag %s."
 
 Q.LEFT_ONE = "%s is left over from a finished quest: you can sell or destroy it."
 Q.LEFT_MANY = "%s are left over from finished quests: you can sell or destroy them."
-Q.BUY = "Buy %s from a vendor for the quest %s."
+Q.BUY = "Buy %s for the quest %s. A trade goods vendor sells it."
 Q.AUCTION_PROMPT = "items.questAuction"
-Q.AUCTION = "Buy %d %s at the auction house for the quest %s: about %s each when you last looked (%s)."
+Q.AUCTION = "Buy %d %s at the auction house for the quest %s. Last price seen: about %s each, %s for all of them."
 Q.AUCTION_ONE_MORE = " 1 more item too."
 Q.AUCTION_MORE = " %d more items too."
 

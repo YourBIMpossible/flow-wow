@@ -210,12 +210,12 @@ end
 tests["bag upgrades text: the item, the gain, the role and the slot; first-guess weights are said"] = function(t)
     if type(U()) ~= "table" then return t.ok(false, "ns.GearBagUpgrades") end
     local row = { item = "[Helm]", role = "dps", gain = 7.3, what = "your head piece", guess = false }
-    t.eq(U().Text(row), "Equip [Helm] from your bags: +7.3 for dps over your head piece")
+    t.eq(U().Text(row), "Equip [Helm] from your bags: it is better than your head piece for dps (+7.3)")
     row.gain, row.guess = 5, true
-    t.eq(U().Text(row), "Equip [Helm] from your bags: +5 for dps over your head piece (first-guess weights)")
+    t.eq(U().Text(row), "Equip [Helm] from your bags: it is better than your head piece for dps (+5) (first-guess weights)")
     t.eq(U().Text(row):lower():find("clear", 1, true), nil, "a first guess is not called a clear upgrade")
     row.guess, row.empty = false, true
-    t.eq(U().Text(row), "Equip [Helm] from your bags: +5 for dps over nothing worn (your head piece)")
+    t.eq(U().Text(row), "Equip [Helm] from your bags: nothing is worn in that slot (your head piece); it is better for dps (+5)")
 end
 
 tests["bag upgrades check: the fake client's bags, by the real verdict"] = function(t)
@@ -257,8 +257,8 @@ tests["bag upgrades module: a prompt per upgrade, at most three, best first; gon
     k.settings:set("spec.role", "dps")
     c.fire("BAG_UPDATE_DELAYED")
     t.eq(texts(advisor), {
-        "Equip " .. STRONG .. " from your bags: +7.3 for dps over your head piece (first-guess weights)",
-        "Equip " .. TOUGH .. " from your bags: +0.8 for dps over your head piece (first-guess weights)",
+        "Equip " .. STRONG .. " from your bags: it is better than your head piece for dps (+7.3) (first-guess weights)",
+        "Equip " .. TOUGH .. " from your bags: it is better than your head piece for dps (+0.8) (first-guess weights)",
     })
     t.eq(api.shown(), { U().ID .. STRONG, U().ID .. TOUGH })
     c.setBagItems(bags(TOUGH, STRONG, BIG, BIGGER))
@@ -285,7 +285,7 @@ tests["bag upgrades module: weights not marked first guess - the line does not s
     local k, advisor = start(c, packs("authored"))
     k.settings:set("spec.role", "dps")
     c.fire("BAG_UPDATE_DELAYED")
-    t.eq(texts(advisor), { "Equip " .. STRONG .. " from your bags: +7.3 for dps over your head piece" })
+    t.eq(texts(advisor), { "Equip " .. STRONG .. " from your bags: it is better than your head piece for dps (+7.3)" })
 end
 
 tests["bag upgrades module: off shows nothing; the bags not read takes the prompts away"] = function(t)
@@ -340,8 +340,8 @@ tests["bag upgrades word: check lists the rows; the reason when it cannot run"] 
     c.setBagItems(bags(WEAK, TOUGH, STRONG))
     t.eq(said(c, "gear check"), {
         line("Upgrades in your bags, for dps:"),
-        line("Equip " .. STRONG .. " from your bags: +7.3 for dps over your head piece (first-guess weights)"),
-        line("Equip " .. TOUGH .. " from your bags: +0.8 for dps over your head piece (first-guess weights)"),
+        line("Equip " .. STRONG .. " from your bags: it is better than your head piece for dps (+7.3) (first-guess weights)"),
+        line("Equip " .. TOUGH .. " from your bags: it is better than your head piece for dps (+0.8) (first-guess weights)"),
     })
     c.setBagItems(bags(LEGS))
     t.eq(said(c, "gear check"), { line("Bag upgrades cannot be checked: what you wear was not read.") })

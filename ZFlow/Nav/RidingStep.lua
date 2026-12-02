@@ -87,7 +87,7 @@ R.LABEL = "Riding trainer"
 -- (N.ProfPlace.KIND): an NPC by its name.
 R.ASK = "visit_named"
 -- A trainer named by Nav/RidingNames.lua, not one the player has seen.
-R.LISTED = "That name is from a list kept for your race, which is approximate and may be out of date."
+R.LISTED = "This name comes from a list and may be wrong. Ask a guard if you can't find them."
 R.TIERS = {
     { level = 40, rank = 75, words = "riding",
       mount = "Then buy a mount from a mount vendor (a city guard knows where)." },
@@ -301,13 +301,13 @@ function R.Lines(step)
     local price = finite(step.cost) and coin(step.cost) or nil
     local lines = {}
     if text(step.name) and price then
-        lines[1] = head .. ": about " .. price .. " at the riding trainer " .. step.name .. "."
+        lines[1] = head .. ". It costs about " .. price .. ". Go to " .. step.name .. ", the riding trainer."
     elseif text(step.name) then
-        lines[1] = head .. " at the riding trainer " .. step.name .. " (price not seen yet)."
+        lines[1] = head .. ". Go to " .. step.name .. ", the riding trainer. The price is not known yet."
     elseif price then
-        lines[1] = head .. ": about " .. price .. ". Ask a city guard for the riding trainer."
+        lines[1] = head .. ". It costs about " .. price .. ". Ask a city guard for the riding trainer."
     else
-        lines[1] = head .. " (price not seen yet). Ask a city guard for the riding trainer."
+        lines[1] = head .. ". Ask a city guard for the riding trainer. The price is not known yet."
     end
     if step.listed == true then lines[#lines + 1] = R.LISTED end
     if finite(step.cost) and finite(step.money) and step.money < step.cost then

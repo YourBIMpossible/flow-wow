@@ -95,11 +95,11 @@ local function count(v)
     return type(v) == "number" and v >= 0 and v == math.floor(v)
 end
 
--- "; 25s 40c" and, when the money read is below it, ", more than you have".
+-- ". It costs 25s 40c." and, when the money read is below it, " You can't afford it yet."
 local function priceTail(price, money)
     if not count(price) then return "" end
-    local text = "; " .. ns.Prices.Coin(price)
-    if count(money) and money < price then text = text .. ", more than you have" end
+    local text = ". It costs " .. ns.Prices.Coin(price) .. "."
+    if count(money) and money < price then text = text .. " You can't afford it yet." end
     return text
 end
 
@@ -108,14 +108,14 @@ function M.Text(marks, info, opts)
     local out = {}
     if #marks == 0 then
         if (info.gear or 0) == 0 then return out end
-        local text = "No upgrades on sale here"
+        local text = "No upgrades on sale here."
         if (info.noVerdict or 0) > 0 then
-            text = text .. "; " .. plural(info.noVerdict, "item", "items") .. " with no verdict"
+            text = text .. " " .. plural(info.noVerdict, "item", "items") .. " could not be compared."
         end
         out[1] = text
         return out
     end
-    out[1] = plural(#marks, "upgrade", "upgrades") .. " on sale here"
+    out[1] = plural(#marks, "upgrade", "upgrades") .. " on sale here."
     for i = 1, #marks do
         local line = tostring(marks[i].link) .. ": " .. table.concat(marks[i].lines, "; ")
         if type(opts) == "table" then line = line .. priceTail(marks[i].price, opts.money) end

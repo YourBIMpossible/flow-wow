@@ -54,14 +54,14 @@ end
 
 tests["travel advice: a ready recall that saves the walk says the minutes"] = function(t)
     local line, why = advice(base({ spells = { recall() } }))
-    t.eq(line, "Your Astral Recall is ready: it saves about 5 minutes.")
+    t.eq(line, "Use Astral Recall. It saves about 5 minutes.")
     t.eq(why, "spell")
 end
 
 tests["travel advice: a teleport is named as it would save"] = function(t)
     local tp = recall({ kind = "teleport", name = "Teleport: Darnassus", dest = { map = A, x = 0.12, y = 0.5 } })
     local line = advice(base({ spells = { tp } }))
-    t.eq(line, "Teleport: Darnassus would save about 5 minutes.")
+    t.eq(line, "Cast Teleport: Darnassus. It saves about 5 minutes.")
 end
 
 tests["travel advice: a spell on cooldown, or its cooldown not known, gives no line"] = function(t)
@@ -94,14 +94,14 @@ end
 tests["travel advice: the spell that saves the most is named"] = function(t)
     local near = recall({ kind = "teleport", name = "Teleport: Near", dest = { map = A, x = 0.1, y = 0.5 } })
     local line = advice(base({ spells = { recall(), near } }))
-    t.eq(line, "Teleport: Near would save about 6 minutes.")
+    t.eq(line, "Cast Teleport: Near. It saves about 6 minutes.")
 end
 
 tests["travel advice: a known mount not summoned halves the walk"] = function(t)
     local long = { here = { map = B, x = 0.9, y = 0.5 } }  -- 5400 yards: 771 seconds
     local o = base(long)
     o.mount = { known = true, mounted = false, indoors = false }
-    t.eq({ advice(o) }, { "Ride your mount: it halves this walk.", "mount" })
+    t.eq({ advice(o) }, { "Get on your mount. You reach the next stop twice as fast.", "mount" })
     o.mount = { known = true, mounted = true }
     t.eq({ advice(o) }, { nil, "no saving" }, "already mounted")
     o.mount = { known = true, mounted = false, indoors = true }
@@ -112,7 +112,7 @@ tests["travel advice: a known mount not summoned halves the walk"] = function(t)
     t.eq({ advice(o) }, { nil, "no saving" }, "mounted not known")
     local short = base()  -- 343 seconds: half is 171, a ride is advised
     short.mount = { known = true, mounted = false }
-    t.eq(advice(short), "Ride your mount: it halves this walk.")
+    t.eq(advice(short), "Get on your mount. You reach the next stop twice as fast.")
 end
 
 tests["travel advice: spells read from the client, by id, named by the client"] = function(t)

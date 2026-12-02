@@ -55,7 +55,7 @@ local function onScreen(c, text)
     return false
 end
 
-local CAP = "Tailoring is at its cap (75/75). Trainer seen: " .. TRAINER .. "."
+local CAP = "Tailoring has reached its cap (75/75). Train the next level at " .. TRAINER .. " to keep raising it."
 
 tests["ui gaps prof: a profession at its cap at login names the trainer seen, in the advice window"] = function(t)
     local c, addon = start()

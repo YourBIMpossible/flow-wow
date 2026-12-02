@@ -46,19 +46,19 @@ tests["recover: hurt after the fight with a bandage says After the fight: Linen 
     local c, addon = start({ low = true, combat = true })
     t.eq(prompt(addon), nil, "in combat")
     leaveFight(c)
-    t.eq(prompt(addon), "After the fight: Linen Bandage")
+    t.eq(prompt(addon), "Use Linen Bandage to recover before the next fight.")
 end
 
 tests["recover: no bandage, food that heals is next"] = function(t)
     local c, addon = start({ low = true, bags = { { item = BREAD, count = 2 }, { item = WATER, count = 2 } } })
     leaveFight(c)
-    t.eq(prompt(addon), "After the fight: Tough Hunk of Bread")
+    t.eq(prompt(addon), "Use Tough Hunk of Bread to recover before the next fight.")
 end
 
 tests["recover: the saved order puts food first"] = function(t)
     local c, addon = start({ low = true, char = { settings = { rotation = { recoverOrder = { "food", "bandage", "heal", "drink" } } } } })
     leaveFight(c)
-    t.eq(prompt(addon), "After the fight: Tough Hunk of Bread")
+    t.eq(prompt(addon), "Use Tough Hunk of Bread to recover before the next fight.")
 end
 
 tests["recover: not hurt, or the read not known, says nothing"] = function(t)
@@ -72,7 +72,7 @@ end
 tests["recover: healed, or back in combat, the line is gone"] = function(t)
     local c, addon = start({ low = true })
     leaveFight(c)
-    t.eq(prompt(addon), "After the fight: Linen Bandage")
+    t.eq(prompt(addon), "Use Linen Bandage to recover before the next fight.")
     c.setLowHealth(false); c.fire("UNIT_HEALTH", "player"); c.advance(1, 5)
     t.eq(prompt(addon), nil, "healed")
     c.setLowHealth(true); leaveFight(c)

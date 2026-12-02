@@ -38,9 +38,9 @@ local function use(addon) return addon.use("mountMilestone") end
 
 tests["mount milestone: five levels before riding, a seen price: the save-up line"] = function(t)
     local _, addon = boot({ level = 36, account = seenRider() })
-    t.eq(prompt(addon), "Riding at level 40 costs about 20g; you have 15g. Start saving for it.")
+    t.eq(prompt(addon), "Riding unlocks at level 40. It costs about 20g. You have 15g, so start saving.")
     local _, a2 = boot({ level = 36 })
-    t.eq(prompt(a2), "Riding at level 40 (price not seen yet): start saving for it.", "a price not seen stays unknown")
+    t.eq(prompt(a2), "Riding unlocks at level 40. The price is not known yet. Start saving for it.", "a price not seen stays unknown")
     local _, a3 = boot({ level = 34, account = seenRider() })
     t.eq(prompt(a3), nil, "too early")
 end
@@ -51,7 +51,7 @@ tests["mount milestone: at 40 the Learn riding step with its price, then the mou
     t.eq(s and s.label, "Learn riding (20g)")
     t.eq(s and s.place, { map = MAP, x = 0.3, y = 0.6 })
     local c, a2 = boot({ level = 41, skills = { ["Horse Riding"] = { rank = 75, max = 75 } } })
-    t.eq(prompt(a2), "Next: buy your first mount from a mount vendor (price not seen yet).")
+    t.eq(prompt(a2), "Buy your first mount. Ask a city guard for the mount vendor.")
     t.eq(use(a2).Step(), nil, "riding known: no riding step")
     c.setMounted(true); c.advance(ns.Nav.MountMilestone.EVERY + 1, 10)
     t.eq(prompt(a2), nil, "seen mounted: the milestone is done")
@@ -72,7 +72,7 @@ end
 tests["mount milestone: a seen price with money not readable says so, not price unknown"] = function(t)
     local M = ns.Nav.MountMilestone
     t.eq(M.Lines("save", 200000, nil)[1], M.SAVE_NO_MONEY:format(M.LEVEL, ns.Prices.Coin(200000)))
-    t.eq(M.Lines("save", 200000, nil)[1], "Riding at level 40 costs about 20g (money not readable): start saving for it.")
+    t.eq(M.Lines("save", 200000, nil)[1], "Riding unlocks at level 40. It costs about 20g. Start saving.")
     t.eq(M.Lines("save", nil, 5)[1], M.SAVE_UNKNOWN:format(M.LEVEL), "no price seen: price not seen yet")
 end
 

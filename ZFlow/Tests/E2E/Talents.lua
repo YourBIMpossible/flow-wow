@@ -55,20 +55,20 @@ tests["talents: reaching level 10 with 1 point says talents unlocked once and pr
     c.fire("CHARACTER_POINTS_CHANGED", 1)
     c.advance(1, 5)
     t.eq(unlockedSaid(c), 1, "said once")
-    t.eq(prompt(addon), "Spend 1 talent point")
+    t.eq(prompt(addon), "You have 1 talent point to spend. Open your talents and spend it.")
 end
 
 tests["talents: a login at level 12 with 3 points says talents unlocked once and prompts Spend 3 talent points"] = function(t)
     local c, addon = start({ level = 12, points = 3 })
     t.eq(unlockedSaid(c), 1)
-    t.eq(prompt(addon), "Spend 3 talent points")
+    t.eq(prompt(addon), "You have 3 talent points to spend. Open your talents and spend them.")
 end
 
 tests["talents: spending to 0 removes the prompt"] = function(t)
     local c, addon = start({ level = 11, points = 2 })
-    t.eq(prompt(addon), "Spend 2 talent points")
+    t.eq(prompt(addon), "You have 2 talent points to spend. Open your talents and spend them.")
     points(c, 1)
-    t.eq(prompt(addon), "Spend 1 talent point")
+    t.eq(prompt(addon), "You have 1 talent point to spend. Open your talents and spend it.")
     points(c, 0)
     t.eq(prompt(addon), nil)
 end
@@ -78,7 +78,7 @@ tests["talents: in combat the prompt is gone, out of combat it is back"] = funct
     c.setCombat(true); c.advance(1, 5)
     t.eq(prompt(addon), nil, "in combat")
     c.setCombat(false); c.advance(1, 5)
-    t.eq(prompt(addon), "Spend 1 talent point", "out of combat")
+    t.eq(prompt(addon), "You have 1 talent point to spend. Open your talents and spend it.", "out of combat")
 end
 
 tests["talents: level 9 says nothing"] = function(t)
@@ -107,7 +107,7 @@ tests["talents 236: the read raising then recovering: nothing, then the prompt"]
     c.setUnspentTalentsRaise(false)
     c.fire("CHARACTER_POINTS_CHANGED", 1)
     c.advance(1, 5)
-    t.eq(prompt(addon), "Spend 4 talent points", "recovered")
+    t.eq(prompt(addon), "You have 4 talent points to spend. Open your talents and spend them.", "recovered")
     t.eq(unlockedSaid(c), 1, "recovered: said once")
 end
 
@@ -117,13 +117,13 @@ tests["talents 236: a reload does not say talents unlocked again"] = function(t)
     local c2, addon2 = start({ level = 12, points = 3,
         account = c.saved(ns.id.accountDB), char = c.saved(ns.id.charDB) })
     t.eq(unlockedSaid(c2), 0, "after the reload")
-    t.eq(prompt(addon2), "Spend 3 talent points", "the prompt is still there")
+    t.eq(prompt(addon2), "You have 3 talent points to spend. Open your talents and spend them.", "the prompt is still there")
 end
 
 tests["talents: all nine classes get the prompt at level 10 with 1 point"] = function(t)
     for _, class in ipairs(CLASSES) do
         local _, addon = start({ class = class, level = 10, points = 1 })
-        t.eq(prompt(addon), "Spend 1 talent point", class)
+        t.eq(prompt(addon), "You have 1 talent point to spend. Open your talents and spend it.", class)
     end
 end
 

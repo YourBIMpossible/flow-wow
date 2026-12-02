@@ -61,7 +61,7 @@ T["riding step: no trainer seen, the one thing to do and no needle"] = function(
     t.eq(step.kind, "riding")
     t.eq(step.place, nil)
     t.eq(S.Lines(step), {
-        "You can learn riding now (price not seen yet). Ask a city guard for the riding trainer.",
+        "You can learn riding now. Ask a city guard for the riding trainer. The price is not known yet.",
         "Then buy a mount from a mount vendor (a city guard knows where).",
     })
     t.eq(S.Of(nil, HERE, nil, 100), nil, "nothing due, no step")
@@ -79,7 +79,7 @@ T["riding step: a trainer seen with its price, short of money"] = function(t)
     t.eq(step.place, { map = 1453, x = 0.3, y = 0.6 })
     t.eq(step.label, "Riding trainer: Test Rider")
     t.eq(S.Lines(step), {
-        "You can learn riding now: about 20g at the riding trainer Test Rider.",
+        "You can learn riding now. It costs about 20g. Go to Test Rider, the riding trainer.",
         "You need 5g more.",
         "Then buy a mount from a mount vendor (a city guard knows where).",
     })
@@ -94,7 +94,7 @@ T["riding step: a trainer seen on another map is named, with no needle; price no
     local step = S.Of(S.Due(60, { ["Horse Riding"] = { rank = 75 } }), HERE, npcs, nil)
     t.eq(step.place, nil)
     t.eq(S.Lines(step), {
-        "You can learn faster riding now at the riding trainer Test Rider (price not seen yet).",
+        "You can learn faster riding now. Go to Test Rider, the riding trainer. The price is not known yet.",
         "Then buy a fast mount from a mount vendor.",
     })
 end

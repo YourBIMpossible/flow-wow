@@ -43,7 +43,7 @@ return {
         local p = ns.ProfCard.Prompts(readings(), npcs(), "Alliance")
         t.eq(#p, 1, "Mining is below its cap; Tailoring has no known trainer")
         t.eq(p[1].id, "aps.prof.Cooking")
-        t.eq(p[1].text, "Cooking is at its cap (75/75). Trainer seen: Daryl Riknussun.")
+        t.eq(p[1].text, "Cooking has reached its cap (75/75). Train the next level at Daryl Riknussun to keep raising it.")
     end,
 
     ["prompts: several trainers are named in order, the rest counted"] = function(t)
@@ -51,7 +51,7 @@ return {
         n["Zed"] = { trains = { Cooking = true }, factions = { Alliance = true } }
         n["Alda"] = { trains = { Cooking = true }, factions = { Alliance = true } }
         local p = ns.ProfCard.Prompts(readings(), n, "Alliance")
-        t.eq(p[1].text, "Cooking is at its cap (75/75). Trainer seen: Alda, and 2 more.")
+        t.eq(p[1].text, "Cooking has reached its cap (75/75). Train the next level at Alda, and 2 more to keep raising it.")
     end,
 
     ["prompts: missing or broken data gives no prompt, never a guess"] = function(t)
@@ -64,7 +64,7 @@ return {
     ["sync: adds the prompt to the advisor and removes it once the cap rises"] = function(t)
         local a = fakeAdvisor()
         local shown = ns.ProfCard.Sync(a, readings(), npcs(), "Alliance", nil)
-        t.eq(a.List(), { { id = "aps.prof.Cooking", text = "Cooking is at its cap (75/75). Trainer seen: Daryl Riknussun.", priority = ns.ProfCard.PRIORITY } })
+        t.eq(a.List(), { { id = "aps.prof.Cooking", text = "Cooking has reached its cap (75/75). Train the next level at Daryl Riknussun to keep raising it.", priority = ns.ProfCard.PRIORITY } })
         t.eq(shown, { ["aps.prof.Cooking"] = true })
         local r = readings()
         r.Cooking = { line = 185, skill = 75, max = 150 }
@@ -111,7 +111,7 @@ return {
         n["Alda"] = { trains = { Cooking = true }, factions = { Horde = true } }
         n["Zed"] = { trains = { Cooking = true }, factions = { Alliance = true, Horde = true } }
         local p = ns.ProfCard.Prompts(readings(), n, "Alliance")
-        t.eq(p[1].text, "Cooking is at its cap (75/75). Trainer seen: Daryl Riknussun, and 1 more.")
+        t.eq(p[1].text, "Cooking has reached its cap (75/75). Train the next level at Daryl Riknussun, and 1 more to keep raising it.")
     end,
 
     -- Parity row C-50 (lead section 668), as Flow's Modules/Advisor/
@@ -131,7 +131,7 @@ return {
         for _, x in ipairs(p) do if x.id == "aps.prof.Mining" then mining = x end end
         t.ok(mining ~= nil, "a prompt for Mining")
         t.eq(mining and mining.text,
-            "Mining 55/75: you can learn Journeyman Mining now from Brombar Higgleby (" .. ns.Prices.Coin(500) .. ").")
+            "Mining is at 55 of 75. You can learn Journeyman Mining now from Brombar Higgleby. It costs " .. ns.Prices.Coin(500) .. ".")
     end,
 
     ["next rank: your level has reached it, your skill has not"] = function(t)
@@ -143,7 +143,7 @@ return {
         local mining
         for _, x in ipairs(p) do if x.id == "aps.prof.Mining" then mining = x end end
         t.eq(mining and mining.text,
-            "Mining is 40, behind your level: Journeyman Mining needs 50, and you are past its level 10.")
+            "Mining is behind, at 40. Journeyman Mining needs 50 skill. Your level is high enough (it needs level 10). Raise the skill by using the profession, then train.")
     end,
 
     ["next rank: below its level, or no level or skill read, nothing is said"] = function(t)
@@ -171,7 +171,7 @@ return {
         local p = ns.ProfCard.Prompts(readings(), npcs(), "Alliance", lists, 12)
         local cooking
         for _, x in ipairs(p) do if x.id == "aps.prof.Cooking" then cooking = x end end
-        t.eq(cooking and cooking.text, "Cooking is at its cap (75/75). Trainer seen: Daryl Riknussun. Journeyman costs "
+        t.eq(cooking and cooking.text, "Cooking has reached its cap (75/75). Train the next level at Daryl Riknussun to keep raising it. Journeyman costs "
             .. ns.Prices.Coin(500) .. ".")
     end,
 

@@ -53,7 +53,7 @@ return {
         local p = prompt(ID)
         t.ok(p ~= nil, "registered through the advisor")
         if not p then return end
-        t.eq(p.text, "Cooking is at its cap (75/75). Trainer seen: Daryl Riknussun.")
+        t.eq(p.text, "Cooking has reached its cap (75/75). Train the next level at Daryl Riknussun to keep raising it.")
         t.eq(p.priority, P.PRIORITY)
         t.eq(prompt(P.PREFIX .. "Mining"), nil, "below its cap: no prompt")
         t.eq(api.shown(), { [ID] = true })

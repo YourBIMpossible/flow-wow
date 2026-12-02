@@ -201,7 +201,7 @@ tests["profiler insights: up to three lines, hits a minute, in our words"] = fun
         PR().INSIGHT:format("Solo", "Wrath", 6, 1),
     })
     t.eq(PR().INSIGHT:format("Solo", "Wrath", 6, 1),
-        "Solo fights: Wrath hit 6.0 times a minute in your best ones, 1.0 in your worst.")
+        "In Solo fights, use Wrath more. Your best fights used it 6.0 times a minute. Your worst used it 1.0.")
     local list = rows(6)
     for i, r in ipairs(list) do
         if i <= 3 then r.hits.Rare = 0.4 else r.hits.Rare = 0.2 end

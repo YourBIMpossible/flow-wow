@@ -63,7 +63,7 @@ tests["quest bags: an objective item the open vendor sells is a buy line"] = fun
     local log = { row(5, "Stormwind Errand", { { text = "Bundle of Wood: 0/1", done = false } }) }
     local wares = { { name = WOOD }, { name = "Simple Flour" } }
     t.eq(Q.ToBuy(log, wares), { { item = WOOD, quest = "Stormwind Errand" } })
-    t.eq(Q.BuyText(Q.ToBuy(log, wares)), "Buy Bundle of Wood from a vendor for the quest Stormwind Errand.")
+    t.eq(Q.BuyText(Q.ToBuy(log, wares)), "Buy Bundle of Wood for the quest Stormwind Errand. A trade goods vendor sells it.")
     t.eq(Q.BuyText({}), nil)
 end
 
@@ -154,7 +154,7 @@ tests["quest bag answers: the line for each answer, and the hand-in prompt"] = f
         "Gnoll Paw is for Gnoll Trouble, which is ready to hand in.")
     t.eq(Q.HandInText({ { item = GNOLL, answer = "handIn", quest = "A" },
                         { item = "Eye", answer = "handIn", quest = "B" } }, 0),
-        "Quest items ready to hand in: Gnoll Paw (A), Eye (B).")
+        "Hand in Gnoll Paw (A), Eye (B). Go back to the quest giver.")
     t.eq(Q.HandInText({ { item = GNOLL, answer = "handIn", quest = "A" } }, 4), nil, "4 free: not said")
     t.eq(Q.HandInText({ { item = GNOLL, answer = "keep", quest = "A" } }), nil)
     t.eq(Q.HandInText(nil), nil)
@@ -192,10 +192,10 @@ end
 tests["quest bags auction: the line names the first, counts the rest"] = function(t)
     local coin = function(c) return c .. "c" end
     t.eq(Q.AuctionText({ { item = GNOLL, quest = "Paws", left = 5, price = 140 } }, coin),
-        "Buy 5 Gnoll Paw at the auction house for the quest Paws: about 140c each when you last looked (700c).")
+        "Buy 5 Gnoll Paw at the auction house for the quest Paws. Last price seen: about 140c each, 700c for all of them.")
     t.eq(Q.AuctionText({ { item = GNOLL, quest = "Paws", left = 5, price = 140 },
                          { item = WOOD, quest = "Wood", left = 1, price = 50 } }, coin),
-        "Buy 5 Gnoll Paw at the auction house for the quest Paws: about 140c each when you last looked (700c). 1 more item too.")
+        "Buy 5 Gnoll Paw at the auction house for the quest Paws. Last price seen: about 140c each, 700c for all of them. 1 more item too.")
     t.eq(Q.AuctionText({}, coin), nil)
 end
 
@@ -296,9 +296,9 @@ tests["quest bags: slots a hand-in frees are its items' read stacks"] = function
 end
 
 tests["quest bags: the frees line is ours, and none without a count"] = function(t)
-    t.eq(Q.FREES, "Turn it in for %d bag %s back.")
-    t.eq(Q.FreesLine(1), "Turn it in for 1 bag slot back.")
-    t.eq(Q.FreesLine(2), "Turn it in for 2 bag slots back.")
+    t.eq(Q.FREES, "Hand in the quest to free %d bag %s.")
+    t.eq(Q.FreesLine(1), "Hand in the quest to free 1 bag slot.")
+    t.eq(Q.FreesLine(2), "Hand in the quest to free 2 bag slots.")
     t.eq(Q.FreesLine(0), nil)
     t.eq(Q.FreesLine(nil), nil)
     t.eq(Q.FreesLine(0 / 0), nil)

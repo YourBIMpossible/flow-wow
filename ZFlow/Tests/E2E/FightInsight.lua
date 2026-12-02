@@ -52,7 +52,7 @@ tests["fight insight e2e: the second death to the same enemy is a prompt in the 
     t.eq(prompt(addon), nil, "once is no pattern")
     c.advance(30, 30)
     dieTo(c, MOB, "Hollow Wolf")
-    t.eq(prompt(addon), "You have died to Hollow Wolf 2 times this session.")
+    t.eq(prompt(addon), "Hollow Wolf has killed you 2 times this session. Skip it, or come back a few levels higher.")
     c.advance(30, 30)
     dieTo(c, OTHER, "Gnoll Brute")
     t.eq(prompt(addon), nil, "the last death was to another enemy")

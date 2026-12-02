@@ -73,7 +73,7 @@ tests["repair prompt: low gear registers one prompt with the advisor"] = functio
     local p = prompts[R.PROMPT_ID]
     t.eq(R.PROMPT_ID, "l6c.repair")
     t.ok(p ~= nil, "registered")
-    t.eq(p.text, "An item you wear is at 10% durability. " .. R.NO_VENDOR, "one line: the warning as it is said in chat")
+    t.eq(p.text, "Your gear is worn down: one piece is at 10% durability. Repair it before it breaks. " .. R.NO_VENDOR, "one line: the warning as it is said in chat")
     t.eq(p.priority, R.PROMPT_PRIORITY)
 end
 
@@ -85,7 +85,7 @@ tests["repair prompt: the advisor panel shows the line, and hides when gear is r
     end
     t.ok(panel ~= nil, "the advisor's panel is there")
     t.eq(panel.shown, true)
-    t.eq(panel.lines, { TITLE, "An item you wear is at 10% durability. " .. R.NO_VENDOR })
+    t.eq(panel.lines, { TITLE, "Your gear is worn down: one piece is at 10% durability. Repair it before it breaks. " .. R.NO_VENDOR })
     setDurability(c, { [5] = { cur = 100, max = 100 } })
     c.fire(R.EVENT)
     t.eq(panel.shown, false, "no prompts left: the panel hides")
@@ -110,7 +110,7 @@ tests["repair prompt: a changed reading replaces the text under the same id"] = 
     local _, c, _, prompts = start({ durability = { [5] = { cur = 10, max = 100 } } })
     setDurability(c, { [5] = { cur = 4, max = 100 } })
     c.fire(R.EVENT)
-    t.eq(prompts[R.PROMPT_ID].text, "An item you wear is at 4% durability. " .. R.NO_VENDOR)
+    t.eq(prompts[R.PROMPT_ID].text, "Your gear is worn down: one piece is at 4% durability. Repair it before it breaks. " .. R.NO_VENDOR)
 end
 
 tests["repair prompt: fine gear from the start registers nothing"] = function(t)

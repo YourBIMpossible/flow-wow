@@ -66,11 +66,11 @@ PR.MIN_BIAS = 0.25
 PR.MIN_RATE = 0.5      -- hits a minute (damage and heal events, not casts)
 PR.WAIT = 0.5          -- seconds after a fight ends before its record is read
 PR.INSIGHTS_MAX = 3
-PR.INSIGHT = "%s fights: %s hit %.1f times a minute in your best ones, %.1f in your worst."
+PR.INSIGHT = "In %s fights, use %s more. Your best fights used it %.1f times a minute. Your worst used it %.1f."
 PR.KIND_WORD = { solo = "Solo", elite = "Elite", group = "Group" }
 PR.FOLLOW_GAP = 0.15
-PR.FOLLOW = "%s fights: of the casts you chose yourself, %d%% were the suggested spell in your best ones,"
-    .. " %d%% in your worst."
+PR.FOLLOW = "In %s fights, follow the suggested spell more. You followed it %d%% of the time in your best fights."
+    .. " Only %d%% in your worst."
 
 local function finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 

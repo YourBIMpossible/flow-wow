@@ -59,7 +59,7 @@ Repair.PROMPT_PRIORITY = 50
 Repair.STEP = "repairStep"
 -- The words when no imported vendor is known. A vendor this character has
 -- seen (Nav/ServiceSeen.lua) is named instead by the repair step's lines.
-Repair.NO_VENDOR = "No repair vendor is known yet."
+Repair.NO_VENDOR = "Repair at any blacksmith or armor vendor. Ask a city guard for one."
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -171,9 +171,9 @@ function Repair.Lines(worst, threshold, vendor)
     if finite(worst.low) and worst.low > 1 then
         more = string.format(" (%d items under %d%%)", worst.low, math.floor(threshold * 100 + 0.5))
     end
-    local out = { string.format("An item you wear is at %d%% durability%s.", pct, more) }
+    local out = { string.format("Your gear is worn down: one piece is at %d%% durability%s. Repair it before it breaks.", pct, more) }
     if type(vendor) == "table" and type(vendor.name) == "string" then
-        out[#out + 1] = "Repair at " .. vendor.name .. "."
+        out[#out + 1] = "You can repair at " .. vendor.name .. "."
     else
         out[#out + 1] = Repair.NO_VENDOR
     end

@@ -58,7 +58,7 @@ end
 
 tests["travel advice e2e: a ready recall that saves the walk is one advisor line"] = function(t)
     local c, addon = boot()
-    t.eq(prompt(addon), "Your Astral Recall is ready: it saves about 5 minutes.")
+    t.eq(prompt(addon), "Use Astral Recall. It saves about 5 minutes.")
     -- Nothing is cast: the fake client records no cast or use.
     t.eq(#(c.casts or {}), 0, "nothing cast")
 end
@@ -68,7 +68,7 @@ tests["travel advice e2e: on cooldown, no line; ready again, the line comes back
     t.eq(prompt(addon), nil)
     c.setSpellCooldown(RECALL, false)
     c.advance(3, 10)
-    t.eq(prompt(addon), "Your Astral Recall is ready: it saves about 5 minutes.")
+    t.eq(prompt(addon), "Use Astral Recall. It saves about 5 minutes.")
 end
 
 tests["travel advice e2e: a spell not known gives no line"] = function(t)

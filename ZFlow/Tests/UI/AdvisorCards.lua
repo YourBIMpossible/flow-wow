@@ -63,10 +63,10 @@ tests["advice cards: a prompt is a card with its kind's icon"] = function(t)
     for _, kind in ipairs({ "vendor", "setup", "attune", "learn" }) do
         t.eq(A.KIND_ICONS[kind], nil, "no prompt uses this kind: " .. kind)
     end
-    local _, c2 = start({ prompts = { { "quest.turnIn", "Ready to hand in: Test wolves.", 10 } } })
+    local _, c2 = start({ prompts = { { "quest.turnIn", "Quest done: Test wolves.", 10 } } })
     local turnIn = byKind(c2, "card")
     t.eq(#turnIn, 1)
-    local view2 = A.View({ "Ready to hand in: Test wolves." }, nil, nil, nil, { "turnIn" })
+    local view2 = A.View({ "Quest done: Test wolves." }, nil, nil, nil, { "turnIn" })
     local tree2
     ns.Kit.Each(view2, function(p) if p.kind == "card" then tree2 = p end end)
     t.ok(tree2 ~= nil and tree2.icon == A.KIND_ICONS.turnIn, "the turn-in card carries its icon")

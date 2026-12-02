@@ -10,7 +10,7 @@ local _, ns = ...
 -- never says it again. Look-only: no talent is learned.
 --
 --   n    = Tl.Unspent(client)   -- points, or nil when not read
---   text = Tl.Text(n)           -- "Spend 1 talent point" / "Spend N talent points"
+--   text = Tl.Text(n)           -- "You have 1 talent point to spend." / "You have N talent points to spend."
 --
 -- Client read: unspentTalents() -> a count, or nil when not known. First
 -- guess: UnitCharacterPoints("player") first return. Until the client has
@@ -29,8 +29,8 @@ Tl.PRIORITY = 3
 -- The level the first talent point comes at (as Rotation/Spec.lua).
 Tl.LEVEL = 10
 Tl.SAID = "spells.talentsUnlockedSaid"
-Tl.TEXT_ONE = "Spend 1 talent point"
-Tl.TEXT_MANY = "Spend %d talent points"
+Tl.TEXT_ONE = "You have 1 talent point to spend. Open your talents and spend it."
+Tl.TEXT_MANY = "You have %d talent points to spend. Open your talents and spend them."
 Tl.UNLOCKED_ONE = "talents unlocked: you have 1 talent point to spend."
 Tl.UNLOCKED_MANY = "talents unlocked: you have %d talent points to spend."
 

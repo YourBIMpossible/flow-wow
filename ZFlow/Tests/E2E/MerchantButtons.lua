@@ -112,14 +112,14 @@ tests["vendor marks: the advisor line gives the price, and says when it is more 
     local c, addon = boot({ role = "dps", prepare = function(cl) cl.setMoney(1000) end })
     c.setMerchantOpen(true)
     local lines = prompts(addon)
-    t.eq(lines[1], "2 upgrades on sale here")
-    t.eq(lines[2]:find("25.4s, more than you have", 1, true) ~= nil, true, lines[2])
-    t.eq(lines[3]:find("; 1s", 1, true) ~= nil, true, lines[3])
-    t.eq(lines[3]:find("more than you have", 1, true), nil, "the cheap one you can pay")
+    t.eq(lines[1], "2 upgrades on sale here.")
+    t.eq(lines[2]:find("It costs 25.4s. You can't afford it yet.", 1, true) ~= nil, true, lines[2])
+    t.eq(lines[3]:find(". It costs 1s.", 1, true) ~= nil, true, lines[3])
+    t.eq(lines[3]:find("can't afford", 1, true), nil, "the cheap one you can pay")
     c.setMerchantOpen(false)
     c.setMoney(100000)
     c.setMerchantOpen(true)
-    t.eq(prompts(addon)[2]:find("more than you have", 1, true), nil, "enough money now")
+    t.eq(prompts(addon)[2]:find("can't afford", 1, true), nil, "enough money now")
 end
 
 tests["vendor marks: money not read - the price, no 'more than you have', no error"] = function(t)
@@ -127,7 +127,7 @@ tests["vendor marks: money not read - the price, no 'more than you have', no err
     c.setMerchantOpen(true)
     local line = prompts(addon)[2]
     t.eq(line:find("25.4s", 1, true) ~= nil, true, line)
-    t.eq(line:find("more than you have", 1, true), nil)
+    t.eq(line:find("can't afford", 1, true), nil)
     t.eq(newProblems(addon), 0, "no problem listed")
 end
 
@@ -137,12 +137,12 @@ tests["vendor marks: the money read raising, then recovering"] = function(t)
     c.setMerchantOpen(true)
     local line = prompts(addon)[2]
     t.eq(line:find("25.4s", 1, true) ~= nil, true, "the price still said: " .. line)
-    t.eq(line:find("more than you have", 1, true), nil, "nothing claimed while the read raises")
+    t.eq(line:find("can't afford", 1, true), nil, "nothing claimed while the read raises")
     t.eq(c.merchantButtons()[2].up, true, "the marks are not held up")
     c.setMerchantOpen(false)
     c.setMoneyFails(false)
     c.setMerchantOpen(true)
-    t.eq(prompts(addon)[2]:find("more than you have", 1, true) ~= nil, true, "said once the read works")
+    t.eq(prompts(addon)[2]:find("can't afford", 1, true) ~= nil, true, "said once the read works")
 end
 
 tests["vendor marks: after a reload the setting holds and the marks come back"] = function(t)

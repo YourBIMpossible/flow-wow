@@ -71,7 +71,9 @@ function M.LearnText(reading)
             or ns.TrainerList.PRICE_UNKNOWN
         named[i] = (type(r.rank) == "string" and (r.name .. " (" .. r.rank .. ")") or r.name) .. ", " .. cost
     end
-    local text = #can .. (#can == 1 and " spell" or " spells") .. " to learn here: " .. table.concat(named, "; ")
+    local word = " spells"
+    if #can == 1 then word = " spell" end
+    local text = "You can learn " .. #can .. word .. " here: " .. table.concat(named, "; ")
     if #can > #named then text = text .. " and " .. (#can - #named) .. " more" end
     return text
 end

@@ -58,7 +58,7 @@ end
 
 local function handIn(w)
     for _, p in ipairs(lineParts(w)) do
-        if type(p.text) == "string" and p.text:find("Ready to hand in", 1, true) then return p end
+        if type(p.text) == "string" and p.text:find("Quest done", 1, true) then return p end
     end
     return nil
 end
@@ -136,21 +136,21 @@ end
 tests["advice window: the hand-in line says who to see, where Questie knows"] = function(t)
     local c = start({ log = { row(1, "Test wolves", true) }, who = { [1] = "Test Keeper" } })
     local p = handIn(window(c))
-    t.eq(p and p.text, "Ready to hand in: Test wolves. Go see Test Keeper.")
+    t.eq(p and p.text, "Quest done: Test wolves. Go see Test Keeper.")
     local c2 = start({ log = { row(1, "Test wolves", true), row(2, "Test boars", true), row(3, "Test bears") },
         who = { [1] = "Test Keeper", [2] = "Test Smith" } })
     local p2 = handIn(window(c2))
-    t.eq(p2 and p2.text, "Ready to hand in: Test wolves (see Test Keeper), Test boars (see Test Smith).")
+    t.eq(p2 and p2.text, "Quest done: Test wolves (see Test Keeper), Test boars (see Test Smith).")
 end
 
 tests["advice window: who is not known: the line still says what to look for"] = function(t)
     local LOOK = " Look for the yellow ? over who takes it."
     local c = start({ log = { row(1, "Test wolves", true) } })
     local p = handIn(window(c))
-    t.eq(p and p.text, "Ready to hand in: Test wolves." .. LOOK, "no Questie")
+    t.eq(p and p.text, "Quest done: Test wolves." .. LOOK, "no Questie")
     local c2 = start({ log = { row(1, "Test wolves", true), row(2, "Test boars", true) }, who = { [1] = "Test Keeper" } })
     local p2 = handIn(window(c2))
-    t.eq(p2 and p2.text, "Ready to hand in: Test wolves (see Test Keeper), Test boars." .. LOOK, "one of two known")
+    t.eq(p2 and p2.text, "Quest done: Test wolves (see Test Keeper), Test boars." .. LOOK, "one of two known")
 end
 
 tests["advice window: nothing in it can be pressed, and nothing is handed in"] = function(t)

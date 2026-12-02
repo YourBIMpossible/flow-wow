@@ -20,7 +20,7 @@ function I.Advise(invite, settings)
     local known
     if invite.friend == true then known = "a friend" elseif invite.guild == true then known = "in your guild" end
     if on and known then
-        return { accept = true, look = true, text = who .. " invited you and is " .. known .. ": accept the invite." }
+        return { accept = true, look = true, text = who .. " invited you to a group. They are " .. known .. ", so it is safe to accept." }
     end
-    return { accept = false, look = true, text = who .. " invited you: up to you." }
+    return { accept = false, look = true, text = who .. " invited you to a group. You don't know them. Accept only if you want to group." }
 end

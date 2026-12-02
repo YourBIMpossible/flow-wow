@@ -92,7 +92,7 @@ local function prompts(addon)
     return out
 end
 
-local STRONG_LINE = "Equip " .. STRONG .. " from your bags: +7.3 for dps over your head piece (first-guess weights)"
+local STRONG_LINE = "Equip " .. STRONG .. " from your bags: it is better than your head piece for dps (+7.3) (first-guess weights)"
 
 tests["bag upgrades: an upgrade in the bags is an advisor line with the item, role, slot and gain"] = function(t)
     local c, addon, base = boot({ role = "dps", bag = bags(STRONG) })
@@ -111,7 +111,7 @@ end
 tests["bag upgrades: for the chosen role only, with that role's gain"] = function(t)
     local _, addon = boot({ role = "tank", bag = bags(STRONG) })
     t.eq(prompts(addon),
-         { "Equip " .. STRONG .. " from your bags: +2.8 for tank over your head piece (first-guess weights)" })
+         { "Equip " .. STRONG .. " from your bags: it is better than your head piece for tank (+2.8) (first-guess weights)" })
 end
 
 tests["bag upgrades: no line for what is not known to be a wearable upgrade"] = function(t)
@@ -167,7 +167,7 @@ tests["bag upgrades: a worn slot not read gives no line, and alone it is the wor
     c.setWorn(7, false)
     c.fire("PLAYER_EQUIPMENT_CHANGED", 7)
     t.eq(prompts(addon),
-         { "Equip " .. LEGS .. " from your bags: +9 for dps over nothing worn (your legs) (first-guess weights)" },
+         { "Equip " .. LEGS .. " from your bags: nothing is worn in that slot (your legs); it is better for dps (+9) (first-guess weights)" },
          "read, and empty")
     t.eq(addon.problems:count(), base, "no new problem")
 end

@@ -74,7 +74,7 @@ function R.Prompts(lists, knownRanks, playerLevel)
         table.sort(who)
         out[#out + 1] = {
             id = R.PREFIX .. name,
-            text = string.format("%s Rank %d can be learned at %s.", name, b.rank, table.concat(who, " or ")),
+            text = string.format("You can train %s rank %d. Go to %s.", name, b.rank, table.concat(who, " or ")),
             priority = R.PRIORITY,
         }
     end

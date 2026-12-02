@@ -80,7 +80,7 @@ end
 
 tests["repair step: worn gear points at the smith seen, ahead of the quest"] = function(t)
     local c = boot({ durability = LOW })
-    t.ok(said(c, "An item you wear is at 5% durability"), "the warning is said")
+    t.ok(said(c, "Your gear is worn down: one piece is at 5% durability"), "the warning is said")
     t.eq(c.arrows[1] and c.arrows[1].shown, true, "the quest arrow is shown")
     t.eq(lines(c)[1], RS.LABEL .. ": " .. SMITH)
     t.ok(hasPrefix(lines(c), "100 yd"), "the distance to the smith")
@@ -109,7 +109,7 @@ end
 
 tests["repair step: no smith seen gives no step, only the warning"] = function(t)
     local c = boot({ durability = LOW, char = {} })
-    t.ok(said(c, "An item you wear is at 5% durability"), "the warning is said")
+    t.ok(said(c, "Your gear is worn down: one piece is at 5% durability"), "the warning is said")
     t.eq(lines(c)[1], "Wolves")
     t.ok(not hasPrefix(lines(c), RS.LABEL), "no repair line")
 end
@@ -119,7 +119,7 @@ tests["repair step: unknown data says nothing wrong"] = function(t)
     local c = boot({ durability = nil })
     t.eq(lines(c)[1], "Wolves", "durability unknown")
     t.ok(not hasPrefix(lines(c), RS.LABEL), "no repair line")
-    t.ok(not said(c, "An item you wear is at"), "no warning said")
+    t.ok(not said(c, "Your gear is worn down: one piece is at"), "no warning said")
     -- The smith's place not known: no place is made up.
     c = boot({ durability = LOW, char = seen({ s1 = { name = SMITH, map = MAP, y = 0.5, kinds = { repair = true } } }) })
     t.eq(lines(c)[1], "Wolves", "place unknown")

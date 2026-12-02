@@ -115,8 +115,8 @@ end
 -- a list kept for your race. Red on 1059cf67: both said "Flow's list".
 tests["mount vendor A2-08 r2: the list words name no add-on"] = function(t)
     local R = ns.RidingStep or {}
-    t.eq(M().LISTED, "That vendor's name is from a list kept for your race, which is approximate and may be out of date.")
-    t.eq(R.LISTED, "That name is from a list kept for your race, which is approximate and may be out of date.")
+    t.eq(M().LISTED, "This name comes from a list and may be wrong. Ask a guard if you can't find them.")
+    t.eq(R.LISTED, "This name comes from a list and may be wrong. Ask a guard if you can't find them.")
     local T = N.TripRoute or {}
     local words = { M().SAVE, M().SAVE_SHORT, M().SAVE_UNKNOWN, M().SAVE_NO_MONEY, M().MOUNT, M().LEARN,
                     M().LEARN_UNKNOWN, M().CLASS_MOUNT, M().BUY, M().LISTED, R.LISTED, R.LABEL, T.MOUNT_DETAIL }
@@ -131,9 +131,9 @@ end
 -- the line sends you to ask your class trainer. Red on 58f2ae42: it said
 -- "learn <spell> from your class trainer".
 tests["mount vendor A2-08 r3: the class mount line says to ask your class trainer"] = function(t)
-    t.eq(M().CLASS_MOUNT, "Next: %s comes from your class: ask your class trainer.")
+    t.eq(M().CLASS_MOUNT, "%s comes from your class. Ask your class trainer for it.")
     t.eq(M().Lines("classMount", nil, nil, "Summon Warhorse"),
-        { "Next: Summon Warhorse comes from your class: ask your class trainer." })
+        { "Summon Warhorse comes from your class. Ask your class trainer for it." })
 end
 
 -- FLOW-PARITY A2-08 (b) (lead sections 1128, 1144, 1148; Flow b657e6e5

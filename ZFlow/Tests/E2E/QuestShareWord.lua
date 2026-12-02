@@ -49,7 +49,7 @@ local FIRST = T .. 'sharing "Test wolves" with your group. 1 more: type ' .. AGA
 
 tests["share word: the advice line says the word to type"] = function(t)
     local c, addon = start({ log = LOG, share = SHARE, grouped = true })
-    t.eq(prompt(addon), "You can share with your group: Test wolves, Test bears. Type " .. AGAIN .. " to offer one.")
+    t.eq(prompt(addon), "Your group can take Test wolves, Test bears too. Type " .. AGAIN .. " to offer it.")
     t.eq(c.sharedQuests, {}, "the line alone shares nothing")
 end
 

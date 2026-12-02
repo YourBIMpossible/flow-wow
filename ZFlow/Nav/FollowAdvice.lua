@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- Follow advice (G47, lead section 397 item 15): in a group, when your
 -- leader is far away, one advisor prompt says how far and which way:
--- "Your leader Ander is 300 yd away to the E: catch up." It goes when the
+-- "Your group leader Ander is 300 yards away, to the E. Catch up." It goes when the
 -- leader is near again, you leave the group, or the setting is off.
 -- No line when you lead, are alone, or where either of you is is not
 -- known (another map, an instance, no map size).
@@ -34,7 +34,7 @@ FA.PROMPT = "party.followLeader"
 FA.PRIORITY = 1
 FA.FAR = 100      -- yards: farther than this gets the line (a first guess)
 FA.EVERY = 2      -- seconds between looks
-FA.LINE = "Your leader %s is %d yd away to the %s: catch up."
+FA.LINE = "Your group leader %s is %d yards away, to the %s. Catch up."
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
