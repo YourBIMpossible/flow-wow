@@ -97,6 +97,9 @@ KIND.act[#KIND.act + 1] = "setBinding"
 -- Muse fix-rankswap (ACTING, owner fault 2026-12-02): the new rank put on
 -- the bar slots holding an older one, at the learn moment, out of combat.
 KIND.act[#KIND.act + 1] = "replaceBarSpell"
+-- Muse fix-weaklyclosed need 4 (E-41b): a modified item click reported
+-- after the game's own handler; never holds the click back.
+KIND.listen[#KIND.listen + 1] = "onModifiedItemClick"
 KIND.show[#KIND.show + 1] = "moveHandle"
 -- Section 449: shows a recipe in the profession window, as the
 -- window's own list click does; crafts nothing.

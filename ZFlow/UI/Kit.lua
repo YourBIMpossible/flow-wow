@@ -31,7 +31,8 @@
 --   Kit.look             every size, colour, font and stock art name
 --
 -- The parts (kind =):
---   header     title; search = { onText(text), placeholder, text }
+--   header     title; search = { onText(text), placeholder, text };
+--              onRightClick() (A2-19): told on a right click on the title
 --   tabs       items = { text ... }, selected, onSelect(i)
 --   topicList  items = { text ... }, selected, onSelect(i). Stands at the
 --              left, the full height of the window; every part after it is
@@ -42,7 +43,9 @@
 --              right), tone, tooltip, enabled, onClick(), wrap (true: a
 --              long text runs on to more rows instead of being cut),
 --              onHover(on) (B-20): told true when the pointer comes over
---              the row and false when it leaves, on or off alike
+--              the row and false when it leaves, on or off alike;
+--              onRightClick() (A2-19): told on a right click, in place
+--              of onClick
 --   row        label, description, tooltip, enabled, reason, control (one
 --              of: checkbox, bind, button, choice, number, text)
 --   button     text, onClick(), enabled, tooltip
@@ -63,6 +66,11 @@
 --              Kit.GRID_COLUMNS when not told). Never in another grid.
 --   bar        text, value, max, tone, tooltip  (K-0: a progress bar;
 --              the kit works out share, the fill between 0 and 1)
+--   chart      points = { { x =, y = } ... } placed in a box w by h
+--              (Items/PriceChart.lua PC.Place), w, h, ticks = { { share
+--              (0..1), text } ... } under it, low and high (the price
+--              labels at the left), height (Kit.CHART_HEIGHT when not
+--              told), tooltip. E-41a: a line through the points.
 --   fadedLine  a line's fields, drawn faded (K-0)
 --   stack      children (line, fadedLine and bar parts only): parts held
 --              together as one tile, its children laid top to bottom
@@ -86,6 +94,8 @@ Kit.SEARCH = "Search"
 Kit.NOT_BOUND = "Not Bound"
 Kit.BIND_WAITING = "Press a key..."
 Kit.SCROLL_HEIGHT = 240
+Kit.CHART_HEIGHT = 140 -- a chart's height when the part does not say (E-41a)
+Kit.CHART_POINTS = 200 -- the most points one chart draws (E-41a)
 Kit.GRID_COLUMNS = 2   -- a grid's columns when the window does not say (K-0)
 
 -- Every size, colour, font and Blizzard part name: the one theme file,
@@ -242,6 +252,10 @@ end
 function PARTS.header(p, out)
     local ok, why = needText(p, out, "title", "a header")
     if not ok then return nil, why end
+    if p.onRightClick ~= nil then
+        if type(p.onRightClick) ~= "function" then return nil, "a header: onRightClick must be a function" end
+        out.onRightClick = p.onRightClick
+    end
     if p.search == nil then return true end
     if type(p.search) ~= "table" then return nil, "a header: search must be a table with onText" end
     local search = {}
@@ -327,6 +341,10 @@ function PARTS.line(p, out)
     if p.onClick ~= nil then
         if type(p.onClick) ~= "function" then return nil, "a line: onClick must be a function" end
         out.onClick = p.onClick
+    end
+    if p.onRightClick ~= nil then
+        if type(p.onRightClick) ~= "function" then return nil, "a line: onRightClick must be a function" end
+        out.onRightClick = p.onRightClick
     end
     if p.onHover ~= nil then
         if type(p.onHover) ~= "function" then return nil, "a line: onHover must be a function" end
@@ -560,6 +578,53 @@ function PARTS.bar(p, out)
         out.tone = p.tone
     end
     return someText(p, out, "tooltip", "a bar")
+end
+
+-- A chart (E-41a): points placed in a w by h box, handed to the client as
+-- shares of that box (0..1 across, 0..1 up), oldest first; the time labels
+-- under it and the price labels at its left. No points draws an empty box.
+function PARTS.chart(p, out)
+    if not isAmount(p.w) or p.w <= 0 then return nil, "a chart needs w: a number above 0" end
+    if not isAmount(p.h) or p.h <= 0 then return nil, "a chart needs h: a number above 0" end
+    if type(p.points) ~= "table" then return nil, "a chart needs points: a list of { x, y }" end
+    if #p.points > Kit.CHART_POINTS then
+        return nil, "a chart: at most " .. Kit.CHART_POINTS .. " points"
+    end
+    local shares = {}
+    for i = 1, #p.points do
+        local pt = p.points[i]
+        if type(pt) ~= "table" or not isAmount(pt.x) or not isAmount(pt.y) then
+            return nil, "a chart: point " .. i .. " needs x and y: numbers"
+        end
+        local sx = math.max(0, math.min(1, pt.x / p.w))
+        local sy = math.max(0, math.min(1, pt.y / p.h))
+        shares[i] = { sx, sy }
+    end
+    out.w, out.h, out.shares = p.w, p.h, shares
+    local ticks = {}
+    if p.ticks ~= nil then
+        if type(p.ticks) ~= "table" then return nil, "a chart: ticks must be a list of { share, text }" end
+        for i = 1, #p.ticks do
+            local t = p.ticks[i]
+            if type(t) ~= "table" or not isAmount(t.share) or t.share < 0 or t.share > 1 or not isText(t.text) then
+                return nil, "a chart: tick " .. i .. " needs share (0..1) and text"
+            end
+            ticks[i] = { share = t.share, text = t.text }
+        end
+    end
+    out.ticks = ticks
+    for _, field in ipairs({ "low", "high", "tooltip" }) do
+        local ok, why = someText(p, out, field, "a chart")
+        if not ok then return nil, why end
+    end
+    if p.height == nil then
+        out.height = Kit.CHART_HEIGHT
+    elseif isAmount(p.height) and p.height > 0 then
+        out.height = p.height
+    else
+        return nil, "a chart: height must be a number above 0"
+    end
+    return true
 end
 
 -- A faded line (K-0): a line's fields exactly, drawn in the theme's dim

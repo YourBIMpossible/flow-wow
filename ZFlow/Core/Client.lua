@@ -3640,6 +3640,54 @@ function ns.make.client(env)
             method(f, "EnableMouse", on ~= true)
             return okA and true or false
         end
+        -- Muse fix-weaklyclosed need 1 (D-08): the cast edge, a bar 3 px
+        -- high along the icon's bottom, gold over black. set(p) fills p
+        -- (0..1) of the width; show(on) shows or hides both. Made the first
+        -- time it is asked for. Each answers true when the client drew it.
+        local edgeBack, edgeFill, edgeShare, edgeShown = nil, nil, 0, false
+        local function edgeMade()
+            if edgeBack ~= nil and edgeFill ~= nil then return true end
+            local okB, back = method(f, "CreateTexture", nil, "OVERLAY", nil, 1)
+            local okF, fill = method(f, "CreateTexture", nil, "OVERLAY", nil, 2)
+            if not okB or back == nil or not okF or fill == nil then return false end
+            method(back, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+            method(back, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+            method(back, "SetHeight", 3)
+            method(back, "SetColorTexture", 0, 0, 0, 1)
+            method(fill, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+            method(fill, "SetHeight", 3)
+            method(fill, "SetColorTexture", 1, 0.82, 0.1, 1)
+            method(back, "Hide")
+            method(fill, "Hide")
+            edgeBack, edgeFill = back, fill
+            return true
+        end
+        local function edgeDraw()
+            local width = size * edgeShare
+            if edgeShown then method(edgeBack, "Show") else method(edgeBack, "Hide") end
+            if edgeShown and width >= 0.5 then
+                method(edgeFill, "SetWidth", width)
+                method(edgeFill, "Show")
+            else
+                method(edgeFill, "Hide")
+            end
+        end
+        h.edge = {}
+        function h.edge.set(p)
+            if not edgeMade() then return false end
+            local share = tonumber(p) or 0
+            if share ~= share or share < 0 then share = 0 end
+            if share > 1 then share = 1 end
+            edgeShare = share
+            edgeDraw()
+            return true
+        end
+        function h.edge.show(on)
+            if not edgeMade() then return false end
+            edgeShown = on == true
+            edgeDraw()
+            return true
+        end
         return h
     end
 
@@ -12133,6 +12181,38 @@ function ns.make.client(env)
             end
         end
 
+        -- Muse fix-weaklyclosed need 4 (E-41b): a modified click on an item
+        -- (HandleModifiedItemClick), reported after the game's own handler
+        -- ran: fn(link, alt, ctrl, shift). Look only: a post-hook, so the
+        -- game's click is never held back or changed.
+        --   c.onModifiedItemClick(fn) -> a function that stops the report,
+        --     or nil when the client has no such handler
+        local itemClickFns, itemClickHooked = {}, false
+        local function heldKey(name)
+            local okK, down = call(env[name])
+            return okK and down == true
+        end
+        local function itemClicked(link)
+            if type(link) ~= "string" or hidden(link) then return end
+            local alt, ctrl, shift = heldKey("IsAltKeyDown"), heldKey("IsControlKeyDown"), heldKey("IsShiftKeyDown")
+            for fn in pairs(itemClickFns) do
+                -- An error in fn must not reach the game's click handler.
+                pcall(fn, link, alt, ctrl, shift)
+            end
+        end
+        function c.onModifiedItemClick(fn)
+            if type(fn) ~= "function" then return nil end
+            if not itemClickHooked then
+                if type(env.hooksecurefunc) ~= "function" or type(env.HandleModifiedItemClick) ~= "function" then
+                    return nil
+                end
+                if not pcall(env.hooksecurefunc, "HandleModifiedItemClick", itemClicked) then return nil end
+                itemClickHooked = true
+            end
+            itemClickFns[fn] = true
+            return function() itemClickFns[fn] = nil end
+        end
+
         function c.pratModule(name)
             if type(name) ~= "string" or name == "" then return nil end
             local prat = env.Prat
@@ -13337,6 +13417,14 @@ function ns.make.client(env)
                     method(s, "SetText", part.title)
                 end
                 edgeLine(h, "BOTTOM", color.divider, "d")
+                -- Muse fix-weaklyclosed need 2 (A2-19): the title's right
+                -- click (a menu); a left click on the header does nothing.
+                if type(part.onRightClick) == "function" then
+                    method(h, "EnableMouse", true)
+                    hook(h, "OnMouseUp", function(_, button)
+                        if button == "RightButton" then tell(part.onRightClick) end
+                    end)
+                end
                 if search ~= nil then
                     local e, which = made("EditBox", h, "search", "input")
                     if e ~= nil then
@@ -13619,8 +13707,19 @@ function ns.make.client(env)
                     end
                 end
                 hover(h, part.tooltip, nil, part.onHover)
-                if not off and type(part.onClick) == "function" then
-                    hook(h, "OnMouseUp", function() tell(part.onClick) end)
+                -- Muse fix-weaklyclosed need 2 (A2-19): a right click tells
+                -- onRightClick when the part has one; any other click tells
+                -- onClick, as before.
+                local hasLeft = type(part.onClick) == "function"
+                local hasRight = type(part.onRightClick) == "function"
+                if not off and (hasLeft or hasRight) then
+                    hook(h, "OnMouseUp", function(_, button)
+                        if button == "RightButton" and hasRight then
+                            tell(part.onRightClick)
+                        elseif hasLeft then
+                            tell(part.onClick)
+                        end
+                    end)
                 end
             end
             function DRAW.line(part, pane) lineDraw(part, pane, false) end
@@ -13992,6 +14091,84 @@ function ns.make.client(env)
                     method(label, "SetJustifyH", "CENTER")
                     inked(label, color.text)
                     method(label, "SetText", part.text)
+                end
+                if type(part.tooltip) == "string" and part.tooltip ~= "" then hover(well, part.tooltip) end
+            end
+
+            -- Muse fix-weaklyclosed need 3 (E-41a): a chart. The kit hands
+            -- each point as shares of the box (0..1 across, 0..1 up); a line
+            -- joins them in order, a dot marks each, the price labels stand
+            -- at the left and the time labels under. A client with no lines
+            -- draws the dots only.
+            local CHART_UNDER = 14
+            function DRAW.chart(part, pane)
+                local h = box(pane, part.height + size.gapSmall, "chart")
+                local well = plain("Frame", h, "well")
+                if well == nil then return end
+                local plotH = math.max(part.height - CHART_UNDER, 1)
+                method(well, "SetPoint", "TOPLEFT", h, "TOPLEFT", 0, 0)
+                sized(well, pane.w, plotH)
+                method(well, "EnableMouse", false)
+                backing(well, color.inset, "inset")
+                border(well)
+                local w0 = math.max(pane.w - 2 * size.edge, 1)
+                local h0 = math.max(plotH - 2 * size.edge, 1)
+                local prevX, prevY = nil, nil
+                for i, s in ipairs(part.shares) do
+                    local x = size.edge + s[1] * w0
+                    local y = size.edge + s[2] * h0
+                    if prevX ~= nil then
+                        local seg = take(well, "L/seg" .. i, function()
+                            local okL, l = method(well, "CreateLine", nil, "ARTWORK")
+                            if okL then return l end
+                            return nil
+                        end)
+                        if seg ~= nil then
+                            method(seg, "SetStartPoint", "BOTTOMLEFT", well, prevX, prevY)
+                            method(seg, "SetEndPoint", "BOTTOMLEFT", well, x, y)
+                            method(seg, "SetThickness", 2)
+                            paint(seg, color.accent)
+                            method(seg, "Show")
+                        end
+                    end
+                    local dot = texture(well, "OVERLAY", "dot" .. i)
+                    if dot ~= nil then
+                        method(dot, "ClearAllPoints")
+                        method(dot, "SetPoint", "CENTER", well, "BOTTOMLEFT", x, y)
+                        sized(dot, 4, 4)
+                        paint(dot, color.accent)
+                        method(dot, "Show")
+                    end
+                    prevX, prevY = x, y
+                end
+                local high = words(well, font.small, "high")
+                if high ~= nil then
+                    method(high, "SetPoint", "TOPLEFT", well, "TOPLEFT", size.gapSmall, -size.gapSmall)
+                    inked(high, color.textDim)
+                    method(high, "SetText", part.high or "")
+                end
+                local low = words(well, font.small, "low")
+                if low ~= nil then
+                    method(low, "SetPoint", "BOTTOMLEFT", well, "BOTTOMLEFT", size.gapSmall, size.gapSmall)
+                    inked(low, color.textDim)
+                    method(low, "SetText", part.low or "")
+                end
+                for i, t in ipairs(part.ticks) do
+                    local label = words(h, font.small, "tick" .. i)
+                    if label ~= nil then
+                        local x = size.edge + t.share * w0
+                        local anchor, justify = "TOP", "CENTER"
+                        if t.share <= 0 then
+                            anchor, justify = "TOPLEFT", "LEFT"
+                        elseif t.share >= 1 then
+                            anchor, justify = "TOPRIGHT", "RIGHT"
+                        end
+                        method(label, "ClearAllPoints")
+                        method(label, "SetPoint", anchor, well, "BOTTOMLEFT", x, -2)
+                        method(label, "SetJustifyH", justify)
+                        inked(label, color.textDim)
+                        method(label, "SetText", t.text)
+                    end
                 end
                 if type(part.tooltip) == "string" and part.tooltip ~= "" then hover(well, part.tooltip) end
             end

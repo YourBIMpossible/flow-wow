@@ -130,4 +130,35 @@ return {
         t.ok(type(size.gridGap) == "number" and size.gridGap >= 0, "the theme names the grid's gap")
         t.ok(type(size.barHeight) == "number" and size.barHeight > 0, "the theme names the bar's height")
     end,
+
+    -- Muse fix-weaklyclosed needs 2 and 3 (A2-19, E-41a).
+    ["k0: a line and a header carry onRightClick; a non-function is refused"] = function(t)
+        if not has(t) then return end
+        local tree = win({ { kind = "header", title = "Sets", onRightClick = nop },
+            { kind = "line", key = "r1", text = "Row", onRightClick = nop } })
+        t.eq(first(tree, "header").onRightClick, nop, "the header keeps its right click")
+        t.eq(first(tree, "line").onRightClick, nop, "the line keeps its right click")
+        local bad, why = win({ { kind = "line", text = "Row", onRightClick = "menu" } })
+        refused(t, bad, why, "onRightClick", "a right click that is not a function is refused")
+    end,
+
+    ["k0: a chart hands its points as shares of the box, with its labels"] = function(t)
+        if not has(t) then return end
+        local tree = win({ { kind = "chart", w = 200, h = 100,
+            points = { { x = 0, y = 0 }, { x = 100, y = 50 }, { x = 250, y = 120 } },
+            ticks = { { share = 0, text = "Mon" }, { share = 1, text = "Sun" } },
+            low = "1g", high = "3g" } })
+        local chart = first(tree, "chart")
+        t.eq(#chart.shares, 3, "every point is handed on")
+        t.eq(chart.shares[2][1], 0.5, "a point halfway across is share 0.5")
+        t.eq(chart.shares[3][1], 1, "a point past the box is held at its edge")
+        t.eq(chart.shares[3][2], 1, "and up as well")
+        t.eq(chart.ticks[2].text, "Sun")
+        t.eq(chart.low, "1g")
+        t.eq(chart.height, K.CHART_HEIGHT, "the height defaults to the kit's")
+        local bad, why = win({ { kind = "chart", w = 0, h = 10, points = {} } })
+        refused(t, bad, why, "w", "a chart with no width is refused")
+        local bad2, why2 = win({ { kind = "chart", w = 10, h = 10, points = { { x = 1 } } } })
+        refused(t, bad2, why2, "point 1", "a point with no y is refused")
+    end,
 }

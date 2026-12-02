@@ -788,6 +788,22 @@ function ns.make.fakeClient(opts)
                 if not ok and movedFailed then movedFailed(err) end
             end
         end
+        -- Muse fix-weaklyclosed need 1 (D-08): the cast edge, as the real
+        -- client's. Nothing is drawn: h.edge.share is the last fill (0..1),
+        -- h.edge.sets how many times it was set, h.edge.shown whether shown.
+        h.edge = { share = 0, sets = 0, shown = false }
+        function h.edge.set(p)
+            local share = tonumber(p) or 0
+            if share ~= share or share < 0 then share = 0 end
+            if share > 1 then share = 1 end
+            h.edge.share = share
+            h.edge.sets = h.edge.sets + 1
+            return true
+        end
+        function h.edge.show(on)
+            h.edge.shown = on == true
+            return true
+        end
         c.icons[#c.icons + 1] = h
         return h
     end
@@ -4381,6 +4397,27 @@ function ns.make.fakeClient(opts)
                 if kinds[kind] == fn then kinds[kind] = nil end
             end
         end
+        -- Muse fix-weaklyclosed need 4 (E-41b): as the real client's
+        -- c.onModifiedItemClick. c.modifiedItemClick(link, alt, ctrl, shift)
+        -- stands in for the player's modified click and answers how many
+        -- functions were told; c.setItemClickHook(false) plays a client
+        -- without the game's handler.
+        local itemClickFns, noItemClickHook = {}, false
+        function c.setItemClickHook(on) noItemClickHook = on == false end
+        function c.onModifiedItemClick(fn)
+            if noItemClickHook or type(fn) ~= "function" then return nil end
+            itemClickFns[fn] = true
+            return function() itemClickFns[fn] = nil end
+        end
+        function c.modifiedItemClick(link, alt, ctrl, shift)
+            if type(link) ~= "string" then return 0 end
+            local n = 0
+            for fn in pairs(itemClickFns) do
+                n = n + 1
+                pcall(fn, link, alt == true, ctrl == true, shift == true)
+            end
+            return n
+        end
         function c.clickLink(link)
             c.linkClicks[#c.linkClicks + 1] = link
             if type(link) ~= "string" then return 0 end
@@ -4553,6 +4590,13 @@ function ns.make.fakeClient(opts)
                     row.wrap = true
                     row.rows = math.max(math.ceil(#tostring(row.text or "") / per), 1)
                 end
+                -- Muse fix-weaklyclosed need 3 (E-41a): what a chart drew:
+                -- its point count, its labels and its height.
+                if part.kind == "chart" then
+                    row.points, row.low, row.high, row.height = #part.shares, part.low, part.high, part.height
+                    row.ticks = {}
+                    for i, t in ipairs(part.ticks) do row.ticks[i] = t.text end
+                end
                 byPart[part] = row
                 list[#list + 1] = row
                 byName[part.path] = entry
@@ -4702,10 +4746,18 @@ function ns.make.fakeClient(opts)
             for id, w in pairs(kits) do out[id] = deep(w.rec) end
             return out
         end
-        function c.kitClick(id, name)
+        function c.kitClick(id, name, button)
             local w, entry = entryOf(id, name)
             if entry == nil then return false end
             local part = entry.part
+            -- Muse fix-weaklyclosed need 2 (A2-19): a right click on a list
+            -- row or a header tells its onRightClick; nothing else has one.
+            if button == "RightButton" then
+                if part.kind ~= "line" and part.kind ~= "fadedLine" and part.kind ~= "header" then return false end
+                if type(part.onRightClick) ~= "function" then return false end
+                told(w, part.onRightClick)
+                return true
+            end
             if part.kind == "button" or part.kind == "bind" then
                 told(w, part.onClick)
                 return true
