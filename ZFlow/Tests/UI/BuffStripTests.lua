@@ -17,18 +17,48 @@ tests["buff strip: the time left in the words a player reads"] = function(t)
     t.eq(B.Time(-1), nil)
 end
 
-tests["buff strip: only the class buffs that are on, in the pack's order"] = function(t)
+tests["buff strip: the buffs that are on, soonest first, whoever cast them"] = function(t)
+    -- Was "only the class buffs, in the pack's order" before fault 12:
+    -- that name-list filter is what hid the owner's real buffs.
     local rows = B.Rows({ "Test Armor", "Test Intellect", "Test Ward" },
         { ["Test Intellect"] = 1500, ["Test Armor"] = 30, ["Someone Else's"] = 60 })
-    t.eq(#rows, 2, "two of the three, and not a stranger's")
+    t.eq(#rows, 3, "everything on the player, a stranger's buff included")
     t.eq(rows[1], { name = "Test Armor", left = 30, soon = true }, "close to running out")
-    t.eq(rows[2], { name = "Test Intellect", left = 1500, soon = false })
+    t.eq(rows[2], { name = "Someone Else's", left = 60, soon = true })
+    t.eq(rows[3], { name = "Test Intellect", left = 1500, soon = false })
     local odd = B.Rows({ "Test Armor", "Test Ward" }, { ["Test Armor"] = math.huge, ["Test Ward"] = true })
     t.eq(odd[1].left, nil, "no end: no time")
     t.eq(odd[1].soon, false, "and never 'soon'")
     t.eq(odd[2].left, nil, "time not known")
     t.eq(#B.Rows({ "Test Armor" }, nil), 0, "the buffs not read: nothing, never 'missing'")
     t.eq(#B.Rows(nil, {}), 0)
+end
+
+-- Fault 12 (owner, 2026-12-01): the strip showed only Devotion Aura
+-- while six buffs were on him, because the rows were built from the
+-- pack's name list and every real buff not on that list was thrown
+-- away. The rows are now built from what is actually on the player.
+tests["buff strip: every buff on you gets a row, pack list or not, soonest first"] = function(t)
+    local rows = B.Rows({ "Blessing of Might", "Devotion Aura" }, {
+        ["Blessing of Might"] = 1500,
+        ["Well Fed"] = 900,
+        ["Greater Blessing of Might"] = 300,
+        ["Devotion Aura"] = math.huge,
+    })
+    t.eq(#rows, 4, "all four buffs that are on, not just the pack's names")
+    t.eq(rows[1], { name = "Greater Blessing of Might", left = 300, soon = false }, "soonest to run out first")
+    t.eq(rows[2], { name = "Well Fed", left = 900, soon = false }, "a food buff the pack never listed")
+    t.eq(rows[3], { name = "Blessing of Might", left = 1500, soon = false }, "the pack's own timed buff")
+    t.eq(rows[4].name, "Devotion Aura", "the aura last")
+    t.eq(rows[4].left, nil, "no end: an 'on' row, no time")
+    t.eq(rows[4].soon, false)
+end
+
+tests["buff strip: a pack buff that ran out is still named, beside buffs the pack never listed"] = function(t)
+    local rows = B.Rows({ "Frost Armor" }, { ["Arcane Intellect"] = 600 }, { ["Frost Armor"] = true })
+    t.eq(#rows, 2)
+    t.eq(rows[1], { name = "Arcane Intellect", left = 600, soon = false }, "on you: a row, pack list or not")
+    t.eq(rows[2], { name = "Frost Armor", gone = true }, "ran out: still named by the gone pass")
 end
 
 tests["buff strip: one that ran out is named after those that are on"] = function(t)
@@ -106,11 +136,12 @@ tests["buff strip module: a mage sees the buffs on them, then which ran out"] = 
     if not text then return end
     t.ok(text:find("Frost Armor", 1, true) ~= nil, text)
     t.ok(text:find("Arcane Intellect", 1, true) ~= nil, text)
-    t.eq(text:find("Test Stranger", 1, true), nil, "not a buff of the class")
+    t.ok(text:find("Test Stranger", 1, true) ~= nil, "on the player: shown, class or not (fault 12)")
     t.eq(w.point, { "TOPLEFT", "BOTTOMLEFT", 20, 640 - B.GAP }, "under the player frame")
     local rows = addon.use(B.NAME).Rows()
-    t.eq(rows[1].name, "Frost Armor"); t.eq(rows[1].soon, true, "close to running out")
-    t.eq(rows[2].soon, false)
+    t.eq(rows[1].name, "Test Stranger"); t.eq(rows[1].soon, true, "soonest to run out first")
+    t.eq(rows[2].name, "Frost Armor"); t.eq(rows[2].soon, true, "close to running out")
+    t.eq(rows[3].soon, false)
     -- It runs out.
     c.setPlayerBuffs({ ["Arcane Intellect"] = 1400 })
     c.advance(B.EVERY + 0.1, 2)
@@ -125,9 +156,27 @@ tests["buff strip module: a mage sees the buffs on them, then which ran out"] = 
     c.setPlayerBuffs({ ["Arcane Intellect"] = 1380, ["Mage Armor"] = 1800 })
     c.advance(B.EVERY + 0.1, 2)
     rows = addon.use(B.NAME).Rows()
-    t.eq(#rows, 2, "the new armour and the intellect")
-    t.eq(rows[1].name, "Mage Armor")
+    t.eq(#rows, 2, "the new armour and the intellect, and no ran-out row for the old")
+    t.eq(rows[1].name, "Arcane Intellect", "soonest first")
+    t.eq(rows[2].name, "Mage Armor"); t.eq(rows[2].gone, nil)
     t.eq(#addon.problems:list(), before, "no problem recorded")
+end
+
+tests["buff strip module: buffs the pack never listed still show, timed first"] = function(t)
+    local c, addon = start(t)
+    if not c then return end
+    c.setPlayerBuffs({ ["Arcane Intellect"] = 1500, ["Well Fed"] = 600, ["Devotion Aura"] = math.huge })
+    c.advance(B.EVERY + 0.1, 2)
+    local text = said(c)
+    t.ok(text ~= nil, "the strip is up")
+    if not text then return end
+    t.ok(text:find("Well Fed", 1, true) ~= nil, text)
+    t.ok(text:find("Devotion Aura", 1, true) ~= nil, text)
+    local rows = addon.use(B.NAME).Rows()
+    t.eq(#rows, 3, "everything on the player, not just the pack's names")
+    t.eq(rows[1].name, "Well Fed"); t.eq(rows[1].left, 600)
+    t.eq(rows[2].name, "Arcane Intellect")
+    t.eq(rows[3].name, "Devotion Aura"); t.eq(rows[3].left, nil, "the aura is an 'on' row")
 end
 
 tests["buff strip module: off, or the buffs not read, shows nothing"] = function(t)

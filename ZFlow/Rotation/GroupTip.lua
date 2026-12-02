@@ -7,8 +7,9 @@ local _, ns = ...
 --
 -- Not seen in game: the unit tooltip hook, the reads of the hovered unit and
 -- its buffs (Core/Client.lua onUnitTooltip, unitInfo, unitBuff) are first
--- guesses and need a game test. Where the client hides another player's
--- buffs the line says so; a buff not known is never said to be missing.
+-- guesses and need a game test. Where another player's buffs cannot be
+-- read, the line says only that it can't tell; a buff not known is never
+-- said to be missing.
 --
 --   text       = GroupTip.Left(seconds)
 --   text, tone = GroupTip.Line(spell, up, left, found)
@@ -75,7 +76,7 @@ function T.Line(spell, up, left, found)
         return string.format("%s: has it%s", spell, T.Left(left)), "has"
     end
     if up == false then return spell .. ": MISSING", "missing" end
-    return spell .. ": can't tell (the game hides their buffs)", "hidden"
+    return spell .. ": can't tell", "hidden"
 end
 
 -- What a player is to a buff: "tank", "healer", "melee", "caster", "ranged",

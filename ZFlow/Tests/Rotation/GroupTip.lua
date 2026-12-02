@@ -96,9 +96,19 @@ end
 
 tests["group tip line: unknown says can't tell"] = function(t)
     local text, tone = T.Line(MOTW, nil)
-    t.eq(text, "Mark of the Wild: can't tell (the game hides their buffs)")
+    t.eq(text, "Mark of the Wild: can't tell")
     t.eq(tone, "hidden")
     t.ok(text ~= (T.Line(MOTW, false)), "not known is never said as missing")
+end
+
+tests["group tip line: unknown never claims the game hides buffs"] = function(t)
+    local text = T.Line(MOTW, nil)
+    t.eq(text:find("hides", 1, true), nil, "no 'hides' wording in the line")
+    t.eq(text:find("hidden", 1, true), nil, "no 'hidden' wording in the line")
+    local lines = T.Lines(client(nil, false), pack(), "mouseover")
+    for i = 1, #lines do
+        t.eq(lines[i].text:find("hides", 1, true), nil, "line " .. i .. " carries no 'hides' claim")
+    end
 end
 
 tests["group tip line: false says MISSING"] = function(t)
@@ -187,8 +197,8 @@ end
 tests["group tip lines: a hidden buff list gives can't tell for every rule"] = function(t)
     local lines = T.Lines(client(nil, false), pack(), "mouseover")
     t.eq(lines, {
-        { text = "Mark of the Wild: can't tell (the game hides their buffs)", tone = "hidden" },
-        { text = "Thorns: can't tell (the game hides their buffs)", tone = "hidden" },
+        { text = "Mark of the Wild: can't tell", tone = "hidden" },
+        { text = "Thorns: can't tell", tone = "hidden" },
     })
     lines = T.Lines(client(nil, { { name = false } }), pack(), "mouseover")
     t.eq(lines[1].tone, "hidden", "one buff that cannot be read hides the answer")
@@ -231,7 +241,7 @@ tests["group tip module: what cannot be told is grey"] = function(t)
     local c = client(nil, false)
     start(c)
     local added = c.showUnitTooltip("mouseover")
-    t.eq(added[2], { text = "  Mark of the Wild: can't tell (the game hides their buffs)", r = 0.7, g = 0.7, b = 0.7 })
+    t.eq(added[2], { text = "  Mark of the Wild: can't tell", r = 0.7, g = 0.7, b = 0.7 })
 end
 
 tests["group tip module: setting off adds nothing"] = function(t)

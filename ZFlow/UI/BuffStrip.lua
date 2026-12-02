@@ -1,19 +1,25 @@
 local _, ns = ...
 
--- BuffStrip (old-Flow parity R6): your own class buffs with the time left,
+-- BuffStrip (old-Flow parity R6): the buffs on you with the time left,
 -- in a small strip under the player frame. A buff close to running out says
--- so, and one that ran out stays named for a while, so a new player knows
+-- so, and one of your class buffs that ran out stays named for a while, so a new player knows
 -- which buff to cast again and when. LOOK ONLY: it casts nothing and holds
 -- no spell; the buff button (Rotation/FlowButton.lua) is where a buff is
 -- cast, by the player's own click.
 --
--- Which buffs: the class pack's own list, options.selfBuffs.rows (read,
--- never changed). What is on you and for how long: client.playerBuffs().
+-- Which buffs: whatever is on you. What is on you and for how long:
+-- client.playerBuffs() — every buff on the player gets a row (fault 12,
+-- the owner, 2026-12-01: the strip showed only Devotion Aura while six
+-- buffs were on him, because the rows were built from the class pack's
+-- name list and every real buff not on that list was thrown away). The
+-- class pack's own list, options.selfBuffs.rows (read, never changed),
+-- now drives only the ran-out notes below: a pack buff that just ran
+-- out stays named for a while.
 -- A buff the game gives no time for shows as on, with no time; a read that
 -- did not answer hides the strip, it is never shown as "missing".
 --
--- The strip is shown only while it has something to say: a class buff on
--- you, or one that just ran out. A buff counts as run out only when it was
+-- The strip is shown only while it has something to say: a buff on
+-- you, or a pack buff that just ran out. A buff counts as run out only when it was
 -- last seen with BuffStrip.SOON seconds or less: one you replaced or
 -- clicked off is not nagged about.
 --
@@ -67,8 +73,8 @@ B.BAR = 18     -- the room a timed buff's bar stands in (bar and its gap)
 B.ON = "on"
 B.SOON_TEXT = "Runs out soon. Cast it again."
 B.GONE_TEXT = "Cast it again."
-B.LABEL = "Show your class buffs and their time left"
-B.HELP = "A small strip under your player frame lists your own class buffs with the time left, and names one that ran out so you can cast it again."
+B.LABEL = "Show your buffs and their time left"
+B.HELP = "A small strip under your player frame lists the buffs on you with the time left, soonest to run out first, and names one of your class buffs that ran out so you can cast it again."
 B.GROW_LABEL = "Which way the buff rows run"
 B.GROW_HELP = "Down, up, right or left, as your screen layout suits."
 
@@ -83,28 +89,43 @@ function B.Time(seconds)
     return string.format("%d s", math.floor(seconds + 0.5))
 end
 
--- names: the class buffs, in the pack's order. buffs: client.playerBuffs()
+-- names: the class pack's buffs, used ONLY for the ran-out rows at
+-- the end. buffs: client.playerBuffs()
 -- ({ [name] = seconds left, math.huge (no end) or true (time not known) }).
 -- gone: { [name] = true } for those that ran out. peaks: { [name] =
 -- seconds }, the longest time each buff has been seen with — a timed
--- row carries it as `full`, the bar's full length. Up first, then run
--- out.
+-- row carries it as `full`, the bar's full length. The rows on you
+-- come from the buffs read itself, never from the name list: timed
+-- buffs first, soonest to run out first (the rows draw down, so the
+-- one going first stands first); then the ones with no end, by
+-- name; then the ran-out rows, in the pack's order.
 function B.Rows(names, buffs, gone, peaks)
     local out = {}
-    if type(names) ~= "table" or type(buffs) ~= "table" then return out end
-    for _, name in ipairs(names) do
-        local left = type(name) == "string" and buffs[name] or nil
-        if left ~= nil and left ~= false then
+    if type(buffs) ~= "table" then return out end
+    local timed, on = {}, {}
+    for name, left in pairs(buffs) do
+        if type(name) == "string" and left ~= nil and left ~= false then
             local secs = finite(left) and left or nil
             local row = { name = name, left = secs, soon = secs ~= nil and secs <= B.SOON }
             if secs ~= nil and type(peaks) == "table" then
                 local peak = peaks[name]
                 if finite(peak) and peak > 0 then row.full = peak end
             end
-            out[#out + 1] = row
+            if secs ~= nil then
+                timed[#timed + 1] = row
+            else
+                on[#on + 1] = row
+            end
         end
     end
-    if type(gone) == "table" then
+    table.sort(timed, function(a, b)
+        if a.left ~= b.left then return a.left < b.left end
+        return a.name < b.name
+    end)
+    table.sort(on, function(a, b) return a.name < b.name end)
+    for _, row in ipairs(timed) do out[#out + 1] = row end
+    for _, row in ipairs(on) do out[#out + 1] = row end
+    if type(names) == "table" and type(gone) == "table" then
         for _, name in ipairs(names) do
             if type(name) == "string" and gone[name] == true and buffs[name] == nil then
                 out[#out + 1] = { name = name, gone = true }
@@ -122,7 +143,7 @@ end
 -- timer was, and stands dimmed. No header, no standing line.
 -- icons: { [name] = texture }, or nil. direction: "up" runs the
 -- rows upward (each buff's parts stay together, the bar under
--- its own row); anything else keeps the pack's order — sideways
+-- its own row); anything else keeps the rows' order — sideways
 -- is the window's flow, not an order.
 function B.Children(rows, icons, direction)
     local list = {}
@@ -282,6 +303,19 @@ function B.Declare(k)
     -- longest time each buff has been seen with is kept beside it, as
     -- the bar's full length; it goes when the run-out note does.
     local function track(list, buffs, now)
+        -- The bar's full length is kept for every buff on you, pack
+        -- list or not, or an unlisted buff's bar could never drain:
+        -- it would stand at its time left on every look. A peak for
+        -- a buff that is gone and was never the pack's to nag about
+        -- is dropped, so a later, shorter cast starts fresh.
+        local listed = {}
+        for _, name in ipairs(list) do listed[name] = true end
+        for name, left in pairs(buffs) do
+            if finite(left) and (peak[name] == nil or left > peak[name]) then peak[name] = left end
+        end
+        for name in pairs(peak) do
+            if not listed[name] and buffs[name] == nil then peak[name] = nil end
+        end
         for _, name in ipairs(list) do
             local left = buffs[name]
             if left ~= nil and left ~= false then
@@ -386,17 +420,27 @@ function B.Declare(k)
         if not ctx then return end
         if ctx.settings:get(B.SETTING) == false then return hide() end
         local list, buffs = names(), ask("playerBuffs")
-        if type(list) ~= "table" or type(buffs) ~= "table" or ask("dead") == true then return hide() end
+        if type(buffs) ~= "table" or ask("dead") == true then return hide() end
+        -- No pack list (a class the packs do not cover) is no bar to
+        -- the strip any more: the rows come from the buffs read, and
+        -- the list only feeds the ran-out notes.
+        if type(list) ~= "table" then list = {} end
         rows = B.Rows(list, buffs, track(list, buffs, ask("now")), peak)
         if #rows == 0 then return hide() end
         local dir = direction()
         local height = B.Height(rows)
+        -- The spell's own picture for every row's name, not just the
+        -- pack's: the read the buff button uses answers for any
+        -- spell name, and a row whose name it cannot answer simply
+        -- draws without a picture.
+        local rowNames = {}
+        for i, r in ipairs(rows) do rowNames[i] = r.name end
         -- No title: no header (the owner's form). Not closable:
         -- there is no close button on a headerless strip; the
         -- switch in Settings is how it is turned off.
         local tree, why = ns.Kit.Window({ id = B.ID, flow = dir,
             width = B.WIDTH, height = height, closable = false, escape = false,
-            children = B.Children(rows, icons(list), dir) })
+            children = B.Children(rows, icons(rowNames), dir) })
         if not tree then
             k.problems:add(B.NAME, "tree", tostring(why))
             return
