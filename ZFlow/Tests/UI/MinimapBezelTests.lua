@@ -38,7 +38,7 @@ tests["minimap bezel: the border follows the setting"] = function(t)
     api.Refresh()
     t.eq(c.bezelSets[1] and c.bezelSets[1].on, false, "off by default: the stock border stays")
     t.eq(api.Applied(), false)
-    t.eq(c.bezelSets[1] and c.bezelSets[1].colour, { r = 0.169, g = 0.212, b = 0.282, a = 1 },
+    t.eq(c.bezelSets[1] and c.bezelSets[1].colour, { r = 0.2, g = 0.2, b = 0.2, a = 1 },
         "the strip colour is the kit theme's edge colour")
     k.settings:set("nav.minimapBezel", true)
     api.Refresh()

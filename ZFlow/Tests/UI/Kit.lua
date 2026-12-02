@@ -286,15 +286,19 @@ return {
         refused(t, ok, why, "drop", "a word for drop")
     end,
 
-    ["kit theme: the window chrome is the modern sample's colours"] = function(t)
+    ["kit theme: the window chrome is the two-grey sample's colours"] = function(t)
         local T = ns.KitTheme
         t.ok(type(T) == "table", "ns.KitTheme is there")
         if type(T) ~= "table" then return end
-        -- The owner's approved modern sample (2026-12-01): flat navy fill
-        -- #101623, thin border #2b3648, Flow gold #f2c14e, as 0-1 values.
-        t.eq(T.color.fill, { 0.063, 0.086, 0.137, 0.92 }, "the fill is #101623, still translucent")
-        t.eq(T.color.edge, { 0.169, 0.212, 0.282, 1 }, "the edge is #2b3648")
-        t.eq(T.color.accent, { 0.949, 0.757, 0.306, 1 }, "the accent is #f2c14e")
+        -- The owner's two-grey scheme (2026-12-01, replacing the navy):
+        -- dark charcoal fill #17171a, border #333333, the game's own
+        -- artifact gold #e6cc80 as the accent, as 0-1 values.
+        t.eq(T.color.fill, { 0.09, 0.09, 0.102, 0.92 }, "the fill is #17171a, still translucent")
+        t.eq(T.color.edge, { 0.2, 0.2, 0.2, 1 }, "the edge is #333333")
+        t.eq(T.color.accent, { 0.902, 0.8, 0.502, 1 }, "the accent is #e6cc80")
+        -- The sunken tone (wells, fields, the title strip) is painted as
+        -- an overlay: its colour is the sunken #101013, strength unchanged.
+        t.eq(T.color.inset, { 0.063, 0.063, 0.075, 0.35 }, "the inset is #101013 at the old strength")
         -- F-23's pairs are not window chrome: untouched by this change.
         t.eq(T.color.good, { 0.3, 1, 0.4, 1 }, "good is unchanged")
         t.eq(T.color.bad, { 1, 0.25, 0.25, 1 }, "bad is unchanged")

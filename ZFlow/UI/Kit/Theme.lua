@@ -53,18 +53,22 @@ ns.KitTheme = {
         corner = 10,
     },
     color = {
-        -- The window chrome is the owner's approved modern sample
-        -- (2026-12-01): accent #f2c14e, fill #101623, edge #2b3648.
-        accent = { 0.949, 0.757, 0.306, 1 },
+        -- The window chrome is the owner's two-grey scheme (2026-12-01,
+        -- replacing the navy of the first modern sample): dark charcoal
+        -- fill #17171a, border #333333, and the game's own artifact gold
+        -- #e6cc80 as the accent. The sunken tone below (inset) carries
+        -- #101013; the lighter card grey #2e2e34 and the title-bar tone
+        -- #222222 have no field here yet — see the READY's follow-ups.
+        accent = { 0.902, 0.8, 0.502, 1 },
         text = { 1, 1, 1, 1 },
         textDim = { 0.75, 0.75, 0.75, 1 },
         textOff = { 0.5, 0.5, 0.5, 1 },
         good = { 0.3, 1, 0.4, 1 },
         warn = { 1, 0.62, 0, 1 },
         bad = { 1, 0.25, 0.25, 1 },
-        fill = { 0.063, 0.086, 0.137, 0.92 },
-        inset = { 0, 0, 0, 0.35 },
-        edge = { 0.169, 0.212, 0.282, 1 },
+        fill = { 0.09, 0.09, 0.102, 0.92 },
+        inset = { 0.063, 0.063, 0.075, 0.35 },
+        edge = { 0.2, 0.2, 0.2, 1 },
         divider = { 1, 1, 1, 0.12 },
         stripe = { 1, 1, 1, 0.04 },
         hover = { 1, 1, 1, 0.08 },
