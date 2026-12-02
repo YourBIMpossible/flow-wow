@@ -665,4 +665,44 @@ tests["self button size: the resize is saved and refused in a fight"] = function
     t.eq(addon.store:get("account", "layout").buffButton.scale, 0.9, "unchanged")
 end
 
+-- F3 (lead DISPATCH section 1163, seen in game): with the self button on
+-- (the separate layout), food and self buffs go on the Buffs button only,
+-- as Flow's BuffButton.lua (BB.Strip :69-79, used at :256; Engine.lua:624).
+-- The Flow button holds the rotation's fight suggestion, or nothing out of
+-- a fight. Made-up food; not tested in game.
+local SNAPPER = 9101
+local FOOD = "item:" .. SNAPPER  -- what the button's item attribute holds
+local function withFood(c)
+    c.setMounted(false); c.setOnTaxi(false); c.setFishingPole(false)
+    c.setBagItems({ { item = SNAPPER, count = 4 } })
+    c.setItemInfo({ [SNAPPER] = { name = "Longjaw Mud Snapper", classID = 0, subclassID = 5 } })
+    c.setItemLines(SNAPPER, { "Longjaw Mud Snapper",
+        "Use: If you spend at least 10 seconds eating you will become well fed and gain 4 Stamina for 15 min." })
+    c.setItemTexture(SNAPPER, "tex:Longjaw Mud Snapper")
+end
+
+tests["flow button F3: separate, never the food or a self buff; the Buffs button holds them"] = function(t)
+    if type(FB) ~= "table" then t.ok(false, "no module"); return end
+    local SEALED = { ["Devotion Aura"] = true, ["Blessing of Might"] = 200, ["Seal of Righteousness"] = 25 }
+    local c = start({ on = true, class = "PALADIN", buffs = SEALED, before = withFood })
+    local flow, self = rowOf(c, FLOW), rowOf(c, SELF)
+    t.ok(flow ~= nil and self ~= nil, "both buttons made")
+    if not (flow and self) then return end
+    t.ok(held(flow) ~= FOOD, "the Flow button never shows the food: " .. tostring(held(flow)))
+    t.ok(not (tip(c, FLOW) or ""):find("Longjaw Mud Snapper", 1, true), "nor says it: " .. tostring(tip(c, FLOW)))
+    t.eq(held(flow), nil, "out of a fight, no fight suggestion: the empty Flow button")
+    t.eq(held(self), FOOD, "the Buffs button holds the food")
+    -- A self buff missing: the aura.
+    c.setPlayerBuffs({ ["Blessing of Might"] = 200, ["Seal of Righteousness"] = 25 }); c.advance(3, 5)
+    t.ok(held(rowOf(c, FLOW)) ~= "Devotion Aura" and held(rowOf(c, FLOW)) ~= FOOD,
+        "the Flow button never shows the aura or the food: " .. tostring(held(rowOf(c, FLOW))))
+    local s = held(rowOf(c, SELF))
+    t.ok(s == "Devotion Aura" or s == FOOD, "the Buffs button holds one of them: " .. tostring(s))
+    -- A rotation suggestion present: the seal (it stays on the Flow button).
+    c.setPlayerBuffs({ ["Devotion Aura"] = true, ["Blessing of Might"] = 200 }); c.advance(3, 5)
+    t.eq(held(rowOf(c, FLOW)), "Seal of Righteousness", "the rotation's suggestion stays on the Flow button")
+    t.ok(held(rowOf(c, SELF)) ~= "Seal of Righteousness", "never on the Buffs button")
+    noBindsNoMacros(t, c)
+end
+
 return tests
