@@ -143,10 +143,13 @@ P.NONE_RANK = "No point yet; next rank at %d"
 -- only when a trainer's window showed that rank (char
 -- "learned.facts.tierSeen"[profession].cap == the skill max, saved by
 -- Nav/ProfSeen.lua; input.tierSeen). Then the step names that trainer
--- (tierSeen.npc) when its place is known, else the nearest trainer seen
--- teaching the profession (a trainer list, or an NPC saved with
--- trains[profession]), and carries the rank's price (tierSeen.cost). A
--- researched fact below comes next. Else the place is not known
+-- (tierSeen.npc) and carries the rank's price (tierSeen.cost). r3 (Twin's
+-- CHANGES 1, lead section 1172): only that trainer, never the nearest of
+-- the profession: with tierSeen.npc missing, its place not saved, or on
+-- another continent, the step names no trainer and is unknown. A
+-- researched fact below comes next; a researched trainer is only ever a
+-- hedged first guess (r3, CHANGES 2), and a fact with no source, read or
+-- firstGuess is not used. Else the place is not known
 -- (step.unknown = true, no npc and no target, so nothing points the arrow
 -- at a trainer). The words of the panel are Muse's; the P.* lines here
 -- are the plan's own step text (the arrow's line), plain data.
@@ -545,29 +548,19 @@ local function firstRecipeStep(input)
         text = string.format(P.LEARN_ANY, input.prof, npc or "a trainer", reading(input)) }
 end
 
--- F10: the nearest NPC saved as teaching this profession (Nav/ProfSeen.lua
--- trains[profession]), never one away.
-local function seenTrainer(input)
-    if type(input.npcs) ~= "table" then return nil end
-    local best, bestD
-    for _, name in ipairs(sortedKeys(input.npcs)) do
-        local n = input.npcs[name]
-        if type(n) == "table" and type(n.trains) == "table" and n.trains[input.prof] == true
-            and type(name) == "string" and not away(input, name) then
-            local d = farness(input, name)
-            if not best or d < bestD then best, bestD = name, d end
-        end
-    end
-    return best
-end
-
 -- F10: the fact for the rank past this cap, or nil.
+-- r3 (lead section 1172): a fact with no source, no read date or no
+-- firstGuess is not used (rule 1, section 1158).
 local function rankFact(input)
     local facts = input.rankFacts
     if type(facts) ~= "table" then facts = P.RANK_FACTS end
     local f = get(get(facts, input.prof), input.max)
-    if type(f) == "table" and (f.how == "book" or f.how == "quest" or f.how == "trainer") then return f end
-    return nil
+    if type(f) ~= "table" or not (f.how == "book" or f.how == "quest" or f.how == "trainer") then return nil end
+    if type(f.source) ~= "string" or f.source == "" or type(f.read) ~= "string" or f.read == ""
+        or type(f.firstGuess) ~= "boolean" then
+        return nil
+    end
+    return f
 end
 
 local function factTarget(f)
@@ -611,15 +604,17 @@ local function tierStep(input)
     local seen = rankSeen(input)
     if seen then
         local npc = seen.npc
-        if not given(npc) or npcTarget(input, npc) == nil or away(input, npc) then
-            npc = get(trainerAt(input), "npc")
-            if npc == nil then npc = seenTrainer(input) end
-        end
-        local step = { kind = "train_tier", confirmed = true, npc = npc, target = npcTarget(input, npc),
-            cost = seen.cost, level = seen.level, skill = seen.skill }
-        if npc ~= nil then
+        local step = { kind = "train_tier", confirmed = true, cost = seen.cost, level = seen.level,
+            skill = seen.skill }
+        -- r3: only the trainer whose window showed it, placed and on this
+        -- continent; else no trainer at all, and nothing to point at.
+        local target = nil
+        if given(npc) and not away(input, npc) then target = npcTarget(input, npc) end
+        if target ~= nil then
+            step.npc, step.target = npc, target
             step.text = string.format(P.RANK_AT, input.prof, npc, input.skill, input.max)
         else
+            step.unknown = true
             step.text = string.format(P.RANK_SEEN, input.prof, input.skill, input.max)
         end
         return step
@@ -627,12 +622,9 @@ local function tierStep(input)
     local fact = rankFact(input)
     if fact and fact.how ~= "trainer" then return factStep(input, fact) end
     if fact and given(fact.npc) and given(fact.zone) then
-        local words = P.RANK_AT:format(input.prof, fact.npc, input.skill, input.max)
-        if fact.firstGuess == true then
-            words = P.RANK_GUESS:format(input.prof, fact.npc, fact.zone, input.skill, input.max)
-        end
-        return { kind = "train_tier", npc = fact.npc, target = factTarget(fact), text = words,
-            firstGuess = fact.firstGuess == true }
+        -- r3 (CHANGES 2): a researched trainer is only ever a first guess.
+        return { kind = "train_tier", npc = fact.npc, target = factTarget(fact), firstGuess = true,
+            text = P.RANK_GUESS:format(input.prof, fact.npc, fact.zone, input.skill, input.max) }
     end
     return { kind = "train_tier", unknown = true,
         text = string.format(P.RANK_UNKNOWN, input.prof, input.skill, input.max) }
