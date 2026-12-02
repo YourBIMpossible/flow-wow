@@ -233,7 +233,8 @@ function ProfSeen.Trainer(client, store)
     if type(r) == "table" and finite(r.max) then
         local row = ProfSeen.TierRow(tr.services, tr.profession)
         if row then
-            local tier = { cap = r.max, category = row.state, skill = row.skill, at = now }
+            -- F10 r2 (lead section 1168): which trainer's window showed it.
+            local tier = { cap = r.max, category = row.state, skill = row.skill, at = now, npc = tr.npc }
             if finite(row.level) then tier.level = row.level end
             if whole(row.cost) then tier.cost = row.cost end
             report.tier = put(store, "char", ProfSeen.TIER_SEEN, tr.profession, tier)

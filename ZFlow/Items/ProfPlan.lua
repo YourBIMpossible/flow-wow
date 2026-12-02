@@ -138,12 +138,25 @@ P.NONE_GATHER = "No point yet; gather %s"
 P.NONE_RANK = "No point yet; next rank at %d"
 
 -- Owner fault F10 (lead section 1164): at Fishing 150/150 the plan said to
--- train the next rank at a trainer, but that rank is taught by a book. A
--- rank is said to be taught by a trainer only when one is seen teaching
--- the profession (a trainer list saved, Items/TrainerList.lua; or an NPC
--- saved with trains[profession], Nav/ProfSeen.lua) or a fact below says
--- so; else the place is not known (P.RANK_UNKNOWN, step.unknown = true, no
--- npc and no target, so nothing points the arrow at a trainer).
+-- train the next rank at a trainer, but that rank is taught by a book.
+-- r2 (lead section 1168), the strict rule: a rank is taught by a trainer
+-- only when a trainer's window showed that rank (char
+-- "learned.facts.tierSeen"[profession].cap == the skill max, saved by
+-- Nav/ProfSeen.lua; input.tierSeen). Then the step names that trainer
+-- (tierSeen.npc) when its place is known, else the nearest trainer seen
+-- teaching the profession (a trainer list, or an NPC saved with
+-- trains[profession]), and carries the rank's price (tierSeen.cost). A
+-- researched fact below comes next. Else the place is not known
+-- (step.unknown = true, no npc and no target, so nothing points the arrow
+-- at a trainer). The words of the panel are Muse's; the P.* lines here
+-- are the plan's own step text (the arrow's line), plain data.
+--
+-- The rank step's data (kind "train_tier", "rank_book" or "rank_quest"):
+--   unknown     true: no trainer's window showed this rank and no fact
+--   confirmed   true: a trainer's window showed it (tierSeen)
+--   firstGuess  true: it comes from a researched fact not yet confirmed
+--   npc, target who teaches, sells or gives it, and where (nil: not known)
+--   cost, level, skill, item   as read or researched, or nil
 --
 -- P.RANK_FACTS: the researched facts for ranks not taught by a trainer
 -- (and trainer ranks with no trainer seen), filled by research (Plexy),
@@ -166,6 +179,7 @@ P.RANK_FACTS = {}
 P.RANK_UNKNOWN = "Where the next %s rank is taught is not known yet: no trainer has been seen teaching it (%d of %d)"
 P.RANK_AT = "Train the next %s rank at %s (%d of %d)"
 P.RANK_GUESS = "Train the next %s rank: %s in %s should teach it (%d of %d)"
+P.RANK_SEEN = "Train the next %s rank at a trainer of it (%d of %d)"
 P.BOOK_FROM = "Buy the book %s from %s in %s"
 P.BOOK_GUESS = "Buy the book %s: it should be sold by %s in %s"
 P.BOOK_NOBODY = "Buy the book %s: who sells it is not known yet"
@@ -586,15 +600,32 @@ local function factStep(input, f)
     return step
 end
 
+-- r2: what a trainer's window showed for this cap (tierSeen), or nil.
+local function rankSeen(input)
+    local t = get(input.tierSeen, input.prof)
+    if type(t) == "table" and t.cap == input.max then return t end
+    return nil
+end
+
 local function tierStep(input)
+    local seen = rankSeen(input)
+    if seen then
+        local npc = seen.npc
+        if not given(npc) or npcTarget(input, npc) == nil or away(input, npc) then
+            npc = get(trainerAt(input), "npc")
+            if npc == nil then npc = seenTrainer(input) end
+        end
+        local step = { kind = "train_tier", confirmed = true, npc = npc, target = npcTarget(input, npc),
+            cost = seen.cost, level = seen.level, skill = seen.skill }
+        if npc ~= nil then
+            step.text = string.format(P.RANK_AT, input.prof, npc, input.skill, input.max)
+        else
+            step.text = string.format(P.RANK_SEEN, input.prof, input.skill, input.max)
+        end
+        return step
+    end
     local fact = rankFact(input)
     if fact and fact.how ~= "trainer" then return factStep(input, fact) end
-    local npc = get(trainerAt(input), "npc")
-    if npc == nil then npc = seenTrainer(input) end
-    if npc ~= nil then
-        return { kind = "train_tier", npc = npc, target = npcTarget(input, npc),
-            text = string.format(P.RANK_AT, input.prof, npc, input.skill, input.max) }
-    end
     if fact and given(fact.npc) and given(fact.zone) then
         local words = P.RANK_AT:format(input.prof, fact.npc, input.skill, input.max)
         if fact.firstGuess == true then
@@ -1220,8 +1251,9 @@ function P.Input(client, store, prof, nodeSource)
         bags = bags or {},
         bank = bank,
         bankAt = bankAt,
-        -- F10: the researched rank facts.
+        -- F10: the researched rank facts, and r2: what trainers' windows showed.
         rankFacts = P.RANK_FACTS,
+        tierSeen = saved(store, "char", "learned.facts.tierSeen"),
         price = function(item)
             if type(prices) ~= "table" or not ns.Prices then return nil end
             for _, k in ipairs({ "auction", "vendor" }) do

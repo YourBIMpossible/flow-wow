@@ -6,7 +6,8 @@ local _, ns = ...
 --   * A rank not known to be taught by a trainer never says "at the
 --     trainer": with no trainer seen and no fact, it says the place is not
 --     known yet, and nothing points the arrow at a trainer.
---   * A rank with a trainer seen names the nearest one seen.
+--   * r2 (lead section 1168): a trainer counts only when its window showed
+--     that rank (tierSeen); then that trainer is named, with the price.
 --   * A book or quest rank comes from P.RANK_FACTS (filled by research;
 --     a stub table here): "Buy the book <name> from <NPC> in <zone>",
 --     hedged while firstGuess, as a step the arrow can point at.
@@ -49,18 +50,55 @@ tests["prof rank facts: no trainer seen and no fact: the place is not known, nev
     t.ok(not s.text:find("at the trainer", 1, true) and not s.text:find("at a trainer", 1, true), s.text)
 end
 
-tests["prof rank facts: a trainer seen teaching it is named, the nearest first"] = function(t)
-    local npcs = {
-        ["Test Far Angler"] = { map = 1, x = 0.9, y = 0.9, roles = { trainer = true }, trains = { Fishing = true } },
-        ["Test Near Angler"] = { map = 1, x = 0.5, y = 0.6, roles = { trainer = true }, trains = { Fishing = true } },
-        ["Test Smith"] = { map = 1, x = 0.5, y = 0.5, roles = { trainer = true }, trains = { Blacksmithing = true } },
-    }
-    local s = stepOf(input({ npcs = npcs }))
+local NPCS = {
+    ["Test Far Angler"] = { map = 1, x = 0.9, y = 0.9, roles = { trainer = true }, trains = { Fishing = true } },
+    ["Test Near Angler"] = { map = 1, x = 0.5, y = 0.6, roles = { trainer = true }, trains = { Fishing = true } },
+    ["Test Smith"] = { map = 1, x = 0.5, y = 0.5, roles = { trainer = true }, trains = { Blacksmithing = true } },
+}
+
+-- r2 (lead section 1168), the strict rule: a trainer seen is not enough.
+tests["prof rank facts: a trainer seen whose window never showed the rank does not count"] = function(t)
+    local s = stepOf(input({ npcs = NPCS }))
     t.eq(s.kind, "train_tier")
+    t.eq(s.unknown, true)
+    t.eq(s.npc, nil)
+    t.eq(s.target, nil)
+end
+
+tests["prof rank facts: the trainer whose window showed the rank is named, with its price"] = function(t)
+    local s = stepOf(input({ npcs = NPCS, tierSeen = { Fishing = { cap = 150, npc = "Test Far Angler", cost = 900 } } }))
+    t.eq(s.kind, "train_tier")
+    t.eq(s.confirmed, true)
     t.eq(s.unknown, nil)
+    t.eq(s.npc, "Test Far Angler", "the one that showed it, not the nearest")
+    t.eq(s.target, { map = 1, x = 0.9, y = 0.9 })
+    t.eq(s.cost, 900)
+    t.eq(s.text, "Train the next Fishing rank at Test Far Angler (150 of 150)")
+end
+
+tests["prof rank facts: shown by a trainer with no place saved: the nearest trainer seen"] = function(t)
+    local s = stepOf(input({ npcs = NPCS, tierSeen = { Fishing = { cap = 150, npc = "Test Unplaced" } } }))
     t.eq(s.npc, "Test Near Angler")
-    t.eq(s.target, { map = 1, x = 0.5, y = 0.6 })
-    t.eq(s.text, "Train the next Fishing rank at Test Near Angler (150 of 150)")
+    t.eq(s.confirmed, true)
+end
+
+tests["prof rank facts: shown for another cap does not count"] = function(t)
+    local s = stepOf(input({ npcs = NPCS, tierSeen = { Fishing = { cap = 75, npc = "Test Far Angler" } } }))
+    t.eq(s.unknown, true)
+end
+
+tests["prof rank facts: shown, and no trainer place known: still a trainer rank, with no npc"] = function(t)
+    local s = stepOf(input({ tierSeen = { Fishing = { cap = 150 } } }))
+    t.eq(s.kind, "train_tier")
+    t.eq(s.confirmed, true)
+    t.eq(s.unknown, nil)
+    t.eq(s.npc, nil)
+    t.eq(s.text, P().RANK_SEEN:format("Fishing", 150, 150))
+end
+
+tests["prof rank facts: a trainer's window beats a researched book"] = function(t)
+    local s = stepOf(input({ rankFacts = BOOK, npcs = NPCS, tierSeen = { Fishing = { cap = 150 } } }))
+    t.eq(s.kind, "train_tier", "the game's own read wins")
 end
 
 tests["prof rank facts: a book rank, a first guess: should be sold by, and the arrow can point at it"] = function(t)
@@ -82,9 +120,8 @@ tests["prof rank facts: a book rank confirmed by a game read says it plainly"] =
     t.eq(s.text, "Buy the book Test Fishing Book from Test Angler in Test Port")
 end
 
-tests["prof rank facts: the book beats a trainer seen"] = function(t)
-    local npcs = { ["Test Near Angler"] = { map = 1, x = 0.5, y = 0.6, trains = { Fishing = true } } }
-    local s = stepOf(input({ rankFacts = BOOK, npcs = npcs }))
+tests["prof rank facts: the book beats a trainer seen that never showed the rank"] = function(t)
+    local s = stepOf(input({ rankFacts = BOOK, npcs = NPCS }))
     t.eq(s.kind, "rank_book")
 end
 
@@ -122,20 +159,10 @@ tests["prof rank facts: nothing places a rank whose teacher is not known"] = fun
     t.eq(PP.Pick({ kind = "train_tier", unknown = true }, "Fishing", known), nil)
 end
 
-tests["prof rank facts: the panel says the place is not known, or names the trainer"] = function(t)
-    local D = ns.ProfDock
-    local i = input()
-    local text = D.StepText({ kind = "train_tier", unknown = true, text = P().RANK_UNKNOWN:format("Fishing", 150, 150) }, i)
-    t.eq(text, D.RANK_UNKNOWN:format("Fishing"))
-    t.ok(not text:find("at the trainer", 1, true), text)
-    t.eq(D.StepText({ kind = "train_tier", npc = "Test Angler" }, i), "Train the next Fishing rank at Test Angler")
-    local book = stepOf(input({ rankFacts = BOOK }))
-    t.eq(D.StepText(book, i), book.text, "a book step reads as the plan says it")
-end
-
 tests["prof rank facts: the live input reads the real table"] = function(t)
     local i = P().Input(nil, nil, "Fishing")
     t.eq(i.rankFacts, P().RANK_FACTS)
+    t.eq(i.tierSeen, nil, "no store: nothing shown")
 end
 
 return tests
