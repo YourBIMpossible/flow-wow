@@ -143,10 +143,19 @@ tests["gather tracking R2: the self button offers Find Minerals while the rotati
     local c, _, icon = start()
     c.setPlayerBuffs({ ["Devotion Aura"] = true, ["Blessing of Might"] = 200 }); c.advance(1, 5)
     t.ok(not offered(icon, MINERALS), "the rotation asks for the seal, not the tracking")
-    t.eq({ selfHeld(c) }, { "spell", MINERALS, "player" }, "the self button holds Find Minerals on you")
+    -- Re-pinned 2026-12-01 (owner's total rule): this test used to pin
+    -- Find Minerals on the self button here, because the seal the
+    -- rotation asks for was kept off that button by the N15 reading.
+    -- A seal is a buff: while it is down it stands on the Buffs button
+    -- itself, ahead of the tracking offer (a buff outranks tracking,
+    -- which is no buff). The tracking offer on the self button now
+    -- needs every buff up AND the rotation asking for something the
+    -- self button does not hold; that case is the next test's.
+    t.eq({ selfHeld(c) }, { "spell", "Seal of Righteousness", "player" },
+        "the seal down: the Buffs button holds the seal, not the tracking")
     c.setTracking(MINERALS, true); c.advance(1, 5)
     local _, spell = selfHeld(c)
-    t.ok(spell ~= MINERALS, "tracking on: the self button lets it go, got " .. tostring(spell))
+    t.eq(spell, "Seal of Righteousness", "tracking on changes nothing: the seal is still the buff missing")
 end
 
 tests["gather tracking R2: the two buttons never both hold the tracking; mounted, nothing"] = function(t)
@@ -209,6 +218,41 @@ tests["gather tracking: the key's attributes carry the offer as a spell on yours
     local got = {}
     for _, r in ipairs(type(attrs) == "table" and attrs.button or {}) do got[r.attr] = r.value end
     t.eq({ got.type, got.spell, got.unit }, { "spell", MINERALS, "player" }, "the key casts Find Minerals on you")
+end
+
+-- fix-buttons-r5: the track offer stands on the Flow button when the
+-- rotation itself asks for it; the self button's own track offer comes
+-- only through G.Self, whose skip keeps the two from holding it at
+-- once. (The R2 test above caught this standing on both after the
+-- buff routing read the step as a buff spell.)
+local function flowHeld(c)
+    for _, h in ipairs(c.clickRows or {}) do
+        if h.spec and h.spec.name == ns.id.framePrefix .. "FlowButton" then
+            local a = h.slots[1].attrs
+            return a.type, a.spell, a.unit
+        end
+    end
+    return nil
+end
+
+tests["gather tracking R2: the track offer stands on the Flow button alone"] = function(t)
+    local c, _, icon = start()
+    t.ok(offered(icon, MINERALS), "every buff up: the rotation offers it")
+    local _, flowSpell = flowHeld(c)
+    t.eq(flowSpell, MINERALS, "the Flow button holds the track offer")
+    local _, selfSpell = selfHeld(c)
+    t.ok(selfSpell ~= MINERALS, "the self button does not also hold it, got " .. tostring(selfSpell))
+end
+
+-- fix-buttons-r5 (owner, in game on batch 18, 2026-12-01 20:45 PST:
+-- the Buffs button held Find Minerals while it was already on): with
+-- the tracking on and every buff up, the self button holds nothing —
+-- its ordinary nothing-to-cast face, no offer and no can't-do face.
+tests["gather tracking R2: tracking already on and every buff up: the self button holds nothing"] = function(t)
+    local c, _, icon = start({ tracking = { [MINERALS] = true, [HERBS] = false } })
+    t.ok(not offered(icon, MINERALS), "already on: the rotation offers nothing")
+    local _, spell = selfHeld(c)
+    t.eq(spell, nil, "the self button holds nothing for a tracking that is on")
 end
 
 return tests

@@ -7,8 +7,11 @@ local _, ns = ...
 -- while the lock is a plain false; a change in a fight waits for its end.
 -- Size and place come from the imported layout; a grip beside each
 -- button moves it (lead section 305 item 1: no drag on the secure button).
--- N15: seals, shouts and forms stay on the Flow button, never on the self
--- button. Section 236: late data, a reload, a lock read that fails, then
+-- The owner's total rule (2026-12-01 20:04 PST): every buff that can be
+-- put on the player stands on the self (Buffs) button in separate
+-- layout — buff spells, seals, shouts, forms, food and buff items alike;
+-- the old N15 carve-out for seals, shouts and forms is superseded.
+-- Section 236: late data, a reload, a lock read that fails, then
 -- recovers. No macro type anywhere. Section 294 item 1: both buttons are
 -- on screen at a default profile, out of combat, holding nothing new: no
 -- key bound, no type or spell written; with nothing to cast each still
@@ -173,9 +176,12 @@ tests["flow button: made and shown at a default boot, its setting on by default"
         t.ok(h0 ~= nil, "default boot: the Flow button was made")
         if h0 then
             t.eq(h0.shown, true, "default boot: on screen")
-            t.eq({ h0.slots[1].attrs.type, h0.slots[1].attrs.spell }, { "spell", "Power Word: Fortitude" }, "default boot: the click casts the planned spell")
-            t.eq(empty(c0, FLOW), false, "default boot: the face shows the icon")
+            t.eq(h0.slots[1].attrs.spell, nil, "default boot: the planned spell is a buff, not the Flow button's")
+            t.eq(empty(c0, FLOW), true, "default boot: its plain face, the buff stands on the Buffs button")
         end
+        local s0 = rowOf(c0, SELF)
+        t.eq(s0 and s0.slots[1].attrs.spell, "Power Word: Fortitude", "default boot: the buff button's click casts the planned buff")
+        t.eq(empty(c0, SELF), false, "default boot: its face shows the icon")
         noBindsNoMacros(t, c0)
     end
     local c, addon = startOff()
@@ -207,26 +213,29 @@ tests["flow button: made and shown at a default boot, its setting on by default"
     noBindsNoMacros(t, c)
 end
 
-tests["flow button: holds the planned spell, its icon that spell's"] = function(t)
+tests["flow button: the planned buff stands on the Buff button, its icon there"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
     local c = start({ on = true })
     local h = rowOf(c, FLOW)
     if not h then t.ok(false, "no Flow button"); return end
-    local a = h.slots[1].attrs
-    t.eq({ a.type, a.spell }, { "spell", "Power Word: Fortitude" }, "the click casts the planned spell")
-    t.eq(h.slots[1].icon, "tex:Power Word: Fortitude")
-    t.eq(empty(c, FLOW), false, "the face shows the icon")
-    t.eq(tip(c, FLOW), "Flow button. Casts Power Word: Fortitude when you click it. " .. FB.SizeLine(1),
-        "F-34: ends with its size")
+    t.eq(h.slots[1].attrs.spell, nil, "the planned spell is a buff: not the Flow button's to cast")
+    t.eq(empty(c, FLOW), true, "its plain face")
+    t.eq(tip(c, FLOW), "Flow button. Nothing to cast now: the buff the rotation suggests is on the Buff button. " .. FB.SizeLine(1),
+        "its tip says where the buff went, and ends with its size (F-34)")
+    local s = rowOf(c, SELF)
+    t.ok(s ~= nil, "the Buff button was made")
+    if not s then return end
+    t.eq({ s.slots[1].attrs.type, s.slots[1].attrs.spell }, { "spell", "Power Word: Fortitude" }, "the click casts the planned buff")
+    t.eq(s.slots[1].icon, "tex:Power Word: Fortitude", "its icon that spell's")
     t.eq(h.shown, true)
     noBindsNoMacros(t, c)
 end
 
-tests["flow button: a change in a fight waits, set after it ends"] = function(t)
+tests["buff suggestion: a change in a fight waits, set after it ends"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
     local c = start({ on = true })
-    local h = rowOf(c, FLOW)
-    if not h then t.ok(false, "no Flow button"); return end
+    local h = rowOf(c, SELF)
+    if not h then t.ok(false, "no Buff button"); return end
     c.setCombat(true); c.advance(1, 5)
     local given = #h.given
     c.setPlayerBuffs({ ["Power Word: Fortitude"] = 1800 }); c.advance(5, 10)
@@ -285,13 +294,11 @@ tests["flow button: Ctrl + wheel resizes it out of a fight only, half to double,
     t.eq(h.size, FB.SIZE / 2, "wheeling down past half: clamped to half size")
     t.eq(addon.settings:get(FB.SCALE), 0.5, "the clamp is what was saved")
 
-    -- The self button accepts the same gesture (the client cannot tell the
-    -- two apart) but is not wired to a size setting, same as Flow: nothing
-    -- happens to it.
-    local hs = rowOf(c, SELF)
-    local before = hs and hs.size
+    -- Fault 22 (owner 2026-12-01 19:43 PST): the self button takes the
+    -- same gesture now, at its own size (the dedicated test further
+    -- down); a wheel over it never touches the Flow button's size.
     c.wheelHandle(SELF, 1)
-    if hs then t.eq(hs.size, before, "the self button is not resized") end
+    t.eq(addon.settings:get(FB.SCALE), 0.5, "the Flow button's size is not the self button's")
     noBindsNoMacros(t, c)
 end
 
@@ -336,12 +343,13 @@ tests["flow and self buttons: moved by a grip only, never a drag on the secure b
         local h = rowOf(c, name)
         t.ok(h ~= nil, name .. " made")
         if h then
-            t.eq(h.slots[1].attrs.type, "spell", name .. ": a plain click casts")
             t.eq(h.slots[1].attrs["ctrl-type1"], nil, name .. ": no modifier attribute")
         end
         t.eq(c.ctrlDrags[name], nil, name .. ": no drag on the secure button")
         t.ok(c.moveHandles[name] ~= nil, name .. ": a grip moves it")
     end
+    t.eq(rowOf(c, SELF).slots[1].attrs.type, "spell", "the buff button: a plain click casts")
+    t.eq(rowOf(c, FLOW).slots[1].attrs.type, nil, "the Flow button holds nothing for the buff")
     noBindsNoMacros(t, c)
     local d = startOff()
     t.eq(castGiven(d), 0, "a profile with the rotation off writes no cast")
@@ -366,7 +374,8 @@ tests["flow button: a reload keeps its place and the key the player bound"] = fu
     if not h then t.ok(false, "no Flow button after the reload"); return end
     t.eq(h.point, to, "the place read back")
     t.eq(c2.bindingMap()["F"], action, "the key read back")
-    t.eq(held(h), "Power Word: Fortitude", "set again after the reload")
+    t.eq(held(h), nil, "the Flow button holds nothing: the planned spell is a buff")
+    t.eq(held(rowOf(c2, SELF)), "Power Word: Fortitude", "the buff is set again after the reload, on the Buff button")
     t.eq(c2.bindingCalls(), {}, "the reload bound nothing")
 end
 
@@ -404,11 +413,11 @@ tests["self button: shown by default holding a missing buff on you"] = function(
     t.ok(h ~= nil, "the self button was made")
     if not h then return end
     local a = h.slots[1].attrs
-    t.eq({ a.type, a.spell, a.unit }, { "spell", "Inner Fire", "player" },
-        "the buff, on you: the next one, the Flow button shows Fortitude")
+    t.eq({ a.type, a.spell, a.unit }, { "spell", "Power Word: Fortitude", "player" },
+        "the buff, on you: the one the rotation suggests, the Flow button holds nothing for it")
     t.eq(h.shown, true, "shown: it has something")
-    t.eq(h.slots[1].icon, "tex:Inner Fire")
-    t.eq(tip(c, SELF), "Buff button, for your self buffs. Casts Inner Fire on you when you click it.")
+    t.eq(h.slots[1].icon, "tex:Power Word: Fortitude")
+    t.eq(tip(c, SELF), "Buff button, for your self buffs. Casts Power Word: Fortitude on you when you click it. " .. FB.SizeLine(1))
     noBindsNoMacros(t, c)
 end
 
@@ -422,23 +431,32 @@ tests["self button: nothing to cast, it still shows, its tooltip says why"] = fu
     t.eq(h.slots[1].attrs.spell, nil, "holding nothing")
     t.eq(empty(c, SELF), true, "the plain empty face")
     local line = tip(c, SELF)
-    t.ok(type(line) == "string" and line:find("every self buff", 1, true) ~= nil, "says what is missing: " .. tostring(line))
+    t.ok(type(line) == "string" and line:find("every buff you know is up", 1, true) ~= nil, "says what is missing: " .. tostring(line))
+    -- The total rule, with no carve-out: the empty tooltip must not say
+    -- any buff lives on the Flow button (owner 2026-12-01 20:05 PST,
+    -- over the old line "...or on the Flow button (seals, shouts and
+    -- forms stay there)").
+    t.ok(type(line) == "string" and line:find("on the Flow button", 1, true) == nil,
+        "no carve-out wording: " .. tostring(line))
+    t.ok(type(line) == "string" and line:find("stay there", 1, true) == nil,
+        "no carve-out wording: " .. tostring(line))
 end
 
--- Lead section 305 item 2: the two buttons never show the same buff. The
--- self button passes by what the Flow button holds; the Flow button's
--- suggestion stays as the rotation made it.
-tests["self button: never the buff the Flow button shows"] = function(t)
+-- The two buttons never show the same buff (fault 3 widened, owner
+-- 2026-12-01, over the section 305 item 2 reading): in separate mode
+-- the rotation's buff suggestion stands on the Buff button alone; the
+-- Flow button holds nothing for it, and the button's own pick never
+-- duplicates what either button shows.
+tests["self button: the suggested buff stands here alone, never on both"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
     local c, addon = start({ on = true })
-    t.eq(held(rowOf(c, FLOW)), "Power Word: Fortitude", "the Flow button keeps the rotation's suggestion")
-    t.eq(held(rowOf(c, SELF)), "Inner Fire", "the self button the next missing buff")
+    t.eq(held(rowOf(c, FLOW)), nil, "the Flow button holds nothing for the buff")
+    t.eq(held(rowOf(c, SELF)), "Power Word: Fortitude", "the Buff button holds the rotation's suggestion")
     c.setPlayerBuffs({ ["Inner Fire"] = 600 }); c.advance(3, 5)
-    t.eq(held(rowOf(c, FLOW)), "Power Word: Fortitude")
-    t.eq(held(rowOf(c, SELF)), nil, "only the Flow button's buff missing: the self button holds nothing")
-    t.ok((tip(c, SELF) or ""):find("every self buff you know is up or on the Flow button", 1, true) ~= nil, "its tooltip says why: " .. tostring(tip(c, SELF)))
+    t.eq(held(rowOf(c, FLOW)), nil)
+    t.eq(held(rowOf(c, SELF)), "Power Word: Fortitude", "still the suggested one: Fortitude is the buff missing")
     addon.settings:set(FB.SETTING, false); c.advance(3, 5)
-    t.eq(held(rowOf(c, SELF)), "Power Word: Fortitude", "the Flow button off: the self button takes it")
+    t.eq(held(rowOf(c, SELF)), "Power Word: Fortitude", "the Flow button off: the Buff button keeps it")
     noBindsNoMacros(t, c)
 end
 
@@ -464,28 +482,28 @@ tests["self button: undocked and sized from the imported layout"] = function(t)
     t.eq(h.spec.size, 57, "52 at 1.1, rounded")
 end
 
-tests["self button: N15 the seal stays on the Flow button"] = function(t)
+tests["self button: the seal stands on the Buff button (owner's total rule)"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
+    -- Re-pinned 2026-12-01: this test used to pin the N15 reading (the
+    -- seal stays on the Flow button, never on the self button). The
+    -- owner's screenshot showed exactly that — a seal on the Flow
+    -- button, the Buffs button blank — and his total rule rejects it:
+    -- a seal is a self-buff and goes on the Buffs button like every
+    -- other buff. FB.OnAction, the name list that held seals, shouts,
+    -- shields and forms back, is gone.
+    t.eq(FB.OnAction, nil, "the carve-out list is gone")
     local c = start({ on = true, class = "PALADIN", buffs = READY })
     local flow, self = rowOf(c, FLOW), rowOf(c, SELF)
-    t.eq(held(flow), "Seal of Righteousness", "the seal is on the Flow button")
-    t.ok(self == nil or held(self) ~= "Seal of Righteousness", "never on the self button")
-    t.eq(self and self.shown, true, "nothing else to cast: still shown")
-    t.eq(self and self.slots[1].attrs.spell, nil, "holding nothing")
+    t.eq(held(flow), nil, "the Flow button holds nothing for the seal")
+    t.eq(held(self), "Seal of Righteousness", "the seal is on the Buff button")
+    t.eq(self and self.shown, true, "shown, holding the seal")
     c.setPlayerBuffs(AURA); c.advance(3, 5)
     self = rowOf(c, SELF)
-    -- Lead section 305 item 2: the Flow button now holds the blessing, so
-    -- the self button does not show it too.
-    t.eq(held(rowOf(c, FLOW)), "Blessing of Might", "the Flow button holds the blessing")
-    t.eq(held(self), nil, "never the same buff on the self button")
+    -- The blessing is a buff suggestion: it stands on the Buff button
+    -- (owner 2026-12-01), and the Flow button does not show it too.
+    t.eq(held(rowOf(c, FLOW)), nil, "the Flow button holds nothing for the blessing")
+    t.eq(held(self), "Blessing of Might", "the blessing, on the Buff button")
     t.eq(self and self.shown, true)
-    for _, name in ipairs({ "Seal of Light", "Battle Shout", "Lightning Shield", "Hunter" .. string.char(39) .. "s Mark",
-                            "Bear Form", "Dire Bear Form", "Cat Form", "Moonkin Form" }) do
-        t.eq(FB.OnAction(name), true, name .. " stays on the Flow button")
-    end
-    for _, name in ipairs({ "Blessing of Might", "Devotion Aura", "Mark of the Wild", "Travel Form", "Aspect of the Hawk" }) do
-        t.eq(FB.OnAction(name), false, name .. " goes on the self button")
-    end
     noBindsNoMacros(t, c)
 end
 
@@ -498,9 +516,9 @@ tests["self button: a change in a fight waits, set after it ends"] = function(t)
     local given = #h.given
     c.setPlayerBuffs({ ["Inner Fire"] = 600 }); c.advance(5, 10)
     t.eq(#h.given, given, "nothing written in the fight")
-    t.eq(held(h), "Inner Fire", "it keeps what it had")
+    t.eq(held(h), "Power Word: Fortitude", "it keeps what it had")
     c.setCombat(false); c.fire("PLAYER_REGEN_ENABLED"); c.advance(3, 5)
-    t.eq(held(h), nil, "set after the fight: Fortitude is on the Flow button, nothing else is missing")
+    t.eq(held(h), "Power Word: Fortitude", "set after the fight: Fortitude, the suggested buff, is the one missing")
     t.eq(h.shown, true, "still shown")
     noBindsNoMacros(t, c)
 end
@@ -521,7 +539,7 @@ tests["self button: a reload keeps its place and the key the player bound"] = fu
     if not h then t.ok(false, "no self button after the reload"); return end
     t.eq(h.point, to, "the place read back")
     t.eq(c2.bindingMap()["G"], action, "the key read back")
-    t.eq(held(h), "Inner Fire")
+    t.eq(held(h), "Power Word: Fortitude")
     t.eq(c2.bindingCalls(), {}, "the reload bound nothing")
 end
 
@@ -593,8 +611,8 @@ tests["flow and self buttons: late spell data fills them once it comes"] = funct
     local c = start({ on = true, late = "Power Word: Fortitude" })
     t.ok(held(rowOf(c, FLOW)) ~= "Power Word: Fortitude", "no id yet: not planned")
     c.setSpellId("Power Word: Fortitude", PRIEST["Power Word: Fortitude"]); c.advance(3, 5)
-    t.eq(held(rowOf(c, FLOW)), "Power Word: Fortitude", "the Flow button once the id comes")
-    t.eq(held(rowOf(c, SELF)), "Inner Fire", "the self button the next one, not the same")
+    t.eq(held(rowOf(c, SELF)), "Power Word: Fortitude", "the Buff button once the id comes: the suggested buff stands here")
+    t.eq(held(rowOf(c, FLOW)), nil, "not on the Flow button")
 end
 
 tests["flow and self buttons: a lock read that fails, then recovers"] = function(t)
@@ -616,8 +634,8 @@ tests["flow and self buttons: a lock read that fails, then recovers"] = function
     c.advance(3, 5)
     local h = rowOf(c, FLOW)
     t.ok(h ~= nil, "made once the lock reads a plain false")
-    t.eq(held(h), "Power Word: Fortitude")
-    t.eq(held(rowOf(c, SELF)), "Inner Fire")
+    t.eq(held(h), nil, "the Flow button holds nothing for the buff")
+    t.eq(held(rowOf(c, SELF)), "Power Word: Fortitude", "the Buff button holds it")
 end
 
 tests["flow and self buttons: the lock not known waits, then sets"] = function(t)
@@ -628,6 +646,67 @@ tests["flow and self buttons: the lock not known waits, then sets"] = function(t
     local h = rowOf(c, FLOW)
     t.ok(h ~= nil, "made once it is a plain false")
     t.eq(h and h.shown, true)
+end
+
+-- Fault 3 widened (owner 2026-12-01 19:43 PST): the rotation's buff
+-- suggestion (a spell: his Blessing of Kings) stood on the Flow button
+-- while the Buffs button showed its plain dark face. In separate mode
+-- the buff suggestion is the Buffs button's, and its face shows the
+-- buff's own picture, never the blank face, while it holds it.
+tests["self button: the rotation's buff suggestion stands here, its picture on the face"] = function(t)
+    if type(FB) ~= "table" then t.ok(false, "no module"); return end
+    local c = start({ on = true })
+    t.eq(held(rowOf(c, FLOW)), nil, "the Flow button holds nothing for the buff")
+    local flowTip = tip(c, FLOW) or ""
+    t.ok(flowTip:find("Buff button", 1, true) ~= nil, "the Flow button's tip says where it went: " .. flowTip)
+    local h = rowOf(c, SELF)
+    t.ok(h ~= nil, "the self button was made")
+    if not h then return end
+    t.eq(held(h), "Power Word: Fortitude", "the suggested buff, on the Buffs button")
+    t.eq(h.slots[1].attrs.unit, "player", "cast on you")
+    t.eq(h.slots[1].icon, "tex:Power Word: Fortitude", "its picture")
+    t.eq(empty(c, SELF), false, "the face shows the picture, not the plain dark face")
+    t.eq(tip(c, SELF), "Buff button, for your self buffs. Casts Power Word: Fortitude on you when you click it. " .. FB.SizeLine(1),
+        "its tip names the buff and ends with its size")
+    c.setPlayerBuffs({ ["Power Word: Fortitude"] = 1800 }); c.advance(3, 5)
+    t.eq(held(rowOf(c, SELF)), "Inner Fire", "the next missing buff follows it here")
+    t.eq(held(rowOf(c, FLOW)), nil, "still nothing on the Flow button")
+    noBindsNoMacros(t, c)
+end
+
+-- Fault 22 (owner 2026-12-01 19:43 PST): the Buffs button could not be
+-- scaled with Ctrl + wheel the way the Flow button can. It takes the
+-- same gesture now, saved at its own size (the D-11 paths:
+-- layout.buffButton.dockScale while docked), and the Flow button's
+-- size is never touched by it. The fake client's c.wheelHandle stands
+-- in for the real OnMouseWheel + Ctrl check.
+tests["buff button: Ctrl + wheel resizes it, its own size saved, the Flow button's untouched"] = function(t)
+    if type(FB) ~= "table" then t.ok(false, "no module"); return end
+    local c, addon = start({ on = true })
+    local hs, hf = rowOf(c, SELF), rowOf(c, FLOW)
+    if not hs or not hf then t.ok(false, "both buttons made"); return end
+    t.eq(hs.size, FB.SIZE, "made at full size, docked")
+
+    t.eq(c.wheelHandle(SELF, 1, false), false, "no Ctrl: refused")
+    t.eq(hs.size, FB.SIZE, "nothing applied without Ctrl")
+
+    c.setCombat(true); c.advance(1, 5)
+    t.eq(c.wheelHandle(SELF, 1), false, "no resize in a fight")
+    t.eq(hs.size, FB.SIZE, "nothing applied")
+    c.setCombat(false); c.advance(1, 5)
+
+    t.eq(c.wheelHandle(SELF, 1), true, "Ctrl + wheel up, out of a fight: resized")
+    t.eq(hs.size, math.floor(FB.SIZE * 1.1 + 0.5), "a tenth bigger")
+    local layout = addon.store:get("account", "layout")
+    t.eq(layout and layout.buffButton and layout.buffButton.dockScale, 1.1, "its own docked size is what was saved")
+    t.eq(hf.size, FB.SIZE, "the Flow button's size untouched")
+    t.eq(addon.settings:get(FB.SCALE), 1, "and its saved size untouched")
+
+    t.eq(c.wheelHandle(SELF, -1), true)
+    t.eq(hs.size, FB.SIZE, "wheeled back down to full size")
+    layout = addon.store:get("account", "layout")
+    t.eq(layout and layout.buffButton and layout.buffButton.dockScale, 1, "the step back is saved too")
+    noBindsNoMacros(t, c)
 end
 
 -- Parity row D-11 (lead section 712), as Flow's Modules/Rotation/

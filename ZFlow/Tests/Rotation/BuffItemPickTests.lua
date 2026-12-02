@@ -29,6 +29,47 @@ tests["buff items: each kind told by its own tooltip"] = function(t)
         "a restore with a duration")
 end
 
+-- Owner's total rule (2026-12-01 20:04 PST): every buff that can be
+-- applied goes on the Buffs button — well-fed, an elixir, a potion, a
+-- weapon buff. Some real items state their duration in a second
+-- sentence ("Lasts 20 min." / "Lasts for 1 hour.") instead of "for N";
+-- those were read as no buff item at all, so they were never suggested.
+tests["buff items: a duration told as 'lasts' still tells the kind"] = function(t)
+    t.eq(BI.Kind({ "Winterfall Firewater", "Use: Increases your attack power by 35. Lasts 20 min." }),
+        "self", "a buff potion whose duration is a second sentence")
+    t.eq({ BI.Kind({ "Brilliant Wizard Oil",
+        "Use: While applied to target weapon it increases spell damage by up to 36. Lasts for 1 hour." }) },
+        { "weapon", "any" }, "an oil whose duration is a second sentence")
+    t.eq(BI.Kind({ "Elixir of Test", "Use: Increases your Agility by 25. Lasts for 1 hour." }),
+        "self", "an elixir whose duration is a second sentence")
+    -- The heal exclusion still wins over a "lasts" duration.
+    t.eq(BI.Kind({ "Healing Draught", "Use: Restores 20 health per 5 sec. Lasts 30 min." }), nil,
+        "a restore with a 'lasts' duration is still a heal")
+    -- No duration told at all: still nothing read, nothing invented.
+    t.eq(BI.Kind({ "Test Tonic", "Use: Increases your attack power by 35." }), nil,
+        "no duration told: not read as a buff item")
+end
+
+tests["buff items: a 'lasts' elixir is read from the bags and picked"] = function(t)
+    local FIRE = 9206
+    local c = ns.make.fakeClient()
+    c.setCombat(false)
+    c.setBagItems({ { item = FIRE, count = 1 } })
+    c.setItemInfo({ [FIRE] = { name = "Winterfall Firewater" } })
+    c.setItemLines(FIRE, { "Winterfall Firewater", "Use: Increases your attack power by 35. Lasts 20 min." })
+    c.setItemSpellName(FIRE, "Firewater")
+    c.setPlayerBuffs({})
+    c.setWeaponEnchant({ main = { has = true } })
+    local list, ctx = BI.Read(c)
+    t.eq(#list, 1, "the firewater is read as a buff item")
+    if list and list[1] then t.eq(list[1].kind, "self") end
+    local pick = BI.Pick(list, ctx)
+    t.ok(pick ~= nil and pick.item == "item:" .. FIRE, "and picked while its buff is missing")
+    c.setPlayerBuffs({ Firewater = 600 })
+    local _, ctx2 = BI.Read(c)
+    t.eq(BI.Pick(list, ctx2), nil, "its buff on you: nothing picked")
+end
+
 -- Twin's review: the self button's slot is a weapon hand or nothing.
 tests["buff items: a target slot other than the two weapon hands is dropped"] = function(t)
     local FB = ns.FlowButton

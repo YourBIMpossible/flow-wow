@@ -18,8 +18,15 @@ tests["flow button size: the size line, as a share"] = function(t)
     t.eq(FB().SizeLine(0 / 0), FB().SIZE_LINE:format(100))
     t.eq(FB().Tip("flow", "Nothing to cast.", nil, nil, 1.5),
         FB().FLOW_NAME .. ". Nothing to cast. " .. FB().SizeLine(1.5), "the Flow button's tip ends with it")
-    t.eq(FB().Tip("self", "Nothing to cast.", nil, nil, 1.5), FB().SELF_NAME .. ". Nothing to cast.",
-        "not on the self button, which does not resize")
+    -- Fault 22 (owner 2026-12-01 19:43 PST): the Buffs button takes the
+    -- same Ctrl + wheel as the Flow button, so its tip ends with the
+    -- size line too, at its own size. This replaces the F-34 reading
+    -- ("not on the self button, which does not resize").
+    t.eq(FB().Tip("self", "Nothing to cast.", nil, nil, 1.5),
+        FB().SELF_NAME .. ". Nothing to cast. " .. FB().SizeLine(1.5), "the self button's tip ends with it too")
+    t.eq(FB().Tip("self", "ignored", { spell = "Test Buff" }, nil, 1),
+        FB().SELF_NAME .. ". Casts Test Buff on you when you click it. " .. FB().SizeLine(1),
+        "holding a buff: the size line still ends the tip")
 end
 
 return tests

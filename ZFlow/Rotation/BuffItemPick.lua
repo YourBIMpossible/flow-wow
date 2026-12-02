@@ -13,9 +13,11 @@ local _, ns = ...
 --   weapon  the Use line names a weapon: "sharp" goes on an edged weapon,
 --           "blunt" on a blunt one, any other (an oil) on any weapon but a
 --           fishing pole
---   self    the Use line gives something "for N sec/min/hour", and is no
---           heal or restore (a potion is not a buff item); its buff is the
---           item's own use spell (client.itemSpellName)
+--   self    the Use line gives something "for N sec/min/hour" — or the
+--           duration stands in its own sentence, "Lasts N min" / "Lasts
+--           for 1 hour" (Winterfall Firewater, the brilliant oils) — and
+--           is no heal or restore (a healing potion is not a buff item);
+--           its buff is the item's own use spell (client.itemSpellName)
 -- The weapon kinds are the game's item subclass numbers for weapons
 -- (warcraft.wiki.gg, ItemType: Weapon subclasses): edged 0 one-handed axe,
 -- 1 two-handed axe, 6 polearm, 7 one-handed sword, 8 two-handed sword, 13
@@ -27,12 +29,15 @@ local _, ns = ...
 --     "edged", "blunt" or "any"
 --   BI.Fits(fit, sub) -> true when an item of that fit goes on a weapon of
 --     that subclass
---   BI.Pick(items, ctx) -> { item = "item:ID", targetSlot = 16 | nil, name }
+--   BI.Pick(items, ctx [, skip]) -> { item = "item:ID", targetSlot = 16 | nil, name }
 --     or nil. items = { { id, name, kind, fit, spell } } in bag order;
 --     ctx = { inCombat, mainSub, mainEnchanted, buffs }. A weapon item first
 --     (Flow: do it while you can), only when the game says plainly that the
 --     main hand has no enchant; then a self item whose buff is read as not
 --     on you. Anything not read: nothing.
+--     skip: { item = "item:ID" } the other button already holds, or nil:
+--     that item is never picked (the fish on both buttons, 2026-12-01:
+--     the Flow button held it and this pick, unguarded, picked it again).
 -- BI.Read(client) -> items, ctx   reads only; nil when the bags are not read
 -- CLIENT NEED (stubbed in Core/ClientFake.lua, "§ D-12"):
 --   client.itemSpellName(item) -> the name of the item's use spell, or nil
@@ -69,6 +74,15 @@ function BI.Kind(lines)
                 local heals = low:find("restores", 1, true) or low:find("heals", 1, true)
                 local lasts = low:find("for %d+ sec") or low:find("for %d+ min") or low:find("for %d+ hour")
                     or low:find("for %d+ hr")
+                if not lasts then
+                    -- The duration as its own sentence: "Lasts 20 min.",
+                    -- "Lasts for 1 hour." (owner's total rule, 2026-12-01:
+                    -- a buff potion told this way was never suggested).
+                    if low:find("lasts %d+ sec") or low:find("lasts %d+ min") or low:find("lasts %d+ hour")
+                        or low:find("lasts %d+ hr") or low:find("lasts for %d+") then
+                        lasts = true
+                    end
+                end
                 if lasts and not heals then return "self" end
                 return nil
             end
@@ -85,11 +99,18 @@ function BI.Fits(fit, sub)
     return false
 end
 
-function BI.Pick(items, ctx)
+function BI.Pick(items, ctx, skip)
     if type(items) ~= "table" or type(ctx) ~= "table" or ctx.inCombat ~= false then return nil end
+    local skipItem = nil
+    if type(skip) == "table" and type(skip.item) == "string" then skipItem = skip.item end
+    local function held(it)
+        if skipItem == nil then return false end
+        if type(it.id) ~= "number" then return false end
+        return "item:" .. it.id == skipItem
+    end
     if ctx.mainEnchanted == false then
         for _, it in ipairs(items) do
-            if type(it) == "table" and it.kind == "weapon" and BI.Fits(it.fit, ctx.mainSub) then
+            if type(it) == "table" and it.kind == "weapon" and BI.Fits(it.fit, ctx.mainSub) and not held(it) then
                 return { item = "item:" .. it.id, targetSlot = BI.MAIN, name = it.name }
             end
         end
@@ -97,7 +118,7 @@ function BI.Pick(items, ctx)
     if type(ctx.buffs) == "table" then
         for _, it in ipairs(items) do
             if type(it) == "table" and it.kind == "self" and type(it.spell) == "string" and it.spell ~= ""
-                and ctx.buffs[it.spell] == nil then
+                and ctx.buffs[it.spell] == nil and not held(it) then
                 return { item = "item:" .. it.id, name = it.name }
             end
         end

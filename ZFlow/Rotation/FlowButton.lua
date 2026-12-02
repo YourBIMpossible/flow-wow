@@ -8,11 +8,18 @@ local _, ns = ...
 --                "Keep the rotation on one button" (rotation.keyFrame), which
 --                is on by default; with the rotation off it shows a question
 --                mark and holds nothing.
---   Self button  holds the first self buff the class pack wants that is not
---                on you (unit "player"). N15: seals, shouts, shields, Hunter's
---                Mark and the forms stay on the Flow button, never here. On
---                with buffButton.enabled, on by default (section 294); with
---                nothing to cast it still shows, holding nothing.
+--   Self button  holds the first buff the class pack wants that is not on
+--                you (unit "player"), and, when no buff spell is due, a
+--                buff item from the bags. The owner's total rule
+--                (2026-12-01 20:04 PST): every buff that can be put on the
+--                player stands here in separate layout — buff spells,
+--                seals, shouts, shields and forms alike, well-fed food,
+--                elixirs, buff potions, stones and oils. The old N15
+--                carve-out (seals, shouts, shields, marks and forms stay
+--                on the Flow button) is superseded; Hunter's Mark is no
+--                exception but a target debuff, never the player's buff.
+--                On with buffButton.enabled, on by default (section 294);
+--                with nothing to cast it still shows, holding nothing.
 --
 -- Each button casts only on the player's own click, or a key the player
 -- binds to it on the settings page (UI/SettingsKeys.lua). Nothing here
@@ -79,9 +86,10 @@ FB.LAYOUT = "flowButton.place"
 FB.PATH = "layout.rotation.frame"
 FB.SELF_LAYOUT = "selfButton.place"
 FB.SELF_PATH = "layout.buffButton.frame"
--- F2 (lead section 447 item 3): the Flow button only, as Flow itself had it
--- (Modules/MoveHandle.lua at b657e6e5; Cast.lua:457-461) — the self button
--- is not wired to this, same as Flow.
+-- F2 (lead section 447 item 3): the Flow button's size setting, as Flow
+-- itself had it (Modules/MoveHandle.lua at b657e6e5; Cast.lua:457-461).
+-- Fault 22 (owner 2026-12-01): the self button takes the same Ctrl +
+-- wheel, saved at its own D-11 paths (api.resizeSelf), not this key.
 FB.SCALE = "flowButton.scale"
 FB.SCALE_PATH = "layout.rotation.scale"
 FB.SCALE_STEP = 0.1                  -- Flow's own ns.SCALE_STEP
@@ -104,25 +112,39 @@ FB.SELF_LABEL = "Show the self buff button"
 FB.DOCK_LABEL = "Keep the self button under the Flow button"
 FB.PARTS = { "type", "spell", "unit", "item" }
 
--- N15: what stays on the Flow button (legacy BuffButton.lua:45-60).
-FB.ON_ACTION = { "^Seal of ", " Shout$", " Shield$", "^Hunter's Mark$", "^Bear Form$",
+-- The old N15 list (legacy BuffButton.lua:45-60) — seals, shouts,
+-- shields, Hunter's Mark and the forms, kept on the Flow button and
+-- never on this one — is GONE (owner's total rule, 2026-12-01 20:05
+-- PST, over his screenshot of a seal on the Flow button and this
+-- button blank). A seal, shout, shield or form suggested for the
+-- player is a self buff like any other; Hunter's Mark stays where the
+-- rotation puts it because its unit is the target, not the player —
+-- the routing's unit reading, not a name list, keeps it back.
+
+-- The self button's pick: the first buff rule of the list for this fight
+-- that is wanted (its own when), known and ready. nil: nothing.
+-- s: the driver's snapshot; pack: the class pack. skip: what the Flow
+-- button holds ({ spell } or nil): lead section 305 item 2, the two
+-- buttons never show the same buff, and the Flow button keeps the
+-- rotation's suggestion, so the self button passes it by.
+-- mode: the layout mode (FB.ModeOf). In separate mode the pick takes
+-- every buff rule, seals, shouts, shields and forms included (the
+-- owner's total rule); in combined mode — and when no mode is read —
+-- the old N15 reading stands and those names are passed by, because
+-- combined is unchanged: the buff function lives inside the Flow
+-- button there. The names are the old N15 list, kept for that one
+-- reading only; routing (FB.IsSelfPick) no longer consults them.
+FB.N15_NAMES = { "^Seal of ", " Shout$", " Shield$", "^Hunter's Mark$", "^Bear Form$",
                  "^Dire Bear Form$", "^Cat Form$", "^Moonkin Form$" }
 
-function FB.OnAction(name)
-    if type(name) ~= "string" then return false end
-    for _, pat in ipairs(FB.ON_ACTION) do
+local function n15Name(name)
+    for _, pat in ipairs(FB.N15_NAMES) do
         if name:find(pat) then return true end
     end
     return false
 end
 
--- The self button's pick: the first buff rule of the list for this fight
--- that is not N15, wanted (its own when), known and ready. nil: nothing.
--- s: the driver's snapshot; pack: the class pack. skip: what the Flow
--- button holds ({ spell } or nil): lead section 305 item 2, the two
--- buttons never show the same buff, and the Flow button keeps the
--- rotation's suggestion, so the self button passes it by.
-function FB.SelfPick(s, pack, skip)
+function FB.SelfPick(s, pack, skip, mode)
     if type(s) ~= "table" or type(pack) ~= "table" then return nil end
     if s.dead ~= false then return nil end
     local R = ns.Rotation
@@ -134,9 +156,13 @@ function FB.SelfPick(s, pack, skip)
     if type(list) ~= "table" then return nil end
     local skipSpell = nil
     if type(skip) == "table" and type(skip.spell) == "string" then skipSpell = skip.spell end
+    local function heldBack(name)
+        if mode == "separate" then return false end
+        return n15Name(name)
+    end
     for _, rule in ipairs(list) do
         if type(rule) == "table" and rule.kind == "buff" and type(rule.spell) == "string"
-            and rule.spell ~= skipSpell and not FB.OnAction(rule.spell) and R.Knows(s, rule.spell) then
+            and rule.spell ~= skipSpell and not heldBack(rule.spell) and R.Knows(s, rule.spell) then
             local wants = true
             if type(rule.when) == "function" then
                 local ok, got = pcall(rule.when, s)
@@ -155,6 +181,94 @@ function FB.FlowPick(view)
     if type(view) ~= "table" or type(view.attrs) ~= "table" or view.attrs.ok ~= true then return nil end
     local plan = ns.ClickSlots.Plan(view.attrs.button, nil)
     return plan.key
+end
+
+-- The layout choice (Step 1's row): the two buttons apart, or the buff
+-- function inside the Flow button. The agreed Step 3 pick was never
+-- built into the buttons' picks, so in separate mode the driver's food
+-- or buff suggestion landed on the Flow button AND the self button
+-- picked the same thing again (the fish on both faces, owner
+-- screenshots 2026-12-01). FB.Route below is that pick, kept pure.
+FB.MODE_SETTING = "flowButton.layout"
+
+-- The layout mode from the setting's value: only "combined" combines
+-- (the same reading Cooldowns.ModeOf gives the faces).
+function FB.ModeOf(value)
+    if value == "combined" then return "combined" end
+    return "separate"
+end
+
+-- A spell suggestion of this kind belongs on the self button, not the
+-- Flow one: food (the chooser's food step, Choose.lua, is an item in
+-- practice). A buff SPELL moves too (fault 3 widened, owner
+-- 2026-12-01 19:43 PST, superseding the section 305 item 2 reading):
+-- his Buffs button stood blank while the Flow button carried his
+-- Blessing of Kings, and the self button's own pick passed that buff
+-- by (FB.SelfPick's skip), so it showed nowhere as his to cast. A
+-- buff for another unit is not a self buff and does not move: the
+-- self button casts on the player only.
+FB.SELF_KINDS = { food = true }
+
+-- A pick for the self button: a spell of a self kind, an item of a
+-- self kind — food is the only self kind (FB.SELF_KINDS) — or a buff
+-- spell for the player (kind "buff": Choose.lua's own word for a buff
+-- rule's suggestion). An item of any other kind stays on the Flow
+-- button: a gear upgrade the rotation suggests is the Flow button's
+-- to hold (Tests/E2E/KeyActions.lua), and so is an emergency item; an
+-- item whose kind was not read stays too. (The first cut answered
+-- true for ANY item and the gear upgrade left the Flow button in
+-- separate mode — the lead's send-back.) No name is held back: seals,
+-- shouts, shields and forms suggested for the player are buffs and
+-- move like the rest (the owner's total rule, 2026-12-01, over the
+-- old N15 list); a buff for another unit — Hunter's Mark on the
+-- target among them — does not move, by the unit reading below. A
+-- profession suggestion is not a buff: the pick code names no such
+-- kind today, and any other kind stays on the Flow button by the
+-- same reading.
+function FB.IsSelfPick(hold, kind)
+    if type(hold) ~= "table" then return false end
+    if type(kind) ~= "string" then return false end
+    if type(hold.item) == "string" then
+        return FB.SELF_KINDS[kind] == true
+    end
+    if type(hold.spell) ~= "string" then return false end
+    if kind == "buff" then
+        if type(hold.unit) == "string" and hold.unit ~= "player" then return false end
+        return true
+    end
+    return FB.SELF_KINDS[kind] == true
+end
+
+-- FB.TrackPick(snapshot, hold) -> true when the hold is the gathering
+-- tracking step the Gather module asks for on this snapshot
+-- (Rotation/Gather.lua G.Step: Find Minerals or Find Herbs, out of a
+-- fight, with that tracking off). The step is a spell suggestion of
+-- kind "buff" on the player — the same shape as a buff spell — but it
+-- is not a buff, and FB.Route must not move it: routed, it stood on
+-- the self button while the rotation icon showed it too (the two
+-- buttons holding the tracking at once), and it passed by G.Self's
+-- skip, the guard that keeps the offer single. Asked of the Gather
+-- module itself on the driver's own snapshot, so the reading cannot
+-- drift from the step the chooser took; a snapshot on which Gather
+-- asks for nothing — a tracking already on among them — answers
+-- false, so a tracking that is on is never the pick.
+function FB.TrackPick(snapshot, hold)
+    if type(hold) ~= "table" or type(hold.spell) ~= "string" then return false end
+    if type(ns.Gather) ~= "table" or type(ns.Gather.Step) ~= "function" then return false end
+    local ok, step = pcall(ns.Gather.Step, snapshot)
+    if not ok or type(step) ~= "table" then return false end
+    return step.spell == hold.spell
+end
+
+-- FB.Route(flowHold, kind, mode) -> flow, self: in combined mode the
+-- Flow button keeps the pick, as agreed (the buff function is inside
+-- it). In separate mode a self pick moves to the self button and the
+-- Flow button holds nothing for it; anything else stays on the Flow
+-- button. kind: the driver's suggestion kind for the pick, or nil.
+function FB.Route(flowHold, kind, mode)
+    if mode == "combined" then return flowHold, nil end
+    if FB.IsSelfPick(flowHold, kind) then return nil, flowHold end
+    return flowHold, nil
 end
 
 -- The rows for one button. e: { spell [, unit] } or { item [, targetSlot] }
@@ -236,15 +350,17 @@ end
 -- F-34 (lead section 794): the Flow button's size, said on it, with how to
 -- change it (Flow's handle line, Modules/MoveHandle.lua:96). scale: the
 -- saved factor, 0.5 to 2; not known reads as full size.
-FB.SIZE_LINE = "Size %d%%: hold Ctrl and turn the mouse wheel over it to resize, outside fights."
+FB.SIZE_LINE = "To move it, hold Ctrl and drag it. Size %d%%: hold Ctrl and turn the mouse wheel over it to resize. Both outside fights."
 
 function FB.SizeLine(scale)
     if type(scale) ~= "number" or scale ~= scale or scale <= 0 or scale == math.huge then scale = 1 end
     return FB.SIZE_LINE:format(math.floor(scale * 100 + 0.5))
 end
 
--- scale: the Flow button's size (F-34); given, the Flow button's tip ends
--- with FB.SizeLine. The self button does not resize, so says nothing of it.
+-- scale: the button's own size (F-34); given, its tip ends with
+-- FB.SizeLine. The self button's own size since fault 22 (owner
+-- 2026-12-01): it takes the same Ctrl + wheel, saved at the D-11
+-- paths, so its tip says so too, at its own scale.
 function FB.Tip(which, why, hold, now, scale)
     local name = FB.FLOW_NAME
     if which == "self" then name = FB.SELF_NAME end
@@ -254,13 +370,16 @@ function FB.Tip(which, why, hold, now, scale)
     else
         if hold.pending then return name .. ". " .. FB.ITEM_PENDING end
         local what = hold.spell or hold.item
-        if which == "self" then return name .. ". Casts " .. tostring(what) .. " on you when you click it." end
-        line = name .. ". Casts " .. tostring(what) .. " when you click it."
-        if type(now) == "string" and now ~= what and not (ns.cast.ATTACK[now] and ns.cast.ATTACK[what]) then
-            line = line .. " The rotation now suggests " .. now .. "; this button changes after the fight."
+        if which == "self" then
+            line = name .. ". Casts " .. tostring(what) .. " on you when you click it."
+        else
+            line = name .. ". Casts " .. tostring(what) .. " when you click it."
+            if type(now) == "string" and now ~= what and not (ns.cast.ATTACK[now] and ns.cast.ATTACK[what]) then
+                line = line .. " The rotation now suggests " .. now .. "; this button changes after the fight."
+            end
         end
     end
-    if which ~= "self" and scale ~= nil then line = line .. " " .. FB.SizeLine(scale) end
+    if scale ~= nil then line = line .. " " .. FB.SizeLine(scale) end
     return line
 end
 
@@ -367,10 +486,17 @@ function FB.Declare(k)
         return setting(FB.DOCK) == true
     end
 
-    local function selfSize()
+    -- The self button's own scale factor: the D-11 saved sizes (the
+    -- dock scale while docked, else its own scale), the same reads
+    -- selfSize rounds and api.resizeSelf steps.
+    local function selfScale()
         local layout = raw("layout")
-        if docked() then return roundSize(St.DockScale(layout, St.RotationScale(layout))) end
-        return roundSize(St.BuffButtonLayout(layout).scale)
+        if docked() then return St.DockScale(layout, St.RotationScale(layout)) end
+        return St.BuffButtonLayout(layout).scale
+    end
+
+    local function selfSize()
+        return roundSize(selfScale())
     end
 
     local function flowPoint()
@@ -409,8 +535,9 @@ function FB.Declare(k)
     end
 
     -- One button: made once, out of a fight; set through a KeyFrame.
-    -- scaleKey, scaleOf: F2, the Flow button only (nil for the self button,
-    -- same as Flow itself had it). scaleOf() reads the raw 0.5-2 factor;
+    -- scaleKey: F2, the Flow button only (nil for the self button: its
+    -- size lives in the store at the D-11 paths, not a settings key).
+    -- scaleOf() reads each button's own raw 0.5-2 factor, for its tip;
     -- sizeOf() is the rounded pixel size already used for layout.
     local function unit(which, frame, sizeOf, pointOf, layoutKey, scaleKey, scaleOf)
         local u = { which = which, why = "", hold = nil, wanted = nil, lastTex = nil }
@@ -494,6 +621,12 @@ function FB.Declare(k)
                 icon(u.hold)
             elseif st.state == "cleared" then
                 u.hold = nil
+                -- The face follows the hold: a cleared button showed
+                -- its old picture at full strength, as if it still
+                -- held it (the fish on both faces, 2026-12-01).
+                -- icon(nil) is the holds-nothing look: the last
+                -- picture dimmed, or the plain word.
+                icon(nil)
             elseif st.state == "failed" and not u.failSaid then
                 u.failSaid = true
                 k.problems:add(FB.NAME, which, "the " .. which .. " button could not be set")
@@ -523,8 +656,25 @@ function FB.Declare(k)
         -- the row is resized to the rounded pixel size, as it was made;
         -- nothing scales it on top, so the anchor and the clamp stay true.
         local function resized(delta)
-            if not scaleKey or not row or type(row.resize) ~= "function" then return end
+            if not row or type(row.resize) ~= "function" then return end
             if type(delta) ~= "number" or delta == 0 then return end
+            if not scaleKey then
+                -- Fault 22 (owner 2026-12-01): the self button takes
+                -- the same gesture. Its size is not a settings key:
+                -- api.resizeSelf steps it and saves it at the D-11
+                -- paths (layout.buffButton.dockScale while docked,
+                -- else layout.buffButton.scale); the row is then
+                -- resized to the rounded pixel size and placed, as
+                -- the Flow button's is.
+                if which ~= "self" then return end
+                local step = -1
+                if delta > 0 then step = 1 end
+                if api.resizeSelf(step) then
+                    pcall(row.resize, selfSize())
+                    u.place()
+                end
+                return
+            end
             local step = delta > 0 and FB.SCALE_STEP or -FB.SCALE_STEP
             local new = St.Scale(scaleOf() + step)
             if not new then return end
@@ -568,7 +718,7 @@ function FB.Declare(k)
                 local function line()
                     local hold = tipHold(client, u.hold)
                     if which == "flow" then return FB.Tip(which, u.why, hold, suggestedNow(), scaleOf()) end
-                    return FB.Tip(which, u.why, hold)
+                    return FB.Tip(which, u.why, hold, nil, scaleOf())
                 end
                 pcall(client.hoverTip, { frame = name .. "1", text = line })
             end
@@ -599,7 +749,7 @@ function FB.Declare(k)
     end
 
     units.flow = unit("flow", FB.FRAME, flowSize, flowPoint, FB.LAYOUT, FB.SCALE, flowScale)
-    units.self = unit("self", FB.SELF_FRAME, selfSize, selfPoint, FB.SELF_LAYOUT)
+    units.self = unit("self", FB.SELF_FRAME, selfSize, selfPoint, FB.SELF_LAYOUT, nil, selfScale)
 
     -- D-11: the self button's size, one step (delta 1 or -1), saved where
     -- the Flow import keeps it: layout.buffButton.dockScale while docked,
@@ -666,26 +816,81 @@ function FB.Declare(k)
         if live then
             flowHold = FB.FlowPick(view)
             flowWhy = "Nothing to cast now: the rotation has no suggestion yet."
-            local shown = nil
-            if setting(FB.SETTING) == true then shown = flowHold end
-            local okPick, pick = pcall(FB.SelfPick, view.snapshot, pack(), shown)
-            if okPick then selfHold = pick end
-            -- Recovery R2: no self buff to cast, so the gathering tracking
-            -- that is off (Rotation/Gather.lua G.Self; its guards hold).
-            if selfHold == nil and type(ns.Gather) == "table" then
-                local okTrack, track = pcall(ns.Gather.Self, view.snapshot, shown)
-                if okTrack then selfHold = track end
-            end
-            -- D-12: no self buff spell and no tracking: a buff item from the
-            -- bags (Rotation/BuffItemPick.lua), with the setting not off.
-            if selfHold == nil and setting(FB.ITEMS) ~= false and type(ns.BuffItemPick) == "table" then
-                local okRead, items, ctx = pcall(ns.BuffItemPick.Read, client)
-                if okRead and type(items) == "table" then
-                    local okItem, item = pcall(ns.BuffItemPick.Pick, items, ctx)
-                    if okItem and type(item) == "table" then selfHold = item end
+            -- The layout pick (FB.Route): in separate mode a food or
+            -- buff suggestion is the self button's, not the Flow
+            -- button's; in combined mode it stays on the Flow button.
+            -- The suggestion's kind rides on view.suggestion; the plain
+            -- key part FlowPick returns has lost it, so it is read here
+            -- for the pick the Flow button took: a spell by its name, an
+            -- item by its name or by its "item:<id>" text.
+            local kind = nil
+            if type(view.suggestion) == "table" and type(flowHold) == "table" then
+                local sug = view.suggestion
+                if type(flowHold.spell) == "string" and sug.spell == flowHold.spell then
+                    kind = sug.kind
+                elseif type(flowHold.item) == "string" then
+                    if sug.item == flowHold.item then
+                        kind = sug.kind
+                    elseif type(sug.itemId) == "number"
+                        and flowHold.item == "item:" .. sug.itemId then
+                        kind = sug.kind
+                    end
                 end
             end
-            selfWhy = "Nothing to cast now: every self buff you know is up or on the Flow button (seals, shouts and forms stay there)."
+            -- The gathering tracking step is never routed (FB.TrackPick):
+            -- read with no routing kind, it stays on the Flow button,
+            -- and the self button's track offer still comes through
+            -- G.Self below, whose skip keeps it off a button that
+            -- already holds it.
+            if kind == "buff" and FB.TrackPick(view.snapshot, flowHold) then kind = nil end
+            local mode = FB.ModeOf(setting(FB.MODE_SETTING))
+            local routed
+            flowHold, routed = FB.Route(flowHold, kind, mode)
+            if flowHold == nil and type(routed) == "table" then
+                flowWhy = "Nothing to cast now: the buff the rotation suggests is on the Buff button."
+            end
+            local shown = nil
+            if setting(FB.SETTING) == true then
+                shown = flowHold
+                if shown == nil then shown = routed end
+            end
+            -- A routed buff spell IS the self button's hold: the
+            -- rotation chose it, so the button's own pick does not pass
+            -- it by for the next buff (fault 3 widened: with the skip
+            -- alone, the suggested buff showed on neither button as
+            -- the player's to cast — it sat on the Flow button while
+            -- the Buffs button stood blank). A routed item (the fish)
+            -- keeps the order below: a due buff spell first, then the
+            -- routed pick, then tracking, then a buff item.
+            if type(routed) == "table" and type(routed.spell) == "string" then
+                selfHold = routed
+            else
+                local okPick, pick = pcall(FB.SelfPick, view.snapshot, pack(), shown, mode)
+                if okPick then selfHold = pick end
+                -- No self buff spell due: the routed pick takes the self
+                -- button (the fish is the case in hand).
+                if selfHold == nil then selfHold = routed end
+                -- Recovery R2: no self buff to cast, so the gathering tracking
+                -- that is off (Rotation/Gather.lua G.Self; its guards hold).
+                if selfHold == nil and type(ns.Gather) == "table" then
+                    local okTrack, track = pcall(ns.Gather.Self, view.snapshot, shown)
+                    if okTrack then selfHold = track end
+                end
+                -- D-12: no self buff spell and no tracking: a buff item from the
+                -- bags (Rotation/BuffItemPick.lua), with the setting not off.
+                if selfHold == nil and setting(FB.ITEMS) ~= false and type(ns.BuffItemPick) == "table" then
+                    local okRead, items, ctx = pcall(ns.BuffItemPick.Read, client)
+                    if okRead and type(items) == "table" then
+                        -- Never the item the other button already holds:
+                        -- the unguarded pick is how the fish sat on both.
+                        local held = flowHold
+                        if held == nil then held = routed end
+                        local okItem, item = pcall(ns.BuffItemPick.Pick, items, ctx, held)
+                        if okItem and type(item) == "table" then selfHold = item end
+                    end
+                end
+            end
+            selfWhy = "Nothing to cast now: every buff you know is up. Every buff you can put on yourself shows up here when one is missing: a buff spell, a seal, a shout, a form, food, an elixir or a potion, a stone or an oil."
         end
         units.flow.want(setting(FB.SETTING) == true, flowHold, flowWhy)
         units.self.want(setting(FB.SELF_SETTING) == true, selfHold, selfWhy)
@@ -716,7 +921,7 @@ function FB.Declare(k)
             key = FB.SELF_SETTING, scope = "account", type = "bool", default = true,
             label = FB.SELF_LABEL, group = "combat",
             synonyms = { "buff", "self", "button", "buff button", "self buff" },
-            help = "A button that holds a buff you are missing, cast on you when you click it. Seals, shouts and forms stay on the Flow button. Set outside fights only. It binds no key and presses nothing for you.",
+            help = "A button that holds a buff you are missing, cast on you when you click it. Every buff you can put on yourself comes here: buff spells, seals, shouts and forms, and buff items from your bags. Set outside fights only. It binds no key and presses nothing for you.",
         }, {
             key = FB.ITEMS, scope = "account", type = "bool", default = true,
             label = "Buff items on the self button", group = "combat",

@@ -7,10 +7,11 @@ local _, ns = ...
 --   1. The buff button with nothing to cast never shows the "?": dimmed
 --      with the last buff's own picture, or nothing drawn when it never
 --      held one. What a click casts is unchanged (nothing).
---   2. One picture for the next spell, on the Flow button: the rotation
---      icon stays on but draws nothing (faded) while the Flow button shows the same spell. It
---      shows only what the button does not: in a fight, the rotation's new
---      suggestion while the locked button keeps what it had.
+--   2. One picture for the next spell, on the button that holds it: the
+--      rotation icon stays on but draws nothing (faded) while a button
+--      shows the same spell. It shows only what the buttons do not: in
+--      a fight, the rotation's new suggestion while the locked button
+--      keeps what it had.
 --   3. The yellow bars are the move grips (UI/MoveHandle.lua). They are
 --      drawn only while the mouse is over the grip or its button.
 --   4. Each button carries a word under it: "Flow" and "Buffs".
@@ -105,11 +106,15 @@ local function noMacros(t, c)
     t.eq(#c.secureMacros(), 0, "no macro type on any button")
 end
 
-tests["flow row: one picture for the next spell, on the Flow button"] = function(t)
+tests["flow row: one picture for the next spell, on the button that holds it"] = function(t)
     local c = priest()
-    t.eq(held(c, FLOW), "Power Word: Fortitude", "the Flow button holds the next spell")
-    t.eq(rowOf(c, FLOW).slots[1].icon, "tex:Power Word: Fortitude", "with its picture")
-    t.eq(face(c, FLOW).dimmed, nil, "not dimmed")
+    -- The next spell here is a buff: in separate mode it stands on the
+    -- Buffs button (owner 2026-12-01 19:43 PST), its picture there; the
+    -- Flow button holds nothing for it.
+    t.eq(held(c, FLOW), nil, "the Flow button holds nothing for a buff")
+    t.eq(held(c, SELF), "Power Word: Fortitude", "the buff button holds the next spell")
+    t.eq(rowOf(c, SELF).slots[1].icon, "tex:Power Word: Fortitude", "with its picture")
+    t.eq(face(c, SELF).dimmed, nil, "not dimmed")
     t.ok(icon(c).spec ~= nil, "the rotation icon is made")
     t.eq(icon(c).faded, true, "the rotation icon draws nothing: it does not show the same picture beside it")
     noMacros(t, c)
@@ -123,17 +128,17 @@ tests["flow row: the buff button with nothing to cast shows no question mark"] =
     t.eq(face(c0, SELF).dimmed, "word", "never held a buff: its plain face and its word, not gone")
     t.eq(face(c0, SELF).label, FB.SELF_WORD, "it keeps its word")
     t.eq(rowOf(c0, SELF).slots[1].attrs.type, nil, "a click casts nothing, as before")
-    -- Held Inner Fire, then it went up: dimmed with its picture.
+    -- Held Fortitude, then it went up: dimmed with its picture.
     local c = priest()
-    t.eq(held(c, SELF), "Inner Fire", "the buff button holds the missing buff")
+    t.eq(held(c, SELF), "Power Word: Fortitude", "the buff button holds the suggested buff")
     t.eq(face(c, SELF).dimmed, nil, "not dimmed while it holds one")
-    c.setPlayerBuffs({ ["Inner Fire"] = 600 }); c.advance(3, 5)
+    c.setPlayerBuffs({ ["Power Word: Fortitude"] = 1800, ["Inner Fire"] = 600 }); c.advance(3, 5)
     t.eq(held(c, SELF), nil, "nothing to cast now")
     t.eq(rowOf(c, SELF).slots[1].attrs.type, nil, "a click casts nothing")
     t.eq(face(c, SELF).dimmed, "picture", "dimmed, no question mark")
-    t.eq(rowOf(c, SELF).slots[1].icon, "tex:Inner Fire", "with the last buff's own picture")
+    t.eq(rowOf(c, SELF).slots[1].icon, "tex:Power Word: Fortitude", "with the last buff's own picture")
     c.setPlayerBuffs({}); c.advance(3, 5)
-    t.eq(held(c, SELF), "Inner Fire", "missing again: held")
+    t.eq(held(c, SELF), "Power Word: Fortitude", "missing again: held")
     t.eq(face(c, SELF).dimmed, nil, "and bright")
     noMacros(t, c)
 end
@@ -195,8 +200,9 @@ tests["flow row: rotation off, the Flow button shows no question mark"] = functi
     addon.settings:set(D.SETTING, false); c.advance(3, 5)
     t.eq(held(c, FLOW), nil, "off: the Flow button holds nothing")
     t.eq(question(c, FLOW), false, "off: no question mark")
-    t.eq(face(c, FLOW).dimmed, "picture", "the last spell, dimmed")
-    t.eq(rowOf(c, FLOW).slots[1].icon, "tex:Power Word: Fortitude", "its own picture")
+    t.eq(face(c, FLOW).dimmed, "word", "the Flow button never held the buff: its plain word")
+    t.eq(face(c, SELF).dimmed, "picture", "the buff button: the last buff, dimmed")
+    t.eq(rowOf(c, SELF).slots[1].icon, "tex:Power Word: Fortitude", "its own picture")
     t.eq(rowOf(c, FLOW).slots[1].attrs.type, nil, "a click casts nothing")
     noMacros(t, c)
 end
@@ -233,7 +239,7 @@ tests["flow row: the empty buff button takes the mouse and shows its tooltip"] =
     t.ok(line:find("Nothing to cast now", 1, true) ~= nil, "and says why it is empty: " .. line)
     t.eq(rowOf(c, SELF).slots[1].attrs.type, nil, "a click on it casts nothing")
     c.setPlayerBuffs({}); c.advance(3, 5)
-    t.eq(held(c, SELF), "Inner Fire", "holds a buff")
+    t.eq(held(c, SELF), "Power Word: Fortitude", "holds a buff")
     t.eq(face(c, SELF).mouse, true, "holding one: takes the mouse")
     -- In a fight the lock keeps it as it was; nothing is changed.
     c.setCombat(true); c.setLockdown(true)
@@ -241,9 +247,9 @@ tests["flow row: the empty buff button takes the mouse and shows its tooltip"] =
     t.eq(face(c, SELF).mouse, true, "in a fight: unchanged")
     t.eq(face(c, SELF).mouseInLock or 0, 0, "no mouse change made under the lock")
     c.setLockdown(false); c.setCombat(false); c.advance(3, 5)
-    t.eq(held(c, SELF), nil, "after the fight: empty")
+    t.eq(held(c, SELF), "Power Word: Fortitude", "after the fight: the missing buff, set again")
     t.eq(face(c, SELF).mouse, true, "and still takes the mouse")
-    t.eq(face(c, FLOW).mouse ~= false, true, "the Flow button holding a spell takes the mouse")
+    t.eq(face(c, FLOW).mouse ~= false, true, "the Flow button takes the mouse")
     noMacros(t, c)
 end
 
