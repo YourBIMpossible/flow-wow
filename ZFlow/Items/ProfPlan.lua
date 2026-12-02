@@ -890,17 +890,23 @@ P.UPS_MAX = 3
 P.UPS_WORD = "skillups"
 P.UPS_HELP = "skillups [profession]: the recipes that still give skill, cheapest first, and what your bags make now"
 P.UPS_HEAD = "%s at %d, recipes that still give skill, cheapest first:"
-P.UPS_LINE = "  %d. %s (%s, %s): %s"
+P.UPS_ROW = "%s (%s, %s): %s"
+P.UPS_LINE = "  %d. %s"
 P.UPS_SURE = "a sure point"
 P.UPS_SURE_LAST = "a sure point, the last at orange"
 P.UPS_MAYBE = "maybe a point"
 P.UPS_COST = "%s of materials a craft"
 P.UNPRICED = "a material's price not seen yet"
 P.NOW_HEAD = "From your bags now:"
-P.NOW_SURE = "  %d. %s (%s): make %d, %d sure point%s"
-P.NOW_MAYBE = "  %d. %s (%s): make %d, up to %d points, maybe fewer"
-P.NOW_MAYBE_ONE = "  %d. %s (%s): make 1, maybe 1 point"
-P.NOW_MIXED = "  %d. %s (%s): make %d, %d sure point%s, then up to %d maybe"
+P.NOW_SURE = "%s (%s): make %d, %d sure point%s"
+P.NOW_MAYBE = "%s (%s): make %d, up to %d points, maybe fewer"
+P.NOW_MAYBE_ONE = "%s (%s): make 1, maybe 1 point"
+P.NOW_MIXED = "%s (%s): make %d, %d sure point%s, then up to %d maybe"
+-- E-56 (lead section 1159): the fold-out's two lists, our own words.
+P.CHEAP_TITLE = "Cheapest skill points"
+P.CHEAP_NOTE = "Material cost from prices you saw. Orange always gives a point; yellow and green may."
+P.NOW_TITLE = "Make now from your bags"
+P.NOW_NOTE = "Orange gives a point every craft; yellow and green may give none."
 P.UPS_NONE = "%s at %d: no recipe seen giving skill yet; open its window once"
 P.UPS_NONE_READ = "%s: no skill read yet; open its window once"
 P.UPS_NOT_HELD = "%s is not one of your professions; yours: %s"
@@ -992,38 +998,71 @@ function P.MakeNow(input)
     return out
 end
 
-function P.SkillUpLines(input)
-    local prof = tostring(get(input, "prof"))
-    if not whole(get(input, "skill")) then return { P.UPS_NONE_READ:format(prof) } end
-    local ups = P.SkillUps(input)
-    if #ups == 0 then return { P.UPS_NONE:format(prof, input.skill) } end
-    local lines = { P.UPS_HEAD:format(prof, input.skill) }
-    for i, r in ipairs(ups) do
+-- E-56, the data half (lead section 1159): the two lists shaped for a
+-- fold-out Muse draws (Flow b657e6e5 Modules/Crafting/CraftHint.lua
+-- :174-210, CheapRows and MakeNowRows: three rows each, a line and a
+-- note). Plain data; no buy, no Make.
+--   fold = P.FoldRows(input)   nil when input is not a table
+--   fold = {
+--     prof, skill
+--     cheapTitle, cheapNote, nowTitle, nowNote   the words over each list
+--     cheap = { { recipe, colour, colourWord, sure, sureLeft, cost,
+--                 costText, unpriced, text } }   P.SkillUps' first P.UPS_MAX
+--     now   = { { recipe, colour, colourWord, count, sure, maybe, text } }
+--                                      P.MakeNow's first P.UPS_MAX
+--   }
+--   colour is the window's ("optimal", "medium", "easy"), colourWord its
+--   name ("orange" ...); cost and costText are nil when unpriced.
+function P.FoldRows(input)
+    if type(input) ~= "table" then return nil end
+    local fold = { prof = input.prof, cheapTitle = P.CHEAP_TITLE, cheapNote = P.CHEAP_NOTE,
+        nowTitle = P.NOW_TITLE, nowNote = P.NOW_NOTE, cheap = {}, now = {} }
+    if whole(input.skill) then fold.skill = input.skill end
+    for i, r in ipairs(P.SkillUps(input)) do
         if i > P.UPS_MAX then break end
+        local word = P.COLOUR[r.colour]
         local how = P.UPS_MAYBE
         if r.sure then how = P.UPS_SURE end
         if r.sure and r.sureLeft == 1 then how = P.UPS_SURE_LAST end
+        local costText = nil
+        if r.cost ~= nil and ns.Prices then costText = ns.Prices.Coin(r.cost) end
         local price = P.UNPRICED
-        if r.cost ~= nil and ns.Prices then price = P.UPS_COST:format(ns.Prices.Coin(r.cost)) end
-        lines[#lines + 1] = P.UPS_LINE:format(i, r.recipe, P.COLOUR[r.colour], how, price)
+        if costText ~= nil then price = P.UPS_COST:format(costText) end
+        fold.cheap[#fold.cheap + 1] = { recipe = r.recipe, colour = r.colour, colourWord = word, sure = r.sure,
+            sureLeft = r.sureLeft, cost = r.cost, costText = costText, unpriced = r.unpriced,
+            text = P.UPS_ROW:format(r.recipe, word, how, price) }
     end
-    local now = P.MakeNow(input)
-    if #now > 0 then lines[#lines + 1] = P.NOW_HEAD end
-    for i, r in ipairs(now) do
+    for i, r in ipairs(P.MakeNow(input)) do
         if i > P.UPS_MAX then break end
-        local colour = P.COLOUR[r.colour]
+        local word = P.COLOUR[r.colour]
         local s = "s"
         if r.sure == 1 then s = "" end
+        local text
         if r.sure > 0 and r.maybe > 0 then
-            lines[#lines + 1] = P.NOW_MIXED:format(i, r.recipe, colour, r.count, r.sure, s, r.maybe)
+            text = P.NOW_MIXED:format(r.recipe, word, r.count, r.sure, s, r.maybe)
         elseif r.sure > 0 then
-            lines[#lines + 1] = P.NOW_SURE:format(i, r.recipe, colour, r.count, r.sure, s)
+            text = P.NOW_SURE:format(r.recipe, word, r.count, r.sure, s)
         elseif r.count == 1 then
-            lines[#lines + 1] = P.NOW_MAYBE_ONE:format(i, r.recipe, colour)
+            text = P.NOW_MAYBE_ONE:format(r.recipe, word)
         else
-            lines[#lines + 1] = P.NOW_MAYBE:format(i, r.recipe, colour, r.count, r.maybe)
+            text = P.NOW_MAYBE:format(r.recipe, word, r.count, r.maybe)
         end
+        fold.now[#fold.now + 1] = { recipe = r.recipe, colour = r.colour, colourWord = word, count = r.count,
+            sure = r.sure, maybe = r.maybe, text = text }
     end
+    return fold
+end
+
+-- The skillups word's lines: the fold-out's rows, numbered.
+function P.SkillUpLines(input)
+    local prof = tostring(get(input, "prof"))
+    if not whole(get(input, "skill")) then return { P.UPS_NONE_READ:format(prof) } end
+    local fold = P.FoldRows(input)
+    if #fold.cheap == 0 then return { P.UPS_NONE:format(prof, input.skill) } end
+    local lines = { P.UPS_HEAD:format(prof, input.skill) }
+    for i, r in ipairs(fold.cheap) do lines[#lines + 1] = P.UPS_LINE:format(i, r.text) end
+    if #fold.now > 0 then lines[#lines + 1] = P.NOW_HEAD end
+    for i, r in ipairs(fold.now) do lines[#lines + 1] = P.UPS_LINE:format(i, r.text) end
     return lines
 end
 
@@ -1391,6 +1430,14 @@ function P.Declare(k, diag)
         return P.Plan(P.Input(ctx.client, ctx.store, prof, source))
     end
 
+    -- E-56: the fold-out rows of one profession, read live (P.FoldRows).
+    function api.foldRows(prof)
+        if not ctx or type(prof) ~= "string" then return nil end
+        local ok, fold = pcall(function() return P.FoldRows(P.Input(ctx.client, ctx.store, prof)) end)
+        if ok then return fold end
+        return nil
+    end
+
     -- E-new-3, E-new-4: the skillups word. A profession named (any case)
     -- among the ones held, or every one held.
     function api.skillUps(rest)
@@ -1420,7 +1467,7 @@ function P.Declare(k, diag)
     k:Module({
         name = P.NAME,
         needs = { "client", "store" },
-        provides = { Plan = api.plan },
+        provides = { Plan = api.plan, FoldRows = api.foldRows },
         start = function(c) ctx = c end,
         stop = function() ctx = nil end,
     })

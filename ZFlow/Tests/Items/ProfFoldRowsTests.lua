@@ -103,4 +103,27 @@ tests["prof fold rows: the word's lines are the same rows"] = function(t)
     t.eq(lines[#lines], "  " .. #f.now .. ". " .. f.now[#f.now].text)
 end
 
+tests["prof fold rows: the module reads them live, prices seen only"] = function(t)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, { learned = { prices = {
+        auction = { [3] = { value = 10, basis = "observed" } },
+        vendor = { [2] = { value = 100, basis = "estimated" } },
+    } } })
+    c.setSaved(ns.id.charDB, { learned = {
+        facts = { profSkill = { Blacksmithing = { skill = 50, max = 75 } }, recipeBook = BOOK },
+        recipeColors = COLOURS,
+    } })
+    local k = ns.Kernel({}, c)
+    local api = P().Declare(k)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon)
+    c.fire("PLAYER_LOGIN")
+    local f = api.foldRows("Blacksmithing")
+    t.ok(type(f) == "table", "a fold")
+    if type(f) ~= "table" then return end
+    t.eq(f.cheap[1].recipe, "Test Rivet")
+    t.eq(f.cheap[3].unpriced, true, "the bar's price is an estimate only")
+    t.eq(api.foldRows(nil), nil)
+end
+
 return tests
