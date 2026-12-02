@@ -5483,6 +5483,31 @@ function ns.make.fakeClient(opts)
             return out
         end
     end
+    -- Muse fix-rankswap: the spell slots c.replaceBarSpell scans
+    -- ({ [slot] = id }, names by c.spellName). Each rewrite, in slot order,
+    -- is in c.barRewrites as { slot =, id = }. setReplaceBarFails(why) makes
+    -- the call answer nil, why (nil again lets it through).
+    do
+        local barSlots, replaceFails = {}, nil
+        c.barRewrites = {}
+        function c.setBarSlots(map) barSlots = type(map) == "table" and map or {} end
+        function c.setReplaceBarFails(why) replaceFails = why end
+        function c.replaceBarSpell(name, newId)
+            if type(name) ~= "string" or name == "" or type(newId) ~= "number" then return nil, "bad" end
+            if s.combat ~= false then return nil, "combat" end
+            if replaceFails then return nil, replaceFails end
+            local n = 0
+            for slot = 1, 120 do
+                local id = barSlots[slot]
+                if type(id) == "number" and id ~= newId and c.spellName(id) == name then
+                    barSlots[slot] = newId
+                    c.barRewrites[#c.barRewrites + 1] = { slot = slot, id = newId }
+                    n = n + 1
+                end
+            end
+            return n
+        end
+    end
     return c
 end
 

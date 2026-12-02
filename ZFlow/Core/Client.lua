@@ -15884,6 +15884,43 @@ function ns.make.client(env)
         return out
     end
 
+    -- Muse fix-rankswap CLIENT NEED (ACTING; owner fault 2026-12-02): puts
+    -- spell newId on every action slot (1-120) holding a spell of the same
+    -- name with another id, as upstream Modules/NewSpell.lua:466-470 does:
+    -- ClearCursor, pick up the new rank, PlaceAction(slot), ClearCursor.
+    -- -> slots rewritten (0 when none held an older rank) | nil, "bad" |
+    -- "combat" | "noCall" | "raised". On "raised" the cursor is cleared and
+    -- slots already rewritten stay so. Needs game test.
+    function c.replaceBarSpell(name, newId)
+        if type(name) ~= "string" or name == "" then return nil, "bad" end
+        if type(newId) ~= "number" or newId <= 0 or newId % 1 ~= 0 then return nil, "bad" end
+        if c.inCombat() ~= false then return nil, "combat" end
+        local group = env.C_Spell
+        local pickup = type(group) == "table" and group.PickupSpell or nil
+        if type(pickup) ~= "function" then pickup = env.PickupSpell end
+        local has, info, place, clear = env.HasAction, env.GetActionInfo, env.PlaceAction, env.ClearCursor
+        if type(has) ~= "function" or type(info) ~= "function" or type(pickup) ~= "function"
+            or type(place) ~= "function" or type(clear) ~= "function" then
+            return nil, "noCall"
+        end
+        local count = 0
+        for slot = 1, 120 do
+            local okHas, held = call(has, slot)
+            if okHas and held == true then
+                local ok, kind, id = call(info, slot)
+                if ok and kind == "spell" and type(id) == "number" and id ~= newId and spellName(id) == name then
+                    local done = pcall(clear) and pcall(pickup, newId) and pcall(place, slot) and pcall(clear)
+                    if not done then
+                        pcall(clear)
+                        return nil, "raised"
+                    end
+                    count = count + 1
+                end
+            end
+        end
+        return count
+    end
+
     -- D-06 (FLOW-PARITY D-06): a glow on the action bar buttons that hold
     -- one spell, so the player sees which button the suggestion is. Flow
     -- b657e6e5 Modules/Rotation/Display.lua: the bar names :17-21, the glow

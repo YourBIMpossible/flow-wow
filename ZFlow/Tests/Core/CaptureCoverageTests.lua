@@ -94,6 +94,9 @@ KIND.show[#KIND.show + 1] = "cooldownFace"
 -- G34: one of the game's binding commands put on a key, only from the
 -- hover-to-bind mode's Save (UI/HoverBind.lua).
 KIND.act[#KIND.act + 1] = "setBinding"
+-- Muse fix-rankswap (ACTING, owner fault 2026-12-02): the new rank put on
+-- the bar slots holding an older one, at the learn moment, out of combat.
+KIND.act[#KIND.act + 1] = "replaceBarSpell"
 KIND.show[#KIND.show + 1] = "moveHandle"
 -- Section 449: shows a recipe in the profession window, as the
 -- window's own list click does; crafts nothing.
