@@ -285,7 +285,8 @@ P.GROUP_NEEDS = "needs"
 local function makesFrom(mats, a, b)
     local makes, short = math.huge, 0
     for item, per in pairs(mats) do
-        local n = whole(per) and per or 0
+        local n = 0
+        if whole(per) then n = per end
         local held = count(a, item) + count(b, item)
         if n > 0 then
             makes = math.min(makes, math.floor(held / n))
@@ -312,12 +313,15 @@ function P.Groups(input, known)
                 row.makes = inBags
                 now[#now + 1] = row
             else
-                local withBank, shortAll = makesFrom(mats, input.bags, bankSeen and input.bank or nil)
+                local bankStore = nil
+                if bankSeen then bankStore = input.bank end
+                local withBank, shortAll = makesFrom(mats, input.bags, bankStore)
                 if bankSeen and withBank > 0 then
                     row.makes = withBank
                     bank[#bank + 1] = row
                 else
-                    row.missing = bankSeen and shortAll or shortBags
+                    row.missing = shortBags
+                    if bankSeen then row.missing = shortAll end
                     needs[#needs + 1] = row
                 end
             end
