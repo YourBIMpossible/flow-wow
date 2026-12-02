@@ -65,7 +65,9 @@ end
 
 tests["prof groups: with no bank seen there is no bank group"] = function(t)
     if type(P().Groups) ~= "function" then return t.ok(false, "ProfPlan.Groups") end
-    t.eq(shape(P().Groups(input({ bankAt = nil }))), {
+    local unseen = input()
+    unseen.bankAt = nil
+    t.eq(shape(P().Groups(unseen)), {
         { P().GROUP_NOW, { "Coarse Sharpening Stone 4", "Bronze Mace 2" } },
         { P().GROUP_NEEDS, { "Bronze Axe 2", "Bronze Greatsword 4", "Bronze Shield 1", "Heavy Grinding Stone 1" } },
     })
@@ -99,7 +101,9 @@ tests["prof groups: rows are the candidates, nothing else; no reading gives none
     local n = 0
     for _, g in ipairs(P().Groups(input())) do n = n + #g.rows end
     t.eq(n, #P().Candidates(input()))
-    t.eq(P().Groups(input({ skill = nil })), {})
+    local blind = input()
+    blind.skill = nil
+    t.eq(P().Groups(blind), {})
     t.eq(P().Groups(nil), {})
 end
 
