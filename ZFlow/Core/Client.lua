@@ -2681,6 +2681,11 @@ function ns.make.client(env)
     -- be absent here). No page for the rotateMinimap setting or for
     -- GetMinimapShape, which the client's own docs do not list: other addons
     -- that square the minimap define it. Needs a game test.
+    -- Minimap diameter in yards per zoom step (see the M0 note in c.minimap).
+    c.MINIMAP_YARDS = {
+        outdoor = { [0] = 466 + 2 / 3, 400, 333 + 1 / 3, 266 + 2 / 3, 200, 133 + 1 / 3 },
+        indoor = { [0] = 300, 240, 180, 120, 80, 50 },
+    }
     function c.minimap()
         local frame = env.Minimap
         if frame == nil then return nil end
@@ -2690,7 +2695,25 @@ function ns.make.client(env)
         local group = env.C_Minimap
         if type(group) == "table" then
             local okR, r = call(group.GetViewRadius)
-            if okR and not hidden(r) and type(r) == "number" and r == r and r > 0 then out.radius = r end
+            if okR and not hidden(r) and type(r) == "number" and r == r and r > 0 then
+                out.radius, out.radiusFrom = r, "client"
+            end
+        end
+        if out.radius == nil then
+            -- Muse M0 (MUSE-TO-CLAUDE-ARROW-MINIMAP-NEEDS-2026-12-01): no
+            -- GetViewRadius answer, so half the minimap's width in yards
+            -- at the zoom step now, indoors or out. Source: Flow
+            -- Modules/Nav/MinimapPin.lua OUTDOOR/INDOOR ("as used by the
+            -- common map libraries"), read 2026-12-01. First guess on 16001;
+            -- the diag name list already says whether C_Minimap.GetViewRadius
+            -- exists, which settles which of the two ran.
+            local okZ, zoom = method(frame, "GetZoom")
+            if okZ and not hidden(zoom) and type(zoom) == "number" then
+                local yards = c.MINIMAP_YARDS.outdoor
+                if c.indoors() == true then yards = c.MINIMAP_YARDS.indoor end
+                local across = yards[zoom]
+                if across ~= nil then out.radius, out.radiusFrom = across / 2, "zoom table" end
+            end
         end
         local okC, v = call(env.GetCVar, "rotateMinimap")
         if not okC and type(env.C_CVar) == "table" then okC, v = call(env.C_CVar.GetCVar, "rotateMinimap") end
@@ -6294,22 +6317,25 @@ function ns.make.client(env)
         local byIndex = type(auras) == "table" and auras.GetAuraDataByIndex or nil
         local old = env.UnitBuff
         if type(byIndex) ~= "function" and type(old) ~= "function" then return nil end
+        -- Muse fix-grouptip CLIENT NEED: a secret-flagged row is skipped,
+        -- not the end of the scan.
         for i = 1, 40 do
             local name, expires
             if type(byIndex) == "function" then
                 local ok, row = pcall(byIndex, unit, i, "HELPFUL")
                 if not ok then return nil end
                 if row == nil then return false end
-                if hidden(row) or type(row) ~= "table" then return nil end
-                name, expires = row.name, row.expirationTime
+                if not hidden(row) and type(row) == "table" then
+                    name, expires = row.name, row.expirationTime
+                end
             else
                 local got = { pcall(old, unit, i, "HELPFUL") }
                 if not got[1] then return nil end
                 if got[2] == nil then return false end
                 name, expires = got[2], got[7]
             end
-            if hidden(name) or type(name) ~= "string" then return nil end
-            if wanted[name] then
+            if hidden(name) or type(name) ~= "string" then name = nil end
+            if name ~= nil and wanted[name] then
                 if expires == nil or hidden(expires) or type(expires) ~= "number" then return true, nil, name end
                 if expires == 0 then return true, math.huge, name end
                 return true, expires - c.now(), name
@@ -7443,17 +7469,20 @@ function ns.make.client(env)
                 local ok, row = pcall(byIndex, unit, i, "HELPFUL")
                 if not ok then return nil end
                 if row == nil then return rows end
-                if hidden(row) or type(row) ~= "table" then return nil end
-                name, length, expires, caster = row.name, row.duration, row.expirationTime, row.sourceUnit
-                if name == nil and plainNumber(row.spellId) then name = spellName(row.spellId) end
+                -- Muse fix-grouptip CLIENT NEED: skip a secret row, keep scanning.
+                if not hidden(row) and type(row) == "table" then
+                    name, length, expires, caster = row.name, row.duration, row.expirationTime, row.sourceUnit
+                    if name == nil and plainNumber(row.spellId) then name = spellName(row.spellId) end
+                end
             else
                 local got = { pcall(old, unit, i, "HELPFUL") }
                 if not got[1] then return nil end
                 if got[2] == nil then return rows end
                 name, length, expires, caster = got[2], got[6], got[7], got[8]
             end
-            if name == nil or hidden(name) or type(name) ~= "string" then return nil end
-            rows[#rows + 1] = { name = name, duration = length, expires = expires, caster = caster }
+            if name ~= nil and not hidden(name) and type(name) == "string" then
+                rows[#rows + 1] = { name = name, duration = length, expires = expires, caster = caster }
+            end
         end
         return rows
     end

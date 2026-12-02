@@ -179,11 +179,12 @@ tests["reads targetBuffs: the target's buffs by name, the name from the spell id
     t.eq(ns.make.client(env).targetBuffs(), { ["Power Word: Fortitude"] = 300, ["Mark of the Wild"] = math.huge })
 end
 
-tests["reads targetBuffs: a row not read makes the list not known"] = function(t)
+-- Muse fix-grouptip CLIENT NEED: a row not read is skipped, the scan goes on.
+tests["reads targetBuffs: a row not read is skipped"] = function(t)
     local env = base({ C_UnitAuras = { GetAuraDataByIndex = function(_, i)
         if i == 1 then return { spellId = SECRET } end
     end } })
-    t.eq(ns.make.client(env).targetBuffs(), nil)
+    t.eq(ns.make.client(env).targetBuffs(), {})
     t.eq(ns.make.client(base()).targetBuffs(), nil, "no read")
     local none = base({ C_UnitAuras = { GetAuraDataByIndex = function() return nil end } })
     t.eq(ns.make.client(none).targetBuffs(), {}, "read, none")

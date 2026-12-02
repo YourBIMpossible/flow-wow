@@ -273,15 +273,37 @@ return {
         t.eq(r, { size = 140 }, "radius, rotates and square stay unknown")
     end,
 
-    ["client minimap: radius only from the client, rotates from the setting, square from the shape"] = function(t)
+    ["client minimap: radius from the client first, rotates from the setting, square from the shape"] = function(t)
         local env = mapEnv({ width = 160 })
         env.C_Minimap = { GetViewRadius = function() return 233 end }
-        env.GetCVar = function(name) return name == "rotateMinimap" and "1" or nil end
+        function env.Minimap:GetZoom() return 0 end
+        env.GetCVar = function(name)
+            if name == "rotateMinimap" then return "1" end
+            return nil
+        end
         env.GetMinimapShape = function() return "SQUARE" end
-        t.eq(ns.make.client(env).minimap(), { size = 160, radius = 233, rotates = true, square = true })
+        t.eq(ns.make.client(env).minimap(),
+            { size = 160, radius = 233, radiusFrom = "client", rotates = true, square = true })
         env.GetCVar = function() return "0" end
         env.GetMinimapShape = function() return "ROUND" end
-        t.eq(ns.make.client(env).minimap(), { size = 160, radius = 233, rotates = false })
+        t.eq(ns.make.client(env).minimap(), { size = 160, radius = 233, radiusFrom = "client", rotates = false })
+    end,
+
+    -- Muse M0: no GetViewRadius answer, so half the yards across at the zoom
+    -- step (Flow MinimapPin.lua OUTDOOR/INDOOR), indoors when IsIndoors says.
+    ["client minimap: no client radius falls back to the zoom table, indoors or out"] = function(t)
+        local env = mapEnv()
+        local zoom = 4
+        function env.Minimap:GetZoom() return zoom end
+        local m = ns.make.client(env).minimap()
+        t.eq({ m.radius, m.radiusFrom }, { 100, "zoom table" }, "outdoor step 4: 200 yd across")
+        env.IsIndoors = function() return 1 end
+        m = ns.make.client(env).minimap()
+        t.eq({ m.radius, m.radiusFrom }, { 40, "zoom table" }, "indoor step 4: 80 yd across")
+        zoom = 9
+        t.eq(ns.make.client(env).minimap().radius, nil, "a step the table lacks")
+        env.Minimap.GetZoom = nil
+        t.eq(ns.make.client(env).minimap().radius, nil, "no zoom read")
     end,
 
     ["client minimap: a radius that is not a positive number is not a radius"] = function(t)

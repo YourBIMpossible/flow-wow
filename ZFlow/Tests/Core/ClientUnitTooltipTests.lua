@@ -280,22 +280,23 @@ return {
         t.eq(left3, nil)
     end,
 
-    ["S17 unitBuff: hidden name on any row is nil"] = function(t)
+    -- Muse fix-grouptip CLIENT NEED: a row not read is skipped, not the end.
+    ["S17 unitBuff: a hidden name is skipped, the scan goes on"] = function(t)
         local secret = {}
         local env = auraEnv({ { name = "Thorns" }, { name = secret }, { name = MOTW, expirationTime = 500 } })
         env.issecretvalue = function(v) return v == secret end
-        t.eq((ns.make.client(env).unitBuff("mouseover", { MOTW })), nil, "before the name: not known")
+        t.eq((ns.make.client(env).unitBuff("mouseover", { MOTW })), true, "found past the hidden row")
         local env2 = auraEnv({ { name = "Thorns" }, { name = 5 } })
-        t.eq((ns.make.client(env2).unitBuff("mouseover", { MOTW })), nil, "a name that is no text")
+        t.eq((ns.make.client(env2).unitBuff("mouseover", { MOTW })), false, "a name that is no text")
         local env3 = auraEnv({ "not a row" })
-        t.eq((ns.make.client(env3).unitBuff("mouseover", { MOTW })), nil, "a row that is no table")
+        t.eq((ns.make.client(env3).unitBuff("mouseover", { MOTW })), false, "a row that is no table")
     end,
 
-    ["S17 unitBuff: a hidden row is nil"] = function(t)
+    ["S17 unitBuff: a hidden row is skipped"] = function(t)
         local secret = {}
-        local env = auraEnv({ secret })
+        local env = auraEnv({ secret, { name = MOTW } })
         env.issecretvalue = function(v) return v == secret end
-        t.eq((ns.make.client(env).unitBuff("mouseover", { MOTW })), nil)
+        t.eq((ns.make.client(env).unitBuff("mouseover", { MOTW })), true)
     end,
 
     ["S17 unitBuff: full readable list without the name is false"] = function(t)
@@ -335,7 +336,7 @@ return {
         t.eq(found, GOTW)
         t.eq((ns.make.client(env).unitBuff("mouseover", { "Arcane Intellect" })), false)
         rows[1][1] = 5
-        t.eq((ns.make.client(env).unitBuff("mouseover", { GOTW })), nil, "a name that is no text")
+        t.eq((ns.make.client(env).unitBuff("mouseover", { GOTW })), true, "a name that is no text is skipped")
     end,
 
     ["S17 unitBuff: no aura API is nil"] = function(t)
