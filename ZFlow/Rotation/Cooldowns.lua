@@ -201,6 +201,7 @@ function CD.Declare(k)
     local lastView = nil
     local faces, bigFace, grip = {}, nil, nil
     local pendingPoint = nil
+    local placedFirst = nil
 
     local function setting(key)
         if settings == nil then return nil end
@@ -277,6 +278,22 @@ function CD.Declare(k)
         end
     end
 
+    -- Face 1 carries the group, and the player drags the group by the
+    -- grip on that face. Place it only when the point it should stand
+    -- at has changed: the once-a-second redraw must be a no-op at an
+    -- unchanged point, or it would snap the face back while a drag is
+    -- under way (the grip's place callback hands the dropped point in
+    -- and the save lands after; both name the same new point).
+    local function placeFirst(h, p)
+        if placedFirst ~= nil
+            and placedFirst[1] == p[1] and placedFirst[2] == p[2]
+            and placedFirst[3] == p[3] and placedFirst[4] == p[4] then
+            return
+        end
+        h.place({ p[1], p[2], p[3], p[4] })
+        placedFirst = { p[1], p[2], p[3], p[4] }
+    end
+
     local function drawGroup(ordered)
         local p = groupPoint()
         if #ordered == 0 then
@@ -284,7 +301,7 @@ function CD.Declare(k)
             if h ~= nil then
                 h.icon(nil)
                 h.clear()
-                h.place({ p[1], p[2], p[3], p[4] })
+                placeFirst(h, p)
                 dim(h, true)
                 h.show(true)
             end
@@ -294,8 +311,12 @@ function CD.Declare(k)
         for i = 1, #ordered do
             local h = faceAt(i)
             if h ~= nil then
-                if i == 1 then dim(h, false) end
-                h.place({ p[1], p[2], p[3] + (i - 1) * (CD.SIZE + CD.GAP), p[4] })
+                if i == 1 then
+                    dim(h, false)
+                    placeFirst(h, p)
+                else
+                    h.place({ p[1], p[2], p[3] + (i - 1) * (CD.SIZE + CD.GAP), p[4] })
+                end
                 if not draw(h, ordered[i]) then h.show(false) end
             end
         end
@@ -330,7 +351,6 @@ function CD.Declare(k)
             target = prefix() .. CD.FACE_NAME,
             width = CD.MAX_FACES * (CD.SIZE + CD.GAP),
             height = CD.SIZE,
-            quiet = true,
             place = function(point)
                 pendingPoint = point
                 drawGroup(cooling(client, lastView))

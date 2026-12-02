@@ -75,8 +75,10 @@ tests["gear score default: a fresh account sees the score per role and the gain 
     local guess = at(lines, GUESS)
     t.ok(score ~= nil, "a score per role: " .. all)
     t.ok(vs ~= nil, "the difference to worn per role: " .. all)
-    t.ok(guess ~= nil, "the weights are a first guess, and the tooltip says so: " .. all)
-    t.ok(score ~= nil and vs ~= nil and guess ~= nil and score < vs and vs < guess, "score, vs, then the note")
+    t.eq(guess, nil, "the weights are a first guess, and the tooltip does not say so: " .. all)
+    if score ~= nil then
+        if vs ~= nil then t.ok(score < vs, "score, then vs, and nothing after") end
+    end
     t.eq(at(lines, "vs your head piece: 2.7 (dps), 3.2 (tank)"), nil, "the difference, not the worn item's score")
 end
 
@@ -131,7 +133,7 @@ tests["gear score default: the worn item still says you are wearing it, with no 
     t.ok(at(lines, "Score 2.7 (dps), 3.2 (tank)") ~= nil, table.concat(lines, " | "))
     t.ok(at(lines, "You're wearing this.") ~= nil, "worn")
     t.eq(begins(lines, "vs "), nil, "nothing to hold it up to")
-    t.ok(at(lines, GUESS) ~= nil, "the note stays with the score")
+    t.eq(at(lines, GUESS), nil, "no first-guess line, even with the score")
 end
 
 tests["gear score default: it only shows; nothing is equipped or sold"] = function(t)

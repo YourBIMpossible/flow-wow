@@ -237,4 +237,54 @@ tests["cooldowns combined: no Flow frame to anchor to, no face; the frame there,
     end
 end
 
+tests["cooldowns grip: the move grip stands visible, not hover-only"] = function(t)
+    if not has(t) then return end
+    if type(ns.MoveHandle) ~= "table" or type(ns.MoveHandle.Attach) ~= "function" then
+        t.ok(false, "ns.MoveHandle.Attach is there to be given the grip spec")
+        return
+    end
+    local captured = nil
+    local orig = ns.MoveHandle.Attach
+    ns.MoveHandle.Attach = function(k, client, spec)
+        captured = spec
+        return {}
+    end
+    local c, k = boot()
+    offer(c, k)
+    ns.MoveHandle.Attach = orig
+    t.ok(captured ~= nil, "a grip is attached to the group")
+    if captured ~= nil then
+        t.eq(captured.target, ns.id.framePrefix .. CD.FACE_NAME, "the grip moves the group's first face")
+        t.eq(captured.quiet, nil, "the grip is not quiet: its bar stands drawn, so the group can be found without hovering it")
+    end
+end
+
+tests["cooldowns place: an unchanged group point is not placed again; a changed one is"] = function(t)
+    if not has(t) then return end
+    local places = 0
+    local c, k = boot({ before = function(cc)
+        local origFace = cc.cooldownFace
+        cc.cooldownFace = function(spec)
+            local h = origFace(spec)
+            if h ~= nil and type(spec) == "table" and spec.name == ns.id.framePrefix .. CD.FACE_NAME then
+                local origPlace = h.place
+                h.place = function(point)
+                    places = places + 1
+                    origPlace(point)
+                end
+            end
+            return h
+        end
+    end })
+    offer(c, k)
+    local afterFirst = places
+    t.eq(afterFirst, 1, "the group is placed once when it first stands")
+    c.advance(3, 20)
+    t.eq(places, afterFirst, "ticks at the same point do not place it again")
+    k.settings:set(CD.SETTING, { "TOPLEFT", "TOPLEFT", 40, -40 })
+    c.advance(3, 20)
+    t.eq(places, afterFirst + 1, "a new saved point is placed, once")
+    t.eq(c.cooldownFaces[1].point, { "TOPLEFT", "TOPLEFT", 40, -40 }, "and the group stands at the new point")
+end
+
 return tests

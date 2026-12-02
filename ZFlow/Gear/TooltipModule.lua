@@ -41,9 +41,6 @@ local _, ns = ...
 --                                  client.wornLinks() names the same item
 --                                  (Items.Same); not read, or raising: not
 --                                  known, so not said
---     "Scores use first-guess stat weights."   last, when the pack marks the
---                                  weights so; with the roles in brackets
---                                  when only some are
 --   Then, for a weapon whose speed was read, one speed line (G15,
 --   Gear/WeaponSpeed.lua). An error working that line out leaves it off,
 --   keeps the others, and is the second value: lines, err.
@@ -90,8 +87,10 @@ M.SET_MISSING_ONE = "%s is held up to your %s set; one of its pieces is not with
     .. " so what you wear is used there."
 M.SET_MISSING = "%s is held up to your %s set; %d of its pieces are not with you or not read,"
     .. " so what you wear is used in their slots."
--- C-26: what a slot that was not read is held up as, and the note under
--- scores made with weights the class pack marks FIRST_GUESS.
+-- C-26: what a slot that was not read is held up as. FIRST_GUESS is the
+-- pack's evidence label for its weights; it is read by callers and tests
+-- but never written on a tooltip (owner fault 6, 2026-12-01: the
+-- first-guess note is developer wording, not player advice).
 M.NOT_KNOWN = "not read yet"
 M.FIRST_GUESS = "first guess"
 M.GUESS_NOTE = "Scores use first-guess stat weights"
@@ -204,8 +203,9 @@ end
 
 -- G11: the score lines, all "info": the item's score per role, then what it
 -- was held up to with the gain or loss on it (C-26; roles held up to the
--- same slot share a line), or "You're wearing this." in place of those,
--- then the note when the weights are a first guess.
+-- same slot share a line), or "You're wearing this." in place of those.
+-- The weights' evidence label is never a line: a first guess is a fact
+-- about the pack, not about the item (owner fault 6, 2026-12-01).
 --   scored  { { role, result, weights, unread } ... }: `weights` the
 --           evidence label of the role's weights; `unread` the slot whose
 --           worn item was not read (then result has the score alone)
@@ -213,10 +213,9 @@ local scoreLines
 function M.ScoreLines(scored, worn) return scoreLines(scored, worn) end
 function scoreLines(scored, worn)
     if #scored == 0 then return {} end
-    local parts, guessed = {}, {}
+    local parts = {}
     for i = 1, #scored do
         parts[i] = amount(scored[i].result.score) .. " (" .. scored[i].role .. ")"
-        if scored[i].weights == M.FIRST_GUESS then guessed[#guessed + 1] = scored[i].role end
     end
     local out = { { text = M.SCORE_WORD .. " " .. table.concat(parts, ", "), tone = "info" } }
     if worn == true then
@@ -263,11 +262,6 @@ function scoreLines(scored, worn)
             end
             out[#out + 1] = { text = "vs " .. order[i] .. ": " .. against, tone = "info" }
         end
-    end
-    if #guessed > 0 then
-        local note = M.GUESS_NOTE
-        if #guessed < #scored then note = note .. " (" .. table.concat(guessed, ", ") .. ")" end
-        out[#out + 1] = { text = note .. ".", tone = "info" }
     end
     return out
 end

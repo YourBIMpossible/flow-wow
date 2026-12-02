@@ -14,6 +14,10 @@ local _, ns = ...
 --   lines     { { text, tone } ... }, or nil for what is not a decision.
 --
 -- What is said:
+--   the fallback decision Disposition makes when no rule matched (kept,
+--             no rule, basis unknown) gets NO line at all: it is not a
+--             rule's advice, and "no rule matched" is developer wording
+--             (owner fault 6, 2026-12-01).
 --   keep      "Keep: <every keep reason, the deciding one first>", up to
 --             TooltipDisposition.MAX of them, then "and N more"
 --   anything else   "Would sell: <reason>", "Would auction: ...", "Would
@@ -57,6 +61,16 @@ local function isDecision(d)
     return type(d) == "table" and WORD[d.action] ~= nil
 end
 
+-- The fallback decision: kept because no rule had an opinion (see
+-- Items/Disposition.lua's last return). Said on a tooltip it reads as
+-- advice; it is the absence of advice, so it is left unsaid.
+local function isFallback(d)
+    if d.action ~= "keep" then return false end
+    if d.rule ~= nil then return false end
+    if d.basis ~= "unknown" then return false end
+    return d.reason == "no rule matched"
+end
+
 -- The reasons to show for one part: the deciding one first, each once.
 local function reasonsOf(d)
     local out, seen = {}, {}
@@ -93,7 +107,9 @@ function T.Lines(decision, more)
     local lines, seen, d = {}, {}, decision
     while isDecision(d) and not seen[d] and #lines < T.PARTS do
         seen[d] = true
-        lines[#lines + 1] = partLine(d, split)
+        if not isFallback(d) then
+            lines[#lines + 1] = partLine(d, split)
+        end
         d = d.rest
     end
     local bank = type(more) == "table" and more.bank or nil

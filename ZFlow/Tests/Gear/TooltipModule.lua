@@ -94,9 +94,9 @@ local function texts(added)
 end
 
 -- C-26: the score lines HELM gets after its verdicts with nothing switched
--- (the head slot read as empty; the pack's weights a first guess).
-local HELM_SCORE = { "Score 4 (dps), 12 (tank)", "vs your head piece: nothing worn",
-                     "Scores use first-guess stat weights." }
+-- (the head slot read as empty; the pack's weights a first guess, which
+-- is never a line on the tooltip — owner fault 6, 2026-12-01).
+local HELM_SCORE = { "Score 4 (dps), 12 (tank)", "vs your head piece: nothing worn" }
 
 -- Lines: client reads to lines ---------------------------------------------
 
@@ -396,7 +396,8 @@ end
 -- C-26: the score lines, on by default ----------------------------------------
 
 local OLD_HELM = "item:3"
-local GUESS_NOTE = "Scores use first-guess stat weights"
+-- (The "Scores use first-guess stat weights" line is gone from the
+-- tooltip entirely — owner fault 6, 2026-12-01; see Tests/Gear/TooltipGuessNote.lua.)
 
 -- A client wearing a 1 Stamina helm: 3 for a tank, 1 for dps (HELM: 12, 4).
 local function wearingClient()
@@ -417,13 +418,12 @@ tests["gear tooltip C-26: the score row is on by default"] = function(t)
     t.eq(k.settings:get(M.SCORE_SETTING), true)
 end
 
-tests["gear tooltip C-26: score per role, then the gain on what is worn, then the first-guess note"] = function(t)
+tests["gear tooltip C-26: score per role, then the gain on what is worn, and nothing after"] = function(t)
     local c = wearingClient()
     t.eq(M.Lines(c, packs(), HELM, { role = "tank", score = true }), {
         { text = "Upgrade for your head piece (+9, tank)", tone = "good" },
         { text = "Score 12 (tank), 4 (dps)", tone = "info" },
         { text = "vs your head piece: +9 (tank), +3 (dps)", tone = "info" },
-        { text = GUESS_NOTE .. ".", tone = "info" },
     })
 end
 
@@ -436,15 +436,16 @@ tests["gear tooltip C-26: a loss is a minus; no difference is 0, with no sign"] 
     t.eq(lines[3], { text = "vs your head piece: -6 (dps), 0 (tank)", tone = "info" })
 end
 
-tests["gear tooltip C-26: the note names the roles when only some weights are a first guess"] = function(t)
+tests["gear tooltip C-26: no note names the roles, whatever the weights' evidence"] = function(t)
     local c = wearingClient()
     local mixed = packs()
     mixed.DRUID.weights.tank.evidence = "authored"
     local lines = M.Lines(c, mixed, HELM, { role = "tank", score = true })
-    t.eq(lines[#lines], { text = GUESS_NOTE .. " (dps).", tone = "info" })
+    t.eq(#lines, 3, "some weights a first guess: still no note")
+    t.eq(lines[#lines], { text = "vs your head piece: +9 (tank), +3 (dps)", tone = "info" })
     mixed.DRUID.weights.dps.evidence = "authored"
     lines = M.Lines(c, mixed, HELM, { role = "tank", score = true })
-    t.eq(#lines, 3, "no note when no weights are a first guess")
+    t.eq(#lines, 3, "no weights a first guess: the same lines")
     t.eq(lines[3], { text = "vs your head piece: +9 (tank), +3 (dps)", tone = "info" })
 end
 
@@ -455,7 +456,6 @@ tests["gear tooltip C-26: a worn slot that was not read is not known, never a nu
         { text = "No verdict: " .. ns.GearScore.REASON.worn .. ": head", tone = "none" },
         { text = "Score 12 (tank), 4 (dps)", tone = "info" },
         { text = "vs your head piece: not read yet", tone = "info" },
-        { text = GUESS_NOTE .. ".", tone = "info" },
     })
     -- Not asked for the score: the lines the other readers always got.
     t.eq(M.Lines(c, packs(), HELM, { role = "tank" }), {
@@ -508,7 +508,7 @@ tests["gear tooltip C-26: hovering shows the score lines with no setting touched
     local k = start(c)
     t.eq(texts(c.hover(HELM)), {
         "Upgrade for your head piece (+3, dps)", "Upgrade for your head piece (+9, tank)",
-        "Score 4 (dps), 12 (tank)", "vs your head piece: +3 (dps), +9 (tank)", GUESS_NOTE .. ".",
+        "Score 4 (dps), 12 (tank)", "vs your head piece: +3 (dps), +9 (tank)",
     })
     t.eq(k.settings:set(M.SCORE_SETTING, false), true)
     t.eq(texts(c.hover(HELM)), { "Upgrade for your head piece (+3, dps)", "Upgrade for your head piece (+9, tank)" })

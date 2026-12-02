@@ -117,14 +117,51 @@ end
 
 tests["prof dock: the box carries the plan's first step, its count and item"] = function(t)
     if not has(t) then return end
-    local steps = { { kind = "take_bank", item = 1, count = 6 }, { kind = "craft", recipe = "Test Buckle", item = 50,
-        count = 1 } }
-    local n = D().Next(steps, nil, nil, input())
-    t.eq(n.text, "Take 6 Test Ore from the bank")
-    t.eq(n.kind, "take_bank")
-    t.eq(n.item, 1)
-    t.eq(n.count, 6)
+    local steps = { { kind = "craft", recipe = "Test Buckle", item = 50, count = 1 } }
+    local n = D().Next(steps, nil, nil, input({ bags = { [2] = 5 } }))
+    t.eq(n.text, "Make 1 Test Buckle")
+    t.eq(n.kind, "craft")
+    t.eq(n.item, 50)
+    t.eq(n.count, 1)
     t.eq(n.empty, nil)
+end
+
+-- Owner fix 2026-12-01 (fault 7): the panel must never point at an errand
+-- or a recipe the bags cannot make now.
+tests["prof dock fix: the next step is the craft, not the bank errand before it"] = function(t)
+    if not has(t) then return end
+    local steps = { { kind = "take_bank", item = 2, count = 1, recipe = "Test Buckle" },
+        { kind = "craft", recipe = "Test Buckle", item = 50, count = 1 } }
+    local n = D().Next(steps, nil, nil, input({ bags = { [2] = 5 } }))
+    t.eq(n.kind, "craft")
+    t.eq(n.text, "Make 1 Test Buckle")
+    t.eq(n.empty, nil)
+end
+
+tests["prof dock fix: no craft step in the plan: the reason shows, not an errand"] = function(t)
+    if not has(t) then return end
+    local steps = { { kind = "take_bank", item = 1, count = 6 }, { kind = "gather", item = 1, count = 5 } }
+    local n = D().Next(steps, "no materials", nil, input(), { { recipe = "Test Buckle" } })
+    t.eq(n.empty, true)
+    t.eq(n.text, "You lack the materials for Test Buckle.")
+    t.eq(n.sub, "The list below says what each recipe needs.")
+end
+
+tests["prof dock fix: a craft the bags make none of is no next step"] = function(t)
+    if not has(t) then return end
+    local steps = { { kind = "craft", recipe = "Test Buckle", item = 50, count = 1 } }
+    local n = D().Next(steps, "no materials", nil, input(), { { recipe = "Test Buckle" } })
+    t.eq(n.empty, true, "no bars in the bags: the craft is not offered as the next step")
+end
+
+tests["prof dock fix: a recipe the bags cannot make now is never listed"] = function(t)
+    if not has(t) then return end
+    t.eq(names(D().Rows(input({ bags = { [2] = 1 } }))), { "Test Nail" },
+        "one bar: the nail is ready, the buckle (two bars) is not listed")
+    t.eq(#D().Rows(input()), 0, "empty bags: nothing is listed")
+    t.eq(#D().Rows(input({ bank = { [2] = 9 } })), 0, "bars in the bank are not craftable now")
+    t.eq(names(D().Rows(input({ bags = { [2] = 5 } }))), { "Test Buckle", "Test Nail" },
+        "enough bars: both are listed")
 end
 
 -- ------------------------------------------------------------- empty plan
@@ -156,11 +193,11 @@ end
 -- ------------------------------------------------------------------- list
 tests["prof dock: the list is the planner's order: sure first, then the cheapest"] = function(t)
     if not has(t) then return end
-    local rows = D().Rows(input())
+    local rows = D().Rows(input({ bags = { [2] = 5 } }))
     t.eq(names(rows), { "Test Buckle", "Test Nail" }, "grey and other professions never listed")
     t.eq(rows[1].chance, "sure")
     t.eq(rows[2].chance, "maybe")
-    local both = D().Rows(input({ colours = {
+    local both = D().Rows(input({ bags = { [2] = 5 }, colours = {
         ["Test Buckle"] = { medium = { lo = 45, hi = 55 } }, ["Test Nail"] = { medium = { lo = 45, hi = 55 } } } }))
     t.eq(names(both), { "Test Nail", "Test Buckle" }, "two maybes: the cheaper first")
 end
@@ -173,57 +210,46 @@ tests["prof dock: no more rows than the limit"] = function(t)
         book[name] = { profession = "Blacksmithing", makes = 100 + n, mats = { [2] = n } }
         colours[name] = { optimal = { lo = 40, hi = 60 } }
     end
-    local rows = D().Rows(input({ book = book, colours = colours }))
+    local rows = D().Rows(input({ book = book, colours = colours, bags = { [2] = 100 } }))
     t.eq(#rows, D().ROWS)
     t.eq(D().ROWS, 5)
     t.eq(rows[1].recipe, "Test Thing 1", "the cheapest first")
     t.eq(rows[5].recipe, "Test Thing 5")
-    t.eq(#D().Rows(input({ book = book, colours = colours }), { limit = 2 }), 2)
+    t.eq(#D().Rows(input({ book = book, colours = colours, bags = { [2] = 100 } }), { limit = 2 }), 2)
 end
 
-tests["prof dock: each row says what one craft is missing, and where it comes from"] = function(t)
+tests["prof dock: every listed row is ready: the bags hold what one craft needs"] = function(t)
     if not has(t) then return end
-    local rows = D().Rows(input({ bags = { [2] = 1 } }))
-    local buckle, nail = rows[1], rows[2]
-    t.eq(buckle.ready, false)
-    t.eq(#buckle.missing, 1)
-    t.eq(buckle.missing[1].item, 2)
-    t.eq(buckle.missing[1].count, 1, "two needed, one held")
-    t.eq(buckle.missing[1].name, "Test Bar")
-    t.eq(buckle.missing[1].from, "buy_auction", "nothing nearer is known")
-    t.eq(nail.ready, true, "one bar is enough for a nail")
-    t.eq(#nail.missing, 0)
-
-    local banked = D().Rows(input({ bank = { [2] = 9 } }))
-    t.eq(banked[1].missing[1].from, "bank")
-    t.eq(banked[1].missing[1].bank, 9)
-    local smelt = D().Rows(input({ bags = { [1] = 2 } }))
-    t.eq(smelt[1].missing[1].from, "smelt", "ore in the bags and the smelt is known")
-    local bankFirst = D().Rows(input({ bags = { [1] = 2 }, bank = { [2] = 1 } }))
-    t.eq(bankFirst[1].missing[1].from, "bank", "the bank before a smelt")
-    local sold = D().Rows(input({ vendorPrice = function(item) if item == 2 then return 40 end end }))
-    t.eq(sold[1].missing[1].from, "buy_vendor")
+    local rows = D().Rows(input({ bags = { [2] = 5 } }))
+    t.eq(#rows, 2)
+    for _, row in ipairs(rows) do
+        t.eq(row.ready, true, row.recipe)
+        t.eq(#row.missing, 0, row.recipe)
+    end
+    -- What a craft lacks is still worked out inside the row build (it is
+    -- how ready is decided); it just no longer earns the row a place.
+    local one = D().Rows(input({ bags = { [2] = 1 } }))
+    t.eq(#one, 1, "only the ready nail")
+    t.eq(one[1].recipe, "Test Nail")
 end
 
 tests["prof dock: the hover gives the reason"] = function(t)
     if not has(t) then return end
-    local rows = D().Rows(input({ bank = { [2] = 1 } }))
+    local rows = D().Rows(input({ bags = { [2] = 5 } }))
     local tip = rows[1].tooltip
     t.ok(tip:find("Sure skill point: this recipe is orange.", 1, true), tip)
     t.ok(tip:find("(estimate)", 1, true), "a price is always called an estimate: " .. tip)
     t.ok(tip:find("The cheapest of your recipes that still give a point.", 1, true), tip)
-    t.ok(tip:find("Missing 2 Test Bar: take it from your bank (1 there).", 1, true), tip)
+    t.ok(tip:find("You have everything to make one.", 1, true), tip)
     t.ok(rows[2].tooltip:find("Might give a skill point: this recipe is yellow.", 1, true), rows[2].tooltip)
     t.ok(not rows[2].tooltip:find("The cheapest of your recipes", 1, true), "only the first row is the cheapest")
-    local ready = D().Rows(input({ bags = { [2] = 5 } }))
-    t.ok(ready[1].tooltip:find("You have everything to make one.", 1, true), ready[1].tooltip)
-    local unpriced = D().Rows(input({ price = function() return nil end }))
+    local unpriced = D().Rows(input({ bags = { [2] = 5 }, price = function() return nil end }))
     t.ok(unpriced[1].tooltip:find("No price seen for its materials yet", 1, true), unpriced[1].tooltip)
 end
 
 tests["prof dock: learn the recipe first: one the window says is not learned is never listed"] = function(t)
     if not has(t) then return end
-    local rows = D().Rows(input(), { known = { ["Test Buckle"] = false } })
+    local rows = D().Rows(input({ bags = { [2] = 5 } }), { known = { ["Test Buckle"] = false } })
     t.eq(names(rows), { "Test Nail" })
     -- A recipe that is not in the book at all (never learned) cannot appear,
     -- whatever its colour.
@@ -236,26 +262,27 @@ end
 -- ------------------------------------------------------------------- view
 tests["prof dock: the view is a next-step box, then the list; no empty boxes"] = function(t)
     if not has(t) then return end
-    local i = input({ bags = { [2] = 1 } })
+    local i = input({ bags = { [2] = 5 } })
     local rows = D().Rows(i, {
         info = function(item) return { name = NAMES[item], quality = 2 } end,
         icon = function(recipe) return "Interface\\Icons\\" .. recipe:gsub(" ", "") end,
     })
     local view = D().View({ prof = "Blacksmithing", rows = rows,
-        next = D().Next({ { kind = "take_bank", item = 1, count = 6 } }, nil, nil, i) })
+        next = D().Next({ { kind = "take_bank", item = 2, count = 1 }, { kind = "craft", recipe = "Test Buckle",
+            item = 50, count = 1 } }, nil, nil, i) })
     t.eq(view.id, "ProfDock")
     t.eq(view.title, ns.id.title .. ": Blacksmithing")
     t.eq(view.escape, false, "Escape closes the profession window, not this")
     t.eq(view.children[1].kind, "section")
     t.eq(view.children[1].text, "Next step")
-    t.eq(keyed(view, "next").text, "Take 6 Test Ore from the bank")
+    t.eq(keyed(view, "next").text, "Make 1 Test Buckle")
     t.eq(keyed(view, "listHead").text, "Cheapest skill points")
     local first, second = keyed(view, "row1"), keyed(view, "row2")
     local q = ns.Kit.Quality(2)
     t.eq(first.text, "|cff" .. q.hex .. "Test Buckle|r", "the item's name in its rarity colour")
     t.eq(first.icon, "Interface\\Icons\\TestBuckle")
-    t.eq(first.right, "Need 1 Test Bar")
-    t.eq(first.tone, "warn")
+    t.eq(first.right, "Ready")
+    t.eq(first.tone, "good")
     t.eq(second.right, "Ready")
     t.eq(second.tone, "good")
     t.ok(type(first.tooltip) == "string" and first.tooltip ~= "")
@@ -273,15 +300,17 @@ tests["prof dock: the view is a next-step box, then the list; no empty boxes"] =
     t.ok(#D().View(nil).children == 2 and D().View(nil).children[2].text ~= "", "no model still draws a line")
 end
 
-tests["prof dock: more than one missing material is counted, and an unread rarity is plain"] = function(t)
+tests["prof dock: an unread rarity is plain, and a listed row reads Ready"] = function(t)
     if not has(t) then return end
-    local rows = D().Rows(input({ prof = "Tailoring" }))
+    local rows = D().Rows(input({ prof = "Tailoring", bags = { [3] = 3, [4] = 1 } }))
+    t.eq(#rows, 2, "both tailoring recipes are craftable with these bags")
     local view = D().View({ prof = "Tailoring", rows = rows, next = D().Next({}, "no materials", nil, input()) })
     t.eq(keyed(view, "row1").text, "Test Bolt", "no rarity read: the plain name")
-    t.eq(keyed(view, "row1").right, "Need 2 Test Cloth +1 more")
+    t.eq(keyed(view, "row1").right, "Ready")
     local plain = D().Plain({ rows = rows, next = D().Next({}, "no recipe", nil, input({ prof = "Tailoring" })) })
     t.eq(plain[1].text, "Next step: None of your recipes gives a skill point now.")
-    t.eq(plain[3].text, "Test Bolt: Need 2 Test Cloth +1 more")
+    t.eq(plain[3].text, "Test Bolt: Ready")
+    t.eq(#D().Rows(input({ prof = "Tailoring" })), 0, "no cloth or thread held: neither recipe is listed")
 end
 
 -- ------------------------------------------------------------------ place
@@ -406,7 +435,7 @@ end
 
 tests["prof dock module: the next step and the list come from the plan"] = function(t)
     if not has(t) then return end
-    local c = start({ bags = { { id = 2, count = 1 } } })
+    local c = start({ bags = { { item = 2, count = 5 } } })
     c.fire("TRADE_SKILL_SHOW")
     local w = window(c)
     if w == nil then return t.ok(false, "no window") end

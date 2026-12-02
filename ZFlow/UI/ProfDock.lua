@@ -4,7 +4,8 @@ local _, ns = ...
 -- the game's own profession window, shown when that window opens and hidden
 -- when it closes. It says what to do next for a skill point, in plain
 -- words, and lists the cheapest of the player's own recipes that still give
--- a point, each with what is missing.
+-- a point and that the bags can make now: a recipe short of materials is
+-- never recommended here.
 --
 -- LOOK ONLY. Nothing here crafts, buys, takes from the bank, trains or
 -- clicks anything: every part is a line of text with a picture, and no part
@@ -269,14 +270,33 @@ function D.StepText(step, input)
     return "Follow the next step in your plan", forRecipe
 end
 
--- The "Next step" box: the plan's first step, or the reason there is none.
--- Never nil and never without text.
+-- The "Next step" box: the plan's craft step, or the reason there is
+-- none. The planner puts material steps (take from the bank, make a
+-- part, gather, buy) before the craft they feed, and an errand is not
+-- the headline: the first step of kind "craft" is the step shown. A
+-- craft the bags make none of (D.MakeNow reads 0, when that read is
+-- available) is no next step either. With no craft step to show, the
+-- reason below stands instead. Never nil and never without text.
 function D.Next(steps, why, _, input, list)
-    local step = type(steps) == "table" and steps[1] or nil
+    local step = nil
+    if type(steps) == "table" then
+        for _, s in ipairs(steps) do
+            if type(s) == "table" and s.kind == "craft" then
+                step = s
+                break
+            end
+        end
+    end
     if type(step) == "table" then
-        local line, sub = D.StepText(step, input)
-        return { text = line, sub = sub, kind = step.kind, item = step.item,
-            count = whole(step.count) and step.count or nil, recipe = step.recipe, icon = D.ICON[step.kind] }
+        local made = nil
+        if type(D.MakeNow) == "function" then made = D.MakeNow(step, input) end
+        if made ~= 0 then
+            local line, sub = D.StepText(step, input)
+            local n = nil
+            if whole(step.count) then n = step.count end
+            return { text = line, sub = sub, kind = step.kind, item = step.item,
+                count = n, recipe = step.recipe, icon = D.ICON[step.kind] }
+        end
     end
     local prof = type(input) == "table" and text(input.prof) and input.prof or nil
     if not prof then
@@ -353,8 +373,10 @@ function D.Reason(row, rank)
 end
 
 -- The cheapest recipes that still give a point, in the planner's order
--- (sure first, then cheapest, unpriced last, then by name), each with what
--- one craft lacks from the bags.
+-- (sure first, then cheapest, unpriced last, then by name). What one
+-- craft lacks from the bags is still worked out for every candidate --
+-- it is how "ready" is decided -- but only a ready recipe is returned:
+-- the panel never recommends a recipe the player cannot craft now.
 function D.Rows(input, opts)
     local out = {}
     local P = ns.ProfPlan
@@ -384,8 +406,13 @@ function D.Rows(input, opts)
                 end
             end
             row.ready = #row.missing == 0
-            row.tooltip = D.Reason(row, #out + 1)
-            out[#out + 1] = row
+            -- Only a recipe the bags can make now is listed: a row that
+            -- is short of materials recommends something the player
+            -- cannot do at the window, so it never earns a place here.
+            if row.ready then
+                row.tooltip = D.Reason(row, #out + 1)
+                out[#out + 1] = row
+            end
         end
     end
     return out
@@ -840,7 +867,7 @@ function D.Declare(k)
                 -- E-53: how many the bags make now; when nothing gives a point,
                 -- done and the route's next step.
                 local makeNow = nil
-                if not nextStep.empty and type(steps) == "table" then makeNow = D.MakeNow(steps[1], input) end
+                if not nextStep.empty then makeNow = D.MakeNow(nextStep, input) end
                 local done = D.DoneFor(nextStep, input, routeLabel())
                 local extra = extraLines({ makeNow = makeNow, done = done })
                 local height = D.Height(rows, pick, { bar = D.HasSkill(prof, skill, max), todo = #todo,

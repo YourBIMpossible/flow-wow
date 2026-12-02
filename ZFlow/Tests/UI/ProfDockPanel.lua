@@ -63,11 +63,12 @@ end
 
 tests["professions panel: the next step is a card"] = function(t)
     local view = D().View({ prof = "Blacksmithing", rows = rows(),
-        next = D().Next({ { kind = "take_bank", item = 1, count = 6 } }, nil, nil, input()) })
+        next = D().Next({ { kind = "take_bank", item = 2, count = 1 }, { kind = "craft", recipe = "Test Buckle",
+            item = 50, count = 1 } }, nil, nil, input()) })
     local card = keyed(view, "next")
     t.eq(card.kind, "card")
     t.eq(card.wrap, true, "a long step wraps, never cut")
-    t.eq(card.text, "Take 6 Test Ore from the bank")
+    t.eq(card.text, "Make 1 Test Buckle", "the craft, not the bank errand before it")
 end
 
 tests["professions panel: a cheapest row says its difficulty in words and its cost in coins"] = function(t)
