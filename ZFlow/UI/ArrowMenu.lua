@@ -638,6 +638,11 @@ M.FLOW_WINDOWS = {
     -- full state (a party, the styles, the feedback row). The row
     -- opens it only — closing is the window's own close.
     { name = "advisor", text = "Advice", open = "Open" },
+    -- D-33 / E-41 (2026-12-02): the Meters window and the price chart
+    -- window, built on their data halves at last; rows at the end, as
+    -- the advisor's was, so no standing row moves.
+    { name = "metersWindow", text = "Meters", open = "Open", close = "Close", shown = "Shown" },
+    { name = "priceChartWindow", text = "Price chart", open = "Open" },
 }
 
 -- buttons: { { key, text, setting, on, there } }, there false while the

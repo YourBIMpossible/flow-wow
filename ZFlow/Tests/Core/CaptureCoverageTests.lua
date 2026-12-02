@@ -630,4 +630,21 @@ KIND.listen[#KIND.listen + 1] = "onKeyPress"
 READS.worldMapFrame = false
 KIND.show[#KIND.show + 1] = "hideTooltip"
 
+-- Restart batch 33: the quest npc reads and acts (Nav/AutoQuest.lua), the
+-- compass ring's letters (UI/MinimapRing.lua), and the Spells window's
+-- passive read and bar placing (UI/SpellsWindow.lua).
+READS.questGossip = false
+READS.questGreeting = false
+READS.questDetail = false
+READS.questProgress = false
+READS.groupMember = false
+READS.spellPassive = false
+KIND.act[#KIND.act + 1] = "selectOfferedQuest"
+KIND.act[#KIND.act + 1] = "acceptQuest"
+KIND.act[#KIND.act + 1] = "completeQuest"
+KIND.act[#KIND.act + 1] = "takeQuestReward"
+KIND.act[#KIND.act + 1] = "confirmAcceptQuest"
+KIND.act[#KIND.act + 1] = "placeBarSpell"
+KIND.show[#KIND.show + 1] = "minimapText"
+
 return tests

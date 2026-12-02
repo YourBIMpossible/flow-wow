@@ -17223,6 +17223,314 @@ function ns.make.client(env)
         if not ok or hidden(kb) or type(kb) ~= "number" or kb ~= kb or kb < 0 then return nil end
         return kb
     end
+
+    -- Muse build-autoquest CLIENT NEEDS 1-10 (FLOW-PARITY C-01..C-04 and
+    -- the accept half of C-06; owner 2026-12-02: auto accept and auto
+    -- turn-in lifted). Reads and acts for Nav/AutoQuest.lua. First guesses
+    -- on 16001, not seen in game. Each act answers true when the game took
+    -- it, false, "noCall" when the call is not there, false, "raised" when
+    -- it raised. Never the capture. (One do-block: no new function local.)
+    (function() -- own scope: the client function is at its 200-local cap
+        local q = {}
+        function q.isTrue(v) return v == true end
+        function q.str(v)
+            if type(v) ~= "string" or hidden(v) or v == "" then return nil end
+            return v
+        end
+        function q.num(v)
+            if type(v) ~= "number" or hidden(v) or v ~= v then return nil end
+            return v
+        end
+        function q.act(fn, ...)
+            if type(fn) ~= "function" then return false, "noCall" end
+            if not pcall(fn, ...) then return false, "raised" end
+            return true
+        end
+
+        -- 1. The talk window's quests: { active = { { id, title, complete } },
+        -- available = { { id, title, trivial, repeatable } } }; a list that
+        -- cannot be read is nil, the table nil when neither can. Ids are
+        -- quest ids from C_GossipInfo, else places in the older lists.
+        function c.questGossip()
+            local g = env.C_GossipInfo
+            local active, available
+            if type(g) == "table" and type(g.GetActiveQuests) == "function" then
+                local ok, list = call(g.GetActiveQuests)
+                if ok and type(list) == "table" then
+                    active = {}
+                    for _, q in ipairs(list) do
+                        if type(q) == "table" then
+                            active[#active + 1] = { id = q.num(q.questID), title = q.str(q.title), complete = q.isTrue(q.isComplete) }
+                        end
+                    end
+                end
+            elseif type(env.GetGossipActiveQuests) == "function" then
+                local answer = { call(env.GetGossipActiveQuests) }
+                if answer[1] then
+                    active = {}
+                    local place = 0
+                    for n = 2, #answer, 6 do
+                        place = place + 1
+                        active[place] = { id = place, title = q.str(answer[n]), complete = q.isTrue(answer[n + 3]) }
+                    end
+                end
+            end
+            if type(g) == "table" and type(g.GetAvailableQuests) == "function" then
+                local ok, list = call(g.GetAvailableQuests)
+                if ok and type(list) == "table" then
+                    available = {}
+                    for _, q in ipairs(list) do
+                        if type(q) == "table" then
+                            local again = q.isTrue(q.repeatable)
+                            if not again and type(q.frequency) == "number" and q.frequency > 0 then again = true end
+                            available[#available + 1] = { id = q.num(q.questID), title = q.str(q.title),
+                                trivial = q.isTrue(q.isTrivial), repeatable = again }
+                        end
+                    end
+                end
+            elseif type(env.GetGossipAvailableQuests) == "function" then
+                local answer = { call(env.GetGossipAvailableQuests) }
+                if answer[1] then
+                    available = {}
+                    local place = 0
+                    for n = 2, #answer, 7 do
+                        place = place + 1
+                        local again = q.isTrue(answer[n + 4])
+                        if not again and type(answer[n + 3]) == "number" and answer[n + 3] > 0 then again = true end
+                        available[place] = { id = place, title = q.str(answer[n]), trivial = q.isTrue(answer[n + 2]),
+                            repeatable = again }
+                    end
+                end
+            end
+            if active == nil and available == nil then return nil end
+            return { active = active, available = available }
+        end
+
+        -- 2. The plain quest window's quests, the same shape; ids are places.
+        function c.questGreeting()
+            local active, available
+            local okA, nA = call(env.GetNumActiveQuests)
+            if okA and type(nA) == "number" and not hidden(nA) then
+                active = {}
+                for i = 1, math.floor(nA) do
+                    local ok, title, complete = call(env.GetActiveTitle, i)
+                    if not ok then title, complete = nil, nil end
+                    active[#active + 1] = { id = i, title = q.str(title), complete = q.isTrue(complete) }
+                end
+            end
+            local okV, nV = call(env.GetNumAvailableQuests)
+            if okV and type(nV) == "number" and not hidden(nV) then
+                available = {}
+                for i = 1, math.floor(nV) do
+                    local okT, title = call(env.GetAvailableTitle, i)
+                    if not okT then title = nil end
+                    local okI, trivial, frequency, repeatable = call(env.GetAvailableQuestInfo, i)
+                    if not okI then trivial, frequency, repeatable = nil, nil, nil end
+                    local again = q.isTrue(repeatable)
+                    if not again and type(frequency) == "number" and frequency > 0 then again = true end
+                    available[#available + 1] = { id = i, title = q.str(title), trivial = q.isTrue(trivial), repeatable = again }
+                end
+            end
+            if active == nil and available == nil then return nil end
+            return { active = active, available = available }
+        end
+
+        function q.inGroup(unit)
+            local any = false
+            for _, fn in ipairs({ env.UnitInParty, env.UnitInRaid }) do
+                if type(fn) == "function" then
+                    any = true
+                    local ok, on = call(fn, unit)
+                    if ok and on and not hidden(on) then return true end
+                end
+            end
+            if not any then return nil end
+            return false
+        end
+
+        -- 3. The quest page: { title, fromPlayer, fromParty, auto }; nil when
+        -- the title read is missing. fromPlayer is false when there is no
+        -- npc unit (an item starts the quest).
+        function c.questDetail()
+            if type(env.GetTitleText) ~= "function" then return nil end
+            local okT, title = call(env.GetTitleText)
+            if not okT then return nil end
+            local fromPlayer = false
+            local okE, exists = call(env.UnitExists, "npc")
+            if okE and (exists == true or exists == 1) then
+                local okP, isPlayer = call(env.UnitIsPlayer, "npc")
+                fromPlayer = okP and isPlayer == true
+            end
+            local okG = q.inGroup("npc")
+            local okAuto, auto = call(env.QuestGetAutoAccept)
+            return { title = q.str(title), fromPlayer = fromPlayer, fromParty = okG == true, auto = okAuto and auto == true }
+        end
+
+        -- 4. The progress page: { completable, moneyToGet, title }; nil when
+        -- the completable read is missing.
+        function c.questProgress()
+            local ok, can = call(env.IsQuestCompletable)
+            if not ok then return nil end
+            local okM, money = call(env.GetQuestMoneyToGet)
+            local okT, title = call(env.GetTitleText)
+            local due = 0
+            if okM and q.num(money) ~= nil then due = money end
+            local shown
+            if okT then shown = q.str(title) end
+            return { completable = can == true or can == 1, moneyToGet = due, title = shown }
+        end
+
+        -- 5. In your party or raid, by name: true | false | nil (no read).
+        function c.groupMember(name)
+            if type(name) ~= "string" or name == "" then return false end
+            return q.inGroup(name)
+        end
+
+        -- 6. Picks a quest in the open talk or quest window. window "gossip"
+        -- takes quest ids through C_GossipInfo, else places through the
+        -- older calls; "greeting" takes places. which: "active"|"available".
+        function c.selectOfferedQuest(window, which, id)
+            if type(id) ~= "number" then return false, "noCall" end
+            if which ~= "active" and which ~= "available" then return false, "noCall" end
+            if window == "gossip" then
+                local g = env.C_GossipInfo
+                if type(g) == "table" then
+                    if which == "active" and type(g.SelectActiveQuest) == "function" then return q.act(g.SelectActiveQuest, id) end
+                    if which == "available" and type(g.SelectAvailableQuest) == "function" then return q.act(g.SelectAvailableQuest, id) end
+                end
+                if which == "active" then return q.act(env.SelectGossipActiveQuest, id) end
+                return q.act(env.SelectGossipAvailableQuest, id)
+            end
+            if window == "greeting" then
+                if which == "active" then return q.act(env.SelectActiveQuest, id) end
+                return q.act(env.SelectAvailableQuest, id)
+            end
+            return false, "noCall"
+        end
+
+        -- 7-10. The quest page's buttons.
+        function c.acceptQuest() return q.act(env.AcceptQuest) end
+        function c.completeQuest() return q.act(env.CompleteQuest) end
+        function c.takeQuestReward(index)
+            if type(index) ~= "number" then return false, "noCall" end
+            return q.act(env.GetQuestReward, index)
+        end
+        function c.confirmAcceptQuest() return q.act(env.ConfirmAcceptQuest) end
+    end)();
+
+    -- build-compassring CLIENT NEED (UI/MinimapRing.lua:38): one short
+    -- text on the minimap, for the ring's N/E/S/W letters.
+    --   c.minimapText(spec) -> handle | nil (no Minimap, no CreateFrame)
+    --   spec = { name, size, r, g, b }; hidden when made, takes no mouse.
+    --   handle.place(x, y): its middle x right and y up from the minimap's
+    --   middle, and shown; handle.text(s); handle.colour(r, g, b);
+    --   handle.hide().
+    -- First guesses, not seen in game on 16001: a plain Frame child of
+    -- Minimap holding a FontString (GameFontNormalSmall, then SetFont with
+    -- the size), SetTextColor, SetText. The frame sits above the minimap.
+    (function()
+        local function num(v, fallback)
+            if type(v) == "number" and v == v then return v end
+            return fallback
+        end
+        function c.minimapText(spec)
+            spec = type(spec) == "table" and spec or {}
+            local map = env.Minimap
+            if map == nil then return nil end
+            local ok, f = call(env.CreateFrame, "Frame", spec.name, map)
+            if not ok or f == nil then return nil end
+            local size = num(tonumber(spec.size), 10)
+            method(f, "Hide")
+            method(f, "EnableMouse", false)
+            method(f, "SetSize", size * 2, size * 2)
+            local okLevel, level = method(map, "GetFrameLevel")
+            if okLevel and type(level) == "number" then method(f, "SetFrameLevel", level + 5) end
+            local fs
+            local okFs, made = method(f, "CreateFontString", nil, "OVERLAY", "GameFontNormalSmall")
+            if okFs and made ~= nil then fs = made end
+            if fs then
+                method(fs, "SetPoint", "CENTER", f, "CENTER", 0, 0)
+                local okFont, path, _, flags = method(fs, "GetFont")
+                if okFont and type(path) == "string" then
+                    method(fs, "SetFont", path, size, flags or "OUTLINE")
+                end
+            end
+            local h = {}
+            function h.colour(r, g, b)
+                if not fs then return end
+                method(fs, "SetTextColor", num(r, 1), num(g, 1), num(b, 1))
+            end
+            function h.text(s)
+                if not fs then return end
+                if type(s) ~= "string" then s = "" end
+                method(fs, "SetText", s)
+            end
+            function h.place(x, y)
+                if type(x) ~= "number" or type(y) ~= "number" or x ~= x or y ~= y then return end
+                method(f, "ClearAllPoints")
+                method(f, "SetPoint", "CENTER", map, "CENTER", x, y)
+                method(f, "Show")
+            end
+            function h.hide() method(f, "Hide") end
+            h.colour(spec.r, spec.g, spec.b)
+            return h
+        end
+    end)();
+
+    -- build-flowspells CLIENT NEEDS (UI/SpellsWindow.lua:33-37).
+    --   c.spellPassive(id) -> true | false | nil (no call, or it raised):
+    --   C_Spell.IsSpellPassive, else IsPassiveSpell. Upstream
+    --   Modules/NewSpell.lua:476-478 takes a missing call as not passive;
+    --   the window does that, so nil here means "can't say".
+    --   c.placeBarSpell(id) -> slot | nil, "bad" | "combat" | "full" |
+    --   "noCall" | "raised": puts the spell in the first empty slot of
+    --   the main bar (1-12), then bars 61-72, 49-60, 25-36, 37-48
+    --   (HasAction false), by ClearCursor, PickupSpell, PlaceAction,
+    --   ClearCursor, as replaceBarSpell does. On "raised" the cursor is
+    --   cleared. Needs game test.
+    (function()
+        function c.spellPassive(id)
+            if type(id) ~= "number" then return nil end
+            local group = env.C_Spell
+            local fn = type(group) == "table" and group.IsSpellPassive or nil
+            if type(fn) ~= "function" then fn = env.IsPassiveSpell end
+            if type(fn) ~= "function" then return nil end
+            local ok, v = pcall(fn, id)
+            if not ok or hidden(v) then return nil end
+            if v == true or v == 1 then return true end
+            if v == false or v == nil or v == 0 then return false end
+            return nil
+        end
+
+        local ORDER = {}
+        for _, range in ipairs({ { 1, 12 }, { 61, 72 }, { 49, 60 }, { 25, 36 }, { 37, 48 } }) do
+            for slot = range[1], range[2] do ORDER[#ORDER + 1] = slot end
+        end
+        function c.placeBarSpell(id)
+            if type(id) ~= "number" or id <= 0 or id % 1 ~= 0 then return nil, "bad" end
+            if c.inCombat() ~= false then return nil, "combat" end
+            local group = env.C_Spell
+            local pickup = type(group) == "table" and group.PickupSpell or nil
+            if type(pickup) ~= "function" then pickup = env.PickupSpell end
+            local has, place, clear = env.HasAction, env.PlaceAction, env.ClearCursor
+            if type(has) ~= "function" or type(pickup) ~= "function"
+                or type(place) ~= "function" or type(clear) ~= "function" then
+                return nil, "noCall"
+            end
+            for _, slot in ipairs(ORDER) do
+                local okHas, held = call(has, slot)
+                if okHas and held ~= true and held ~= 1 and not hidden(held) then
+                    local done = pcall(clear) and pcall(pickup, id) and pcall(place, slot) and pcall(clear)
+                    if not done then
+                        pcall(clear)
+                        return nil, "raised"
+                    end
+                    return slot
+                end
+            end
+            return nil, "full"
+        end
+    end)()
     return c
 end
 

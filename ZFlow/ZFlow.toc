@@ -104,6 +104,7 @@ Rotation\KeyPlan.lua
 Rotation\Cast.lua
 Rotation\Reader.lua
 UI\SpellCard.lua
+UI\SpellsWindow.lua
 Rotation\Driver.lua
 Rotation\FoodWord.lua
 Rotation\KeyFrame.lua
@@ -114,6 +115,7 @@ UI\FightLog.lua
 UI\FightInsight.lua
 Rotation\Profiler.lua
 Rotation\Meters.lua
+UI\MetersWindow.lua
 Classes\Druid.lua
 Classes\Hunter.lua
 Classes\Mage.lua
@@ -141,6 +143,7 @@ Nav\ViewState.lua
 Nav\WaypointStep.lua
 Nav\Waypoint.lua
 Nav\MinimapPin.lua
+Nav\MinimapRing.lua
 Nav\ProfStep.lua
 Nav\ProfSeen.lua
 Spells\TrainerList.lua
@@ -205,6 +208,7 @@ UI\GameOptions.lua
 UI\SellList.lua
 UI\BankList.lua
 UI\DealsPanel.lua
+UI\PriceChartWindow.lua
 UI\BankerWindow.lua
 UI\KitHost.lua
 Items\Keep.lua
@@ -219,6 +223,7 @@ Items\Goals.lua
 UI\Arrow.lua
 UI\MinimapPin.lua
 UI\MinimapBezel.lua
+UI\MinimapRing.lua
 UI\RotationIcon.lua
 UI\InfoBar.lua
 Rotation\Pulse.lua
@@ -310,6 +315,7 @@ UI\RouteList.lua
 UI\MapRoute.lua
 UI\StepCard.lua
 UI\PartyOffer.lua
+UI\ZoneNoticeBar.lua
 UI\BuffStrip.lua
 UI\KeepStrip.lua
 UI\RewardBadges.lua
@@ -322,6 +328,7 @@ Nav\RouteHover.lua
 Nav\StepDetail.lua
 Nav\StepCard.lua
 Nav\InviteAccept.lua
+Nav\AutoQuest.lua
 Nav\DropLines.lua
 Nav\MobLevel.lua
 Nav\HiddenSteps.lua
@@ -345,6 +352,7 @@ Items\Materials.lua
 Items\ProfSources.lua
 Items\VendorWares.lua
 UI\ProfDock.lua
+UI\CraftBar.lua
 Nav\ProfFeed.lua
 Nav\FlightUnknown.lua
 Nav\HearthAdvice.lua

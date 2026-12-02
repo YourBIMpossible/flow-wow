@@ -128,6 +128,8 @@ return {
         "Rotation/Cast.lua",
         "Rotation/Reader.lua",
         "UI/SpellCard.lua",
+        -- FLOW-PARITY C-56: the Flow Spells window for newly learned spells (after SpellCard).
+        "UI/SpellsWindow.lua",
         "Rotation/Driver.lua",
         -- FLOW-PARITY D-13: the Well Fed foods you carry and the pick, as a word (after BuffFood, Driver).
         "Rotation/FoodWord.lua",
@@ -141,6 +143,8 @@ return {
         "Rotation/Profiler.lua",
         -- FLOW-PARITY D-33 (lead section 1079): threat and damage per second, the meters word (no window).
         "Rotation/Meters.lua",
+        -- D-33 (2026-12-02): the Meters window on the meters data (after Meters).
+        "UI/MetersWindow.lua",
         "Classes/Druid.lua",
         "Classes/Hunter.lua",
         "Classes/Mage.lua",
@@ -174,6 +178,8 @@ return {
         "Nav/WaypointStep.lua",
         "Nav/Waypoint.lua",
         "Nav/MinimapPin.lua",
+        -- The compass ring's pure math (bearings, rim points, letters).
+        "Nav/MinimapRing.lua",
         "Nav/ProfStep.lua",
         "Nav/ProfSeen.lua",
         "Spells/TrainerList.lua",
@@ -245,6 +251,8 @@ return {
         "UI/SellList.lua",
         "UI/BankList.lua",
         "UI/DealsPanel.lua",
+        -- E-41 (2026-12-02): the price chart window on the kept auction history (after DealsPanel, AuctionLog).
+        "UI/PriceChartWindow.lua",
         "UI/BankerWindow.lua",
         "UI/KitHost.lua",
         "Items/Keep.lua",
@@ -263,6 +271,8 @@ return {
     "UI/MinimapPin.lua",
     -- Slice 6 (§8.2): the thin-line border on the minimap (after MinimapPin).
     "UI/MinimapBezel.lua",
+    -- The compass ring inside the minimap's rim (after MinimapPin and MinimapBezel).
+    "UI/MinimapRing.lua",
     "UI/RotationIcon.lua",
     "UI/InfoBar.lua",
     "Rotation/Pulse.lua",
@@ -403,6 +413,8 @@ return {
     -- A1-13: the step card window (after Nav/StepCard, whose card it draws, and the kit).
     "UI/StepCard.lua",
     "UI/PartyOffer.lua",
+    -- FLOW-PARITY A2-24: the zone notice bar, the drawing on Nav/ZoneNotice's data (after the kit; the notice is read when it changes).
+    "UI/ZoneNoticeBar.lua",
     -- Old-Flow parity R6: your class buffs with the time left, under the player frame (after the class packs and the kit).
     "UI/BuffStrip.lua",
     -- C-32: the "Keep gear for:" strip under the bags (Muse's drawing on Gear/KeepDock).
@@ -423,6 +435,8 @@ return {
     -- A1-13 (lead section 825.2): the step card data (after StepDetail, whose rows it reuses).
     "Nav/StepCard.lua",
     "Nav/InviteAccept.lua",
+    -- C-01..C-04, C-06 accept half (owner 2026-12-02): quest auto-accept and auto turn-in at the npc (after InviteAccept).
+    "Nav/AutoQuest.lua",
     "Nav/DropLines.lua",
     -- A2-12 (lead section 989): a mob's level from the player's Questie NPC row (after DropLines).
     "Nav/MobLevel.lua",
@@ -460,6 +474,8 @@ return {
     "Items/VendorWares.lua",
     -- Section 387: the next-step panel docked under the game's profession window (after ProfPlan, ProfSources, KitHost).
     "UI/ProfDock.lua",
+    -- Sections 226/234 (CF-34, E-57): the craft bar — ticked recipes, Start and Smelt all (after CraftQueue, CraftProgress, ProfDock).
+    "UI/CraftBar.lua",
     -- Lead section 382 (C2 P-COACH): one profession step for the needle (after ProfStep, Legs, ProfPlan, ProfSources).
     "Nav/ProfFeed.lua",
     -- FLOW-PARITY B-08 (lead section 611): flight masters not learned yet, data only (after Flights, FlightPaths, Rides, ProfStep, ProfFeed).
