@@ -49,6 +49,53 @@ tests["deals parts: no deals is the one empty line, and the half follows the con
     t.eq(DP.Parts(nil, ns.Prices.Coin)[1].text, DP.EmptyText(), "no list reads the same")
 end
 
+tests["deals parts: with a last search time, the empty line says when it was"] = function(t)
+    local kids = DP.Parts({}, ns.Prices.Coin, 1000, 1300)
+    t.eq(#kids, 1)
+    t.eq(kids[1].text, DP.EmptyText(1000, 1300))
+    t.ok(kids[1].text:find("5 min ago", 1, true) ~= nil,
+        "the last search's age is in the line: " .. kids[1].text)
+    t.ok(kids[1].text:find("half its usual price", 1, true) ~= nil,
+        "and what will be listed still follows the constant")
+end
+
+tests["deals parts: with deals and a last search time, a note line stands over the rows"] = function(t)
+    local kids = DP.Parts({ VENDOR }, ns.Prices.Coin, 1000, 1300)
+    t.eq(kids[1] and kids[1].key, "lastread", "the note stands first")
+    t.ok(kids[1] and kids[1].text:find("5 min ago", 1, true) ~= nil,
+        "with the last search's age: " .. tostring(kids[1] and kids[1].text))
+    t.eq(byKey(kids, "deal1").text, "Linen Cloth x3", "the rows are unchanged under it")
+end
+
+tests["deals parts: no last search time, or a clock behind it, reads as today"] = function(t)
+    t.eq(DP.Parts({}, ns.Prices.Coin, nil, 1300)[1].text, DP.EmptyText(), "no read: the plain empty line")
+    t.eq(DP.Parts({}, ns.Prices.Coin, 1000, nil)[1].text, DP.EmptyText(), "no clock: the plain empty line")
+    t.eq(DP.Parts({}, ns.Prices.Coin, 1300, 1000)[1].text, DP.EmptyText(), "a clock behind the read: the plain empty line")
+    t.eq(byKey(DP.Parts({ VENDOR }, ns.Prices.Coin, nil, nil), "lastread"), nil, "no read: no note over the rows")
+    t.eq(DP.EmptyText(), "No deals yet. Search the auction house, and anything priced at "
+        .. "half its usual price or less will be listed here.", "the empty line's words are unchanged")
+end
+
+tests["deals module: Parts reads the trader's last search time when the trader gives it"] = function(t)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {})
+    local k = ns.Kernel({}, c)
+    ns.Diag.Start(k)
+    k:Module({ name = "trader", provides = {
+        Deals = function() return {} end,
+        LastAt = function() return 1000 end,
+    } })
+    local api = DP.Declare(k)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon)
+    c.fire("PLAYER_LOGIN")
+    c.fire("PLAYER_ENTERING_WORLD")
+    c.setClock(1300)
+    local kids = api.parts()
+    t.ok(kids and kids[1] and kids[1].text:find("5 min ago", 1, true) ~= nil,
+        "the panel shows the trader's last search age: " .. tostring(kids and kids[1] and kids[1].text))
+end
+
 tests["deals module: Parts reads the trader's deals; On follows its switch"] = function(t)
     local c = ns.make.fakeClient()
     c.setSaved(ns.id.accountDB, {})

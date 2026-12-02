@@ -11,8 +11,20 @@ local _, ns = ...
 -- acts on a deal in Blizzard's own search, as with the tooltip line.
 -- Nothing here buys, bids or posts.
 --
---   DealsPanel.Parts(deals, coin) -> kit parts (pure)
---   DealsPanel.EmptyText() -> the no-deals line
+--   DealsPanel.Parts(deals, coin[, lastAt, now]) -> kit parts (pure)
+--   DealsPanel.EmptyText([lastAt, now]) -> the no-deals line
+--   DealsPanel.LastAgo(lastAt, now) -> "5 min", or nil
+--
+-- lastAt/now: Flow's deals note says when its prices were last read
+-- ("No deals in the last read (X ago)"). Z-Flow reads nothing itself;
+-- the trader judges the player's own searches as they come, so the
+-- honest time is the last judged search. That read is the trader
+-- module's LastAt (the trader's api.lastAt: the client.clock() time,
+-- in seconds, of the last judged search this session, or nil when no
+-- search has been judged) — NOT in the trader yet. Parts reads it the
+-- way it reads Deals, pcall and all, and while the trader gives no
+-- such read the panel's words are exactly today's: no line is drawn
+-- from a time that was not given.
 --   DealsPanel.Declare(k) -> api   (api.parts(), api.on(), api.open(), api.follow())
 --   ns.use(DealsPanel.NAME) -> { Parts, On, Open }
 --     Parts: the panel's parts now, or nil while the trader's switch
@@ -52,15 +64,30 @@ local function whole(v)
     return type(v) == "number" and v == v and v >= 0 and v ~= math.huge and v == math.floor(v)
 end
 
+-- How long ago the last judged search was, in PriceChart.Span's words;
+-- nil when either time is not a number or the clock stands behind the
+-- read — the age is left out then, never guessed.
+function DP.LastAgo(lastAt, now)
+    if type(lastAt) ~= "number" or type(now) ~= "number" then return nil end
+    if now < lastAt then return nil end
+    return ns.PriceChart.Span(now - lastAt)
+end
+
 -- The no-deals line. The share is Trader.DEAL's own: at 0.5 it reads
 -- "half", as the design agreed; any other value reads as a percent, so
--- the line follows the constant, not a copy of the number.
-function DP.EmptyText()
+-- the line follows the constant, not a copy of the number. With a last
+-- search time, the line says when it was; without one, today's words.
+function DP.EmptyText(lastAt, now)
     local share
     if trader().DEAL == 0.5 then
         share = "half its usual price"
     else
         share = string.format("%d%% of its usual price", math.floor(trader().DEAL * 100 + 0.5))
+    end
+    local ago = DP.LastAgo(lastAt, now)
+    if ago then
+        return "No deals yet. Your last search was " .. ago .. " ago, and anything priced at "
+            .. share .. " or less will be listed here."
     end
     return "No deals yet. Search the auction house, and anything priced at "
         .. share .. " or less will be listed here."
@@ -68,13 +95,19 @@ end
 
 -- One session's deals as kit parts, in the order given (the trader's
 -- api deals are already the larger gain first). coin: copper -> text,
--- the same function the trader's advice takes.
-function DP.Parts(deals, coin)
+-- the same function the trader's advice takes. With a last search
+-- time, a note over the rows says when it was.
+function DP.Parts(deals, coin, lastAt, now)
     if type(coin) ~= "function" then coin = ns.Prices.Coin end
     if type(deals) ~= "table" or #deals == 0 then
-        return { { kind = "line", key = "empty", text = DP.EmptyText() } }
+        return { { kind = "line", key = "empty", text = DP.EmptyText(lastAt, now) } }
     end
     local kids = {}
+    local ago = DP.LastAgo(lastAt, now)
+    if ago then
+        kids[#kids + 1] = { kind = "line", key = "lastread",
+            text = "From your searches this session; the last was " .. ago .. " ago." }
+    end
     for i, row in ipairs(deals) do
         local name = row.name
         if type(name) ~= "string" or name == "" then name = "item " .. tostring(row.id) end
@@ -112,13 +145,27 @@ function DP.Declare(k)
 
     function api.parts()
         if not api.on() then return nil end
-        local deals = nil
+        local deals, lastAt = nil, nil
         local ok, mod = pcall(ctx.use, trader().NAME)
-        if ok and type(mod) == "table" and type(mod.Deals) == "function" then
-            local fine, list = pcall(mod.Deals)
-            if fine then deals = list end
+        if ok and type(mod) == "table" then
+            if type(mod.Deals) == "function" then
+                local fine, list = pcall(mod.Deals)
+                if fine then deals = list end
+            end
+            -- The trader's last-search read, when it gives one (see
+            -- the head note): absent today, and the parts are then
+            -- exactly what they were before it was asked for.
+            if type(mod.LastAt) == "function" then
+                local fine, at = pcall(mod.LastAt)
+                if fine then lastAt = at end
+            end
         end
-        return DP.Parts(deals, ns.Prices.Coin)
+        local now = nil
+        if ctx.client and type(ctx.client.clock) == "function" then
+            local fine, t = pcall(ctx.client.clock)
+            if fine then now = t end
+        end
+        return DP.Parts(deals, ns.Prices.Coin, lastAt, now)
     end
 
     local handle
