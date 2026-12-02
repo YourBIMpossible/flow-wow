@@ -859,6 +859,68 @@ function P.Plan(input)
     return empty("no recipe", input)
 end
 
+-- E-new-5, the data half (lead section 1159) ------------------------------
+-- The skill goal of one profession as a plain row, for Muse to draw (no
+-- drawing here). Compared with Flow b657e6e5 Modules/Crafting/CraftHint.lua:
+-- the goal box's "make N x recipe" and "<prof> <rank> -> <target>, then
+-- ..." (:530-536), its material lines "N x item: you have M (+K in the
+-- bank)" with enough (:118-131); and Modules/Professions.lua :211-233 (the
+-- next step per profession, the next rank at the cap).
+--
+--   row = P.GoalRow(input, steps, why, say)   pure; nil when input is not a table
+--   row = {
+--     prof      the profession
+--     have      the skill read, or nil (no reading)
+--     max       the rank's cap, or nil
+--     goal      the skill to reach: where the sure crafts end (the craft's
+--               reach), else the next point (have + 1); nil at the cap, at
+--               the top or with no reading
+--     need      goal - have, or nil
+--     sure      true when goal is reached for sure (orange crafts)
+--     recipe, count   the craft of the plan and how many, or nil
+--     next      the text of the plan's first step, else its say line
+--     nextKind  that step's kind ("craft", "take_bank", ...), or nil
+--     mats      { { item, name, need, bags, bank, smelt, enough } }: the
+--               craft's materials, sorted by item; name nil when not read;
+--               enough = bags + bank cover need (smelting does not count)
+--   }
+function P.GoalRow(input, steps, _, say)
+    if type(input) ~= "table" then return nil end
+    local row = { prof = input.prof, mats = {}, sure = false }
+    if whole(input.skill) then row.have = input.skill end
+    if whole(input.max) then row.max = input.max end
+    steps = type(steps) == "table" and steps or {}
+    local first = steps[1]
+    if type(first) == "table" and type(first.text) == "string" then
+        row.next, row.nextKind = first.text, first.kind
+    elseif type(say) == "string" then
+        row.next = say
+    end
+    local craft
+    for _, s in ipairs(steps) do
+        if type(s) == "table" and s.kind == "craft" then craft = s end
+    end
+    if craft then
+        row.recipe, row.count = craft.recipe, craft.count
+        for _, m in ipairs(type(craft.mats) == "table" and craft.mats or {}) do
+            local name = call(input.name, m.item)
+            if type(name) ~= "string" or name == "" then name = nil end
+            local bags, bank, smelt = m.bags or 0, m.bank or 0, m.smelt or 0
+            row.mats[#row.mats + 1] = { item = m.item, name = name, need = m.need, bags = bags, bank = bank,
+                smelt = smelt, enough = bags + bank >= (m.need or 0) }
+        end
+    end
+    if row.have ~= nil and row.max ~= nil and row.have < row.max then
+        if craft and whole(craft.reach) then
+            row.goal, row.sure = craft.reach, true
+        else
+            row.goal = row.have + 1
+        end
+        row.need = row.goal - row.have
+    end
+    return row
+end
+
 -- Live reads -------------------------------------------------------------
 
 local function ask(client, name, ...)
@@ -1211,10 +1273,24 @@ function P.Declare(k)
         end
         return P.Plan(P.Input(ctx.client, ctx.store, prof, source))
     end
+
+    -- E-new-5: one goal row per profession held (profsHeld's order).
+    function api.goalRows()
+        local out = {}
+        if not ctx then return out end
+        for _, prof in ipairs(profsHeld(ctx.client, ctx.store)) do
+            local ok, row = pcall(function()
+                local input = P.Input(ctx.client, ctx.store, prof)
+                return P.GoalRow(input, P.Plan(input))
+            end)
+            if ok and type(row) == "table" then out[#out + 1] = row end
+        end
+        return out
+    end
     k:Module({
         name = P.NAME,
         needs = { "client", "store" },
-        provides = { Plan = api.plan },
+        provides = { Plan = api.plan, GoalRows = api.goalRows },
         start = function(c) ctx = c end,
         stop = function() ctx = nil end,
     })
