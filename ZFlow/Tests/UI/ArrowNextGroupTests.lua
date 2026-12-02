@@ -148,6 +148,20 @@ return {
         t.eq(last(plain), A.HERE_TEXT, "a step with no groups keeps its words")
     end,
 
+    ["arrow area A1-09: an arrived area step off its point keeps the area words"] = function(t)
+        local _, c = start()
+        local function last(step)
+            local got = A.GuideSource(c, {}, { quest = step }).lines.quest
+            return got[#got]
+        end
+        local inArea = { label = "Kill boars", area = true, radius = ns.Nav.AREA_YARDS,
+                         place = { cont = 1, map = 1411, x = 0.535, y = 0.5 } }
+        t.eq(last(inArea), A.AREA_TEXT, "35 yd: arrived in the area, not on the point")
+        local onPoint = { label = "Kill boars", area = true, radius = ns.Nav.AREA_YARDS,
+                          place = { cont = 1, map = 1411, x = 0.5, y = 0.5 } }
+        t.eq(last(onPoint), A.HERE_TEXT, "on the point: the at-point words, as before")
+    end,
+
     ["arrow there: arrived with a quest mob's plate in view, the last line names it"] = function(t)
         local _, c = start()
         local function last(step)

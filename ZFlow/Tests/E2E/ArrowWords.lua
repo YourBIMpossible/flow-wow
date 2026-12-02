@@ -97,6 +97,31 @@ tests["arrow words: 30 yd from the nearest of several spawns: look around here"]
     t.eq(said(c), { "Boar Trouble", "Young Boar slain: 2/8", "Look around here" })
 end
 
+tests["arrow words A1-09: 35 yd from the nearest of several spawns: the ring, and look around here"] = function(t)
+    local c = start({ log = BOARS, questie = questie({ { 53.5, 50 }, { 90, 50 } }),
+        account = { layout = { arrowIntroSeen = true, wayTips = 2 }, settings = { nav = { routeWalk = false } } } })
+    t.eq(said(c), { "Boar Trouble", "Young Boar slain: 2/8", "Look around here" })
+    t.eq(c.arrows[1].drawn.arrived, true, "35 yd: in the area, so the arrow is the pulsing ring")
+end
+
+tests["arrow words A1-09: 60 yd from the nearest of several spawns: no ring, and not the area words"] = function(t)
+    local c = start({ log = BOARS, questie = questie({ { 56, 50 }, { 90, 50 } }),
+        account = { layout = { arrowIntroSeen = true, wayTips = 2 }, settings = { nav = { routeWalk = false } } } })
+    local l = said(c)
+    t.eq(l[3] ~= nil, true, "a distance line is said")
+    if l[3] ~= nil then t.ok(l[3]:find("^60 yd") ~= nil, "60 yd: the yards, got " .. tostring(l[3])) end
+    t.eq(c.arrows[1].drawn.arrived, false, "60 yd: outside the area, so no ring")
+end
+
+tests["arrow words A1-09: an ordinary step on its point: the ring, and you're here"] = function(t)
+    local c, addon = start({ log = BOARS, questie = questie({ { 50, 50 } }),
+        account = { layout = { arrowIntroSeen = true, wayTips = 2 }, settings = { nav = { routeWalk = false } } } })
+    addon.settings:set(ns.Nav.MobHopStep.SETTING, false)
+    c.advance(1, 4)
+    t.eq(said(c), { "Boar Trouble", "Young Boar slain: 2/8", A.HERE_TEXT })
+    t.eq(c.arrows[1].drawn.arrived, true, "on the point: the arrow is the ring, as before")
+end
+
 tests["arrow words: one spawn 30 yd away is a point, not an area: the yards"] = function(t)
     local c = start({ log = BOARS, questie = questie({ { 53, 50 } }) })
     local l = said(c)

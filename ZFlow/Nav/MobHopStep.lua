@@ -273,6 +273,10 @@ function HS.Point(step, groups, n, yards, nextN, nextYards)
     local out = {}
     for key, v in pairs(step) do out[key] = v end
     out.place = { map = g.map, x = g.x, y = g.y }
+    -- A mob group is an area in A1-09's sense (its own inside rule is the
+    -- same 45 yards, MH.INSIDE): the step carries the area radius, so
+    -- Guide reports the player here in the band and the arrow rings.
+    out.radius = N.AREA_YARDS
     local own = tostring(step.quest) .. ":" .. tostring(step.objective)
     out.hop = { n = n, of = #groups, yards = yards }
     if g.key ~= nil and g.key ~= own then out.hop.title = g.title end

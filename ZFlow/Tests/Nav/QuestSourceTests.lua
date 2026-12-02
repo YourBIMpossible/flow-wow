@@ -53,8 +53,42 @@ T["quest source: the nearest point of an unfinished objective on this map"] = fu
     } } }
     local step = Q.Pick({ boars() }, places, HERE)
     t.eq(step, { quest = 101, objective = 1, turnIn = false, label = "Boar Trouble",
-                 detail = "Boars slain: 2/8", place = { cont = 1, map = 1411, x = 0.5, y = 0.3 }, area = true },
+                 detail = "Boars slain: 2/8", place = { cont = 1, map = 1411, x = 0.5, y = 0.3 }, area = true,
+                 radius = N.AREA_YARDS },
         "100 yd north; the done objective right beside the player is not a step; three points: an area")
+end
+
+T["quest source A1-09: the area step's radius makes Guide say here at 35 yd, not at 60"] = function(t)
+    local function picked(x)
+        local places = { [101] = { objectives = { [1] = { points = { pt(x, 0.5), pt(0.9, 0.5) } } } } }
+        return Q.Pick({ boars() }, places, HERE)
+    end
+    local function guided(step)
+        return N.Guide({ position = { map = 1411, x = 0.5, y = 0.5 }, zone = { cont = 1, zone = 1411 },
+                         facing = 0, link = { [1411] = { x = 0, y = 0, w = 1000, h = 500 } }, quest = step })
+    end
+    local nearStep = picked(0.535)
+    t.eq(nearStep.area, true, "several points: an area step")
+    t.eq(nearStep.radius, N.AREA_YARDS, "an area step carries the area radius")
+    local nearState = guided(nearStep)
+    t.eq(nearState.quest.distance, 35, "35 yd from the nearest point")
+    t.eq(nearState.quest.here, true, "35 yd: inside the area")
+    local farStep = picked(0.56)
+    t.eq(farStep.radius, N.AREA_YARDS, "the far area step carries the radius too")
+    local farState = guided(farStep)
+    t.eq(farState.quest.distance, 60, "60 yd from the nearest point")
+    t.eq(farState.quest.here, false, "60 yd: outside the area")
+end
+
+T["quest source A1-09: a one-point objective and a turn-in get no area radius"] = function(t)
+    local one = { [101] = { objectives = { [1] = { points = { pt(0.5, 0.3) } } } } }
+    local step = Q.Pick({ boars() }, one, HERE)
+    t.eq(step.area, nil, "one point: not an area")
+    t.eq(step.radius, nil, "one point: no area radius")
+    local turns = { [202] = { turnIn = { points = { pt(0.5, 0.9), pt(0.5, 0.6) }, name = "Marshal Dughan" } } }
+    local turn = Q.Pick({ letter() }, turns, HERE)
+    t.eq(turn.area, nil, "a turn-in is never an area")
+    t.eq(turn.radius, nil, "a turn-in gets no area radius")
 end
 
 T["quest source: nearest is in yards when the map size is known"] = function(t)

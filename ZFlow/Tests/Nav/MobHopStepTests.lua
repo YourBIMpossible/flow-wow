@@ -53,6 +53,8 @@ tests["mob hop step: the step the arrow walks, pointed at the group"] = function
     local groups = { { map = 1, x = 0.6, y = 0.5, n = 4 }, { map = 1, x = 0.7, y = 0.5, n = 3 } }
     local out = HS().Point(step, groups, 2, 140)
     t.eq(out.place, { map = 1, x = 0.7, y = 0.5 })
+    t.eq(out.radius, ns.Nav.AREA_YARDS, "a mob group is an area: the step carries the area radius")
+    t.eq(step.radius, nil, "the step handed in gains no radius")
     t.eq(out.hop, { n = 2, of = 2, yards = 140 })
     t.eq(out.label, "Boars", "the step keeps its own words")
     t.eq(step.place, { map = 1, x = 0.1, y = 0.1 }, "the step handed in is not changed")

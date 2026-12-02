@@ -491,6 +491,12 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
                     -- A2-25: in a mob group the step is not done by being
                     -- there; the words are the area's.
                     out[#out + 1] = Arrow.AREA_TEXT
+                elseif arrived and step.area == true and not step.corpse and not N.AtPoint(d) then
+                    -- A1-09: arrived in an area step's area but not on its
+                    -- point (the step's radius made Guide say here): the
+                    -- words stay the area's. On the point itself the
+                    -- at-point words below stand, as before.
+                    out[#out + 1] = Arrow.AREA_TEXT
                 elseif arrived and not step.corpse and type(step.there) == "string" and step.there ~= "" then
                     out[#out + 1] = Arrow.THERE_TEXT:format(step.there)
                 elseif arrived then

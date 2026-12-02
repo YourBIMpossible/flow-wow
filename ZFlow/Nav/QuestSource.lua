@@ -206,12 +206,15 @@ end
 
 -- A1-09: an objective with more than one point (spawns spread over a
 -- place) is an area; Arrow.GuideSource says Arrow.AREA_TEXT within
--- N.AREA_YARDS of its nearest point. A turn-in is never an area.
+-- N.AREA_YARDS of its nearest point. The step carries that radius, so
+-- Guide reports the player here in the area band and the arrow view
+-- enters its ring state there. A turn-in is never an area.
 local function placed(row, i, detail, pt, here, spot)
     local step = { quest = row.id, objective = i, turnIn = i == nil, label = row.title, detail = detail,
                    place = { cont = here.cont, map = pt.map, x = pt.x, y = pt.y } }
     if i ~= nil and type(spot) == "table" and type(spot.points) == "table" and #spot.points > 1 then
         step.area = true
+        step.radius = N.AREA_YARDS
     end
     return step
 end
