@@ -42,6 +42,10 @@ tests["skip: a step with no quest is keyed by its place"] = function(t)
     t.eq(HS().KeyOf(entrance), "p:entrance:33:0.512:0.300")
     t.eq(HS().KeyOf({ kind = "entrance", label = "Test Keep" }), nil, "no place: no key")
     t.eq(HS().KeyOf({ quest = 7, objective = 2 }), "q:7:2", "a quest step as before")
+    t.eq(HS().KeyOf({ kind = "dungeon", label = "Test Keep", place = { map = 33, x = 0.5, y = 0.3 } }),
+        "p:dungeon:33:0.500:0.300", "the route's own dungeon step")
+    t.eq(HS().KeyOf({ kind = "sell", label = "Sell", place = { map = 1, x = 0.4, y = 0.5 } }), nil,
+        "a town errand is never kept hidden")
 end
 
 tests["skip: a hidden entrance stays off the next plan"] = function(t)
