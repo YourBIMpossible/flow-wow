@@ -22,8 +22,14 @@ local _, ns = ...
 --       Cooking. Stations are learned when a profession window opens by one
 --       (client.tradeSkillRows, then client.tradeSkillTools(index) for
 --       each row: a tool you have) and kept in the add-on's own
---       saved data (account learned.keyStations). Making the count stays
---       the craft bar's own click.
+--       saved data (account learned.keyStations). Until one is learned, a
+--       profession trainer you have met stands for the station they work
+--       by (Flow's craft:station, Modules/Rotation/Actions.lua :480-499):
+--       a Blacksmithing trainer for an anvil and a forge, a Cooking
+--       trainer for a fire, read from the places the trainer windows
+--       saved (account learned.places.npcs, Nav/ProfSeen.lua). A learned
+--       station close enough to know the ground stands the guess for
+--       that kind down. Making the count stays the craft bar's own click.
 --   N5  a better item in the bags (rotation.upgradeKey): the key equips it
 --       only when sure (KA.Sure, §447 F1: a role chosen, the game says you
 --       can use it, a clear gain); else it is advice to read, not equipped.
@@ -42,10 +48,16 @@ local _, ns = ...
 --       N" (D-19). Flow used a typed list of six item ids with no source;
 --       the tooltip is the game's own word for it (lead section 611).
 --   KA.StationKind(toolName) -> "anvil", "forge", "fire" or nil.
+--   KA.TrainerSpots(npcs, faction) -> the guess spots of the profession
+--   trainers in the saved places: { { map, x, y, kind } }, a
+--   Blacksmithing trainer giving an anvil and a forge spot, a Cooking
+--   trainer a fire spot; another faction's trainer is left out when the
+--   faction is known.
 --   KA.Read(client, input, pack, role, lockdown) -> s, each read under
 --       pcall; a read that fails or gives nothing is not known.
 --   KA.Declare(k) -> api; api.input(settings) -> what the driver hands
---       KA.Read each tick (the rows, the stations, the weapons).
+--       KA.Read each tick (the rows, the stations, the weapons, the
+--       trainer places).
 -- First guesses, not tested in game: the tool names, the reach, the ore
 -- ids, the gather spell names.
 local KA = {}
@@ -64,8 +76,18 @@ KA.STATION_HELP = "By a forge with ore the rotation key opens Smelting; by an an
     .. " for all your characters."
 KA.WEAPONS_PATH = "state.keyWeapons"
 KA.STATIONS_MAX = 200
+KA.NPCS_PATH = "learned.places.npcs"
 -- How near a station counts, as a share of the map (first guess).
 KA.REACH = 0.004
+-- How near a trainer the guess counts, and how near a learned station
+-- must be to stand the guess for its kind down (first guesses, as
+-- shares of the map: Flow's 15 and 40 yards beside KA.REACH's 8).
+KA.TRAINER_REACH = 0.008
+KA.KNOWN_REACH = 0.02
+-- The station kinds a profession's trainer stands for until the real
+-- one is learned (Flow's trainerSpots: blacksmith trainers work by an
+-- anvil and a forge, cooking trainers by a fire).
+KA.TRAINER_KINDS = { Blacksmithing = { "anvil", "forge" }, Cooking = { "fire" } }
 -- Ores that smelt (first guess: classic copper to thorium).
 KA.ORES = { 2770, 2771, 2775, 2772, 2776, 3858, 7911, 10620, 11370 }
 -- The profession a corpse needs, and the spell that gathers it (the spell
@@ -152,20 +174,63 @@ function KA.Corpse(s)
     return { spell = spell, unit = "target", step = "corpse", reason = spell .. " the corpse" }
 end
 
-local function near(a, b)
+local function within(a, b, reach)
     if type(a) ~= "table" or type(b) ~= "table" or a.map ~= b.map then return false end
     if type(a.x) ~= "number" or type(a.y) ~= "number" or type(b.x) ~= "number" or type(b.y) ~= "number" then
         return false
     end
     local dx, dy = a.x - b.x, a.y - b.y
-    return dx * dx + dy * dy <= KA.REACH * KA.REACH
+    return dx * dx + dy * dy <= reach * reach
+end
+
+local function near(a, b) return within(a, b, KA.REACH) end
+
+-- The guess spots of the profession trainers in the saved places
+-- (account learned.places.npcs, the shape Nav/ProfSeen.lua writes:
+-- { [name] = { map, x, y, roles = { trainer = true }, trains, factions } }).
+-- An entry whose factions are known and do not hold the player's is left
+-- out; with the faction not known, the guess stands.
+function KA.TrainerSpots(npcs, faction)
+    local out = {}
+    if type(npcs) ~= "table" then return out end
+    for _, e in pairs(npcs) do
+        if type(e) == "table" and type(e.roles) == "table" and e.roles.trainer == true
+            and type(e.trains) == "table" and type(e.map) == "number"
+            and type(e.x) == "number" and type(e.y) == "number" then
+            local take = true
+            if type(faction) == "string" and type(e.factions) == "table" and next(e.factions) ~= nil
+                and e.factions[faction] ~= true then
+                take = false
+            end
+            if take then
+                for prof, kinds in pairs(KA.TRAINER_KINDS) do
+                    if e.trains[prof] == true then
+                        for _, kind in ipairs(kinds) do
+                            out[#out + 1] = { map = e.map, x = e.x, y = e.y, kind = kind }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return out
 end
 
 function KA.Station(s)
     if type(s) ~= "table" or not on(s, "station") or type(s.stations) ~= "table" then return nil end
-    local kinds = {}
+    local kinds, known = {}, {}
     for _, st in ipairs(s.stations) do
         if near(st, s.position) then kinds[st.kind] = true end
+        if within(st, s.position, KA.KNOWN_REACH) then known[st.kind] = true end
+    end
+    -- The trainers' guess: a kind a learned station nearby already
+    -- answers for is not guessed.
+    if type(s.trainers) == "table" then
+        for _, spot in ipairs(s.trainers) do
+            if known[spot.kind] ~= true and within(spot, s.position, KA.TRAINER_REACH) then
+                kinds[spot.kind] = true
+            end
+        end
     end
     local spell
     if kinds.forge and has(s.known, "Smelting") and (s.hasOre == true or not has(s.known, "Blacksmithing")) then
@@ -350,7 +415,7 @@ end
 function KA.Read(client, input, pack, role, lockdown)
     if type(input) ~= "table" then input = {} end
     local s = { lockdown = lockdown, on = {}, known = {}, bag = {}, worn = {}, weapons = {},
-                professions = {}, stations = {} }
+                professions = {}, stations = {}, trainers = {} }
     if type(input.on) == "table" then
         for _, name in ipairs({ "fishing", "corpse", "station", "upgrade" }) do s.on[name] = input.on[name] == true end
     end
@@ -425,6 +490,7 @@ function KA.Read(client, input, pack, role, lockdown)
     if type(professions) == "table" then s.professions = professions end
     if s.on.station then
         s.position = ask(client, "position")
+        s.trainers = KA.TrainerSpots(input.npcs, ask(client, "faction"))
         s.hasOre = false
         for _, ore in ipairs(KA.ORES) do
             local n = ask(client, "itemCount", ore)
@@ -451,7 +517,21 @@ end
 
 function KA.Declare(k)
     local api = {}
-    local state = { stations = {}, weapons = {}, cache = {} }
+    local state = { stations = {}, weapons = {}, cache = {}, npcs = {} }
+    local storeRef
+
+    -- The places the trainer windows saved, read fresh when a store is
+    -- known (a trainer met this session counts at once); before the
+    -- module starts, or when the read fails, the copy kept from start.
+    local function npcsOf()
+        if storeRef then
+            local ok, list = pcall(storeRef.table, storeRef, "account", KA.NPCS_PATH)
+            if ok and type(list) == "table" then
+                state.npcs = list
+            end
+        end
+        return state.npcs
+    end
 
     function api.input(settings)
         if type(settings) ~= "table" or type(settings.get) ~= "function" then return nil end
@@ -463,6 +543,7 @@ function KA.Declare(k)
                 upgrade = settings:get(KA.UPGRADE) ~= false,
             },
             stations = state.stations, weapons = state.weapons, cache = state.cache,
+            npcs = npcsOf(),
         }
     end
 
@@ -512,8 +593,11 @@ function KA.Declare(k)
         provides = { Input = api.input },
         start = function(ctx)
             local store = ctx.store or k.store
+            storeRef = store
             local okS, list = pcall(store.table, store, "account", KA.STATIONS_PATH)
             if okS and type(list) == "table" then state.stations = list else state.stations = {} end
+            local okN, npcs = pcall(store.table, store, "account", KA.NPCS_PATH)
+            if okN and type(npcs) == "table" then state.npcs = npcs else state.npcs = {} end
             local okW, weapons = pcall(store.table, store, "char", KA.WEAPONS_PATH)
             if okW and type(weapons) == "table" then state.weapons = weapons else state.weapons = {} end
             state.cache = {}
@@ -523,7 +607,7 @@ function KA.Declare(k)
             ctx.bus:on(KA.NAME, "BAG_UPDATE_DELAYED", function() state.cache = {} end)
             ctx.bus:on(KA.NAME, "GET_ITEM_INFO_RECEIVED", function() state.cache = {} end)
         end,
-        stop = function() state = { stations = {}, weapons = {}, cache = {} } end,
+        stop = function() state = { stations = {}, weapons = {}, cache = {}, npcs = {} } storeRef = nil end,
     })
     return api
 end

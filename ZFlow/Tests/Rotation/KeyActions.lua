@@ -266,6 +266,95 @@ tests["key actions: a station is learned once, near ones are not added twice, an
     t.eq(list[#list].map, 2000 + KA().STATIONS_MAX + 5)
 end
 
+-- N20, the trainer guess: until a station is learned, a profession trainer
+-- you have met stands for the station they work by (Flow's craft:station,
+-- Modules/Rotation/Actions.lua :480-499).
+
+local function smithNpc(x, over)
+    local e = { map = 1411, x = x, y = 0.5, roles = { trainer = true }, trains = { Blacksmithing = true } }
+    for k, v in pairs(over or {}) do e[k] = v end
+    return e
+end
+
+tests["key actions: trainer spots: a blacksmith trainer stands for an anvil and a forge, a cooking trainer for a fire"] = function(t)
+    if not ready(t) then return end
+    local npcs = {
+        Smith = smithNpc(0.5),
+        Cook = { map = 1411, x = 0.6, y = 0.6, roles = { trainer = true }, trains = { Cooking = true } },
+        Miner = { map = 1411, x = 0.7, y = 0.7, roles = { trainer = true }, trains = { Mining = true } },
+        NotTrainer = { map = 1411, x = 0.8, y = 0.8, trains = { Blacksmithing = true } },
+    }
+    local spots = KA().TrainerSpots(npcs, "Alliance")
+    local kinds = {}
+    for _, s in ipairs(spots) do kinds[s.kind] = (kinds[s.kind] or 0) + 1 end
+    t.eq(#spots, 3, "anvil, forge and fire; the mining trainer and the non-trainer give none")
+    t.eq(kinds.anvil, 1)
+    t.eq(kinds.forge, 1)
+    t.eq(kinds.fire, 1)
+    t.eq(spots[1].map, 1411)
+    local horde = { Smith = smithNpc(0.5, { factions = { Horde = true } }) }
+    t.eq(#KA().TrainerSpots(horde, "Alliance"), 0, "the other faction's trainer is not your guess")
+    t.eq(#KA().TrainerSpots(horde, "Horde"), 2)
+    t.eq(#KA().TrainerSpots(horde, nil), 2, "faction not known: the guess stands")
+    t.eq(#KA().TrainerSpots(nil, "Alliance"), 0)
+end
+
+tests["key actions: by a blacksmith trainer, nothing learned yet: ore opens Smelting, no ore opens Blacksmithing; by a cooking trainer: Cooking"] = function(t)
+    if not ready(t) then return end
+    local smithSpots = KA().TrainerSpots({ Smith = smithNpc(0.506) }, "Alliance")
+    local got = KA().Pick(station({ trainers = smithSpots, hasOre = true }), nil)
+    t.eq(field(got, "spell"), "Smelting")
+    t.eq(stepOf(got), "station")
+    t.eq(field(KA().Pick(station({ trainers = smithSpots, hasOre = false }), nil), "spell"), "Blacksmithing")
+    local cookSpots = KA().TrainerSpots({
+        Cook = { map = 1411, x = 0.506, y = 0.5, roles = { trainer = true }, trains = { Cooking = true } },
+    }, "Alliance")
+    t.eq(field(KA().Pick(station({ trainers = cookSpots }), nil), "spell"), "Cooking")
+end
+
+tests["key actions: too far from a trainer for the guess: nothing"] = function(t)
+    if not ready(t) then return end
+    local spots = KA().TrainerSpots({ Smith = smithNpc(0.53) }, "Alliance")
+    t.eq(KA().Pick(station({ trainers = spots, hasOre = true }), nil), nil)
+end
+
+tests["key actions: a learned station close enough to know the ground: the trainer guess for that kind stands down"] = function(t)
+    if not ready(t) then return end
+    local cookSpots = KA().TrainerSpots({
+        Cook = { map = 1411, x = 0.506, y = 0.5, roles = { trainer = true }, trains = { Cooking = true } },
+    }, "Alliance")
+    local learnedFire = { { map = 1411, x = 0.515, y = 0.5, kind = "fire" } }
+    t.eq(KA().Pick(station({ stations = learnedFire, trainers = cookSpots }), nil), nil,
+        "a real fire is known near: the cooking trainer no longer stands for one")
+    local smithSpots = KA().TrainerSpots({ Smith = smithNpc(0.506) }, "Alliance")
+    local learnedForge = { { map = 1411, x = 0.515, y = 0.5, kind = "forge" } }
+    local smeltOnly = station({ known = { Smelting = true }, stations = learnedForge, trainers = smithSpots, hasOre = true })
+    t.eq(KA().Pick(smeltOnly, nil), nil, "a real forge is known near: no Smelting from the guess")
+end
+
+tests["key actions: the read turns met trainers into the guess: by one with ore, Smelting; far away, nothing"] = function(t)
+    if not ready(t) then return end
+    local pos = { map = 1411, x = 0.5, y = 0.5 }
+    local client = {
+        inCombat = function() return false end,
+        position = function() return pos end,
+        faction = function() return "Alliance" end,
+        spellId = function(name)
+            if name == "Smelting" or name == "Blacksmithing" or name == "Cooking" then return 1 end
+            return nil
+        end,
+        spell = function() return { known = true } end,
+        itemCount = function(id) if id == 2770 then return 3 end return 0 end,
+        bagItems = function() return {} end,
+        professions = function() return {} end,
+    }
+    local input = { on = { station = true }, stations = {}, npcs = { Smith = smithNpc(0.506) } }
+    local got = KA().Pick(KA().Read(client, input, nil, nil, false), nil)
+    t.eq(field(got, "spell"), "Smelting")
+    pos = { map = 1411, x = 0.8, y = 0.8 }
+    t.eq(KA().Pick(KA().Read(client, input, nil, nil, false), nil), nil, "far from the trainer")
+end
+
 tests["key actions: a station's kind from the tool's name"] = function(t)
     if not ready(t) then return end
     t.eq(KA().StationKind("Anvil"), "anvil")

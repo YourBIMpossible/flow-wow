@@ -251,6 +251,24 @@ tests["key actions: by a forge with ore, one press opens Smelting; far from it, 
     nothingWritten(t, c)
 end
 
+tests["key actions: by a blacksmith trainer with ore, one press opens Smelting, with nothing learned yet"] = function(t)
+    local account = { learned = { places = { npcs = {
+        ["Test Smith"] = { map = 1411, x = 0.506, y = 0.5, roles = { trainer = true },
+            trains = { Blacksmithing = true }, factions = { Alliance = true } },
+    } } } }
+    local c = start({ account = account })
+    smith(c)
+    c.setPosition(1411, 0.5, 0.5)
+    c.setItemCount(ORE, 3); c.advance(1, 5)
+    t.eq(attr(c, "type"), "spell")
+    t.eq(attr(c, "spell"), "Smelting", "the trainer stands for the forge")
+    c.setItemCount(ORE, 0); c.advance(1, 5)
+    t.eq(attr(c, "spell"), "Blacksmithing", "no ore: Blacksmithing at the anvil")
+    c.setPosition(1411, 0.8, 0.8); c.advance(1, 5)
+    t.ok(attr(c, "spell") ~= "Smelting" and attr(c, "spell") ~= "Blacksmithing", "far away: nothing")
+    nothingWritten(t, c)
+end
+
 tests["key actions: learned stations are kept in the add-on's saved settings through a reload"] = function(t)
     local c = start()
     smith(c)
