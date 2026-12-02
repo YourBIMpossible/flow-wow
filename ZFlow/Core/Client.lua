@@ -14118,6 +14118,11 @@ function ns.make.client(env)
                 body = plain("Frame", f, "body")
                 if body == nil then error("the client made no frame for the content") end
                 method(body, "EnableMouse", false)
+                -- Muse fix-tracker CLIENT NEED (owner fault 1): parts that
+                -- outgrow the pane are clipped to it, never drawn over the
+                -- world. Drop lists hang from f, not body, so they still
+                -- open past the pane's edge.
+                method(body, "SetClipsChildren", true)
                 method(body, "SetPoint", "TOPLEFT", f, "TOPLEFT", size.pad, -(room + size.pad))
                 method(body, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -size.pad, size.pad)
                 local w, h = width - 2 * size.pad, height - room - 2 * size.pad
