@@ -188,6 +188,27 @@ tests["client moveHandle: a drag in a fight does not move the frame"] = function
     t.eq(got, nil, "nothing handed back")
 end
 
+-- Owner fault F9: with Ctrl held outside a fight the grip covers the frame
+-- it moves; without Ctrl, or in a fight, it is the edge grip.
+tests["client moveHandle: Ctrl held outside a fight puts the grip over the whole frame"] = function(t)
+    local env = frameEnv(false)
+    local _, grip = handle(env, function() end)
+    local all, strata = 0, nil
+    function grip:SetAllPoints() all = all + 1 end
+    function grip:SetFrameStrata(s) strata = s end
+    function env.IsControlKeyDown() return env.ctrl end
+    env.ctrl = true
+    grip.scripts.OnEvent(grip, "MODIFIER_STATE_CHANGED")
+    t.eq(all, 1, "over the frame")
+    t.eq(strata, "DIALOG")
+    env.ctrl = false
+    grip.scripts.OnEvent(grip, "MODIFIER_STATE_CHANGED")
+    t.eq(grip.point[1], "RIGHT", "back at the edge")
+    env.ctrl, env.lock = true, true
+    grip.scripts.OnEvent(grip, "MODIFIER_STATE_CHANGED")
+    t.eq(all, 1, "not in a fight")
+end
+
 -- SC-3: a drag that ends in a fight does not stop the protected frame
 -- then; it stops it, and hands back the place, once the fight is over.
 local function fireEvent(env, name, ...)

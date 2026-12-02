@@ -10700,6 +10700,40 @@ function ns.make.client(env)
             if type(spec.onMoved) == "function" then pcall(spec.onMoved, { a, r, x, y }) end
         end
         method(grip, "SetScript", "OnDragStop", onStop)
+        -- Owner fault F9 (lead section 1163): the grip is 10 px, off the edge
+        -- and unseen, so the button could not be moved. As Flow's handle
+        -- (Modules/MoveHandle.lua:100, :144): while Ctrl is held outside a
+        -- fight the grip covers the whole frame and is drawn, so Ctrl + drag
+        -- on the button moves it and the click under it does not cast. Let
+        -- go of Ctrl, or a fight starts, and it is the edge grip again.
+        -- First guess: MODIFIER_STATE_CHANGED on a plain frame, SetAllPoints
+        -- and SetFrameStrata on a plain child of a protected frame.
+        local wide = false
+        local function fit()
+            local okC, down = call(env.IsControlKeyDown)
+            local want = unlocked() and okC and down == true
+            if want == wide or dragging then return end
+            wide = want
+            method(grip, "ClearAllPoints")
+            if want then
+                method(grip, "SetAllPoints", target)
+                method(grip, "SetFrameStrata", "DIALOG")
+                if okT and type(tex) == "table" then method(tex, "SetAlpha", 0.6) end
+                return
+            end
+            method(grip, "SetSize", width, height)
+            method(grip, "SetPoint", "RIGHT", target, "LEFT", -2, 0)
+            local okS, strata = method(target, "GetFrameStrata")
+            if okS and type(strata) == "string" then method(grip, "SetFrameStrata", strata) end
+            if okT and type(tex) == "table" then
+                local alpha = 1
+                if spec.quiet == true then alpha = 0 end
+                method(tex, "SetAlpha", alpha)
+            end
+        end
+        method(grip, "RegisterEvent", "MODIFIER_STATE_CHANGED")
+        method(grip, "RegisterEvent", "PLAYER_REGEN_DISABLED")
+        method(grip, "SetScript", "OnEvent", fit)
         -- F2 (lead section 447 item 3): Ctrl + mouse wheel over the button
         -- itself resizes it, same as Flow's move handle (Modules/MoveHandle.lua).
         -- Reports the raw wheel delta; the add-on clamps, saves and resizes
