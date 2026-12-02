@@ -195,43 +195,38 @@ tests["banker window: the banker word prints its lists and opens the window"] = 
 end
 
 tests["banker window: the keep click round-trips through the data's call"] = function(t)
-    -- The real BankTakeOut.Make over a bank holding grey junk; only the
-    -- keep call is stood in for, writing the never list through the
-    -- store as the real ItemKeep.Set will (CHANGES-1 b).
-    local realSet = ns.ItemKeep.Set
-    local calls = {}
-    ns.ItemKeep.Set = function(k, key, on)
-        calls[#calls + 1] = { key = key, on = on }
-        local set = k.store:get("char", ns.SellList.NEVER_PATH)
-        if type(set) ~= "table" then set = {} end
-        if on then set[key] = true else set[key] = nil end
-        k.store:set("char", ns.SellList.NEVER_PATH, set)
-        return true
-    end
+    -- The real BankTakeOut.Make over a bank holding grey junk, and the
+    -- real ItemKeep.Set (Items/Keep.lua, E-23): the click writes the
+    -- never-sell list through the store, and the list is what the window
+    -- reads back. Red before E-23: ItemKeep.Set did not exist, so the
+    -- click changed nothing and the row stayed under To sell.
     local char = { learned = { bankCounts = { at = 900, counts = { [9001] = 7, [CLOTH] = 12 } } } }
     local _, c, api = boot({ char = char })
-    local ok, err = pcall(function()
-        t.eq(api.show(W.TAB_SELL), true)
-        local function findRow(prefix)
-            for _, p in ipairs(c.kitWindows()[W.ID].parts) do
-                if p.text == "Broken Fang x7" and p.key:sub(1, #prefix) == prefix then return p end
-            end
-            return nil
+    t.eq(api.show(W.TAB_SELL), true)
+    local function findRow(prefix)
+        for _, p in ipairs(c.kitWindows()[W.ID].parts) do
+            if p.text == "Broken Fang x7" and p.key:sub(1, #prefix) == prefix then return p end
         end
-        local row = findRow("sell")
-        t.ok(row ~= nil, "the real Make offers the junk under To sell")
-        t.eq(c.kitClick(W.ID, row.key), true, "the row clicks")
-        t.eq(calls, { { key = 9001, on = true } }, "the click asks the data to keep it")
-        t.eq(findRow("sell"), nil, "and the real Make no longer offers it")
-        local kept = findRow("kept")
-        t.ok(kept ~= nil, "it shows under Kept, built from the bank's own items")
-        t.eq(c.kitClick(W.ID, kept.key), true)
-        t.eq(calls[2], { key = 9001, on = false }, "clicking there asks to put it back")
-        t.ok(findRow("sell") ~= nil, "and the row is offered again")
-        t.eq(findRow("kept"), nil, "and Kept is empty again")
-    end)
-    ns.ItemKeep.Set = realSet
-    if not ok then error(err) end
+        return nil
+    end
+    local function neverList()
+        local saved = c.saved(ns.id.charDB)
+        local s = type(saved) == "table" and saved.settings or nil
+        local sell = type(s) == "table" and s.sell or nil
+        if type(sell) == "table" and type(sell.never) == "table" then return sell.never end
+        return nil
+    end
+    local row = findRow("sell")
+    t.ok(row ~= nil, "the real Make offers the junk under To sell")
+    t.eq(c.kitClick(W.ID, row.key), true, "the row clicks")
+    t.eq(neverList(), { [9001] = true }, "the click wrote the never-sell list through ItemKeep.Set")
+    t.eq(findRow("sell"), nil, "and the real Make no longer offers it")
+    local kept = findRow("kept")
+    t.ok(kept ~= nil, "it shows under Kept, built from the bank's own items")
+    t.eq(c.kitClick(W.ID, kept.key), true)
+    t.eq(neverList(), {}, "clicking there takes it off the list again")
+    t.ok(findRow("sell") ~= nil, "and the row is offered again")
+    t.eq(findRow("kept"), nil, "and Kept is empty again")
 end
 
 tests["banker window: without the data's keep call, a click changes nothing"] = function(t)

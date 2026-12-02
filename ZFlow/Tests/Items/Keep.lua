@@ -366,6 +366,39 @@ tests["keep C-32 (b): keep <role> on|off sets the tick, in any case, as the Sell
     t.eq(k.store:get("char", O.KEEP_FOR_PATH), {}, "nothing written")
 end
 
+-- E-23: the Banker window's keep clicks (UI/BankerWindow.lua) write
+-- through ItemKeep.Set(k, key, on) -> changed: true only when the list
+-- changed. Red before: there is no Set, so the clicks did nothing.
+tests["keep set: the Banker window's call puts an item on the list and takes it off"] = function(t)
+    t.eq(type(K.Set), "function", "ItemKeep.Set is there")
+    if type(K.Set) ~= "function" then return end
+    local k, c = start()
+    t.eq(K.Set(k, 97, true), true, "putting it on is a change")
+    t.eq(never(c)[97], true, "and it is on the never-sell list")
+    t.eq(K.Set(k, 97, true), false, "already on: no change")
+    t.eq(K.Set(k, 97, false), true, "taking it off is a change")
+    t.eq(never(c)[97], nil, "and it is off the list")
+    t.eq(K.Set(k, 97, false), false, "already off: no change")
+end
+
+tests["keep set: an item link and a suffixed key name their item"] = function(t)
+    if type(K.Set) ~= "function" then return t.ok(false, "no ItemKeep.Set") end
+    local k, c = start()
+    t.eq(K.Set(k, LINK, true), true)
+    t.eq(never(c)[97], true, "the link's item")
+    t.eq(K.Set(k, "2318:588", true), true)
+    t.eq(never(c)["2318:588"], true, "the suffixed key, as the list keeps it")
+    t.eq(K.Set(k, "not an item", true), false, "no item named: nothing written")
+    t.eq(never(c)["not an item"], nil)
+end
+
+tests["keep set: before the saved data is loaded, nothing is written"] = function(t)
+    if type(K.Set) ~= "function" then return t.ok(false, "no ItemKeep.Set") end
+    local k, c = start({ char = false, beforeLoad = true })
+    t.eq(K.Set(k, 97, true), false, "not loaded: no change")
+    t.eq(never(c)[97], nil)
+end
+
 tests["keep C-32 (b): the never-sell list is as before beside the role words"] = function(t)
     local k, c, diag = warriorStart()
     t.ok(hasLine(typed(c, diag, ""), K.EMPTY), "bare keep: the never-sell list")

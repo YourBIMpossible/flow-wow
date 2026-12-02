@@ -36,11 +36,10 @@ local _, ns = ...
 -- BankFrame (Show on To bank) and "bags" above ContainerFrame1, the
 -- backpack window (Show on In your bank), each with its own setting.
 --
--- DATA NEED (Lane Items): the To sell click writes the never-sell list
--- (settings.sell.never), which Items/Keep.lua owns. The window calls
--- ItemKeep.Set(k, key, on) -> changed, when that call exists; until Lane
--- Items adds it, clicks do nothing and rows stay where they are, so the
--- list keeps its one writer.
+-- The To sell click writes the never-sell list (settings.sell.never),
+-- which Items/Keep.lua owns: the window calls ItemKeep.Set(k, key, on)
+-- -> changed (E-23, Items/Keep.lua). The window still guards on the
+-- call existing, so the list keeps its one writer either way.
 --
 -- Reads: client.bankOpen(), client.itemInfo / client.itemTexture (through
 -- the data modules and SellList.Look), client.clock(), client.kitWindow.

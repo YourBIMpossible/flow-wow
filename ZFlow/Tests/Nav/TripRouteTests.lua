@@ -174,4 +174,38 @@ tests["trip route B-42: the route's steps go through the party route's filter"] 
     if type(all) == "table" then t.eq(#all.stops, 2, "a filter that errors keeps every step") end
 end
 
+-- E-21: the bank put-away step as a town stop. The step is BankPutAway's
+-- (Items/BankPutAway.lua); the route takes it as an errand at a banker on
+-- this map, never a must (Flow's navGoal was optional, weight 1). Red
+-- before: T.Town never looked at a bank step.
+tests["trip route: the town stops include the bank step on this map"] = function(t)
+    local bank = { label = "Bank", text = "Bank: put 4 stacks away", place = { map = 1, x = 0.52, y = 0.5 } }
+    local stops = T().Town({ map = 1, bank = bank })
+    t.eq(#stops, 1)
+    t.eq(stops[1].kind, "bank")
+    t.eq(stops[1].label, "Bank")
+    t.eq(stops[1].detail, "Bank: put 4 stacks away")
+    t.eq(stops[1].must, nil, "an errand, not a must")
+    t.eq(stops[1].place, { map = 1, x = 0.52, y = 0.5 })
+    t.eq(#T().Town({ map = 2, bank = bank }), 0, "the banker is on another map: no stop")
+    t.eq(#T().Town({ map = 1, bank = { label = "Bank", text = "Bank: put 4 stacks away" } }), 0,
+        "no place read: no stop")
+    t.eq(#T().Town({ map = 1 }), 0, "no bank step: no stop")
+end
+
+tests["trip route: the bank stop's label is the step's own words when it carries them"] = function(t)
+    local bank = { label = "Bank: put 4 stacks away", text = "Bank: put 4 stacks away",
+                   place = { map = 1, x = 0.52, y = 0.5 } }
+    local stops = T().Town({ map = 1, bank = bank })
+    t.eq(#stops, 1)
+    t.eq(stops[1].label, "Bank: put 4 stacks away")
+    t.eq(stops[1].detail, nil, "the label already says it")
+end
+
+tests["trip route: the bank stop is done when nothing is left to put away"] = function(t)
+    t.eq(T().TownDone({ kind = "bank" }, { bank = true }), false, "still due")
+    t.eq(T().TownDone({ kind = "bank" }, { bank = false }), true, "put away, or nothing to take out")
+    t.eq(T().TownDone({ kind = "bank" }, {}), nil, "not known")
+end
+
 return tests

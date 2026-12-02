@@ -13,15 +13,17 @@ local _, ns = ...
 --   CE.Declare(k[, iconOf]) -> { shown = fn }
 --     The module on kernel k. iconOf() gives the rotation icon handle.
 --
--- CLIENT NEEDS, neither is in Core/Client.lua yet. Until both are there
--- one problem is recorded and nothing is drawn:
---   client.casting() -> startMs, endMs, channel | nil
---     the cast or channel of the player now: the 4th and 5th values of
---     UnitCastingInfo("player"), else of UnitChannelInfo("player") with
---     channel = true. The times are on the clock client.now() reads, in
---     milliseconds (warcraft.wiki.gg, API UnitCastingInfo).
+-- The cast read is wired: client.casting() is in Core/Client.lua
+-- (startMs, endMs, channel | nil: the 4th and 5th values of
+-- UnitCastingInfo("player"), else of UnitChannelInfo("player") with
+-- channel = true; the times are on the clock client.now() reads, in
+-- milliseconds). One CLIENT NEED is still open, and until it lands one
+-- problem is recorded and nothing is drawn:
 --   the edge of the icon handle: handle.edge = { set(p), show(on) }
---     p is 0..1; Flow drew it 3 high, gold over black.
+--     p is 0..1; Flow drew it 3 high, gold over black. The handle is
+--     the one Core/Client.lua's c.icon returns (the rotation icon,
+--     UI/RotationIcon.lua's api.handle()); today it has no edge field
+--     outside the test fake.
 --
 -- Not tested in game: whether this client answers UnitCastingInfo for the
 -- player is not known.

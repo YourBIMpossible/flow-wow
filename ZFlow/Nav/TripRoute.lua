@@ -639,6 +639,19 @@ function T.Town(o)
             aside[#aside + 1] = { label = label, why = T.PROF_OTHER }
         end
     end
+    -- E-21: the bank put-away step (Items/BankPutAway.lua), an errand at
+    -- a banker on this map. Not a must: Flow's navGoal was optional
+    -- (weight 1), so the planner keeps it only when it is on the way
+    -- (RoutePlan's TN-2 rule for extras that are not musts).
+    local bk = o.bank
+    if type(bk) == "table" and here(bk.place) then
+        local label = "Bank"
+        if townName(bk.label) then label = bk.label end
+        local detail
+        if type(bk.text) == "string" and bk.text ~= label then detail = bk.text end
+        out[#out + 1] = { kind = "bank", label = label, detail = detail,
+                          place = { map = bk.place.map, x = bk.place.x, y = bk.place.y } }
+    end
     local inn = o.inn
     if here(inn) then
         out[#out + 1] = { kind = "hearth", label = townName(inn.name) and T.HEARTH_LABEL:format(inn.name) or T.HEARTH_PLAIN,
@@ -1428,7 +1441,7 @@ end
 -- Twin's plan, note 1 (lead sections 545 and 552): a town stop is done when
 -- the thing is done, not when you stand at it.
 T.TOWN_KINDS = { sell = true, hearth = true, repair = true, riding = true, weaponMaster = true, mount = true,
-                 profTrainer = true }
+                 profTrainer = true, bank = true }
 
 -- Pure: is this town stop done? true, false, or nil when it cannot be told.
 --   now = { free   = free bag slots, or nil when the bags are not read,
@@ -1436,6 +1449,7 @@ T.TOWN_KINDS = { sell = true, hearth = true, repair = true, riding = true, weapo
 --           riding = the same for the riding trainer,
 --           weaponMaster = the same for the weapon master (A2-07),
 --           profTrainer = the same for the profession trainer (A2-09),
+--           bank   = the same for the bank put-away step (E-21),
 --           home   = { map, x, y }: where your home is, as saved when you
 --                    set it (Nav/HearthSeen.lua), or nil when not known,
 --           sizeOf = fn(map) -> { w, h } in yards, or nil }
@@ -1453,7 +1467,7 @@ function T.TownDone(stop, now)
         return now.free > T.SELL_NEAR
     end
     if stop.kind == "repair" or stop.kind == "riding" or stop.kind == "weaponMaster"
-        or stop.kind == "profTrainer" or stop.kind == "mount" then
+        or stop.kind == "profTrainer" or stop.kind == "mount" or stop.kind == "bank" then
         local due = now[stop.kind]
         if due == true then return false end
         if due == false then return true end
@@ -1799,6 +1813,8 @@ function T.Declare(k, diag)
         end
         now.weaponMaster = due("weaponMasterStep")
         now.profTrainer = profTrainerDue(c)
+        -- E-21: the bank stop is due while the put-away step is offered.
+        now.bank = due("bankPutAway")
         -- Where your home is, as townStops reads it: the place saved under
         -- the name the game gives your home now.
         local bind = ask(c, "bindLocation")
@@ -1818,8 +1834,8 @@ function T.Declare(k, diag)
     -- once, for townStops and for the dungeon run's get-ready steps
     -- (api.TownParts, DungeonRead R.ReadyFor), so both follow one rule.
     --   -> { map (where you are), free (free bag slots or nil), vendor (the
-    --        nearest seen, or nil), repair, riding, weaponMaster (each
-    --        module's own Step), profTrainer (profTrainerOf) }
+    --        nearest seen, or nil), repair, riding, weaponMaster, bank
+    --        (each module's own Step), profTrainer (profTrainerOf) }
     local function townParts(c)
         local parts = { free = T.FreeSlots(ask(c, "bags")), profTrainer = profTrainerOf(c) }
         local pos = ask(c, "position")
@@ -1842,6 +1858,9 @@ function T.Declare(k, diag)
         if type(mm) == "table" and mm.kind == "mount" then parts.mount = mm end
         -- A2-07: the weapon master step's own (off with its setting, then nil).
         parts.weaponMaster = stepOf("weaponMasterStep")
+        -- E-21: the bank put-away step's own (nil while nothing is worth
+        -- the stop, no banker is known, or its setting is off).
+        parts.bank = stepOf("bankPutAway")
         return parts
     end
 
@@ -1868,7 +1887,7 @@ function T.Declare(k, diag)
         return T.Town({ map = here.map, free = parts.free, vendor = vendor, inn = inn,
                         repair = parts.repair, riding = parts.riding, weaponMaster = parts.weaponMaster,
                         mount = parts.mount,
-                        profTrainer = parts.profTrainer })
+                        profTrainer = parts.profTrainer, bank = parts.bank })
     end
 
     function api.TownParts()
@@ -2378,7 +2397,7 @@ function T.Declare(k, diag)
                         town = town or townNow(c)
                         if T.TownDone(s, town) == false then s.seen = true else s.gone = true end
                     elseif route.auto and (s.kind == "repair" or s.kind == "riding" or s.kind == "weaponMaster"
-                        or s.kind == "profTrainer") then
+                        or s.kind == "profTrainer" or s.kind == "bank") then
                         -- Planned by itself, the route is walked in the quest
                         -- arrow's slot behind the repair and riding steps
                         -- (A1-24): a stop for one no longer due is gone, so

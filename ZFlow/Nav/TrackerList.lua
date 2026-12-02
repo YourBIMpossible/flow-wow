@@ -42,7 +42,9 @@ TL.MAX = 8
 TL.ALL = math.huge
 -- A2-07 (lead section 1000): the weapon master stop is a town stop too.
 -- A2-09 (lead section 1003): and the profession trainer stop.
-TL.TOWN = { sell = true, repair = true, riding = true, hearth = true, weaponMaster = true, profTrainer = true }
+-- E-21: and the bank stop.
+TL.TOWN = { sell = true, repair = true, riding = true, hearth = true, weaponMaster = true, profTrainer = true,
+            bank = true }
 TL.RUN = { giver = true, entrance = true, ready = true, run = true }
 TL.TURN_IN = "Turn in %s"
 -- A2-16 (lead section 969): a step's XP (stop.xp, the game's reward or

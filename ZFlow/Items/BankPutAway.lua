@@ -1,8 +1,9 @@
 local _, ns = ...
 
--- BankPutAway (parity row E-21, the data half): the route step "put N
--- stacks away at the bank", returned for the route to take. Nothing here
--- wires it into the route or the arrow (Nav/TripRoute.lua is untouched).
+-- BankPutAway (parity row E-21): the route step "put N stacks away at
+-- the bank", returned for the route to take. Nav/TripRoute.lua reads it
+-- with the other town steps (townParts) and plans it as a town stop of
+-- kind "bank" (T.Town), done when the step is no longer offered.
 --
 -- LOOK ONLY. Nothing here deposits, withdraws, moves, sells, picks up or
 -- uses anything: it reads the bags, the bank list's rules, the take out

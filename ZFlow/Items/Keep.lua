@@ -20,6 +20,10 @@ local _, ns = ...
 --              item link still reads, its "item:..." part is all that is used)
 --     lines    what to say, without the title
 --     changed  true only when the list was written
+--   ItemKeep.Set(k, key, on) -> changed
+--     E-23: the Banker window's keep clicks (UI/BankerWindow.lua); the
+--     same list, the same write. key is anything Items.Key takes (a
+--     bank row's key, an item ID, a link). true only when written.
 --   ItemKeep.Start(k, diag, sellList) -> { run = fn }
 --     adds the word to diag.commands; after a change, sellList.refresh()
 --     (UI/SellList.lua) so an open sell list shows it at once.
@@ -144,6 +148,33 @@ function Keep.BoughtBack(k, item)
         return {}, false
     end
     return { ns.ItemPresent.KeepText("boughtBack", nameOf(k, key)) }, true
+end
+
+-- E-23: the Banker window's keep clicks (UI/BankerWindow.lua) write
+-- through here: the one writer of the list beside the word above and
+-- the buy-back. Silent, as BoughtBack is when nothing changes: the
+-- window redraws from the list, so it shows what happened itself. A key
+-- that names no item, saved data not loaded, or a write that fails all
+-- answer false.
+function Keep.Set(k, key, on)
+    local itemKey
+    if key ~= nil then itemKey = ns.Items.Key(key) end
+    if itemKey == nil then return false end
+    local list = listOf(k)
+    if not list then return false end
+    if on == true then
+        if list[itemKey] then return false end
+        list[itemKey] = true
+    else
+        if not list[itemKey] then return false end
+        list[itemKey] = nil
+    end
+    local ok, reason = k.store:set("char", Keep.PATH, list)
+    if not ok then
+        if type(k.problems) == "table" then k.problems:add("keep", "set", tostring(reason)) end
+        return false
+    end
+    return true
 end
 
 function Keep.Start(k, diag, sellList)
