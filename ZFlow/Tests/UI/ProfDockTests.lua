@@ -211,14 +211,17 @@ end
 tests["prof dock: the hover gives the reason"] = function(t)
     if not has(t) then return end
     local rows = D().Rows(input({ bank = { [2] = 1 } }))
-    local tip = rows[1].tooltip
+    -- F7 r2: the nail is one bank trip away, so it comes first; read by name.
+    local by = {}
+    for _, r in ipairs(rows) do by[r.recipe] = r end
+    local tip = by["Test Buckle"].tooltip
     -- F7: not made now: never "sure".
     t.ok(tip:find(D().ORANGE_LATER, 1, true), tip)
     t.ok(tip:find("(estimate)", 1, true), "a price is always called an estimate: " .. tip)
     t.ok(tip:find("The cheapest of your recipes that still give a point.", 1, true), tip)
     t.ok(tip:find("Missing 2 Test Bar: take it from your bank (1 there).", 1, true), tip)
-    t.ok(rows[2].tooltip:find(D().YELLOW_LATER, 1, true), rows[2].tooltip)
-    t.ok(not rows[2].tooltip:find("The cheapest of your recipes", 1, true), "only the first row is the cheapest")
+    t.ok(by["Test Nail"].tooltip:find(D().YELLOW_LATER, 1, true), by["Test Nail"].tooltip)
+    t.ok(not by["Test Nail"].tooltip:find("The cheapest of your recipes", 1, true), "only the planner's first is the cheapest")
     local ready = D().Rows(input({ bags = { [2] = 5 } }))
     t.ok(ready[1].tooltip:find("Sure skill point: this recipe is orange.", 1, true), ready[1].tooltip)
     t.ok(ready[1].tooltip:find("Your bags make 2 now.", 1, true), ready[1].tooltip)

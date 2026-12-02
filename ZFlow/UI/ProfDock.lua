@@ -32,8 +32,13 @@ local _, ns = ...
 --     F7 (lead section 1163): count is how many the bags alone make now;
 --     sure = the crafts still orange among those (min(count, optimal.hi -
 --     skill + 1)), maybe the rest; a row that cannot be made now has sure
---     0. Rows that can be made now come first, in the planner's order,
---     then the rest; the limit cuts the whole list.
+--     0. F7 r2 (lead section 1165): group is "now" (the bags make it),
+--     "bank" (one bank trip makes it; bankCount crafts) or "needs"; the
+--     rows come in that order. Inside a group: sure before maybe, then
+--     most makes ("now", "bank") or fewest missing materials ("needs":
+--     fewest kinds, then fewest items), then a known price (only when
+--     both rows have one), then the planner's order. The limit cuts the
+--     whole list.
 --   ProfDock.View(model) -> a kit window spec          pure
 --     model = { prof, skill, max, next, rows, todo, pick, width, height }
 --     skill/max (when read) stand at the top as a line and a bar;
@@ -105,6 +110,10 @@ D.DONE_NEXT = "Next: %s"
 -- (with the count) and what needs materials (with all that is missing).
 D.HEAD_NOW = "You can make now"
 D.HEAD_NEEDS = "Needs materials"
+-- F7 r2: what one bank trip makes.
+D.HEAD_BANK = "After a bank trip"
+D.CAN_MAKE_BANK = "Can make %d after the bank"
+D.BANK_NEED = "Take from your bank: %s"
 D.CAN_MAKE = "Can make %d"
 D.CHANCE_SOME = "%d sure skill points, then might give one"
 D.ORANGE = "Orange recipe"
@@ -384,7 +393,7 @@ function D.Rows(input, opts)
     if whole(opts.limit) then limit = opts.limit end
     local list = call(P.Candidates, input)
     if type(list) ~= "table" then return out end
-    local now, later = {}, {}
+    local groups = { now = {}, bank = {}, needs = {} }
     for rank, c in ipairs(list) do
         local entry = type(c) == "table" and c.entry or nil
         -- "Learn the recipe first": never a recipe the window says is not
@@ -395,21 +404,29 @@ function D.Rows(input, opts)
                 name = type(info) == "table" and text(info.name) and info.name or c.recipe,
                 quality = type(info) == "table" and info.quality or nil,
                 icon = call(opts.icon, c.recipe, entry) }
-            local n
+            local n, withBank, short = nil, nil, 0
             for _, item in ipairs(sortedKeys(entry.mats)) do
                 local per = 0
                 if whole(entry.mats[item]) then per = entry.mats[item] end
                 local held = count(input.bags, item)
-                local short = per - held
-                if short > 0 then
-                    row.missing[#row.missing + 1] = { item = item, name = nameOf(input, item), count = short,
-                        bank = count(input.bank, item), from = from(input, item, short) }
+                local lack = per - held
+                if lack > 0 then
+                    row.missing[#row.missing + 1] = { item = item, name = nameOf(input, item), count = lack,
+                        bank = count(input.bank, item), from = from(input, item, lack) }
+                    -- F7 r2: what even the bank leaves short, for "fewest missing".
+                    short = short + math.max(0, lack - count(input.bank, item))
                 end
-                local can = 0
-                if per > 0 then can = math.floor(held / per) end
+                local can, canBank = 0, 0
+                if per > 0 then
+                    can = math.floor(held / per)
+                    canBank = math.floor((held + count(input.bank, item)) / per)
+                end
                 if n == nil or can < n then n = can end
+                if withBank == nil or canBank < withBank then withBank = canBank end
             end
             row.count = n or 0
+            row.bankCount = withBank or 0
+            row.short = short
             row.ready = #row.missing == 0 and row.count > 0
             -- F7: sure only while orange, and only for what can be made now.
             row.sure = 0
@@ -419,10 +436,45 @@ function D.Rows(input, opts)
             end
             row.maybe = row.count - row.sure
             row.rank = rank
-            if row.ready then now[#now + 1] = row else later[#later + 1] = row end
+            row.group = "needs"
+            if row.ready then
+                row.group = "now"
+            elseif row.bankCount > 0 then
+                row.group = "bank"
+            end
+            local g = groups[row.group]
+            g[#g + 1] = row
         end
     end
-    for _, part in ipairs({ now, later }) do
+    local function sureFirst(a, b)
+        local sa, sb = a.chance == "sure", b.chance == "sure"
+        if sa ~= sb then return sa end
+        return nil
+    end
+    local function priceThenRank(a, b)
+        if type(a.cost) == "number" and type(b.cost) == "number" and a.cost ~= b.cost then return a.cost < b.cost end
+        return a.rank < b.rank
+    end
+    table.sort(groups.now, function(a, b)
+        local s = sureFirst(a, b)
+        if s ~= nil then return s end
+        if a.count ~= b.count then return a.count > b.count end
+        return priceThenRank(a, b)
+    end)
+    table.sort(groups.bank, function(a, b)
+        local s = sureFirst(a, b)
+        if s ~= nil then return s end
+        if a.bankCount ~= b.bankCount then return a.bankCount > b.bankCount end
+        return priceThenRank(a, b)
+    end)
+    table.sort(groups.needs, function(a, b)
+        local s = sureFirst(a, b)
+        if s ~= nil then return s end
+        if #a.missing ~= #b.missing then return #a.missing < #b.missing end
+        if a.short ~= b.short then return a.short < b.short end
+        return priceThenRank(a, b)
+    end)
+    for _, part in ipairs({ groups.now, groups.bank, groups.needs }) do
         for _, row in ipairs(part) do
             if #out >= limit then break end
             -- The hover's "cheapest" is the planner's first, wherever it stands.
@@ -442,10 +494,12 @@ local function coloured(name, quality)
     return "|cff" .. q.hex .. name .. "|r"
 end
 
--- F7: everything one craft lacks, never "+N more".
+-- F7: everything one craft lacks, never "+N more"; F7 r2: a bank row
+-- says it is in the bank.
 local function need(row)
     local parts = {}
     for _, m in ipairs(row.missing) do parts[#parts + 1] = counted(m.count, m.name) end
+    if row.group == "bank" then return string.format(D.BANK_NEED, table.concat(parts, ", ")) end
     return string.format(D.NEED, table.concat(parts, ", "))
 end
 
@@ -579,11 +633,18 @@ function D.Height(rows, pick, more)
     -- F7: a heading for each part shown, and a needs line under each row
     -- that cannot be made now.
     if n > 0 then
-        local ready, later = 0, 0
+        local ready, bank, later = 0, 0, 0
         for _, row in ipairs(rows) do
-            if type(row) == "table" and row.ready then ready = ready + 1 else later = later + 1 end
+            if type(row) == "table" and row.ready then
+                ready = ready + 1
+            elseif type(row) == "table" and row.group == "bank" then
+                bank = bank + 1
+            else
+                later = later + 1
+            end
         end
         if ready > 0 then h = h + D.LIST_HEAD end
+        if bank > 0 then h = h + D.LIST_HEAD + bank * D.LINE_HEIGHT end
         if later > 0 then h = h + D.LIST_HEAD + later * D.LINE_HEIGHT end
         h = h + n * D.ROW_HEIGHT
     end
@@ -638,7 +699,7 @@ function D.View(model)
     end
     -- F7: "You can make now" (with the count), then "Needs materials" (each
     -- with a wrapped line of all it lacks). Rows keep one numbering.
-    local nowShown, needsShown = false, false
+    local nowShown, bankShown, needsShown = false, false, false
     for i, row in ipairs(rows) do
         if row.ready then
             if not nowShown then
@@ -649,14 +710,21 @@ function D.View(model)
                 icon = row.icon, sub = rowSub(row), right = string.format(D.CAN_MAKE, row.count), tone = "good",
                 tooltip = row.tooltip }
         else
-            if not needsShown then
+            local right = D.YELLOW
+            if row.chance == "sure" then right = D.ORANGE end
+            if row.group == "bank" then
+                -- F7 r2: one bank trip makes it.
+                if not bankShown then
+                    bankShown = true
+                    children[#children + 1] = { kind = "section", key = "bankHead", text = D.HEAD_BANK }
+                end
+                right = string.format(D.CAN_MAKE_BANK, row.bankCount)
+            elseif not needsShown then
                 needsShown = true
                 children[#children + 1] = { kind = "section", key = "needsHead", text = D.HEAD_NEEDS }
             end
-            local colour = D.YELLOW
-            if row.chance == "sure" then colour = D.ORANGE end
             children[#children + 1] = { kind = "line", key = "row" .. i, text = coloured(row.name, row.quality),
-                icon = row.icon, sub = rowSub(row), right = colour, tone = "warn", tooltip = row.tooltip }
+                icon = row.icon, sub = rowSub(row), right = right, tone = "warn", tooltip = row.tooltip }
             children[#children + 1] = { kind = "line", key = "row" .. i .. "need", text = need(row), tone = "warn",
                 wrap = true, tooltip = row.tooltip }
         end
