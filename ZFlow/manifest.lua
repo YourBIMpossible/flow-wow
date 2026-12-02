@@ -389,6 +389,8 @@ return {
     "Nav/ZoneFilter.lua",
     -- Owner fault F8 (a) (lead section 1163): point the arrow at a quest of your log.
     "Nav/QuestPick.lua",
+    -- Owner fault F8 (b2) (lead section 1163): choose where to quest, zones and quest lines.
+    "Nav/QuestChoice.lua",
     -- P-EVIDENCE+ (sections 252, 262): look-only capture fields saved under diag (after Diag).
     "Core/AutoEvidence.lua",
     -- P-TRIP slice 1: the trip list of stops for the route (after TripRoute, Errand, DungeonRead).
