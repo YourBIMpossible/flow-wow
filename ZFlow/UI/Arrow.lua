@@ -935,6 +935,10 @@ function Arrow.Start(k, diag, own)
     -- saying: the quest step of the last source is the why line (lead
     -- section 294 item 5): words only, no needle drawn.
     local saying = false
+    -- Muse build-targetbutton-r2: the last step told to targetStep, as
+    -- quest|objective|detail|turnIn ("none" for no step), so Watch hears
+    -- each change once, a count moving included.
+    local targetStepKey = nil
     local function placeOf(step)
         local p = type(step) == "table" and step.place or nil
         if type(p) ~= "table" or p.map == nil or type(p.x) ~= "number" or type(p.y) ~= "number" then return nil end
@@ -1132,9 +1136,16 @@ function Arrow.Start(k, diag, own)
             -- arrow is not on the player's own quest step.
             local targetStep = k.use and k.use("targetStep")
             if targetStep and type(targetStep.Watch) == "function" then
-                local watched = nil
-                if step ~= nil and from == "your quests" then watched = step end
-                pcall(targetStep.Watch, watched)
+                local watched, key = nil, "none"
+                if step ~= nil and from == "your quests" then
+                    watched = step
+                    key = table.concat({ tostring(step.quest), tostring(step.objective),
+                                         tostring(step.detail), tostring(step.turnIn) }, "|")
+                end
+                if key ~= targetStepKey then
+                    targetStepKey = key
+                    pcall(targetStep.Watch, watched)
+                end
             end
             -- A target past a path the player walked into a cave (G38,
             -- Nav/Trails.lua) is pointed at along that path, one point at a
