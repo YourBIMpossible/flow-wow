@@ -69,6 +69,10 @@ ns.KitTheme = {
         fill = { 0.09, 0.09, 0.102, 0.92 },
         inset = { 0.063, 0.063, 0.075, 0.35 },
         edge = { 0.2, 0.2, 0.2, 1 },
+        -- The solid card/row face (#2e2e34, the lighter grey): the client
+        -- painter reads this field and paints card and row faces solid
+        -- with it instead of the white wash (stripe/hover).
+        surface = { 0.180, 0.180, 0.204, 1 },
         divider = { 1, 1, 1, 0.12 },
         stripe = { 1, 1, 1, 0.04 },
         hover = { 1, 1, 1, 0.08 },

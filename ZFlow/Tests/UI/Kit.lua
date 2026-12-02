@@ -299,6 +299,10 @@ return {
         -- The sunken tone (wells, fields, the title strip) is painted as
         -- an overlay: its colour is the sunken #101013, strength unchanged.
         t.eq(T.color.inset, { 0.063, 0.063, 0.075, 0.35 }, "the inset is #101013 at the old strength")
+        -- The raised card/row face (#2e2e34, the lighter grey): the client
+        -- painter reads Theme.color.surface and paints card and row faces
+        -- solid with it instead of the white wash (stripe/hover).
+        t.eq(T.color.surface, { 0.180, 0.180, 0.204, 1 }, "the surface is #2e2e34")
         -- F-23's pairs are not window chrome: untouched by this change.
         t.eq(T.color.good, { 0.3, 1, 0.4, 1 }, "good is unchanged")
         t.eq(T.color.bad, { 1, 0.25, 0.25, 1 }, "bad is unchanged")
