@@ -37,6 +37,8 @@ local _, ns = ...
 --   PQ.ProfShort(prof, steps, bags, out) -> { [itemKey] = { prof, have, need } }
 --   PQ.ProfIndex(short, db, book) -> { [npc id] = { { kind = "prof", what =
 --     "loot", prof, item, have, need, label, from } } }   C-20, below
+--   PQ.Along(short, itemName) -> { { text, prof, item, have, need } }   the
+--     A1-10 feed, below
 -- PQ.Declare(k, diag) -> api
 --   api.status() -> { on, source, inView, shown, mobs }
 --   api.lines()   what the word PQ.WORD prints
@@ -429,6 +431,37 @@ function PQ.ProfShort(prof, steps, bags, out)
     return out
 end
 
+-- A1-10 feed (lead section 1159; Flow b657e6e5 Modules/Nav/Nav.lua :664-674
+-- alongGoals, Modules/Crafting/SkillPlan.lua :1976-1983 along): what a
+-- profession plan is short of, as "Along the way" rows for Nav/StepDetail.lua
+-- (opts.along; each row's text). Never a step of its own: loot it when your
+-- way brings you there. One row a short item, by profession then item key;
+-- nothing still needed, no row. Our own words. Pure.
+PQ.ALONG_LINE = "Loot %s for %s as you go (%d/%d)"
+
+function PQ.Along(short, itemName)
+    local out = {}
+    if type(short) ~= "table" then return out end
+    for item, e in pairs(short) do
+        if type(e) == "table" and type(e.prof) == "string" and type(e.have) == "number"
+            and type(e.need) == "number" and e.need > e.have then
+            local name
+            if type(itemName) == "function" then
+                local ok, got = pcall(itemName, item)
+                if ok and type(got) == "string" and got ~= "" then name = got end
+            end
+            if name == nil then name = PQ.PROF_UNNAMED:format(tostring(item)) end
+            out[#out + 1] = { text = PQ.ALONG_LINE:format(name, e.prof, e.have, e.need),
+                prof = e.prof, item = item, have = e.have, need = e.need }
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.prof ~= b.prof then return a.prof < b.prof end
+        return tostring(a.item) < tostring(b.item)
+    end)
+    return out
+end
+
 function PQ.ProfIndex(short, db, book)
     local out = {}
     if type(short) ~= "table" then return out end
@@ -695,6 +728,7 @@ function PQ.Declare(k, diag)
     -- C-19: the log's own index, the starts pass and its answer.
     local logIndex, pass, passDb, passCtx, cancelPass, startsGot
     local profGot   -- C-20: PQ.ProfIndex's, from the last read
+    local profShort -- A1-10 feed: PQ.ProfShort's, from the last read
     local passKey   -- the log and level the pass is for (lead section 727)
 
     local function merged()
@@ -796,7 +830,7 @@ function PQ.Declare(k, diag)
         local book = ctx.store:get("char", PQ.DROPS)
         local ok, got = pcall(PQ.Index, rows, db, book)
         -- C-20: the mobs that drop what your profession plans are short of.
-        profGot = nil
+        profGot, profShort = nil, nil
         local PP = ns.ProfPlan
         if ok and type(PP) == "table" and type(PP.Held) == "function" then
             local okP, short = pcall(function()
@@ -808,6 +842,7 @@ function PQ.Declare(k, diag)
                 return s
             end)
             if okP then
+                profShort = short
                 local okI, idx = pcall(PQ.ProfIndex, short, db, book)
                 if okI then profGot = idx end
             end
@@ -874,6 +909,15 @@ function PQ.Declare(k, diag)
         end
     end
 
+    -- A1-10 feed: the "Along the way" rows (PQ.Along) of the last read.
+    function api.along()
+        if not ctx then return {} end
+        local names
+        local IP = ns.ItemPresent
+        if type(IP) == "table" and type(IP.Names) == "function" then names = IP.Names(ctx.client.itemInfo) end
+        return PQ.Along(profShort, names)
+    end
+
     function api.status()
         local n, shown, mobs = 0, 0, 0
         for _ in pairs(inView) do n = n + 1 end
@@ -907,7 +951,8 @@ function PQ.Declare(k, diag)
     k:Module({
         name = PQ.NAME,
         needs = { "client", "settings", "bus", "sched", "store" },
-        provides = { Status = api.status, Lines = api.lines, MarkOf = api.markOf, There = api.There },
+        provides = { Status = api.status, Lines = api.lines, MarkOf = api.markOf, There = api.There,
+            Along = api.along },
         start = function(c)
             ctx = c
             cancelPlates = ask(c.client, "plates", onPlate)
@@ -948,6 +993,7 @@ function PQ.Declare(k, diag)
             cancelLook = nil
             stopPass()
             pass, startsGot, logIndex, passKey, profGot = nil, nil, nil, nil, nil
+            profShort = nil
             hideAll()
             inView, marks, shownOn, index, source, titles = {}, {}, {}, nil, "none", {}
         end,
