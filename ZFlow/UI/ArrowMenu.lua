@@ -631,6 +631,13 @@ M.FLOW_WINDOWS = {
     -- this row only the slash word reached it.
     { name = "inventoryList", text = "Inventory", open = "Show" },
     { name = "feedback", text = "Feedback", open = "Open" },
+    -- Owner, 2026-12-01: the advice panel (UI/Advisor.lua) never opens
+    -- on its own; this row is its door in the arrow's menu. It stands
+    -- here, with the other windows a row opens, and not on the top
+    -- level: the top level already holds Topics.MENU_MAX rows in a
+    -- full state (a party, the styles, the feedback row). The row
+    -- opens it only — closing is the window's own close.
+    { name = "advisor", text = "Advice", open = "Open" },
 }
 
 -- buttons: { { key, text, setting, on, there } }, there false while the

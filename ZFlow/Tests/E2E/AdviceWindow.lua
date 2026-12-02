@@ -8,6 +8,10 @@ local _, ns = ...
 -- Offline: the window is the fake client's record of the kit window, and
 -- its wrapping is the fake's count of letters, not the game's fonts. Not
 -- tested in game.
+--
+-- The window is read after the player asks for it (addon.advisor.Open):
+-- since the owner's direction of 2026-12-01 the panel never opens on
+-- its own, so an unasked window here would have nothing drawn in it.
 local tests = {}
 
 local SIZE = ns.Kit.look.size
@@ -74,7 +78,8 @@ local function fitted(rows)
 end
 
 tests["advice window: the title stands once, in the title bar only"] = function(t)
-    local c = start({ log = { row(1, LONG_A, true) } })
+    local c, addon = start({ log = { row(1, LONG_A, true) } })
+    addon.advisor.Open()
     local w = window(c)
     t.ok(type(w) == "table" and w.shown == true, "the window is shown")
     if type(w) ~= "table" then return end
@@ -86,7 +91,8 @@ tests["advice window: the title stands once, in the title bar only"] = function(
 end
 
 tests["advice window: the hand-in line is whole and wraps; no quest name is cut"] = function(t)
-    local c = start({ log = { row(1, LONG_A, true), row(2, LONG_B, true) } })
+    local c, addon = start({ log = { row(1, LONG_A, true), row(2, LONG_B, true) } })
+    addon.advisor.Open()
     local p = handIn(window(c))
     t.ok(p ~= nil, "the hand-in prompt is in the window")
     if p == nil then return end
@@ -101,6 +107,7 @@ end
 
 tests["advice window: the window is as tall as its lines"] = function(t)
     local c, addon = start({ log = { row(1, "Test wolves", true) }, who = { [1] = "Test Keeper" } })
+    addon.advisor.Open()
     local w = window(c)
     if type(w) ~= "table" then t.ok(false, "no window") return end
     -- Lead section 564 R8: the first time it shows, a row under the title
@@ -134,27 +141,32 @@ tests["advice window: the window is as tall as its lines"] = function(t)
 end
 
 tests["advice window: the hand-in line says who to see, where Questie knows"] = function(t)
-    local c = start({ log = { row(1, "Test wolves", true) }, who = { [1] = "Test Keeper" } })
+    local c, addon = start({ log = { row(1, "Test wolves", true) }, who = { [1] = "Test Keeper" } })
+    addon.advisor.Open()
     local p = handIn(window(c))
     t.eq(p and p.text, "Quest done: Test wolves. Go see Test Keeper.")
-    local c2 = start({ log = { row(1, "Test wolves", true), row(2, "Test boars", true), row(3, "Test bears") },
+    local c2, addon2 = start({ log = { row(1, "Test wolves", true), row(2, "Test boars", true), row(3, "Test bears") },
         who = { [1] = "Test Keeper", [2] = "Test Smith" } })
+    addon2.advisor.Open()
     local p2 = handIn(window(c2))
     t.eq(p2 and p2.text, "Quest done: Test wolves (see Test Keeper), Test boars (see Test Smith).")
 end
 
 tests["advice window: who is not known: the line still says what to look for"] = function(t)
     local LOOK = " Look for the yellow ? over who takes it."
-    local c = start({ log = { row(1, "Test wolves", true) } })
+    local c, addon = start({ log = { row(1, "Test wolves", true) } })
+    addon.advisor.Open()
     local p = handIn(window(c))
     t.eq(p and p.text, "Quest done: Test wolves." .. LOOK, "no Questie")
-    local c2 = start({ log = { row(1, "Test wolves", true), row(2, "Test boars", true) }, who = { [1] = "Test Keeper" } })
+    local c2, addon2 = start({ log = { row(1, "Test wolves", true), row(2, "Test boars", true) }, who = { [1] = "Test Keeper" } })
+    addon2.advisor.Open()
     local p2 = handIn(window(c2))
     t.eq(p2 and p2.text, "Quest done: Test wolves (see Test Keeper), Test boars." .. LOOK, "one of two known")
 end
 
 tests["advice window: nothing in it can be pressed, and nothing is handed in"] = function(t)
-    local c = start({ log = { row(1, "Test wolves", true) }, who = { [1] = "Test Keeper" } })
+    local c, addon = start({ log = { row(1, "Test wolves", true) }, who = { [1] = "Test Keeper" } })
+    addon.advisor.Open()
     for _, p in ipairs(window(c).parts) do
         t.ok(c.kitClick("Advisor", p.path) ~= true, "a part took a click")
     end

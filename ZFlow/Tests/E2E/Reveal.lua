@@ -179,17 +179,23 @@ tests["reveal 236: a live hostile target or a fight brings the icon in"] = funct
     t.eq(iconShown(c2, addon2), true)
 end
 
-tests["reveal 236: a level up brings the advice panel in; so do ten minutes after the arrow"] = function(t)
+tests["reveal 236: a level up brings the advice stage in; so do ten minutes after the arrow; the panel waits to be asked"] = function(t)
     local c, addon = boot()
     c.fire("PLAYER_LEVEL_UP", 2)
-    t.eq(adviceShown(c, addon), true, "level up: the advice panel")
+    t.eq(addon.revealed("advice"), true, "level up: the advice stage")
+    t.eq(adviceShown(c, addon), false, "the panel itself never opens on its own (owner, 2026-12-01)")
+    c.slashes[ns.id.slash]("advice")
+    t.eq(adviceShown(c, addon), true, "asked for: the advice panel")
 
     local c2, addon2 = boot()
     walk(c2, 12)
     c2.advance(300, 20)
     t.eq(addon2.revealed("advice"), false, "five minutes after the arrow: not yet")
     c2.advance(310, 20)
-    t.eq(adviceShown(c2, addon2), true, "ten minutes after the arrow: the advice panel")
+    t.eq(addon2.revealed("advice"), true, "ten minutes after the arrow: the advice stage")
+    t.eq(adviceShown(c2, addon2), false, "and the panel still waits to be asked")
+    c2.slashes[ns.id.slash]("advice")
+    t.eq(adviceShown(c2, addon2), true, "asked for: the advice panel")
 end
 
 tests["reveal 236: a reload keeps the revealed stages"] = function(t)
@@ -297,8 +303,10 @@ tests["reveal 236: a reload keeps the ten-minute wait: advice at T+600 s, not T+
     t.eq(addon2.revealed("advice"), false, "T+590 s: not yet")
     c2.setClock(T + 601)
     c2.advance(1, 4)
-    t.eq(addon2.revealed("advice"), true, "T+600 s: the advice panel, not T+900 s")
-    t.eq(adviceShown(c2, addon2), true)
+    t.eq(addon2.revealed("advice"), true, "T+600 s: the advice stage, not T+900 s")
+    t.eq(adviceShown(c2, addon2), false, "the stage is in; the panel waits to be asked")
+    c2.slashes[ns.id.slash]("advice")
+    t.eq(adviceShown(c2, addon2), true, "asked for: the advice panel")
 end
 
 tests["reveal: with no clock known the wait is this session's, as before"] = function(t)
@@ -316,7 +324,7 @@ tests["reveal 236: reveal all shows everything now; reveal reset starts over"] =
     t.ok(anyHas(lines, "everything is on screen now"), "said: " .. table.concat(lines, " / "))
     t.eq(arrowShown(c), true)
     t.eq(iconShown(c, addon), true)
-    t.eq(adviceShown(c, addon), true)
+    t.eq(adviceShown(c, addon), false, "reveal all does not open the advice panel: it is asked for (owner, 2026-12-01)")
     t.eq(addon.store:get("char", R.PATH .. ".all"), true)
 
     lines = said(c, R.WORD .. " RESET")
@@ -336,7 +344,7 @@ tests["reveal 236: an existing player's saved data: everything shown"] = functio
     t.eq(addon.store:get("char", R.PATH .. ".all"), true, "migrated as fully revealed")
     t.eq(arrowShown(c), true)
     t.eq(iconShown(c, addon), true)
-    t.eq(adviceShown(c, addon), true)
+    t.eq(adviceShown(c, addon), false, "the advice panel waits to be asked, even fully revealed (owner, 2026-12-01)")
 
     -- A new character of a player who already uses the add-on: the same.
     local c2, addon2 = boot({ account = { schema = 1 } })
@@ -392,12 +400,14 @@ end
 
 -- Lead section 294: staging must not hold back the arrow, the icon or the
 -- advice on any character unless the player turned it on.
-tests["reveal 294: off by default: a new player at a default profile sees the arrow, the icon and the advice"] = function(t)
+tests["reveal 294: off by default: a new player at a default profile sees the arrow and the icon; the advice waits to be asked"] = function(t)
     local c, addon = boot({ staged = false })
     t.eq(addon.settings:get(R.SETTING), false, "the default")
     t.eq(arrowShown(c), true, "the arrow")
     t.eq(iconShown(c, addon), true, "the icon")
-    t.eq(adviceShown(c, addon), true, "the advice panel")
+    t.eq(adviceShown(c, addon), false, "the advice panel never opens on its own (owner, 2026-12-01)")
+    c.slashes[ns.id.slash]("advice")
+    t.eq(adviceShown(c, addon), true, "asked for: the advice panel")
 end
 
 -- A saved setting means the account table was there before this login,
@@ -423,7 +433,7 @@ tests["reveal: the setting turns staging off (everything shown); filed under gen
     addon.settings:set(R.SETTING, false)
     t.eq(arrowShown(c), true, "off: the arrow")
     t.eq(iconShown(c, addon), true, "off: the icon")
-    t.eq(adviceShown(c, addon), true, "off: the advice panel")
+    t.eq(adviceShown(c, addon), false, "off: the advice panel still waits to be asked (owner, 2026-12-01)")
     addon.settings:set(R.SETTING, true)
     t.eq(arrowShown(c), false, "on again: the stages as saved")
 end

@@ -48,6 +48,7 @@ local TITLE = ns.id.title .. ": Advice"
 tests["advisor bank box: the advisor window has a title, the add-on's own"] = function(t)
     local c, addon = start()
     addon.advisor.Add("boxTest", "Repair your gear.", 1)
+    addon.advisor.Open()
     local w = c.kitWindows().Advisor
     t.ok(type(w) == "table" and w.shown == true, "the kit window is shown")
     -- Lead section 408: in the title bar only, not again as a part.
@@ -60,6 +61,7 @@ end
 tests["advisor bank box: the plain panel shows the same title above its prompts"] = function(t)
     local c, addon = start({ kitFails = 1000 })
     addon.advisor.Add("boxTest", "Repair your gear.", 1)
+    addon.advisor.Open()
     local p
     for _, panel in ipairs(c.panels) do
         if type(panel.spec) == "table" and panel.spec.name == ns.id.framePrefix .. "Advisor" then p = panel end

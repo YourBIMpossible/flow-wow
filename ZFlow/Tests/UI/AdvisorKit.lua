@@ -84,11 +84,13 @@ local function hostProblems(k)
 end
 
 tests["advisor kit: the prompts are the lines of one kit window, highest priority first"] = function(t)
-    local k, c = start({ prompts = {
+    local k, c, api = start({ prompts = {
         { "repair", "Your gear is badly damaged: repair at the next vendor.", 20 },
         { "bank", "Bank your reagents at the next banker.", 50 },
     } })
-    t.eq(kitShown(c), true, "the kit window is shown")
+    t.eq(kitShown(c), false, "not shown until the player asks (owner, 2026-12-01)")
+    t.eq(api.Open(), true)
+    t.eq(kitShown(c), true, "the kit window is shown when asked")
     t.eq(lines(c), {
         "Bank your reagents at the next banker.",
         "Your gear is badly damaged: repair at the next vendor.",
@@ -99,19 +101,25 @@ tests["advisor kit: the prompts are the lines of one kit window, highest priorit
     t.eq(hostProblems(k), 0, "no problem")
 end
 
-tests["advisor kit: nothing to say, no window shown; the last prompt taken back hides it"] = function(t)
+tests["advisor kit: nothing to say, no window shown; the last prompt taken back leaves the no-advice line while asked"] = function(t)
     local _, c, api = start()
     t.eq(kitShown(c), false, "no prompts: nothing shown")
     t.eq(api.Add("a", "First.", 1), true)
-    t.eq(kitShown(c), true, "a prompt: shown")
+    t.eq(kitShown(c), false, "a prompt: still not shown")
+    t.eq(api.Open(), true)
+    t.eq(kitShown(c), true, "asked: shown")
     t.eq(api.Remove("a"), true)
-    t.eq(kitShown(c), false, "hidden when empty")
+    t.eq(kitShown(c), true, "asked, with nothing left: still shown")
+    t.eq(lines(c), { A.NONE }, "with the no-advice line")
+    t.eq(c.kitClose(ID), true, "the player closes it")
+    t.eq(kitShown(c), false, "closed: hidden")
 end
 
 tests["advisor kit: a replaced text is drawn in its line, no second line"] = function(t)
     local _, c, api = start()
     api.Add("a", "First.", 10)
     api.Add("b", "Second.", 10)
+    t.eq(api.Open(), true)
     t.eq(lines(c), { "First.", "Second." }, "added order on a tie")
     api.Add("a", "First, changed.", 5)
     t.eq(lines(c), { "Second.", "First, changed." })
@@ -121,27 +129,37 @@ tests["advisor kit: at most MAX_SHOWN prompts, then how many more"] = function(t
     local _, c, api = start()
     local n = A.MAX_SHOWN + 2
     for i = 1, n do api.Add("p" .. i, "Prompt " .. i .. ".", i) end
+    t.eq(api.Open(), true)
     local got = lines(c)
     t.eq(#got, A.MAX_SHOWN + 1, "the shown prompts and one more line")
     t.eq(got[1], "Prompt " .. n .. ".", "the highest first")
     t.eq(got[#got], "2 more prompts", "the rest are counted")
 end
 
-tests["advisor kit: advisor.panel off hides the window at once; on shows the kept prompts"] = function(t)
+tests["advisor kit: advisor.panel off hides the window at once; on restores an asked one, and no other"] = function(t)
     local k, c, api = start({ setting = true, prompts = { { "a", "A prompt.", 1 } } })
-    t.eq(kitShown(c), true, "on by default")
+    t.eq(api.Open(), true)
+    t.eq(kitShown(c), true, "asked: shown")
     k.settings:set(A.SETTING, false)
     t.eq(kitShown(c), false, "hidden when turned off")
     api.Add("b", "Another.", 2)
     t.eq(kitShown(c), false, "and not shown while off")
     k.settings:set(A.SETTING, true)
-    t.eq(kitShown(c), true, "shown again when turned on")
+    t.eq(kitShown(c), true, "back on: the asked-for panel returns (the ask was still live)")
+    t.eq(c.kitClose(ID), true, "the player closes it: the ask ends")
+    k.settings:set(A.SETTING, false)
+    k.settings:set(A.SETTING, true)
+    t.eq(kitShown(c), false, "with no ask live, turning it on shows nothing")
+    t.eq(api.Open(), true)
+    t.eq(kitShown(c), true, "asked again: the kept prompts")
     t.eq(lines(c), { "Another.", "A prompt." })
 end
 
 tests["advisor kit: closed by the player it stays closed, for new prompts too; Open opens it"] = function(t)
     local _, c, api = start({ prompts = { { "a", "A prompt.", 1 } } })
-    t.eq(kitShown(c), true, "shown")
+    t.eq(kitShown(c), false, "not shown until asked")
+    t.eq(api.Open(), true)
+    t.eq(kitShown(c), true, "shown when asked")
     t.eq(type(c.kitClose) == "function" and c.kitClose(ID), true, "the player closes it")
     t.eq(kitShown(c), false, "closed")
     api.Add("a", "A prompt, changed.", 1)
@@ -159,7 +177,9 @@ tests["advisor kit: a refused kit window hands over to the plain panel, with one
     local p = panelOf(c)
     t.ok(p ~= nil, "the plain panel")
     if p == nil then return end
-    t.eq(p.shown, true, "shown in its place")
+    t.eq(p.shown, false, "not shown until asked, on the plain panel too")
+    t.eq(api.Open(), true)
+    t.eq(p.shown, true, "shown in its place when asked")
     t.eq(p.lines, { TITLE, "A prompt." })
     t.eq(hostProblems(k), 1, "one line says the plain panel is used")
     api.Add("b", "Another.", 2)

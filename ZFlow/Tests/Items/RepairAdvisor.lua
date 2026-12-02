@@ -77,18 +77,22 @@ tests["repair prompt: low gear registers one prompt with the advisor"] = functio
     t.eq(p.priority, R.PROMPT_PRIORITY)
 end
 
-tests["repair prompt: the advisor panel shows the line, and hides when gear is repaired"] = function(t)
-    local _, c = start({ durability = { [5] = { cur = 10, max = 100 } } })
+tests["repair prompt: the advisor panel shows the line when asked, and the line goes when gear is repaired"] = function(t)
+    local k, c = start({ durability = { [5] = { cur = 10, max = 100 } } })
     local panel
     for _, p in ipairs(c.panels) do
         if type(p.spec) == "table" and p.spec.name == ns.id.framePrefix .. "Advisor" then panel = p end
     end
     t.ok(panel ~= nil, "the advisor's panel is there")
-    t.eq(panel.shown, true)
+    t.eq(panel.shown, false, "the prompt alone does not show it (owner, 2026-12-01)")
+    t.eq(k.use(ns.Advisor.NAME).Open(), true)
+    t.eq(panel.shown, true, "asked: shown")
     t.eq(panel.lines, { TITLE, "Your gear is worn down: one piece is at 10% durability. Repair it before it breaks. " .. R.NO_VENDOR })
     setDurability(c, { [5] = { cur = 100, max = 100 } })
     c.fire(R.EVENT)
-    t.eq(panel.shown, false, "no prompts left: the panel hides")
+    t.eq(panel.lines, { TITLE, ns.Advisor.NONE }, "repaired: the line is gone, the asked panel says there is no advice")
+    t.eq(k.use(ns.Advisor.NAME).Open(), true, "asked again on the plain panel")
+    t.eq(panel.shown, false, "and that ends the ask: hidden")
 end
 
 tests["repair prompt: repaired gear takes the prompt away"] = function(t)

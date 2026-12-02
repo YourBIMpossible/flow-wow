@@ -60,6 +60,8 @@ local CAP = "Tailoring has reached its cap (75/75). Train the next level at " ..
 tests["ui gaps prof: a profession at its cap at login names the trainer seen, in the advice window"] = function(t)
     local c, addon = start()
     t.eq(prompt(addon, ns.ProfCard.PREFIX .. "Tailoring"), CAP)
+    t.ok(not onScreen(c, CAP), "not on screen until the player asks (owner, 2026-12-01)")
+    addon.advisor.Open()
     t.ok(onScreen(c, CAP), "the line is in the advice window")
     t.eq(addon.profCard.shown(), { [ns.ProfCard.PREFIX .. "Tailoring"] = true })
 end
@@ -87,6 +89,7 @@ tests["ui gaps prof: a recipe in the bags that is not known says to use it"] = f
     local c, addon = start({ skill = 10, bag = { { item = PATTERN, count = 1 }, { item = CLOTH, count = 4 } } })
     local line = "Pattern: Test Robe is in your bags: use it to learn Test Robe."
     t.eq(prompt(addon, ns.ProfLearn.PREFIX .. PATTERN), line)
+    addon.advisor.Open()
     t.ok(onScreen(c, line), "the line is in the advice window")
     t.eq(prompt(addon, ns.ProfLearn.PREFIX .. CLOTH), nil, "cloth teaches nothing")
 end

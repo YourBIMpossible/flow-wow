@@ -2,8 +2,10 @@ local _, ns = ...
 
 -- Tests for ZFlow/UI/Advisor.lua (U-A, G32): the advisor panel. Other
 -- modules register short prompts with Add(id, text, priority) and take them
--- back with Remove(id); the panel lists them, highest priority first, and is
--- hidden when there are none. The setting row "advisor.panel" turns it off.
+-- back with Remove(id); the panel lists them, highest priority first, and
+-- shows only while the player has asked for it (owner, 2026-12-01: it never
+-- opens on its own; Tests/UI/AdvisorArrowOnly.lua pins that rule). The
+-- setting row "advisor.panel" turns it off.
 -- The prompts here come from a fake prompt source: a test module that needs
 -- the advisor and registers through it, the way L6-C, L6-D and A-B will.
 -- Fake client; not tested in game.
@@ -72,13 +74,15 @@ tests["advisor panel: declared, started, and hidden while it has no prompts"] = 
 end
 
 tests["advisor panel: prompts from another module show, highest priority first"] = function(t)
-    local _, c, _, source = start({ prompts = {
+    local _, c, api, source = start({ prompts = {
         { "repair", "Your gear is badly damaged: repair at the next vendor.", 20 },
         { "bank", "Bank your reagents at the next banker.", 50 },
     } })
     t.ok(type(source.advisor) == "table", "the source reached the advisor through its needs")
     local p = panelOf(c)
-    t.eq(p.shown, true, "shown")
+    t.eq(p.shown, false, "not shown until the player asks (owner, 2026-12-01)")
+    t.eq(api.Open(), true)
+    t.eq(p.shown, true, "shown when asked")
     t.eq(p.lines, { TITLE,
         "Bank your reagents at the next banker.",
         "Your gear is badly damaged: repair at the next vendor.",
@@ -89,22 +93,27 @@ tests["advisor panel: equal priority keeps the order added; adding an id again r
     local _, c, api = start()
     t.eq(api.Add("a", "First.", 10), true)
     t.eq(api.Add("b", "Second.", 10), true)
+    t.eq(api.Open(), true)
     t.eq(panelOf(c).lines, { TITLE, "First.", "Second." }, "added order on a tie")
     t.eq(api.Add("a", "First, changed.", 5), true)
     t.eq(panelOf(c).lines, { TITLE, "Second.", "First, changed." }, "replaced text and priority, no second line")
     t.eq(#api.List(), 2, "still two prompts")
 end
 
-tests["advisor panel: Remove takes a prompt back, and the last one hides the panel"] = function(t)
+tests["advisor panel: Remove takes a prompt back; the last one leaves the no-advice line while asked"] = function(t)
     local _, c, api = start()
     api.Add("a", "First.", 1)
     api.Add("b", "Second.", 2)
+    t.eq(api.Open(), true)
     t.eq(api.Remove("b"), true, "removed")
     t.eq(panelOf(c).lines, { TITLE, "First." })
     t.eq(api.Remove("b"), false, "an id that is not there")
     t.eq(api.Remove("a"), true)
-    t.eq(panelOf(c).shown, false, "hidden when empty")
+    t.eq(panelOf(c).lines, { TITLE, A.NONE }, "asked, with nothing left: the no-advice line")
+    t.eq(panelOf(c).shown, true, "still shown while asked")
     t.eq(api.List(), {})
+    t.eq(api.Open(), true, "asked again on the plain panel")
+    t.eq(panelOf(c).shown, false, "and that ends the ask: hidden")
 end
 
 tests["advisor panel: a missing priority is 0; bad arguments are refused and change nothing"] = function(t)
@@ -127,6 +136,7 @@ tests["advisor panel: a missing priority is 0; bad arguments are refused and cha
         t.ok(type(why) == "string" and why ~= "", "with a reason: case " .. i)
     end
     t.eq(#api.List(), 1, "only the good one")
+    t.eq(api.Open(), true)
     t.eq(panelOf(c).lines, { TITLE, "No priority given." })
     local ok = api.Remove(nil)
     t.eq(ok, false, "Remove(nil) is refused")
@@ -136,6 +146,7 @@ tests["advisor panel: it lists at most MAX_SHOWN prompts and says how many more 
     local _, c, api = start()
     local n = A.MAX_SHOWN + 2
     for i = 1, n do api.Add("p" .. i, "Prompt " .. i .. ".", i) end
+    t.eq(api.Open(), true)
     local lines = panelOf(c).lines
     t.eq(lines[1], TITLE, "the title first (sections 340/341)")
     t.eq(#lines, A.MAX_SHOWN + 2, "the title, the shown prompts and one more line")
@@ -145,22 +156,35 @@ tests["advisor panel: it lists at most MAX_SHOWN prompts and says how many more 
 end
 
 tests["advisor panel: on by default, also before the lead's settings row exists"] = function(t)
-    local _, c = start({ setting = true, prompts = { { "a", "A prompt.", 1 } } })
-    t.eq(panelOf(c).shown, true, "row declared, default on: shown")
-    local _, c2 = start({ prompts = { { "a", "A prompt.", 1 } } })
-    t.eq(panelOf(c2).shown, true, "no row yet: shown")
+    local _, c, api = start({ setting = true, prompts = { { "a", "A prompt.", 1 } } })
+    t.eq(panelOf(c).shown, false, "row declared, default on: gathered, not shown until asked")
+    t.eq(api.Open(), true)
+    t.eq(panelOf(c).shown, true, "asked: shown")
+    local _, c2, api2 = start({ prompts = { { "a", "A prompt.", 1 } } })
+    t.eq(panelOf(c2).shown, false, "no row yet: the same")
+    t.eq(api2.Open(), true)
+    t.eq(panelOf(c2).shown, true, "asked: shown")
     t.eq(A.SETTING, "advisor.panel", "the settings row's name")
 end
 
 tests["advisor panel: advisor.panel off hides it at once and keeps the prompts"] = function(t)
     local k, c, api = start({ setting = true, prompts = { { "a", "A prompt.", 1 } } })
+    t.eq(api.Open(), true)
+    t.eq(panelOf(c).shown, true, "asked: shown")
     k.settings:set(A.SETTING, false)
     t.eq(panelOf(c).shown, false, "hidden when turned off")
     t.eq(api.Add("b", "Another.", 2), true, "prompts are still taken")
     t.eq(panelOf(c).shown, false, "and not shown while off")
     t.eq(#api.List(), 2, "both kept")
     k.settings:set(A.SETTING, true)
-    t.eq(panelOf(c).shown, true, "shown again when turned on")
+    t.eq(panelOf(c).shown, true, "back on: the panel the player had asked for returns (the ask was still live)")
+    t.eq(api.Open(), true, "asked again on the plain panel: the ask ends")
+    t.eq(panelOf(c).shown, false, "hidden")
+    k.settings:set(A.SETTING, false)
+    k.settings:set(A.SETTING, true)
+    t.eq(panelOf(c).shown, false, "with no ask live, turning it on shows nothing")
+    t.eq(api.Open(), true)
+    t.eq(panelOf(c).shown, true, "asked again: shown")
     t.eq(panelOf(c).lines, { TITLE, "Another.", "A prompt." })
 end
 
@@ -170,7 +194,7 @@ tests["advisor panel: off from the start never shows"] = function(t)
     t.eq(panelOf(c).shown, false, "not shown")
 end
 
-tests["advisor panel: a prompt added before login shows once the panel starts"] = function(t)
+tests["advisor panel: a prompt added before login is kept, and shows when asked"] = function(t)
     local c = ns.make.fakeClient()
     c.setSaved(ns.id.accountDB, {})
     -- The plain panel cases: the kit window is refused, so the advisor
@@ -185,7 +209,9 @@ tests["advisor panel: a prompt added before login shows once the panel starts"] 
     c.fire("PLAYER_LOGIN")
     c.fire("PLAYER_ENTERING_WORLD")
     local p = panelOf(c)
-    t.eq(p.shown, true, "shown at start")
+    t.eq(p.shown, false, "kept at start, not shown")
+    t.eq(api.Open(), true)
+    t.eq(p.shown, true, "shown when asked")
     t.eq(p.lines, { TITLE, "Added while files load." })
 end
 
@@ -253,7 +279,8 @@ tests["advisor panel: Watch refuses a non-function; a watcher that raises breaks
     api.Watch(function() error("boom") end)
     api.Watch(function(id) after[#after + 1] = id end)
     t.eq(api.Add("a", "First.", 1), true, "still added")
-    t.eq(panelOf(c).lines, { TITLE, "First." }, "still shown")
+    t.eq(api.Open(), true)
+    t.eq(panelOf(c).lines, { TITLE, "First." }, "still there when asked")
     t.eq(after, { "a" }, "the next watcher still hears it")
 end
 
@@ -383,6 +410,7 @@ tests["advisor hide: a hidden row leaves the list and the panel, and is listed a
     local _, c, api = start({ char = {} })
     api.Add("repair", "Repair your gear.", 5)
     api.Add("bags", "Your bags are nearly full.", 1, "soon")
+    t.eq(api.Open(), true)
     t.eq(api.Hide("repair"), true)
     t.eq(ids(api.List()), { "bags" }, "not among the shown")
     local hidden = api.Hidden()
@@ -394,12 +422,14 @@ tests["advisor hide: a hidden row leaves the list and the panel, and is listed a
     local p = panelOf(c)
     t.eq(p.lines, { TITLE, "Your bags are nearly full." }, "the panel shows the other one only")
     api.Hide("bags")
-    t.eq(panelOf(c).shown, false, "nothing left to show: the panel hides")
+    t.eq(panelOf(c).lines, { TITLE, A.NONE }, "nothing left to show: the no-advice line while asked")
+    t.eq(panelOf(c).shown, true, "still shown while asked")
 end
 
 tests["advisor hide: bringing one back shows it again"] = function(t)
     local _, c, api = start({ char = {} })
     api.Add("repair", "Repair your gear.", 5)
+    t.eq(api.Open(), true)
     api.Hide("repair")
     t.eq(api.Unhide(A.KeyOf("repair")), true)
     t.eq(ids(api.List()), { "repair" })

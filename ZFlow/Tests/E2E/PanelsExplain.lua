@@ -33,6 +33,7 @@ end
 tests["panels explain: Advice says what it is above its prompts, every time it shows"] = function(t)
     local c, addon = start()
     addon.advisor.Add("test.one", "Repair your gear.", 10)
+    addon.advisor.Open()
     c.advance(1, 2)
     local about = part(c, A.KIT_ID, "about")
     t.ok(about ~= nil, "a row says what the panel is")
@@ -42,8 +43,9 @@ tests["panels explain: Advice says what it is above its prompts, every time it s
     t.eq(addon.store:get("account", "layout.explained.advisor"), nil, "nothing is kept about it")
     local c2, addon2 = start(c.saved(ns.id.accountDB))
     addon2.advisor.Add("test.one", "Repair your gear.", 10)
+    addon2.advisor.Open()
     c2.advance(1, 2)
-    t.ok(c2.kitWindows()[A.KIT_ID] ~= nil, "the panel shows after the reload")
+    t.ok(c2.kitWindows()[A.KIT_ID] ~= nil, "the panel shows after the reload, when asked")
     t.ok(part(c2, A.KIT_ID, "about") ~= nil, "and says what it is again")
 end
 

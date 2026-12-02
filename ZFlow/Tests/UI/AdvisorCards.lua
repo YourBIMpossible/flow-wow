@@ -63,14 +63,16 @@ tests["advice cards: a prompt is a card with its kind's icon"] = function(t)
     for _, kind in ipairs({ "vendor", "setup", "attune", "learn" }) do
         t.eq(A.KIND_ICONS[kind], nil, "no prompt uses this kind: " .. kind)
     end
-    local _, c2 = start({ prompts = { { "quest.turnIn", "Quest done: Test wolves.", 10 } } })
+    local _, c2, api2 = start({ prompts = { { "quest.turnIn", "Quest done: Test wolves.", 10 } } })
+    t.eq(api2.Open(), true, "the panel is asked for: it never opens on its own (owner, 2026-12-01)")
     local turnIn = byKind(c2, "card")
     t.eq(#turnIn, 1)
     local view2 = A.View({ "Quest done: Test wolves." }, nil, nil, nil, { "turnIn" })
     local tree2
     ns.Kit.Each(view2, function(p) if p.kind == "card" then tree2 = p end end)
     t.ok(tree2 ~= nil and tree2.icon == A.KIND_ICONS.turnIn, "the turn-in card carries its icon")
-    local _, c = start({ prompts = { { "l6c.repair", "Repair your gear.", 10 } } })
+    local _, c, api = start({ prompts = { { "l6c.repair", "Repair your gear.", 10 } } })
+    t.eq(api.Open(), true)
     local cards = byKind(c, "card")
     t.eq(#cards, 1, "one card for one prompt")
     t.eq(cards[1].text, "Repair your gear.")
@@ -102,6 +104,7 @@ tests["advice cards: the rest are counted on a faded line, in plain words"] = fu
     local _, c, api = start()
     local n = A.MAX_SHOWN + 2
     for i = 1, n do api.Add("p" .. i, "Prompt " .. i .. ".", i) end
+    t.eq(api.Open(), true)
     t.eq(#byKind(c, "card"), A.MAX_SHOWN, "the shown prompts are cards")
     local faded = byKind(c, "fadedLine")
     t.eq(#faded, 1, "one faded line")

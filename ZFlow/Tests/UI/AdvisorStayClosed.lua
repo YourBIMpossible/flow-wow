@@ -2,17 +2,22 @@ local _, ns = ...
 
 -- Fault 16 (owner, 2026-12-01): "The Flow advice button keeps popping up
 -- and I don't even want that thing." The panel is the Advisor kit window
--- (UI/Advisor.lua). The player closes it; it must stay closed. Before this
--- fix, Advisor.Add set closed = false for any new prompt ("a new prompt
--- opens a window the player closed"), a removed-then-re-added prompt
--- counted as new, and the closed state was never saved, so every login
--- reset it. Now: a close holds until the player opens the panel on
--- purpose (Advisor.Open), and the closed state is kept for the character
--- (char Advisor.CLOSED), the way Advisor.HIDDEN is kept.
--- Fake client; not tested in game.
+-- (UI/Advisor.lua). The player closes it; it must stay closed. Fault 16's
+-- fix made a close hold until the player opened the panel on purpose
+-- (Advisor.Open) and kept the closed state for the character.
 --
--- Red before the code: a new prompt reopens a closed window, and nothing
--- is written to the character's saved data when the window closes.
+-- The owner's direction later the same day (19:42 PST) goes further and
+-- subsumes it: the panel never opens on its own at all — it is a
+-- sub-option off of the arrow — so closed is where the panel starts,
+-- the kept closed state (char Advisor.CLOSED) is retired, and an ask
+-- lasts for the session only: a reload never brings the panel back,
+-- whether it was left closed or open. The general rule is pinned in
+-- Tests/UI/AdvisorArrowOnly.lua; what is kept here is fault 16's own
+-- ground in the new contract: once the player has had the panel and
+-- closed it, no prompt — new, replaced, removed and added again —
+-- reopens it, and the setting off still hides everything and refuses
+-- Open.
+-- Fake client; not tested in game.
 
 local A = ns.Advisor
 local tests = {}
@@ -57,7 +62,9 @@ end
 
 tests["advice stay: close, then a new prompt: the panel stays closed"] = function(t)
     local _, c, api = start({ prompts = { { "a", "A prompt.", 1 } } })
-    t.eq(shown(c), true, "shown while it has a prompt")
+    t.eq(shown(c), false, "a prompt alone never shows it")
+    t.eq(api.Open(), true)
+    t.eq(shown(c), true, "shown while asked")
     t.eq(c.kitClose(ID), true, "the player closes it")
     t.eq(shown(c), false, "closed")
     api.Add("b", "Something new.", 2)
@@ -67,6 +74,7 @@ end
 
 tests["advice stay: close, remove, add the same id again: stays closed"] = function(t)
     local _, c, api = start({ prompts = { { "a", "A prompt.", 1 } } })
+    t.eq(api.Open(), true)
     c.kitClose(ID)
     t.eq(shown(c), false, "closed")
     api.Remove("a")
@@ -75,21 +83,23 @@ tests["advice stay: close, remove, add the same id again: stays closed"] = funct
     t.eq(#api.List(), 1, "the prompt is back, just not shown")
 end
 
-tests["advice stay: closed is kept for the character and holds after a reload"] = function(t)
-    local _, c = start({ char = {}, prompts = { { "a", "A prompt.", 1 } } })
+tests["advice stay: the close is not kept any more, and a reload still never shows the panel"] = function(t)
+    local _, c, api = start({ char = {}, prompts = { { "a", "A prompt.", 1 } } })
+    t.eq(api.Open(), true)
     c.kitClose(ID)
     local kept = c.saved(ns.id.charDB)
     local closedKept = nil
     if type(kept.state) == "table" and type(kept.state.advisor) == "table" then
         closedKept = kept.state.advisor.closed
     end
-    t.eq(closedKept, true, "the close is in the character's saved data")
+    t.eq(closedKept, nil, "nothing about the close is written to the character's saved data")
     local _, c2 = start({ char = kept, prompts = { { "a", "A prompt.", 1 } } })
-    t.eq(shown(c2), false, "still closed after a reload, though a prompt is there")
+    t.eq(shown(c2), false, "not shown after a reload, though a prompt is there")
 end
 
 tests["advice stay: Open opens a closed panel again"] = function(t)
     local _, c, api = start({ prompts = { { "a", "A prompt.", 1 } } })
+    t.eq(api.Open(), true)
     c.kitClose(ID)
     api.Add("b", "Something new.", 2)
     t.eq(shown(c), false, "closed, even with a new prompt")
@@ -97,23 +107,19 @@ tests["advice stay: Open opens a closed panel again"] = function(t)
     t.eq(shown(c), true, "opened on purpose")
 end
 
-tests["advice stay: opening again is kept too: a reload shows the panel"] = function(t)
+tests["advice stay: an ask is not kept either: a reload starts unasked"] = function(t)
     local _, c, api = start({ char = {}, prompts = { { "a", "A prompt.", 1 } } })
-    c.kitClose(ID)
     t.eq(api.Open(), true)
+    t.eq(shown(c), true, "left open")
     local kept = c.saved(ns.id.charDB)
-    local closedKept = nil
-    if type(kept.state) == "table" and type(kept.state.advisor) == "table" then
-        closedKept = kept.state.advisor.closed
-    end
-    t.ok(closedKept ~= true, "the open cleared the kept close")
     local _, c2 = start({ char = kept, prompts = { { "a", "A prompt.", 1 } } })
-    t.eq(shown(c2), true, "shown after a reload: it was left open")
+    t.eq(shown(c2), false, "not shown after a reload: it was left open, and that is not kept")
 end
 
 tests["advice stay: the setting off still hides everything and refuses Open"] = function(t)
     local k, c, api = start({ prompts = { { "a", "A prompt.", 1 } } })
-    t.eq(shown(c), true, "shown")
+    t.eq(api.Open(), true)
+    t.eq(shown(c), true, "shown while asked")
     k.settings:set(A.SETTING, false)
     t.eq(shown(c), false, "hidden at once when turned off")
     local ok, why = api.Open()
