@@ -13832,6 +13832,9 @@ function ns.make.client(env)
                 pane.y = pane.y + hgt + size.gap
             end
 
+            -- An item line's tick, in words (Muse fix-autosell CLIENT NEED).
+            local TICK_WORDS = { none = "By the rules", sell = "Always sell", keep = "Never sell" }
+
             function DRAW.itemLine(part, pane)
                 local h = box(pane, size.lineHeight, "line")
                 stripe(h, pane)
@@ -13862,8 +13865,17 @@ function ns.make.client(env)
                         end
                     end
                 end
-                -- From the right: the note or the coins, then the count.
+                -- From the right: the tick (Muse fix-autosell), the note or
+                -- the coins, then the count.
                 local right = size.gapSmall
+                if type(part.tick) == "table" then
+                    local said = TICK_WORDS[part.tick.state] or TICK_WORDS.none
+                    local tb, tw = button(h, said, nil, true, function() tell(part.tick.onCycle) end)
+                    if tb ~= nil then
+                        method(tb, "SetPoint", "RIGHT", h, "RIGHT", -right, 0)
+                        right = right + tw + size.gap
+                    end
+                end
                 if type(part.note) == "string" and part.note ~= "" then
                     local n = words(h, font.small, "note")
                     if n ~= nil then
