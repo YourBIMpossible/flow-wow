@@ -48,6 +48,23 @@ local _, ns = ...
 -- READY). A timed buff's bar still drains as its time draws
 -- down.
 --
+-- The restyle (owner, 2026-12-01): he pointed at ElkBuffBars as
+-- the visual he wants — clean icon + name + draining bar rows,
+-- NO heavy frame — and called the strip's stone kit frame, its
+-- top row clipped at the frame's top edge, "disgusting". So the
+-- strip now asks for NO frame at all: BuffStrip.BARE stands on
+-- the window tree it hands the client (tree.bare), beside the
+-- title it already does not give. The rows stand on the screen
+-- by themselves; a buff with no end keeps ElkBuffBars' form —
+-- its row, faded, with no timer bar. The kit carries the ask
+-- untouched (Kit.Window neither knows nor drops it: the field is
+-- set on the tree it returns); the client's c.kitWindow drawing
+-- it — no fill, no border, no stock frame art for a bare tree —
+-- is the CLIENT NEED named in this slice's READY. Until the
+-- client honours it, the module's ask stands pinned by its
+-- tests and the frame the owner rejected is the client's
+-- drawing, not this file's choice.
+--
 -- Not seen in game: where the strip stands against the real player frame,
 -- and whether every class buff here is in the game's buff list by the name
 -- the class pack uses.
@@ -66,10 +83,17 @@ B.EVERY = 1
 B.SOON = 60
 B.KEEP = 120
 B.GAP = 4
-B.WIDTH, B.PAD, B.ROW = 220, 10, 30
--- No title bar (the owner's form): B.PAD is only the window's own
--- padding above and below the rows, which the height still covers.
-B.BAR = 18     -- the room a timed buff's bar stands in (bar and its gap)
+B.WIDTH, B.PAD, B.ROW = 220, 16, 32
+-- No title bar (the owner's form): the height covers the kit drawer's
+-- own arithmetic (UI/Kit/Theme.lua): 12 padding above and 12 below, a
+-- 24 line, a 14 bar, and 8 between two parts. Counted as B.PAD (the
+-- drawer's 24 of padding less the one gap every row's count carries)
+-- + B.ROW a row (the line and the gap after it) + B.BAR a timed bar
+-- (the bar and the gap after it): one aura row stands 48, one timed
+-- row 70. The old numbers (10/30/18) asked for 40 for that one row and
+-- the drawer clipped it (owner screenshots 2026-12-01).
+B.BAR = 22     -- the room a timed buff's bar stands in (bar and its gap)
+B.BARE = true  -- the strip's form: no frame, no fill, no border (restyle above)
 B.ON = "on"
 B.SOON_TEXT = "Runs out soon. Cast it again."
 B.GONE_TEXT = "Cast it again."
@@ -437,14 +461,25 @@ function B.Declare(k)
         for i, r in ipairs(rows) do rowNames[i] = r.name end
         -- No title: no header (the owner's form). Not closable:
         -- there is no close button on a headerless strip; the
-        -- switch in Settings is how it is turned off.
-        local tree, why = ns.Kit.Window({ id = B.ID, flow = dir,
+        -- switch in Settings is how it is turned off. fit: the
+        -- frame is made as tall as the parts drawn on EVERY
+        -- refresh — without it the client sizes the window once,
+        -- at its first open, and the strip kept that height as
+        -- buffs came and went (a tall empty frame with one row,
+        -- or rows cut off; 2026-12-01).
+        local tree, why = ns.Kit.Window({ id = B.ID, flow = dir, fit = true,
             width = B.WIDTH, height = height, closable = false, escape = false,
             children = B.Children(rows, icons(rowNames), dir) })
         if not tree then
             k.problems:add(B.NAME, "tree", tostring(why))
             return
         end
+        -- Bare (the restyle, the owner's ElkBuffBars form): the
+        -- rows stand on the screen with no frame around them.
+        -- Set on the tree the kit returned, so the ask reaches
+        -- the client whole; c.kitWindow honouring it is the
+        -- CLIENT NEED in this slice's READY.
+        if B.BARE then tree.bare = true end
         open(tree, height, dir)
     end
 
