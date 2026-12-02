@@ -132,6 +132,148 @@ tests["trainer module: an error is one problem and the module goes on"] = functi
     t.eq(k:ModuleState(M.NAME), "started")
 end
 
+-- The bar-writing call the rank swap asks for is a CLIENT NEED (see the
+-- READY for fix-rankswap): until the lead wires it, the fake client has no
+-- replaceBarSpell. This model is the shape the READY names: it stands over
+-- a slot table ({ [slot] = { id =, name = } }), rewrites every slot holding
+-- the spell's name with a different id, records each rewrite in order, and
+-- answers how many slots it rewrote. The bars the module gates on are set
+-- through the fake's own setActionSpells, first slot per name, as the real
+-- client's actionSpells answers.
+local function barModel(c, slots)
+    local calls, rewrites = {}, {}
+    local map = {}
+    for slot = 1, 120 do
+        local row = slots[slot]
+        if row and map[row.name] == nil then map[row.name] = slot end
+    end
+    c.setActionSpells(map)
+    c.replaceBarSpell = function(name, newId)
+        calls[#calls + 1] = { name = name, id = newId }
+        local n = 0
+        for slot = 1, 120 do
+            local row = slots[slot]
+            if row and row.name == name and row.id ~= newId then
+                row.id = newId
+                rewrites[#rewrites + 1] = { slot = slot, id = newId }
+                n = n + 1
+            end
+        end
+        return n
+    end
+    return calls, rewrites
+end
+
+tests["trainer module: rank swap rewrites the bar slots holding the old rank"] = function(t)
+    local _, c = start()
+    local slots = {
+        [5] = { id = 8921, name = "Moonfire" },
+        [7] = { id = 8920, name = "Moonfire" },
+        [9] = { id = 8921, name = "Moonfire" },
+        [12] = { id = 5176, name = "Wrath" },
+    }
+    local calls, rewrites = barModel(c, slots)
+    c.learnSpell({ id = 8924, name = "Moonfire", rank = "Rank 3" })
+    t.eq(#calls, 1)
+    t.eq(calls[1].name, "Moonfire")
+    t.eq(calls[1].id, 8924)
+    t.eq(#rewrites, 3)
+    t.eq(rewrites[1].slot, 5)
+    t.eq(rewrites[2].slot, 7)
+    t.eq(rewrites[3].slot, 9)
+    t.eq(slots[5].id, 8924)
+    t.eq(slots[7].id, 8924)
+    t.eq(slots[9].id, 8924)
+    t.eq(slots[12].id, 5176, "another spell's slot is untouched")
+    t.ok(c.printed[#c.printed]:find("Moonfire: the new rank is on your bars now (3 slot(s)).", 1, true),
+        c.printed[#c.printed])
+end
+
+tests["trainer module: rank swap leaves a slot already holding the new rank, and says nothing"] = function(t)
+    local _, c = start()
+    local slots = { [5] = { id = 8924, name = "Moonfire" } }
+    local calls, rewrites = barModel(c, slots)
+    c.learnSpell({ id = 8924, name = "Moonfire", rank = "Rank 3" })
+    t.eq(#calls, 1)
+    t.eq(#rewrites, 0)
+    for _, line in ipairs(c.printed) do
+        t.ok(not line:find("the new rank is on your bars", 1, true), line)
+    end
+end
+
+tests["trainer module: rank swap is off when its setting is off"] = function(t)
+    local k, c = start()
+    local slots = { [5] = { id = 8921, name = "Moonfire" } }
+    local calls, rewrites = barModel(c, slots)
+    t.eq(k.settings:set(M.SETTING_SWAP, false), true)
+    c.learnSpell({ id = 8924, name = "Moonfire", rank = "Rank 3" })
+    t.eq(#calls, 0)
+    t.eq(#rewrites, 0)
+    t.eq(slots[5].id, 8921)
+end
+
+tests["trainer module: rank swap learned in a fight waits for the fight to end"] = function(t)
+    local _, c = start()
+    local slots = { [5] = { id = 8921, name = "Moonfire" }, [9] = { id = 8921, name = "Moonfire" } }
+    local calls, rewrites = barModel(c, slots)
+    c.setCombat(true)
+    c.learnSpell({ id = 8924, name = "Moonfire", rank = "Rank 3" })
+    c.learnSpell({ id = 8925, name = "Moonfire", rank = "Rank 4" })
+    t.eq(#calls, 0, "nothing is asked during the fight")
+    t.eq(slots[5].id, 8921)
+    c.setCombat(false)
+    t.eq(#calls, 1, "one ask when the fight ends, for the newest rank")
+    t.eq(calls[1].id, 8925)
+    t.eq(#rewrites, 2)
+    t.eq(slots[5].id, 8925)
+    t.eq(slots[9].id, 8925)
+end
+
+tests["trainer module: rank swap asks nothing for a spell that is not on the bars"] = function(t)
+    local _, c = start()
+    local slots = { [5] = { id = 5176, name = "Wrath" } }
+    local calls = barModel(c, slots)
+    c.learnSpell({ id = 8924, name = "Moonfire", rank = "Rank 3" })
+    t.eq(#calls, 0)
+end
+
+tests["trainer module: rank swap without the bar-writing call is quiet"] = function(t)
+    local _, c, _, api = start()
+    c.setActionSpells({ Moonfire = 5 })
+    c.learnSpell({ id = 8924, name = "Moonfire", rank = "Rank 3" })
+    t.eq(api.errors(), 0)
+    for _, line in ipairs(c.printed) do
+        t.ok(not line:find("the new rank is on your bars", 1, true), line)
+    end
+    c.setCombat(true)
+    c.learnSpell({ id = 8925, name = "Moonfire", rank = "Rank 4" })
+    c.setCombat(false)
+    t.eq(api.errors(), 0)
+end
+
+tests["trainer module: the rank swap setting is declared, on by default"] = function(t)
+    local k = start()
+    t.eq(M.SETTING_SWAP, "spellbar.upgradeRanks")
+    t.eq(k.settings:get(M.SETTING_SWAP), true)
+    local row = k.settings:row(M.SETTING_SWAP)
+    t.eq(row.label, "Replace bar spells with new ranks when you train them")
+    t.eq(row.scope, "account")
+end
+
+tests["trainer module: rank swap asks only for a named, numbered spell on the bars"] = function(t)
+    local bars = { Moonfire = 5 }
+    t.eq(M.SwapAsk({ name = "Moonfire", id = 8924 }, bars), { name = "Moonfire", id = 8924 })
+    t.eq(M.SwapAsk({ name = "Wrath", id = 8924 }, bars), nil)
+    t.eq(M.SwapAsk({ name = "Moonfire" }, bars), nil)
+    t.eq(M.SwapAsk({ id = 8924 }, bars), nil)
+    t.eq(M.SwapAsk({ name = "Moonfire", id = 8924 }, nil), nil)
+    t.eq(M.SwapAsk(nil, bars), nil)
+    t.eq(M.SwapLine("Moonfire", 2), "Moonfire: the new rank is on your bars now (2 slot(s)).")
+    t.eq(M.SwapLine("Moonfire", 1), "Moonfire: the new rank is on your bars now (1 slot(s)).")
+    t.eq(M.SwapLine("Moonfire", 0), nil)
+    t.eq(M.SwapLine("Moonfire", nil), nil)
+end
+
 tests["trainer module: it trains nothing"] = function(t)
     local _, c = start(14)
     local calls = 0

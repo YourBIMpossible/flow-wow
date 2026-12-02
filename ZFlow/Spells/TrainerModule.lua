@@ -13,7 +13,14 @@ local _, ns = ...
 --                  every trainer visit, at a level-up and when you learn a spell
 --   a new spell    one line, "New spell: Moonfire (Rank 2)" (UI/SpellCard.lua),
 --                  printed when you learn it
--- Look-only: nothing is trained, bought or cast.
+--   rank swap      when you learn a higher rank of a spell that stands on
+--                  your bars, every bar slot holding an older rank of it is
+--                  rewritten with the new one (upstream Modules/NewSpell.lua,
+--                  its upgradeBars). In a fight the swap waits for the fight
+--                  to end. The rewrite itself is the client's one
+--                  bar-writing call, replaceBarSpell(name, id): until the
+--                  lead wires it, this half asks nothing and stays quiet.
+-- Look-only apart from the rank swap: nothing is trained, bought or cast.
 --
 --   api = TrainerModule.Declare(k)
 --     api.lists()    a copy of the kept lists ({} when none)
@@ -23,16 +30,21 @@ local _, ns = ...
 -- Client reads (Core/Client.lua): trainer() with its services and filter,
 -- watchTrainer(), faction(), clock(), level() and onSpellLearned(fn). Each
 -- one that is missing means "not known": nothing is kept and no prompt is
--- claimed for it.
+-- claimed for it. The rank swap also reads actionSpells() (the spell names
+-- on the bars), inCombat() and listen("PLAYER_REGEN_ENABLED", fn), and asks
+-- replaceBarSpell(name, id) to rewrite slots (a CLIENT NEED: the call is
+-- the lead's to wire in Core/Client.lua; absent, nothing is asked).
 --
 -- Saved data: char "learned.trainerLists" (TrainerList's table, keyed by
 -- TrainerList.Key, which never holds a dot).
 --
--- Settings (char, on by default):
+-- Settings (on by default):
 --   spells.trainerList   "What you can learn at trainers": the prompt at an
---                        open trainer, and the lists kept
---   spells.rankUp        "Rank-up reminders"
---   spells.newSpellCard  "New spell line"
+--                        open trainer, and the lists kept (char)
+--   spells.rankUp        "Rank-up reminders" (char)
+--   spells.newSpellCard  "New spell line" (char)
+--   spellbar.upgradeRanks  the rank swap (account: the place the Flow
+--                        import lands it, Import/FromFlow.lua)
 --
 -- The card is a printed line for now: the shared panel it will move to is
 -- F9's (FEATURE-PLAN), not built yet.
@@ -45,6 +57,7 @@ M.PATH = "learned.trainerLists"
 M.SETTING_LIST = "spells.trainerList"
 M.SETTING_RANKUP = "spells.rankUp"
 M.SETTING_CARD = "spells.newSpellCard"
+M.SETTING_SWAP = "spellbar.upgradeRanks"
 M.PROMPT = "aps.trainer"
 M.PRIORITY = 2
 M.MAX_NAMED = 3
@@ -109,6 +122,34 @@ local function copy(t)
     return out
 end
 
+-- The rank swap (upstream Modules/NewSpell.lua: its snapshot diff answers
+-- "this name's rank changed" at the learn moment; here the client's
+-- onSpellLearned carries that same answer, the learned spell's name and
+-- new id). The swap a learned spell asks for, or nil: the learned row
+-- must carry a name and an id, and the name must stand on the bars (bars:
+-- the client's actionSpells() answer, { [name] = slot }; a spell not on
+-- the bars has no slot to rewrite, and bars not read ask nothing). Which
+-- slots hold an older rank only the client can see (no read gives a
+-- slot's spell id), so the rewrite itself is the client's call, with
+-- upstream's own test for a slot: its spell's name is this name and its
+-- id is not the new one.
+function M.SwapAsk(spell, bars)
+    if type(spell) ~= "table" then return nil end
+    if type(spell.name) ~= "string" or spell.name == "" then return nil end
+    if type(spell.id) ~= "number" then return nil end
+    if type(bars) ~= "table" or bars[spell.name] == nil then return nil end
+    return { name = spell.name, id = spell.id }
+end
+
+-- Upstream's line, said once a swap lands on at least one slot
+-- (Modules/NewSpell.lua, in upgradeBars). nil when nothing was rewritten.
+M.SWAP_TEXT = "%s: the new rank is on your bars now (%d slot(s))."
+function M.SwapLine(name, count)
+    if type(name) ~= "string" or name == "" then return nil end
+    if type(count) ~= "number" or count < 1 then return nil end
+    return string.format(M.SWAP_TEXT, name, count)
+end
+
 function M.Declare(k)
     local api = {}
     local errors, seen = 0, {}
@@ -131,13 +172,34 @@ function M.Declare(k)
         end
     end
 
-    local shown, stopLearned = {}, nil
+    local shown, stopLearned, stopSwap, stopRegen = {}, nil, nil, nil
     local function refreshRankUps(ctx, advisor)
         if ctx.settings:get(M.SETTING_RANKUP) ~= true then
             shown = ns.TrainerListRankUp.Sync(advisor, {}, {}, nil, shown)
             return
         end
         shown = ns.TrainerListRankUp.Refresh(ctx.client, advisor, lists(), {}, shown)
+    end
+
+    -- The rank swap: [name] = the newest learned id waiting out a fight.
+    -- One attempt, at the learn moment and again when a fight ends: the
+    -- setting off, or the client's bar-writing call not wired, ends it
+    -- quietly; in a fight (or combat not known) the newest id is kept for
+    -- the fight's end, as upstream keeps the name. The client answers
+    -- "combat" when it refused for the fight: kept again the same way.
+    local swapPending = {}
+    local function attemptSwap(ctx, name, id)
+        if ctx.settings:get(M.SETTING_SWAP) ~= true then swapPending[name] = nil return end
+        if type(ctx.client.replaceBarSpell) ~= "function" then swapPending[name] = nil return end
+        if ask(ctx.client, "inCombat") ~= false then swapPending[name] = id return end
+        local plan = M.SwapAsk({ name = name, id = id }, ask(ctx.client, "actionSpells"))
+        swapPending[name] = nil
+        if plan == nil then return end
+        local ok, count, why = pcall(ctx.client.replaceBarSpell, plan.name, plan.id)
+        if not ok then failed("rank swap", count) return end
+        if count == nil and why == "combat" then swapPending[name] = id return end
+        local line = M.SwapLine(plan.name, count)
+        if line then ctx.client.print(k.id.title .. ": " .. line) end
     end
 
     k:Module({
@@ -156,6 +218,10 @@ function M.Declare(k)
               label = "New spell line",
               help = "When you learn a spell, print one line with its name and rank.",
               group = "combat.spells", synonyms = { "spell", "learned", "new", "chat" } },
+            { key = M.SETTING_SWAP, scope = "account", type = "bool", default = true,
+              label = "Replace bar spells with new ranks when you train them",
+              help = "When you learn a higher rank of a spell, every action bar slot with an older rank of it gets the new one (after the fight, if you are in one). A lower rank you put back on purpose stays until you learn the next rank.",
+              group = "combat.spells", synonyms = { "rank", "bars", "upgrade", "train", "spells" } },
         },
         provides = { Lists = api.lists, Errors = api.errors },
         start = function(ctx)
@@ -209,6 +275,23 @@ function M.Declare(k)
                 local ok, err = pcall(refreshRankUps, ctx, advisor)
                 if not ok then failed("rank-up", err) end
             end)
+            stopSwap = ask(ctx.client, "onSpellLearned", function(spell)
+                if type(spell) ~= "table" then return end
+                if type(spell.name) ~= "string" or type(spell.id) ~= "number" then return end
+                local ok, err = pcall(attemptSwap, ctx, spell.name, spell.id)
+                if not ok then failed("rank swap", err) end
+            end)
+            if type(ctx.client.listen) == "function" then
+                stopRegen = ctx.client.listen("PLAYER_REGEN_ENABLED", function()
+                    local names = {}
+                    for name in pairs(swapPending) do names[#names + 1] = name end
+                    table.sort(names)
+                    for _, name in ipairs(names) do
+                        local ok, err = pcall(attemptSwap, ctx, name, swapPending[name])
+                        if not ok then failed("rank swap", err) end
+                    end
+                end)
+            end
 
             local ok, err = pcall(refreshRankUps, ctx, advisor)
             if not ok then failed("rank-up", err) end
@@ -216,6 +299,10 @@ function M.Declare(k)
         stop = function()
             if type(stopLearned) == "function" then stopLearned() end
             stopLearned = nil
+            if type(stopSwap) == "function" then stopSwap() end
+            stopSwap = nil
+            if type(stopRegen) == "function" then stopRegen() end
+            stopRegen = nil
         end,
     })
     return api
