@@ -29,6 +29,13 @@ local function badge(role, rim, alpha)
     return { role = role, rim = { rim[1], rim[2], rim[3], rim[4] }, alpha = alpha }
 end
 
+-- The spec badge as the layout hands it over (see the spec-badge
+-- tests below): the suiting spec's role key, a gold rim, full
+-- strength, and the spec field.
+local function specBadge(role)
+    return { role = role, rim = { COLOR.gold[1], COLOR.gold[2], COLOR.gold[3], COLOR.gold[4] }, alpha = 1, spec = true }
+end
+
 -- The layout, on made-up boards -------------------------------------
 
 tests["reward badges layout: one badge per role, in the board's role order, with the client's role keys"] = function(t)
@@ -41,7 +48,8 @@ tests["reward badges layout: one badge per role, in the board's role order, with
         badge("tank", COLOR.edge, 0.75),
         badge("heal", COLOR.good, 1),
         badge("dps", COLOR.bad, 0.75),
-    }, "badges in the board's role order, keyed as the client names them")
+        specBadge("heal"),
+    }, "badges in the board's role order, keyed as the client names them, the spec badge after them")
 end
 
 tests["reward badges layout: a role the client has no key for draws no badge"] = function(t)
@@ -50,7 +58,7 @@ tests["reward badges layout: a role the client has no key for draws no badge"] =
         choices = { { index = 1, roles = { dps = "upgrade", odd = "upgrade" } } },
     }
     local rows = RB.Rows(board)
-    t.eq(rows[1], { badge("dps", COLOR.good, 1) }, "only the known role")
+    t.eq(rows[1], { badge("dps", COLOR.good, 1), specBadge("dps") }, "only the known role, and its spec badge")
 end
 
 tests["reward badges layout: the rims are the theme's verdict colours"] = function(t)
@@ -113,7 +121,7 @@ tests["reward badges layout: not gear and verdicts not read draw no badge"] = fu
     }
     local rows = RB.Rows(board)
     t.eq(rows[1], nil, "not gear: no row")
-    t.eq(rows[2], { badge("dps", COLOR.good, 1) }, "only the role with a verdict")
+    t.eq(rows[2], { badge("dps", COLOR.good, 1), specBadge("dps") }, "only the role with a verdict, and its spec badge")
     t.eq(rows[3], nil, "nothing read: no row")
 end
 
@@ -154,8 +162,102 @@ tests["reward badges layout: rows are keyed by the choice's own index"] = functi
     }
     local rows = RB.Rows(board)
     t.eq(rows[1], nil)
-    t.eq(rows[2], { badge("dps", COLOR.good, 1) })
+    t.eq(rows[2], { badge("dps", COLOR.good, 1), specBadge("dps") })
     t.eq(rows[5], { badge("dps", COLOR.bad, 1) })
+end
+
+-- The spec badge (C-37 follow-on): one added badge per choice that
+-- names the spec the reward suits -- a role whose verdict on the
+-- board is "upgrade" -- drawn after the role badges in the same row,
+-- with a gold rim (the coin's colour family: the one it is for) at
+-- full strength and a spec field marking it off from a verdict badge.
+-- The row the client draws has four slots (c.markRewardBadges,
+-- widened from three in the same batch as this badge), so a
+-- three-role class's role badges and the spec badge fit together;
+-- RB.SLOTS mirrors that count and caps the row at it.
+tests["reward badges layout: the client's row has four slots"] = function(t)
+    t.eq(RB.SLOTS, 4, "RB.SLOTS mirrors the four slots of c.markRewardBadges' row")
+end
+
+tests["reward badges layout: the spec badge names the spec the choice suits, after the role badges"] = function(t)
+    local board = {
+        roles = { "dps", "tank" }, chosen = "dps",
+        choices = { { index = 1, roles = { dps = "upgrade", tank = "worse" } } },
+    }
+    local rows = RB.Rows(board)
+    t.eq(rows[1], {
+        badge("dps", COLOR.good, 1),
+        badge("tank", COLOR.bad, 0.75),
+        specBadge("dps"),
+    }, "the suiting spec's badge last, in the same role key")
+end
+
+tests["reward badges layout: the chosen spec wins when more than one spec suits"] = function(t)
+    local board = {
+        roles = { "tank", "dps" }, chosen = "dps",
+        choices = { { index = 1, roles = { tank = "upgrade", dps = "upgrade" } } },
+    }
+    local rows = RB.Rows(board)
+    t.eq(rows[1][3], specBadge("dps"), "your spec, not the board's first")
+end
+
+tests["reward badges layout: no chosen spec - the first suiting spec in the board's order"] = function(t)
+    local board = {
+        roles = { "tank", "dps" }, chosen = nil,
+        choices = { { index = 1, roles = { tank = "upgrade", dps = "upgrade" } } },
+    }
+    local rows = RB.Rows(board)
+    t.eq(rows[1][3], specBadge("tank"), "the board's role order decides")
+end
+
+tests["reward badges layout: no spec badge when no spec is upgraded by the choice"] = function(t)
+    local board = {
+        roles = { "dps", "tank" }, chosen = "dps",
+        choices = {
+            { index = 1, roles = { dps = "worse", tank = "same" } },
+            { index = 2, roles = { dps = "cannot", tank = "cannot" } },
+        },
+    }
+    local rows = RB.Rows(board)
+    t.eq(rows[1], { badge("dps", COLOR.bad, 1), badge("tank", COLOR.edge, 0.75) }, "worse and same suit no spec")
+    t.eq(rows[2], { badge("dps", GREY, 0.5), badge("tank", GREY, 0.5) }, "cannot suits no spec")
+end
+
+tests["reward badges layout: the spec badge leaves the coin and the best mark where they were"] = function(t)
+    local board = {
+        roles = { "dps" }, chosen = "dps", bestSell = 1, best = 1,
+        choices = { { index = 1, roles = { dps = "upgrade" } } },
+    }
+    local rows = RB.Rows(board)
+    t.eq(rows[1], { badge("dps", COLOR.good, 1), specBadge("dps"), coin = true, best = true },
+        "the spec badge joins the row; both marks stay on the choice")
+end
+
+tests["reward badges layout: a full row of role badges still carries the spec badge in the fourth slot"] = function(t)
+    local board = {
+        roles = { "dps", "heal", "tank" }, chosen = "tank",
+        choices = { { index = 1, roles = { dps = "worse", heal = "same", tank = "upgrade" } } },
+    }
+    local rows = RB.Rows(board)
+    t.eq(rows[1], {
+        badge("dps", COLOR.bad, 0.75),
+        badge("heal", COLOR.edge, 0.75),
+        badge("tank", COLOR.good, 1),
+        specBadge("tank"),
+    }, "three role badges fill the first three slots; the spec badge takes the fourth")
+end
+
+tests["reward badges layout: a role that draws no badge leaves room for the spec badge"] = function(t)
+    local board = {
+        roles = { "dps", "heal", "tank" }, chosen = "dps",
+        choices = { { index = 1, roles = { dps = "upgrade", heal = "notGear", tank = "worse" } } },
+    }
+    local rows = RB.Rows(board)
+    t.eq(rows[1], {
+        badge("dps", COLOR.good, 1),
+        badge("tank", COLOR.bad, 0.75),
+        specBadge("dps"),
+    }, "two role badges drawn, the spec badge takes a free slot")
 end
 
 tests["reward badges layout: no board, no rows"] = function(t)
@@ -220,11 +322,17 @@ local function recRow(badges, coin, best)
     return r
 end
 
+-- The spec badge as the fake records it: the fake's copy of a badge
+-- carries the spec field through, as it does icon (the lead's
+-- ClientFake change lands in the same batch as this re-cut).
+-- STRONG and TOUGH are upgrades for both roles and the chosen role
+-- is dps, so each carries the gold dps spec badge after its role
+-- badges.
 local function drawnRows()
     return {
         [1] = recRow({ badge("dps", COLOR.bad, 1), badge("tank", COLOR.bad, 0.75) }),
-        [2] = recRow({ badge("dps", COLOR.good, 1), badge("tank", COLOR.good, 0.75) }, false, true),
-        [3] = recRow({ badge("dps", COLOR.good, 1), badge("tank", COLOR.good, 0.75) }),
+        [2] = recRow({ badge("dps", COLOR.good, 1), badge("tank", COLOR.good, 0.75), specBadge("dps") }, false, true),
+        [3] = recRow({ badge("dps", COLOR.good, 1), badge("tank", COLOR.good, 0.75), specBadge("dps") }),
         [4] = recRow({ badge("dps", GREY, 0.5), badge("tank", GREY, 0.5) }),
         [5] = recRow({}, true),
     }
@@ -292,8 +400,8 @@ tests["reward badges: a choice read late joins the rows"] = function(t)
     later(c)
     -- Two choices only: STRONG is both the best for dps and the best
     -- to sell (90 against 15, every price read), so both marks land.
-    t.eq(c.rewardBadges()[2], recRow({ badge("dps", COLOR.good, 1), badge("tank", COLOR.good, 0.75) }, true, true),
-        "drawn once its item is read")
+    t.eq(c.rewardBadges()[2], recRow({ badge("dps", COLOR.good, 1), badge("tank", COLOR.good, 0.75), specBadge("dps") }, true, true),
+        "drawn once its item is read, the spec badge with it")
 end
 
 return tests

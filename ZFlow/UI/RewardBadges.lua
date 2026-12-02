@@ -33,6 +33,29 @@ local _, ns = ...
 -- to "heal", tank to "tank" — and a role with no key gets no badge
 -- (the client would draw nothing for it).
 --
+-- The spec badge (C-37 follow-on; the lead's lanes-closed note:
+-- the spec-per-reward read was already on the board): one added
+-- badge per choice naming the spec the reward suits — a role whose
+-- verdict on the same board is "upgrade"; the role you are playing
+-- when it is one of them, else the first in the board's role order.
+-- No upgrade for any role: no spec badge (a "same" or "worse" suits
+-- no spec). It is drawn from the same call the badges already draw
+-- from, ns.use("gearRewardMark").Board(): the choice's index is
+-- the row identity, its roles map is the per-spec verdicts. The
+-- badge goes in the same row, after the role badges — beside them,
+-- in the next slot of the row under the reward's name, clear of
+-- the coin (the button's top right) and the best mark (its top
+-- left). It carries the spec's own role key (the client picks the
+-- art, as for a role badge; the board carries no icon path and
+-- none is invented), a gold rim — the theme's coin colour, "the
+-- one it is for", apart from the verdict rims — full strength, and
+-- a spec field marking it off from a verdict badge. The client's
+-- row draws four slots (c.markRewardBadges' BADGES, widened from
+-- three in the same batch as this badge), so a three-role class's
+-- role badges and the spec badge fit together; RB.SLOTS mirrors
+-- that count and caps the row at it. It follows the badges' own
+-- setting (gear.rewardMark): no switch of its own.
+--
 -- The follow mirrors Gear/RewardMark.lua's: on QUEST_DETAIL (the
 -- offer) and QUEST_COMPLETE (the turn-in) the rows are handed over,
 -- again every second while the window is open (an item loaded late
@@ -61,6 +84,7 @@ RB.TICK = 1                     -- RewardMark's own tick, RM.TICK
 RB.ALPHA_CHOSEN = 1
 RB.ALPHA_OTHER = 0.75
 RB.ALPHA_CANNOT = 0.5
+RB.SLOTS = 4 -- the slots in the client's badge row (c.markRewardBadges)
 RB.ROLE_KEY = { dps = "dps", heal = "heal", tank = "tank" }
 
 -- The cannot-use rim's grey belongs to the settled badge look
@@ -96,6 +120,21 @@ local function badgeFor(role, verdicts, chosen, color)
     return { role = key, rim = rimOf(rim), alpha = alpha }
 end
 
+-- The spec a choice suits, or nil: a role whose verdict is
+-- "upgrade" and which the client has a key for. The chosen role
+-- wins when it is one of them; else the first in the board's order.
+local function specFor(roles, verdicts, chosen)
+    local first = nil
+    for r = 1, #roles do
+        local role = roles[r]
+        if type(role) == "string" and RB.ROLE_KEY[role] ~= nil and verdicts[role] == "upgrade" then
+            if role == chosen then return role end
+            if first == nil then first = role end
+        end
+    end
+    return first
+end
+
 -- The rows for client.markRewardBadges, from a board: keyed by the
 -- choice's own index; a choice that shows nothing (no badge, no
 -- coin, no best mark) is left out, which hides what it had.
@@ -115,6 +154,10 @@ function RB.Rows(board)
             for r = 1, #roles do
                 local badge = badgeFor(roles[r], verdicts, board.chosen, color)
                 if badge ~= nil then row[#row + 1] = badge end
+            end
+            local spec = specFor(roles, verdicts, board.chosen)
+            if spec ~= nil and #row < RB.SLOTS then
+                row[#row + 1] = { role = RB.ROLE_KEY[spec], rim = rimOf(color.gold), alpha = RB.ALPHA_CHOSEN, spec = true }
             end
             if board.bestSell == choice.index then row.coin = true end
             if board.best == choice.index then row.best = true end
