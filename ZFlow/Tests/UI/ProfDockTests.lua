@@ -504,13 +504,25 @@ tests["prof dock module: no kit window: the plain panel says the same"] = functi
     t.ok(panel == nil or #panel.rows > 0, "the plain panel, when there is one, has its lines")
 end
 
-tests["prof dock module: the panel has no click that does anything in the game"] = function(t)
+-- Re-pinned 2026-12-01: this test used to pin "the panel has no
+-- click that does anything in the game". The owner overruled that
+-- contract the same day ("nothing happens when I click on the
+-- suggested creation... that window should be interactive"), and
+-- the panel now carries two documented clicks of the player's own
+-- (E-54's Make button; section 449's row select — both pinned in
+-- Tests/UI/ProfDockClickTests.lua). What stays pinned here: in a
+-- state where neither click is offered — the plan's reading still
+-- outstanding, so no Make button stands, and this client has no
+-- select call, so the rows stay lines — nothing on the panel acts,
+-- and clicking its parts crafts nothing.
+tests["prof dock module: with neither click offered, nothing on the panel acts"] = function(t)
     if not has(t) then return end
     local c = start({ bags = { { id = 2, count = 5 } } })
     c.fire("TRADE_SKILL_SHOW")
-    for _, key in ipairs({ "next", "row1", "row2" }) do
-        t.eq(c.kitClick(D().ID, key), false, key .. " is a line of text, not a button")
+    for _, key in ipairs({ "next", "row1", "row2", "make" }) do
+        t.eq(c.kitClick(D().ID, key), false, key .. " offers no click in this state")
     end
+    t.eq(#c.crafts, 0, "nothing is crafted")
 end
 
 return tests

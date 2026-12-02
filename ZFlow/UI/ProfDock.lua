@@ -9,11 +9,24 @@ local _, ns = ...
 -- bank trip"; then "Needs materials", each short row saying everything
 -- it is missing, in full.
 --
--- LOOK ONLY, apart from the goal view: its count stepper saves the
--- goal's count and its remove button takes the goal off, both through
--- Items/Goals.lua's Set and Remove (section 1172) — the player's own
--- saved goals, nothing else. Nothing here crafts, buys, takes from
--- the bank, trains or clicks anything for the player.
+-- LOOK ONLY, apart from the player's own clicks and the goal view.
+-- The goal view's count stepper saves the goal's count and its remove
+-- button takes the goal off, both through Items/Goals.lua's Set and
+-- Remove (section 1172) — the player's own saved goals, nothing else.
+-- Two clicks act, both documented and both the player's own: the Make
+-- button under the Next step, which asks the game to craft that
+-- step's recipe (FLOW-PARITY E-54; section 234: c.craftRecipe is
+-- asked only from the click, once, with the crafts the bags cover,
+-- capped at the step's own count), and a recipe row's click, which
+-- shows that recipe in the game's own profession window (section
+-- 449; a selection, never a craft) when the client can select one —
+-- c.selectRecipe is a CLIENT NEED, and while the client has no such
+-- call the rows stay plain lines. Nothing here buys, takes from the
+-- bank or trains, and nothing crafts without the player's click.
+-- (This supersedes the panel's earlier pinned contract — no click on
+-- a recipe row, no click that does anything in the game — on the
+-- owner's word, 2026-12-01: "nothing happens when I click on the
+-- suggested creation... that window should be interactive".)
 --
 -- A planner's reader, not a ladder table (section 379): every line comes
 -- from Items/ProfPlan.lua (Plan and Candidates) and Items/ProfSources.lua,
@@ -58,11 +71,23 @@ local _, ns = ...
 --     partly covered one lists only what is still short. In the view
 --     the fold-out stands only for the row the player opened
 --     (model.buy); the click that opens it stands on the row's needs
---     line (row.onBuy, set by Declare), and the recipe row itself
---     stays a line of text, not a button. Look only: nothing here
---     buys or bids.
+--     line (row.onBuy, set by Declare). The recipe row's own click is
+--     the show-in-window select (section 449, row.onSelect), never
+--     the fold-out's. Look only: nothing here buys or bids.
+--   ProfDock.MakeCrafts(step, input) -> n | nil        pure
+--     How many crafts of a craft step's recipe the bags cover now,
+--     by the rows' own arithmetic (the scarcest material decides),
+--     capped at the step's own count when it has one; 0 when the
+--     bags cover none; nil when the step is not a craft, its recipe
+--     is not in the saved book, or a material's per-craft count is
+--     not read — no count is invented. The Make button's click asks
+--     for exactly this many (E-54, section 234).
 --   ProfDock.View(model) -> a kit window spec          pure
 --     model = { prof, skill, max, next, rows, todo, pick, width, height }
+--     next.onMake / next.makeCount (set by Declare): the Make button
+--     stands under the next step, labelled with the count.
+--     row.onSelect (set by Declare): the row's show-in-window click;
+--     its hover gains D.SELECT_HINT.
 --     skill/max (when read) stand at the top as a line and a bar;
 --     todo is ProfDock.Todo's rows, under "Still to do".
 --   ProfDock.Todo(cardPrompts, learnPrompts, prof) -> rows   pure
@@ -78,6 +103,18 @@ local _, ns = ...
 --     step makes nothing
 --   ProfDock.MakeNowLine(n) -> line | nil
 --   ProfDock.Done(prof, skill, nextLabel) -> { text, sub } | nil
+--
+-- FLOW-PARITY E-54 (Flow Modules/Crafting/CraftHint.lua: the
+-- suggestion panel's own "Make N" button, :332-340 and :538): the
+-- Make button under the Next step — the player's click crafts the
+-- step's recipe through c.craftRecipe (Core/Client.lua, section
+-- 234), the count from ProfDock.MakeCrafts. Upstream's button is
+-- disabled at zero; here no button stands at zero. The recipe rows'
+-- select is section 449's contract (and upstream's list rows,
+-- CraftHint.lua's upRow: "Click to show it in the profession
+-- window."): row.onSelect asks c.selectRecipe — a CLIENT NEED, not
+-- yet in the client — so until it lands the module attaches no row
+-- click and the rows stay plain lines, as they were.
 --   ProfDock.DoneFor(next, input, nextLabel) -> the done line when the plan
 --     has nothing that gives a point ("no recipe") and the skill is read
 --   model.makeNow and model.done stand under the next step as lines; the
@@ -148,6 +185,14 @@ D.BUY_NO_PRICE = "No price known"
 D.BUY_TOTAL = "To buy all of it: %s"
 D.BUY_TOTAL_UNKNOWN = "Some of these have no price seen yet, so there is no total to give."
 D.BUY_HINT = "Click this row to see what to buy for one craft."
+-- E-54: the Make button under the Next step. In the Mining window
+-- it says Smelt, as the step itself does (D.StepText's verb).
+D.MAKE_LABEL = "Make %d"
+D.SMELT_LABEL = "Smelt %d"
+-- Section 449: a recipe row's hover gains this line while its
+-- show-in-window click stands (upstream's own words for the click,
+-- Modules/Crafting/CraftHint.lua's upgrade row hover).
+D.SELECT_HINT = "Click to show it in the profession window."
 -- The goal view (owner, 2026-12-01): a saved crafting goal for this
 -- profession, its count as a stepper, and its materials.
 D.HEAD_GOAL = "Your goal"
@@ -823,6 +868,28 @@ function D.MakeNow(step, input)
     return n * yield
 end
 
+-- E-54: how many crafts of a craft step's recipe the bags cover
+-- now, by the same arithmetic the rows use (D.Rows' groupOf: the
+-- scarcest material decides), capped at the step's own count when
+-- it has one. 0 when the bags cover none; nil when no honest count
+-- exists — the step is not a craft, its recipe is not in the saved
+-- book, or a material's per-craft count is not a whole number.
+function D.MakeCrafts(step, input)
+    if type(step) ~= "table" or step.kind ~= "craft" or not text(step.recipe) then return nil end
+    if type(input) ~= "table" or type(input.book) ~= "table" or type(input.bags) ~= "table" then return nil end
+    local entry = input.book[step.recipe]
+    if type(entry) ~= "table" or type(entry.mats) ~= "table" then return nil end
+    local makes = nil
+    for item, per in pairs(entry.mats) do
+        if not whole(per) then return nil end
+        local n = math.floor(count(input.bags, item) / per)
+        if makes == nil or n < makes then makes = n end
+    end
+    if makes == nil then makes = 0 end
+    if whole(step.count) and step.count < makes then makes = step.count end
+    return makes
+end
+
 function D.MakeNowLine(n)
     if n == D.SOME then return D.MAKE_NOW_SOME end
     if type(n) ~= "number" or n ~= n or n < 0 or n == math.huge then return nil end
@@ -862,6 +929,8 @@ function D.Height(rows, pick, more)
     local h = D.BASE_HEIGHT
     -- E-53: the make-now and done lines under the next step.
     if type(more) == "table" and whole(more.lines) then h = h + more.lines * D.LINE_HEIGHT end
+    -- E-54: the Make button under the next step stands one line tall.
+    if type(more) == "table" and more.make then h = h + D.LINE_HEIGHT end
     if type(more) == "table" and more.bar then h = h + D.SKILL_LINE + D.BAR end
     if n > 0 then
         -- F7: one heading per group the rows stand in, and one line
@@ -954,6 +1023,14 @@ function D.View(model)
     for _, l in ipairs(extra) do
         children[#children + 1] = { kind = "line", key = l.key, text = l.text, wrap = true }
     end
+    -- E-54: the Make button under the next step, when Declare
+    -- attached its click (a craft step with a count the bags cover).
+    -- In the Mining window it says Smelt, as the step itself does.
+    if type(nextStep.onMake) == "function" and whole(nextStep.makeCount) then
+        local label = string.format(D.MAKE_LABEL, nextStep.makeCount)
+        if model.prof == D.SMELT_PROF then label = string.format(D.SMELT_LABEL, nextStep.makeCount) end
+        children[#children + 1] = { kind = "button", key = "make", text = label, onClick = nextStep.onMake }
+    end
     if #rows > 0 then
         local lastGroup = nil
         for i, row in ipairs(rows) do
@@ -971,16 +1048,28 @@ function D.View(model)
             elseif row.group == 2 then
                 right = D.BANK_HAS
             end
-            children[#children + 1] = { kind = "line", key = "row" .. i, text = coloured(row.name, row.quality),
+            local line = { kind = "line", key = "row" .. i, text = coloured(row.name, row.quality),
                 icon = row.icon, sub = rowSub(row), right = right, tone = tone, tooltip = row.tooltip }
+            -- Section 449: the row's own click shows the recipe in
+            -- the game's own window, while Declare attached one (the
+            -- client can select a recipe); its hover says so.
+            if type(row.onSelect) == "function" then
+                line.onClick = row.onSelect
+                if text(line.tooltip) then
+                    line.tooltip = line.tooltip .. "\n" .. D.SELECT_HINT
+                else
+                    line.tooltip = D.SELECT_HINT
+                end
+            end
+            children[#children + 1] = line
             if row.group == 2 then
                 children[#children + 1] = { kind = "line", key = "row" .. i .. "need", text = D.BankLine(row),
                     wrap = true }
             elseif row.group == 3 then
                 -- E-56: the click that opens the fold-out stands on
                 -- the needs line itself; the recipe row above it
-                -- stays a line of text, not a button (the panel's
-                -- pinned contract: no click on a recipe row).
+                -- carries only its own show-in-window select
+                -- (section 449), never the fold-out's click.
                 local need = { kind = "line", key = "row" .. i .. "need", text = D.NeedLine(row),
                     wrap = true }
                 if type(row.onBuy) == "function" then
@@ -1067,6 +1156,7 @@ function D.View(model)
         end
     end
     local more = { bar = hasSkill, todo = #todo, lines = #extra }
+    if type(nextStep.onMake) == "function" and whole(nextStep.makeCount) then more.make = true end
     if type(model.buy) == "table" and type(model.buy.rows) == "table" then
         more.buy = { rows = #model.buy.rows, lines = 1 }
     end
@@ -1221,8 +1311,9 @@ function D.Declare(k)
             key = D.SETTING, scope = "account", type = "bool", default = true,
             label = "Next-step panel under the profession window",
             help = "When you open a profession window, a small panel under it says what to do next for a skill "
-                .. "point and lists your cheapest recipes that still give one, with what each is missing. It only "
-                .. "shows information: nothing is crafted, bought or trained for you.",
+                .. "point and lists your cheapest recipes that still give one, with what each is missing. Its "
+                .. "Make button crafts the next step's recipe when you click it; nothing is crafted, bought or "
+                .. "trained without your click.",
             group = "professions",
             synonyms = { "profession", "professions", "recipes", "skill", "next step", "level", "trainer", "craft" },
         } },
@@ -1239,22 +1330,27 @@ function D.Declare(k)
             end
 
             -- The open window: its profession, live skill, which recipes
-            -- it says are not learned, and each recipe's own picture.
+            -- it says are not learned, each recipe's own picture, and
+            -- each recipe's number (the clicks below ask by number:
+            -- c.craftRecipe and c.selectRecipe take the number the
+            -- window's own read gives; the old window's rows carry a
+            -- list index instead, which is not one, so they give none).
             local function window()
                 local r = ask("recipes")
-                local known, icons = {}, {}
+                local known, icons, ids = {}, {}, {}
                 if type(r) == "table" and type(r.recipes) == "table" then
                     for _, row in ipairs(r.recipes) do
                         if type(row) == "table" and text(row.name) then
                             if row.learned == false then known[row.name] = false end
                             if row.icon ~= nil then icons[row.name] = row.icon end
+                            if whole(row.id) then ids[row.name] = row.id end
                         end
                     end
                 else
                     r = ask("tradeSkillRows")
                 end
-                if type(r) ~= "table" then return nil, nil, nil, known, icons end
-                return text(r.name) and r.name or nil, r.skill, r.max, known, icons
+                if type(r) ~= "table" then return nil, nil, nil, known, icons, ids end
+                return text(r.name) and r.name or nil, r.skill, r.max, known, icons, ids
             end
 
             local function slot(height)
@@ -1341,7 +1437,7 @@ function D.Declare(k)
 
             local function build()
                 local P = ns.ProfPlan
-                local prof, skill, max, known, icons = window()
+                local prof, skill, max, known, icons, ids = window()
                 local input, steps, why, say, list
                 local reading = false
                 if prof and type(P) == "table" then
@@ -1411,6 +1507,19 @@ function D.Declare(k)
                         if buy == nil then buyState = { recipe = nil } end
                     end
                 end
+                -- Section 449: a recipe row's click shows the recipe
+                -- in the game's own window, while the client can
+                -- select one (c.selectRecipe, a CLIENT NEED). The
+                -- recipe's number comes from the window's own read;
+                -- a recipe it does not number gets no click.
+                if type(client.selectRecipe) == "function" then
+                    for _, row in ipairs(rows) do
+                        local id = ids[row.recipe]
+                        if whole(id) then
+                            row.onSelect = function() ask("selectRecipe", id) end
+                        end
+                    end
+                end
                 local nextStep = D.Next(steps, why, say, input, list)
                 if not nextStep.empty then
                     local icon
@@ -1425,6 +1534,22 @@ function D.Declare(k)
                 local makeNow = nil
                 if not nextStep.empty then makeNow = D.MakeNow(nextStep, input) end
                 local done = D.DoneFor(nextStep, input, routeLabel())
+                -- E-54: the Make button's click — a craft step with
+                -- an honest count (D.MakeCrafts) and the recipe's
+                -- number from the window's own read. The click asks
+                -- c.craftRecipe once (section 234: only from the
+                -- click, never from a redraw, a finish or a timer);
+                -- a refusal (in combat, no such call) is the client's
+                -- own answer and asks nothing.
+                if not nextStep.empty and nextStep.kind == "craft" then
+                    local crafts = D.MakeCrafts(nextStep, input)
+                    local id = nil
+                    if text(nextStep.recipe) then id = ids[nextStep.recipe] end
+                    if crafts ~= nil and crafts >= 1 and whole(id) then
+                        nextStep.makeCount = crafts
+                        nextStep.onMake = function() ask("craftRecipe", id, crafts) end
+                    end
+                end
                 local extra = extraLines({ makeNow = makeNow, done = done })
                 -- The goal view: this profession's first saved crafting
                 -- goal (char settings.goals, read through the store as
@@ -1471,7 +1596,7 @@ function D.Declare(k)
                 local buyMore = nil
                 if buy then buyMore = { rows = #buy.rows, lines = 1 } end
                 local height = D.Height(rows, pick, { bar = D.HasSkill(prof, skill, max), todo = #todo,
-                    lines = #extra, goal = goalMore, buy = buyMore })
+                    lines = #extra, goal = goalMore, buy = buyMore, make = nextStep.onMake ~= nil })
                 local point, width = slot(height)
                 return { prof = prof, skill = skill, max = max, next = nextStep, rows = rows, pick = pick,
                     todo = todo, height = height, width = width or D.WIDTH, point = point,
