@@ -400,6 +400,41 @@ function P.Groups(input, known)
     return out
 end
 
+-- Lead section 1174 item 1 (E-56): the open profession's recipes by what
+-- their missing materials cost to buy, for one craft. Missing is counted
+-- against the bags only; a recipe the bags already make is left out (that
+-- is the "make now" group). Known prices only: a recipe with any missing
+-- material unpriced has cost nil and goes last. Then by name.
+--   list = ProfPlan.CheapestToBuy(input)  pure
+--   row  = { recipe, entry, cost, missing = { [item] = count } }
+function P.CheapestToBuy(input)
+    local out = {}
+    if type(input) ~= "table" or type(input.prof) ~= "string" or type(input.book) ~= "table" then
+        return out
+    end
+    for name, r in pairs(input.book) do
+        if type(r) == "table" and r.profession == input.prof and r.partial ~= true
+            and type(r.mats) == "table" and next(r.mats) ~= nil then
+            local missing, short = {}, false
+            for item, per in pairs(r.mats) do
+                if type(per) == "number" then
+                    local n = per - count(input.bags, item)
+                    if n > 0 then missing[item], short = n, true end
+                end
+            end
+            if short then
+                out[#out + 1] = { recipe = name, entry = r, missing = missing, cost = cost(input, missing) }
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if (a.cost == nil) ~= (b.cost == nil) then return a.cost ~= nil end
+        if a.cost ~= b.cost then return a.cost < b.cost end
+        return a.recipe < b.recipe
+    end)
+    return out
+end
+
 -- A known smelt that makes this item: name, entry (one ore item only).
 local function smeltFor(input, item)
     for name, r in pairs(type(input.book) == "table" and input.book or {}) do
