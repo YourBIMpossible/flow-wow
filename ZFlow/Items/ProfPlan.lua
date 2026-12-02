@@ -1415,6 +1415,14 @@ function P.Declare(k, diag)
         return P.Plan(P.Input(ctx.client, ctx.store, prof, source))
     end
 
+    -- E-56: the fold-out rows of one profession, read live (P.FoldRows).
+    function api.foldRows(prof)
+        if not ctx or type(prof) ~= "string" then return nil end
+        local ok, fold = pcall(function() return P.FoldRows(P.Input(ctx.client, ctx.store, prof)) end)
+        if ok then return fold end
+        return nil
+    end
+
     -- E-new-3, E-new-4: the skillups word. A profession named (any case)
     -- among the ones held, or every one held.
     function api.skillUps(rest)
@@ -1438,7 +1446,7 @@ function P.Declare(k, diag)
     k:Module({
         name = P.NAME,
         needs = { "client", "store" },
-        provides = { Plan = api.plan },
+        provides = { Plan = api.plan, FoldRows = api.foldRows },
         start = function(c) ctx = c end,
         stop = function() ctx = nil end,
     })
