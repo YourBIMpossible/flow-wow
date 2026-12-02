@@ -314,7 +314,8 @@ function F.Also(result, covered)
 end
 
 -- Lead section 414: what to look for comes right under the step's words,
--- then the other professions' lines.
+-- then any also lines the caller passes (F.Step passes none since the
+-- 2026-12-01 fault-2 fix; F.Placed still passes F.Also's).
 local function textStep(text, look, also, note)
     local step = { still = true, lines = { text } }
     if type(look) == "string" and look ~= "" then step.lines[#step.lines + 1] = look end
@@ -325,7 +326,7 @@ local function textStep(text, look, also, note)
 end
 
 -- The pick as a step with a place: its words as the label (or the detail),
--- then what to look for and the other professions' lines.
+-- then what to look for and any also lines the caller passes.
 local function placeStep(pick, to, cont, also)
     local step = { place = { cont = cont, map = to.map, x = to.x, y = to.y },
                    radius = N.PROF_NEAR or 10 }
@@ -346,7 +347,13 @@ end
 function F.Step(result, note)
     local pick = type(result) == "table" and result.pick or nil
     if type(pick) ~= "table" then return nil end
-    local also = F.Also(result)
+    -- Owner fault 2 (2026-12-01): the arrow carries the pick's step only.
+    -- F.Also's lines for the other professions are NOT attached here any
+    -- more — stacked under the chevrons they were a wall of text. Their
+    -- detail belongs in the Professions window. F.Also itself stays: it
+    -- has other callers (F.Placed, Nav/ProfStep.lua), which are a
+    -- separate question for the lead.
+    local also = {}
     if pick.rank ~= 2 and pick.rank ~= 3 then return textStep(pick.text, pick.look, also, note) end
     return placeStep(pick, pick.step.target, pick.cont, also)
 end

@@ -10,6 +10,11 @@ local _, ns = ...
 -- game.
 --
 -- Red before the code: only the pick's lines.
+--
+-- Owner fault 2 (2026-12-01) supersedes item 2 for the feed's own step
+-- (F.Step): the first two tests now pin the pick's lines only. The last
+-- two tests still cover the section 418 item 6 path (ProfStep's older
+-- step, F.Also with a covered profession), which this fix did not touch.
 local tests = {}
 local N = ns.Nav
 
@@ -44,18 +49,15 @@ tests["prof all lines: the pick, then one line for each other profession, a capp
     local p = c.arrows[2]
     t.eq(p and p.shown, true, "the profession frame is up")
     t.ok(N.ProfFeed.ALSO_SHORT ~= nil and N.ProfFeed.KIND_WORDS ~= nil, "the short form exists")
-    -- Herbalism's herb line is picked (as before); Alchemy, not read, says
-    -- to open its window; Tailoring's training line is 54 bytes, so it is
-    -- said short by its kind.
+    -- Herbalism's herb line is picked (as before). Owner fault 2
+    -- (2026-12-01) supersedes section 416 item 2 for the feed's own step:
+    -- Alchemy's and Tailoring's lines no longer ride under the arrow.
     -- No herb node gathered on this map: a plain line says no place is
     -- known, right under the pick's own words (Nav/ProfFeed.lua F.NoPlace).
     t.eq(p and p.lines, {
         "Pick any herb you find (Herbalism 20 of 75)",
         "No Herbalism node place known yet",
-        N.ProfFeed.OPEN:format("Alchemy"),
-        (N.ProfFeed.ALSO_SHORT or "%s: %s"):format("Tailoring",
-            N.ProfFeed.KIND_WORDS and N.ProfFeed.KIND_WORDS.train_tier or "?"),
-    }, "the pick, then Alchemy and Tailoring by name")
+    }, "the pick's own lines only")
     c.advance(0.1, 2)
     t.eq(p and type(p.drawn) == "table" and p.drawn.body, 0, "no needle: the pick has no place")
 end
@@ -74,9 +76,11 @@ tests["prof all lines: a picked place keeps its needle; the others follow its la
     local p = c.arrows[2]
     local l = p and p.lines or {}
     t.eq(l[1], FIRE.text, "the fire 50 yd away is picked, its label first")
-    t.eq(l[2], ORE.text, "then Mining's own step")
-    t.eq(l[3], TIER.text, "then the capped profession's training step")
-    t.ok(type(l[4]) == "string" and l[4]:match("^50 yd") ~= nil, "then how far the pick is: " .. tostring(l[4]))
+    -- Owner fault 2 (2026-12-01): Mining's and the capped profession's
+    -- lines no longer follow the pick under the needle; the distance
+    -- line comes right after the pick's label.
+    t.ok(type(l[2]) == "string" and l[2]:match("^50 yd") ~= nil, "then how far the pick is: " .. tostring(l[2]))
+    t.eq(l[3], nil, "nothing after the distance line")
     c.advance(0.1, 2)
     t.ok(p and type(p.drawn) == "table" and p.drawn.body ~= 0, "the needle is drawn, at the pick")
 end

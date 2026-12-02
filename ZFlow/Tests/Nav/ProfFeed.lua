@@ -78,9 +78,10 @@ T["prof feed: a step on another continent is held back as text, never an arrow"]
     local step = F().Step(held)
     t.eq(step.place, nil, "no place: no needle")
     t.eq(step.still, true)
-    -- Lead section 416 item 2: then one line for each other profession;
-    -- Mining has no step, Tailoring is at its max with no training step.
-    t.eq(step.lines, { F().HELD:format("Eastern Kingdoms", FAR.text), "Open your Mining window once" })
+    -- Owner fault 2 (2026-12-01) supersedes lead section 416 item 2 here:
+    -- the arrow carries the pick's own line only; no other profession's
+    -- line rides under it (Tests/Nav/ProfFeedStepTests.lua pins this).
+    t.eq(step.lines, { F().HELD:format("Eastern Kingdoms", FAR.text) })
     t.eq(step.lines[1], "Next time you are in Eastern Kingdoms: " .. FAR.text)
 end
 
@@ -101,8 +102,9 @@ T["prof feed: a step with no place is text under the needle, and wins when it ca
     t.eq(r.pick and r.pick.prof, "Tailoring", "a craft is done where you stand")
     local step = F().Step(r)
     t.eq(step.place, nil)
-    -- Lead section 416 item 2: then Cooking, not read, and Mining's own step, by name.
-    t.eq(step.lines, { SEW.text, "Open your Cooking window once", MINE.text })
+    -- Owner fault 2 (2026-12-01): the pick's own line only — Cooking's and
+    -- Mining's lines no longer ride under the arrow.
+    t.eq(step.lines, { SEW.text })
 end
 
 T["prof feed: nothing known says the one thing to do so it will be known"] = function(t)

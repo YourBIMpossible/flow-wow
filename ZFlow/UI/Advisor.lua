@@ -5,8 +5,10 @@
 -- Drawn by the shared kit (UI/Kit.lua, lead sections 297 item 5 and 322
 -- line 4): one window, a line for each prompt. When the kit or the client
 -- refuses the window, the plain text panel shows the same lines
--- (UI/KitHost.lua). The player can close the kit window; it stays closed
--- for the prompts already there and opens again for a new one.
+-- (UI/KitHost.lua). The player can close the kit window; once closed it
+-- stays closed — a new prompt does not open it — until the player opens
+-- it again on purpose (Advisor.Open). The closed state is kept for the
+-- character, so it holds over a reload too (fault 16).
 --
 -- LOOK ONLY. The panel draws text and has no buttons of its own; nothing
 -- here acts in the game. A prompt is advice for the player to read,
@@ -62,6 +64,13 @@
 --   A hidden prompt is left out of List() and the panel, tells no Watch
 --   and opens no closed window. Remove and Add work on it as before.
 --   Saved: char Advisor.HIDDEN = { [key] = { text, at } }.
+--
+--   The closed panel (fault 16): while the player has closed the panel,
+--   Add — a new prompt, or one removed and added again — never opens
+--   it; the prompts are kept and show when the player opens the panel.
+--   The closed state does not end when the last prompt clears; it ends
+--   when the player opens the panel. Kept for the character, like what
+--   is hidden. Saved: char Advisor.CLOSED = true while closed.
 --   Advisor.Watch(fn)  -> cancel | nil (N68). fn(id, text) is told when a
 --               prompt id that was not there is added: a rule that turned
 --               true. A replaced text is not new; a prompt removed and added
@@ -96,7 +105,8 @@
 -- again when it is turned back on.
 --
 -- Reads: none from the game (client.clock() for when a row was hidden).
--- Writes: none to the game; the hidden keys to the character's saved data.
+-- Writes: none to the game; the hidden keys and the closed state to the
+-- character's saved data.
 local _, ns = ...
 
 local Advisor = ns.Advisor or {}
@@ -120,6 +130,8 @@ Advisor.TITLE = "Advice"
 Advisor.ABOUT = "Things worth doing now, such as a repair."
 -- Parity row C-46: the rows the player hid, for the character.
 Advisor.HIDDEN = "state.advisor.hidden"
+-- Fault 16: the panel the player closed, for the character.
+Advisor.CLOSED = "state.advisor.closed"
 Advisor.MAX_HIDDEN = 200
 Advisor.NO_PROMPT = "there is no such advice now."
 Advisor.HID = "that advice is hidden already."
@@ -346,7 +358,8 @@ function Advisor.Declare(k, diag)
     local entries = {}         -- { id, text, priority, seq }
     local seq = 0
     -- host: the kit window with the plain panel behind it (UI/KitHost.lua).
-    -- closed: the player closed the window; a new prompt opens it again.
+    -- closed: the player closed the window; it stays closed until the
+    -- player opens it again (api.Open). Kept for the character (fault 16).
     local host, ctx, cancelWatch
     local closed = false
     -- asked: the player opened the panel on purpose (G32); the window then
@@ -358,6 +371,21 @@ function Advisor.Declare(k, diag)
     -- the module starts; false when what is saved there is not a table
     -- (then nothing is hidden and nothing is written over).
     local hid
+
+    -- Fault 16: keeps the closed state for the character, the same store
+    -- and scope as the hidden keys. Best effort: the window is already
+    -- closed (or opened) when this runs, so a failed write leaves the
+    -- state standing for this session only.
+    local function keepClosed()
+        if not ctx then return end
+        pcall(ctx.store.set, ctx.store, "char", Advisor.CLOSED, closed)
+    end
+
+    local function setClosed(value)
+        if closed == value then return end
+        closed = value
+        keepClosed()
+    end
 
     local function isHidden(id)
         return type(hid) == "table" and hid[Advisor.KeyOf(id)] ~= nil
@@ -390,7 +418,8 @@ function Advisor.Declare(k, diag)
 
     local function render()
         if not host then return end
-        if #entries == 0 and not asked then closed = false end
+        -- Fault 16: an empty list does not reset the closed state; it
+        -- ends only when the player opens the panel (api.Open).
         -- C-46 (lead section 671): with every prompt hidden there is
         -- nothing to show, the same as with none.
         local list = sorted()
@@ -452,9 +481,10 @@ function Advisor.Declare(k, diag)
             seq = seq + 1
             entries[#entries + 1] = { id = id, text = text, priority = priority, urgency = urgency, seq = seq,
                                       quest = quest }
-            -- A new prompt opens a window the player closed; a replaced
-            -- text does not, and neither does one the player hid.
-            if not isHidden(id) then closed = false end
+            -- Fault 16: a new prompt never opens a window the player
+            -- closed. A replaced text does not either, nor a hidden one.
+            -- The prompt is kept; it shows when the player opens the
+            -- panel.
         end
         render()
         if not at and not isHidden(id) then
@@ -582,12 +612,12 @@ function Advisor.Declare(k, diag)
         -- on purpose, it hides, as a closed kit window does.
         if asked and host.plain() and host.shown() then
             asked = false
-            closed = true
+            setClosed(true)
             host.show(false)
             return true
         end
         asked = true
-        closed = false
+        setClosed(false)
         render()
         return true
     end
@@ -725,6 +755,10 @@ function Advisor.Declare(k, diag)
             else
                 hid = false
             end
+            -- Fault 16: a panel the player closed is still closed after
+            -- a reload. Anything but a kept true is open.
+            local okClosed, savedClosed = pcall(c.store.get, c.store, "char", Advisor.CLOSED)
+            if okClosed and savedClosed == true then closed = true end
             -- Follow the setting while running: turning it off hides the
             -- panel at once, turning it on shows the kept prompts.
             local row = c.settings:row(Advisor.SETTING)
@@ -758,7 +792,7 @@ function Advisor.Declare(k, diag)
             end
             host = ns.KitHost.New(k, c.client, { name = id.framePrefix .. "AdvisorKit", panel = plain,
                 onClose = function()
-                    closed = true
+                    setClosed(true)
                     asked = false
                 end })
             render()

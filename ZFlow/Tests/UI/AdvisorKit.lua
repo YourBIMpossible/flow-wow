@@ -139,7 +139,7 @@ tests["advisor kit: advisor.panel off hides the window at once; on shows the kep
     t.eq(lines(c), { "Another.", "A prompt." })
 end
 
-tests["advisor kit: closed by the player it stays closed for the prompts read; a new prompt opens it"] = function(t)
+tests["advisor kit: closed by the player it stays closed, for new prompts too; Open opens it"] = function(t)
     local _, c, api = start({ prompts = { { "a", "A prompt.", 1 } } })
     t.eq(kitShown(c), true, "shown")
     t.eq(type(c.kitClose) == "function" and c.kitClose(ID), true, "the player closes it")
@@ -147,7 +147,9 @@ tests["advisor kit: closed by the player it stays closed for the prompts read; a
     api.Add("a", "A prompt, changed.", 1)
     t.eq(kitShown(c), false, "a text replaced is not new: still closed")
     api.Add("b", "Something new.", 2)
-    t.eq(kitShown(c), true, "a new prompt opens it")
+    t.eq(kitShown(c), false, "a new prompt does not open it either (fault 16)")
+    t.eq(api.Open(), true)
+    t.eq(kitShown(c), true, "opened on purpose")
     t.eq(lines(c), { "Something new.", "A prompt, changed." })
 end
 

@@ -191,13 +191,12 @@ tests["prof needle: the trainer when capped comes first, then a node, then a cra
     -- Linen Cloth", a craft this character cannot make. The one step is now
     -- the point it can get: any ore vein. (With the materials in the bags
     -- the craft comes first: Tests/E2E/ProfFeedRealPlan.lua.)
-    -- Lead sections 416 item 2 and 419: Tailoring's own line follows. The
-    -- book here holds no materials, so the plan names its known recipe.
+    -- Owner fault 2 (2026-12-01) supersedes lead sections 416 item 2 and
+    -- 419 here: Tailoring's own line no longer follows under the arrow.
     -- No vein gathered on this map: the plain no-place line comes under the
     -- pick's own words (Nav/ProfFeed.lua F.NoPlace).
-    textOnly(t, c3, { "Mine any ore vein you find (Mining 30 of 75)", "No Mining node place known yet",
-        "Make Bolt of Linen Cloth" },
-        "no node, no materials: the vein, then Tailoring's line")
+    textOnly(t, c3, { "Mine any ore vein you find (Mining 30 of 75)", "No Mining node place known yet" },
+        "no node, no materials: the vein only")
 end
 
 -- Passes before: a guard that a character with no profession sees nothing.
@@ -263,20 +262,18 @@ tests["prof guide: nothing to point at says one line for each profession, not on
         "Alchemy with no recipe seen, Tailoring capped with no trainer known")
 end
 
-tests["prof guide: a gatherer with no node and a capped crafter each get their line"] = function(t)
+tests["prof guide: a gatherer with no node gets its line; a capped crafter adds none under the arrow"] = function(t)
     -- book = {}: the recipe book was read; without it the planner has no
     -- reading and the capped profession gets no training line.
     local c = start({ professions = { "Herbalism", "Tailoring" }, book = {},
         skill = { Herbalism = { skill = 20, max = 75 }, Tailoring = { skill = 75, max = 75 } } })
     -- The stack (section 382): one step across the professions, the next
     -- point it can get. Herbs need no node source to be picked, so the line
-    -- says to pick them; it no longer asks for a node add-on. Lead section
-    -- 416 item 2: the capped profession no longer waits its turn; its
-    -- training follows, said short (the full line is over the label limit).
-    local F = N.ProfFeed
+    -- says to pick them; it no longer asks for a node add-on. Owner fault 2
+    -- (2026-12-01) supersedes lead section 416 item 2: the capped
+    -- profession's training line no longer follows under the arrow.
     -- Then the plain line that no herb node is known here (F.NoPlace).
-    textOnly(t, c, { "Pick any herb you find (Herbalism 20 of 75)", "No Herbalism node place known yet",
-        F.ALSO_SHORT and F.ALSO_SHORT:format("Tailoring", F.KIND_WORDS.train_tier) },
+    textOnly(t, c, { "Pick any herb you find (Herbalism 20 of 75)", "No Herbalism node place known yet" },
         "Herbalism with no node known, Tailoring capped")
 end
 

@@ -483,16 +483,18 @@ tests["prof feed: with no place known a plain line says so, by the kind of place
     t.eq(F().NoPlace(nil), nil)
 end
 
-tests["prof feed: the no-place line comes right under the step's own words, before the other professions"] = function(t)
+tests["prof feed: the no-place line comes right under the step's own words, and nothing after it"] = function(t)
     if not has(t) then return end
     local result = picked(LEARN)
     t.eq(result.pick and result.pick.prof, "Tailoring")
     local note = F().NoPlace(result.pick)
     local step = F().Step(result, note)
-    t.eq(step.lines, { LEARN.text, F().NO_PLACE.trainer:format("Tailoring"), "Open your Cooking window once" })
+    -- Owner fault 2 (2026-12-01): Cooking's line no longer follows; the
+    -- pick's words and the no-place line are the whole step.
+    t.eq(step.lines, { LEARN.text, F().NO_PLACE.trainer:format("Tailoring") })
     t.eq(step.place, nil, "and no place is made up")
     t.eq(step.still, true)
-    t.eq(F().Step(result).lines, { LEARN.text, "Open your Cooking window once" }, "no line handed in: as before")
+    t.eq(F().Step(result).lines, { LEARN.text }, "no line handed in: the pick's words only")
 end
 
 -- Parity row A1-21 (Nav/NodeRest.lua): a gathered node that is resting

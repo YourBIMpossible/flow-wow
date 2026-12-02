@@ -99,8 +99,18 @@ end
 function RT.Cap(hereOn, routeShown)
     if hereOn == true then return RT.HERE_ROWS end
     local TL = ns.Nav and ns.Nav.TrackerList
-    if TL and type(TL.MaxShown) == "function" then return TL.MaxShown(routeShown) end
-    return nil
+    local shown = nil
+    if TL and type(TL.MaxShown) == "function" then shown = TL.MaxShown(routeShown) end
+    -- Owner fault 1 (2026-12-01): this cap feeds the tracker WINDOW, whose
+    -- height is fixed. The setting's "All" (and an unsaved setting) reads
+    -- back as no limit at all, and a long route then drew rows past the
+    -- window's bottom edge over the game world. The window never lists
+    -- more than RT.MAX rows; TL.Rows still counts every stop the cap
+    -- leaves out, so the "more" line says the true remainder. (The route
+    -- list window reads TL.MaxShown itself and is unchanged.)
+    if type(shown) ~= "number" then return RT.MAX end
+    if shown > RT.MAX then return RT.MAX end
+    return shown
 end
 -- In our own words (Plexy, lead section 1009); Flow's title said "%d here,
 -- %d steps" (RouteTracker.lua:479).
