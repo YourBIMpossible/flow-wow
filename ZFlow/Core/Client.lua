@@ -11303,7 +11303,7 @@ function ns.make.client(env)
             heal = { 20 / 64, 39 / 64, 1 / 64, 20 / 64 },
             dps = { 20 / 64, 39 / 64, 22 / 64, 41 / 64 },
         }
-        local BADGE, BADGES = 10, 3
+        local BADGE, BADGES = 10, 4 -- C-37 r2: three role badges and the spec badge
         local badgeRows = {}
         local function partOf(b, key, suffix)
             local okP, p = pcall(function() return b[key] end)
