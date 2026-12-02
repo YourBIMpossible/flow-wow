@@ -33,9 +33,29 @@ tests["track rows: each stop with its distance from the one before"] = function(
     local rows = P().TrackRows(current(), HERE)
     t.eq(#rows, 3)
     t.eq(rows[1], { label = "Inn", detail = "Inna", dist = "100 yd" })
-    t.eq(rows[2], { label = "Vendor", dist = "300 yd" })
+    t.eq(rows[2], { label = "Vendor", dist = "then 300 yd" })
     t.eq(rows[3], { label = "Mail", dist = P().OTHER_MAP })
     t.eq(P().TrackRows(nil, HERE), nil)
+end
+
+-- F1b (lead section 1163): a stop at the same spot as the one above read
+-- "0 yd", taken for "at the player". It says it is with the stop above.
+tests["track rows: a stop where the one above is says so, not 0 yd"] = function(t)
+    local rows = P().TrackRows({ stops = {
+        { label = "Hand in", place = { map = 1, x = 0.5, y = 0.6 } },
+        { label = "Pick up", place = { map = 1, x = 0.5, y = 0.6 } },
+        { label = "Kill", place = { map = 1, x = 0.5, y = 0.9 } },
+    } }, HERE)
+    t.eq(rows[1].dist, "100 yd", "the first is from you")
+    t.eq(rows[2].dist, P().SAME_SPOT)
+    t.eq(rows[3].dist, "then 300 yd", "the rest are from the stop above")
+end
+
+tests["track rows: the first stop where you stand is here"] = function(t)
+    local rows = P().TrackRows({ stops = {
+        { label = "Inn", place = { map = 1, x = 0.5, y = 0.5 } },
+    } }, HERE)
+    t.eq(rows[1].dist, P().HERE_SPOT)
 end
 
 tests["tracker parts: the current stop is marked, the rest follow with distances"] = function(t)

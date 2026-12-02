@@ -54,7 +54,7 @@ tests["tracker list: the route's steps first, then held ones with why, the first
     t.eq(rows[1].kind, "objective"); t.eq(rows[1].count, "2/8")
     t.eq(rows[1].dist, "100 yd", "from where you stand, not from the held step")
     t.eq(rows[2].kind, "pickup")
-    t.eq(rows[2].dist, "100 yd")
+    t.eq(rows[2].dist, "then 100 yd")
     t.eq(rows[3].label, "Bandages")
     t.eq(rows[3].held, "not complete yet")
     t.eq(rows[3].current, nil, "a held step is not now")
