@@ -16227,6 +16227,20 @@ function ns.make.client(env)
             return out
         end
 
+        -- Muse build-bankskip CLIENT NEED (owner yes, 2026-12-01; ACTING):
+        -- picks the open talk window's option with this gossipOptionID,
+        -- through C_GossipInfo.SelectOption. First guess on 16001, not seen
+        -- in game. False when there is no such call, the id is not a
+        -- number, or the call raises; no older SelectGossipOption fallback
+        -- (the older rows carry no ids). Never the capture.
+        function c.gossipSelect(id)
+            if type(id) ~= "number" then return false end
+            local g = env.C_GossipInfo
+            if type(g) ~= "table" or type(g.SelectOption) ~= "function" then return false end
+            local ok = call(g.SelectOption, id)
+            return ok == true
+        end
+
         -- The diagnostics' gossip lines (Core/Diag.lua): each option of the
         -- open NPC chat as the game gives it, raw, so the icon file IDs above
         -- can be checked on 16001. One line each, "id=<n> icon=<n> name=<text>"

@@ -5771,6 +5771,8 @@ end
 -- for the reads Core/Client.lua now has. One block, as section 663 says;
 -- other branches' end blocks for the same reads are kept at merge.
 --   c.setGossipOptions(list|nil)       gossipOptions(): id, name, icon, type
+--   gossipSelect(id) -> true, recorded in c.gossipSelected(); false when
+--     c.refuseGossipSelect(true) is set or the id is not a number
 --   hideGameTracker(on), hideQuestieTracker(on) -> true, "done" |
 --     showQuestWatch(on), showQuestieTracker(on): the same, turned around;
 --     false, "lockdown" (combatLockdown() not false); c.trackerHidden(which)
@@ -5794,6 +5796,14 @@ do
             for i, o in ipairs(gossip) do out[i] = { id = o.id, name = o.name, icon = o.icon, type = o.type } end
             return out
         end
+        local gossipPicked, gossipRefuse = {}, false
+        function c.gossipSelect(id)
+            if gossipRefuse or type(id) ~= "number" then return false end
+            gossipPicked[#gossipPicked + 1] = id
+            return true
+        end
+        function c.gossipSelected() return copy(gossipPicked) end
+        function c.refuseGossipSelect(on) gossipRefuse = on == true end
         local function hide(which, on)
             if c.combatLockdown() ~= false then return false, "lockdown" end
             trackers[which] = on == true

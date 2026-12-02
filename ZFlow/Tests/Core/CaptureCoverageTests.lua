@@ -359,6 +359,9 @@ KIND.tool[#KIND.tool + 1] = "setTipSpot"
 -- A1-13 (ACTING): picks a quest in the game's own quest log, only on the
 -- player's own click on the step card's "Quest log" action. Never the capture.
 KIND.act[#KIND.act + 1] = "selectQuest"
+-- Muse build-bankskip (ACTING, owner yes 2026-12-01): picks the banker's
+-- option in the open talk window (Nav/ServiceSeen.lua). Never the capture.
+KIND.act[#KIND.act + 1] = "gossipSelect"
 
 -- The reads the merged features use (Rotation, Nav and UI/Arrow.lua).
 local FEATURE = {
