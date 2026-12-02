@@ -402,8 +402,9 @@ end
 
 -- Lead section 1174 item 1 (E-56): the open profession's recipes by what
 -- their missing materials cost to buy, for one craft. Missing is counted
--- against the bags only; a recipe the bags already make is left out (that
--- is the "make now" group). Known prices only: a recipe with any missing
+-- against the bags, and the bank too once a bank has been seen (input.bankAt),
+-- the same as P.Groups; a recipe the bags (and seen bank) already make is
+-- left out (the "make now" and "after one bank trip" groups). Known prices only: a recipe with any missing
 -- material unpriced has cost nil and goes last. Then by name.
 --   list = ProfPlan.CheapestToBuy(input)  pure
 --   row  = { recipe, entry, cost, missing = { [item] = count } }
@@ -412,13 +413,16 @@ function P.CheapestToBuy(input)
     if type(input) ~= "table" or type(input.prof) ~= "string" or type(input.book) ~= "table" then
         return out
     end
+    local bankSeen = type(input.bankAt) == "number" and type(input.bank) == "table"
     for name, r in pairs(input.book) do
         if type(r) == "table" and r.profession == input.prof and r.partial ~= true
             and type(r.mats) == "table" and next(r.mats) ~= nil then
             local missing, short = {}, false
             for item, per in pairs(r.mats) do
                 if type(per) == "number" then
-                    local n = per - count(input.bags, item)
+                    local have = count(input.bags, item)
+                    if bankSeen then have = have + count(input.bank, item) end
+                    local n = per - have
                     if n > 0 then missing[item], short = n, true end
                 end
             end

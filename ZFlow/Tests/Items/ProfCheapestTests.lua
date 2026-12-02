@@ -69,4 +69,13 @@ tests["prof cheapest: no reading gives an empty list"] = function(t)
     t.eq(P().CheapestToBuy(input({ book = "x" })), {})
 end
 
+tests["prof cheapest: a seen bank counts, an unseen one does not"] = function(t)
+    local bank = { [1] = 5, [3] = 5 }
+    t.eq(names(P().CheapestToBuy(input({ bank = bank }))),
+        { "Test Buckle", "Test Ring" }, "bank not seen: bags only")
+    local seen = P().CheapestToBuy(input({ bank = bank, bankAt = 100 }))
+    t.eq(names(seen), { "Test Ring" }, "seen bank covers the bars and thread")
+    t.eq(seen[1].missing, { [4] = 1 }, "only the gem is left to buy")
+end
+
 return tests

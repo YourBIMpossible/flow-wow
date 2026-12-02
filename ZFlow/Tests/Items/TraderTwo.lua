@@ -153,6 +153,18 @@ tests["R1: four earlier visits and this one: the deal is judged on the four"] = 
     t.eq(api.deals()[1].usual, 400)
 end
 
+-- ------------------------------------------------------------------ E-38
+
+tests["E-38: lastAt is the clock of the last judged search, nil before one"] = function(t)
+    local _, c, api = start()
+    t.eq(api.lastAt(), nil, "no search judged yet")
+    c.auctionRows(4306, { { unit = 300, qty = 3 } }, "item")
+    t.eq(api.lastAt(), 5000, "a search with no deal still counts as read")
+    c.setClock(5300)
+    c.auctionRows(2589, LINEN_ROWS)
+    t.eq(api.lastAt(), 5300)
+end
+
 -- ------------------------------------------------------------------ R2
 
 tests["R2: the deal keeps when it was seen"] = function(t)
