@@ -179,6 +179,8 @@ function T.Declare(k, diag)
     local api = {}
     local ctx, cancel
     local followed = false
+    -- E-38: when a search was last read (client clock), nil before any.
+    local lastAt = nil
     local deals = {}        -- [itemID] = deal row, this session only
     local coin = ns.Prices.Coin
 
@@ -193,6 +195,7 @@ function T.Declare(k, diag)
     end
     function api.deals() return sorted() end
     function api.followed() return followed end
+    function api.lastAt() return lastAt end
 
     local function off() return ctx ~= nil and ctx.settings:get(T.SETTING) == true end
 
@@ -235,6 +238,7 @@ function T.Declare(k, diag)
     -- not guessed. A usual price is used for a commodity search only.
     local function judge(id, rows, kind)
         if type(id) ~= "number" or type(rows) ~= "table" then return end
+        lastAt = ctx.client.clock()
         local item = entry(id)
         local vendor = type(item) == "table" and type(item.sellPrice) == "number" and item.sellPrice or nil
         local usual = kind == "commodity" and usualFor(id) or nil
@@ -249,7 +253,7 @@ function T.Declare(k, diag)
             return type(item) == "table" and type(item.name) == "string"
                 and ns.ItemPresent.Tint(item.name, item.quality) or nil
         end, candidate)[1] or nil
-        if found then found.at = ctx.client.clock() end
+        if found then found.at = lastAt end
         local was = deals[id]
         deals[id] = found
         if found and not was and not off() then
@@ -295,7 +299,7 @@ function T.Declare(k, diag)
                 .. "The trader word still lists them. It never buys.",
             group = "auctions", synonyms = { "deals", "auction", "bargain", "flip", "ah" },
         } },
-        provides = { Deals = api.deals, Followed = api.followed },
+        provides = { Deals = api.deals, Followed = api.followed, LastAt = api.lastAt },
         start = function(c)
             ctx = c
             local client = c.client

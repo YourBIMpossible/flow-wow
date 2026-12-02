@@ -26,17 +26,18 @@ end
 
 tests["deals parts: a deal row carries its cost and gain, with the advice under it"] = function(t)
     local kids = DP.Parts({ VENDOR, RESELL }, ns.Prices.Coin)
-    local first = byKey(kids, "deal1")
+    -- Larger gain first (Items/TraderRows, Flow Trader.lua :182-191).
+    local first = byKey(kids, "deal2")
     t.eq(first and first.text, T.Plain(T.Line(VENDOR, ns.Prices.Coin)), "the trader's own sentence: how many, cost, vendor price, gain")
     t.eq(first and first.tone, "good", "a vendor deal's gain is certain")
     local tips = T.TipLines(VENDOR, ns.Prices.Coin)
-    t.eq(byKey(kids, "deal1tip1").text, tips[1], "the data's own advice, in its words")
-    local second = byKey(kids, "deal2")
+    t.eq(byKey(kids, "deal2tip1").text, tips[1], "the data's own advice, in its words")
+    local second = byKey(kids, "deal1")
     t.eq(second and second.text, T.Plain(T.Line(RESELL, ns.Prices.Coin)), "one of it: the count and the usual price too")
     t.eq(second and second.tone, "warn", "a resell gain is a guess (Flow's gold \"about +\")")
     local rtips = T.TipLines(RESELL, ns.Prices.Coin)
-    t.eq(byKey(kids, "deal2tip1").text, rtips[1])
-    t.eq(byKey(kids, "deal2tip2").text, rtips[2], "both of a resell deal's advice lines")
+    t.eq(byKey(kids, "deal1tip1").text, rtips[1])
+    t.eq(byKey(kids, "deal1tip2").text, rtips[2], "both of a resell deal's advice lines")
     t.ok(ns.Kit.Window({ id = "dealsPanel", title = "x", children = kids }) ~= nil, "the kit takes the parts")
 end
 
@@ -78,6 +79,7 @@ end
 tests["deals module: Parts reads the trader's deals; On follows its switch"] = function(t)
     local c = ns.make.fakeClient()
     c.setSaved(ns.id.accountDB, {})
+    c.setClock(5000)
     local k = ns.Kernel({}, c)
     ns.Diag.Start(k)
     T.Declare(k, ns.diag)
@@ -90,6 +92,7 @@ tests["deals module: Parts reads the trader's deals; On follows its switch"] = f
     local kids = api.parts()
     t.eq(kids and kids[1] and kids[1].text, DP.EmptyText(), "no searches yet: the empty line")
     c.auctionRows(2589, { { unit = 100000, qty = 1 } })
+    c.setClock(5300)
     kids = api.parts()
     t.ok(kids and kids[1] and kids[1].text:find("ago", 1, true) ~= nil,
         "after a search with no deal: when it was read: " .. tostring(kids and kids[1] and kids[1].text))

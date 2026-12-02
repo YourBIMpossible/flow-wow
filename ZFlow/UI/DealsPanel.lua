@@ -55,39 +55,50 @@ end
 -- The no-deals line. The share is Trader.DEAL's own: at 0.5 it reads
 -- "half", as the design agreed; any other value reads as a percent, so
 -- the line follows the constant, not a copy of the number.
+local function share()
+    if trader().DEAL == 0.5 then return "half its usual price" end
+    return string.format("%d%% of its usual price", math.floor(trader().DEAL * 100 + 0.5))
+end
+
 function DP.EmptyText()
-    local share
-    if trader().DEAL == 0.5 then
-        share = "half its usual price"
-    else
-        share = string.format("%d%% of its usual price", math.floor(trader().DEAL * 100 + 0.5))
-    end
     return "No deals yet. Search the auction house, and anything priced at "
-        .. share .. " or less will be listed here."
+        .. share() .. " or less will be listed here."
+end
+
+-- E-38: a search was read and gave nothing; ago is a span ("5 min").
+DP.EMPTY_AGO = "No deals in your searches this session (last search read %s ago): nothing priced under what a vendor pays, or at %s or less."
+function DP.EmptyAgo(ago)
+    return DP.EMPTY_AGO:format(tostring(ago), share())
 end
 
 -- One session's deals as kit parts, in the order given (the trader's
 -- api deals are already the larger gain first). coin: copper -> text,
--- the same function the trader's advice takes.
-function DP.Parts(deals, coin)
+-- the same function the trader's advice takes. state (E-38, Flow
+-- Trader.lua b657e6e5 :49, :182-191, :525-530, :545-546): { followed,
+-- ago, store }: a note line from Items/TraderRows, at most TR.ROWS rows in
+-- the trader's own sentence (T.Line, colour codes stripped), "N more";
+-- empty: not followed, no search read yet, or when the last was read.
+function DP.Parts(deals, coin, state)
     if type(coin) ~= "function" then coin = ns.Prices.Coin end
+    if type(state) ~= "table" then state = { followed = true } end
+    local TR = ns.TraderRows
     if type(deals) ~= "table" or #deals == 0 then
-        return { { kind = "line", key = "empty", text = DP.EmptyText() } }
+        local text = DP.EmptyText()
+        if state.followed == false then
+            text = TR.NOT_FOLLOWED
+        elseif state.ago ~= nil then
+            text = DP.EmptyAgo(state.ago)
+        end
+        return { { kind = "line", key = "empty", text = text } }
     end
-    local kids = {}
-    for i, row in ipairs(deals) do
-        local name = row.name
-        if type(name) ~= "string" or name == "" then name = "item " .. tostring(row.id) end
-        local text = name
-        if whole(row.qty) and row.qty > 1 then text = name .. " x" .. row.qty end
-        local line = { kind = "line", key = "deal" .. i, text = text }
-        local sub = {}
-        if type(row.cost) == "number" then sub[#sub + 1] = "Costs " .. coin(row.cost) end
-        if type(row.gain) == "number" then sub[#sub + 1] = "gain " .. coin(row.gain) end
-        if #sub > 0 then line.sub = table.concat(sub, " · ") end
-        -- A vendor deal's gain is certain (Trader.COLOUR paints it
-        -- green); a resell deal's is a guess, and keeps no tone.
-        if row.kind == "vendor" then line.tone = "good" end
+    local T = trader()
+    local rows, more = TR.Rows(deals, TR.ROWS)
+    local kids = { { kind = "line", key = "note", text = TR.Note(#deals, state.followed ~= false) } }
+    for i, row in ipairs(rows) do
+        local line = { kind = "line", key = "deal" .. i, text = T.Plain(T.Line(row, coin, state.store)) }
+        -- A vendor deal's gain is certain (green, as Trader paints it); a
+        -- resell gain is a guess (Flow's gold "about +"; the kit has warn).
+        if row.kind == "vendor" then line.tone = "good" else line.tone = "warn" end
         kids[#kids + 1] = line
         local tips = trader().TipLines(row, coin)
         if type(tips) == "table" then
@@ -96,6 +107,7 @@ function DP.Parts(deals, coin)
             end
         end
     end
+    if more > 0 then kids[#kids + 1] = { kind = "line", key = "more", text = TR.Foot(more) } end
     return kids
 end
 
@@ -118,7 +130,20 @@ function DP.Declare(k)
             local fine, list = pcall(mod.Deals)
             if fine then deals = list end
         end
-        return DP.Parts(deals, ns.Prices.Coin)
+        local state = { followed = true, store = ctx.store }
+        if ok and type(mod) == "table" then
+            if type(mod.Followed) == "function" then
+                local f, v = pcall(mod.Followed)
+                if f then state.followed = v == true end
+            end
+            if type(mod.LastAt) == "function" then
+                local f, at = pcall(mod.LastAt)
+                if f and type(at) == "number" then
+                    state.ago = ns.PriceChart.Span(ctx.client.clock() - at)
+                end
+            end
+        end
+        return DP.Parts(deals, ns.Prices.Coin, state)
     end
 
     local handle
