@@ -1251,7 +1251,9 @@ function PP.Pick(step, prof, known)
     local kind = PP.KIND[step.kind]
     local to, from
     if kind == "trainer" then
-        if step.npc ~= nil or type(prof) ~= "string" then return nil end
+        -- F10 (lead section 1164): a rank no trainer is known to teach is
+        -- never sent to a trainer.
+        if step.npc ~= nil or step.unknown == true or type(prof) ~= "string" then return nil end
         to, from = npcPlace(known, kind, prof, sameOf(known))
     elseif kind == "banker" or kind == "auction" then
         to, from = npcPlace(known, kind, nil, sameOf(known))

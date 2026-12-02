@@ -105,6 +105,9 @@ F.ALSO_SHORT = "%s: %s"
 F.KIND_WORDS = {
     learn_recipe = "learn a recipe",
     train_tier = "train the next rank",
+    -- F10 (lead section 1164): ranks taught by a book or a quest.
+    rank_book = "buy a book",
+    rank_quest = "do a quest",
     craft = "make an item",
     make_part = "make a part",
     take_bank = "take from the bank",

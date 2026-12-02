@@ -136,6 +136,42 @@ local function bankNote(input)
 end
 P.NONE_GATHER = "No point yet; gather %s"
 P.NONE_RANK = "No point yet; next rank at %d"
+
+-- Owner fault F10 (lead section 1164): at Fishing 150/150 the plan said to
+-- train the next rank at a trainer, but that rank is taught by a book. A
+-- rank is said to be taught by a trainer only when one is seen teaching
+-- the profession (a trainer list saved, Items/TrainerList.lua; or an NPC
+-- saved with trains[profession], Nav/ProfSeen.lua) or a fact below says
+-- so; else the place is not known (P.RANK_UNKNOWN, step.unknown = true, no
+-- npc and no target, so nothing points the arrow at a trainer).
+--
+-- P.RANK_FACTS: the researched facts for ranks not taught by a trainer
+-- (and trainer ranks with no trainer seen), filled by research (Plexy),
+-- empty until then:
+--   P.RANK_FACTS[profession][cap] = {
+--     how = "book" | "quest" | "trainer",
+--     name        the book's or quest's name (book, quest)
+--     item        the book's item id, or nil
+--     npc, zone   who sells it, gives it or teaches it, and the zone's name
+--     map, x, y   where that NPC stands (x, y shares 0..1), or nil
+--     cost        copper, or nil; level, skill: what it asks, or nil
+--     source      the URL or "game read" it came from
+--     read        the date it was read, "YYYY-MM-DD"
+--     firstGuess  true until a game read confirms it (rule 1, section
+--                 1158): the words then say "should"
+--   }
+-- cap is the skill max the player is stuck at (Fishing 150: the rank past
+-- 150). input.rankFacts stands in for it (tests).
+P.RANK_FACTS = {}
+P.RANK_UNKNOWN = "Where the next %s rank is taught is not known yet: no trainer has been seen teaching it (%d of %d)"
+P.RANK_AT = "Train the next %s rank at %s (%d of %d)"
+P.RANK_GUESS = "Train the next %s rank: %s in %s should teach it (%d of %d)"
+P.BOOK_FROM = "Buy the book %s from %s in %s"
+P.BOOK_GUESS = "Buy the book %s: it should be sold by %s in %s"
+P.BOOK_NOBODY = "Buy the book %s: who sells it is not known yet"
+P.QUEST_FROM = "Do the quest %s from %s in %s"
+P.QUEST_GUESS = "Do the quest %s: %s in %s should give it"
+P.QUEST_NOBODY = "Do the quest %s: who gives it is not known yet"
 P.CHANCE = { optimal = "sure", medium = "maybe" }
 
 local function whole(n)
@@ -495,12 +531,80 @@ local function firstRecipeStep(input)
         text = string.format(P.LEARN_ANY, input.prof, npc or "a trainer", reading(input)) }
 end
 
+-- F10: the nearest NPC saved as teaching this profession (Nav/ProfSeen.lua
+-- trains[profession]), never one away.
+local function seenTrainer(input)
+    if type(input.npcs) ~= "table" then return nil end
+    local best, bestD
+    for _, name in ipairs(sortedKeys(input.npcs)) do
+        local n = input.npcs[name]
+        if type(n) == "table" and type(n.trains) == "table" and n.trains[input.prof] == true
+            and type(name) == "string" and not away(input, name) then
+            local d = farness(input, name)
+            if not best or d < bestD then best, bestD = name, d end
+        end
+    end
+    return best
+end
+
+-- F10: the fact for the rank past this cap, or nil.
+local function rankFact(input)
+    local facts = input.rankFacts
+    if type(facts) ~= "table" then facts = P.RANK_FACTS end
+    local f = get(get(facts, input.prof), input.max)
+    if type(f) == "table" and (f.how == "book" or f.how == "quest" or f.how == "trainer") then return f end
+    return nil
+end
+
+local function factTarget(f)
+    if f.map ~= nil and type(f.x) == "number" and type(f.y) == "number" then
+        return { map = f.map, x = f.x, y = f.y }
+    end
+    return nil
+end
+
+local function named(v)
+    return type(v) == "string" and v ~= ""
+end
+
+-- F10: a book or quest rank, from its fact.
+local function factStep(input, f)
+    local kind, from, guess, nobody = "rank_book", P.BOOK_FROM, P.BOOK_GUESS, P.BOOK_NOBODY
+    if f.how == "quest" then kind, from, guess, nobody = "rank_quest", P.QUEST_FROM, P.QUEST_GUESS, P.QUEST_NOBODY end
+    local what = f.name
+    if not named(what) then what = input.prof end
+    local step = { kind = kind, item = f.item, cost = f.cost, level = f.level, skill = f.skill,
+        firstGuess = f.firstGuess == true }
+    if named(f.npc) and named(f.zone) then
+        step.npc, step.target = f.npc, factTarget(f)
+        local words = from
+        if f.firstGuess == true then words = guess end
+        step.text = string.format(words, what, f.npc, f.zone)
+    else
+        step.text = string.format(nobody, what)
+    end
+    return step
+end
+
 local function tierStep(input)
-    local l = trainerAt(input)
-    local npc = get(l, "npc")
-    return { kind = "train_tier", npc = npc, target = npcTarget(input, npc),
-        text = string.format("Train the next %s rank at %s (%d of %d)", input.prof, npc or "a trainer",
-            input.skill, input.max) }
+    local fact = rankFact(input)
+    if fact and fact.how ~= "trainer" then return factStep(input, fact) end
+    local npc = get(trainerAt(input), "npc")
+    if npc == nil then npc = seenTrainer(input) end
+    if npc ~= nil then
+        return { kind = "train_tier", npc = npc, target = npcTarget(input, npc),
+            text = string.format(P.RANK_AT, input.prof, npc, input.skill, input.max) }
+    end
+    if fact and named(fact.npc) and named(fact.zone) then
+        local words = P.RANK_AT:format(input.prof, fact.npc, input.skill, input.max)
+        if fact.firstGuess == true then
+            words = P.RANK_GUESS:format(input.prof, fact.npc, fact.zone, input.skill, input.max)
+        end
+        return { kind = "train_tier", npc = fact.npc, target = factTarget(fact), text = words,
+            firstGuess = fact.firstGuess == true }
+    end
+    return { kind = "train_tier", unknown = true,
+        text = string.format(P.RANK_UNKNOWN, input.prof, input.skill, input.max) }
 end
 
 -- The steps for one candidate, or nil when its materials make none.
@@ -1116,6 +1220,8 @@ function P.Input(client, store, prof, nodeSource)
         bags = bags or {},
         bank = bank,
         bankAt = bankAt,
+        -- F10: the researched rank facts.
+        rankFacts = P.RANK_FACTS,
         price = function(item)
             if type(prices) ~= "table" or not ns.Prices then return nil end
             for _, k in ipairs({ "auction", "vendor" }) do
