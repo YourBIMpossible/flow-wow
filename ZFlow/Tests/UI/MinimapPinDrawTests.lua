@@ -1,14 +1,15 @@
 -- Tests for the A2-23 wiring in ZFlow/UI/MinimapPin.lua: the pin's look
--- drawn through the client's handles (lead DISPATCH section 1023). In
--- view the pin is a ring of marks (h.marks, offsets from the pin's own
--- middle); at the rim the marks are cleared and the dot is back. The
--- profession place gets a pin of its own; the area outline is a strip
--- (client.minimapStrip) from the minimap's middle. Through the fake
--- client's records. Made-up places. Not tested in game.
+-- drawn through the client's handles (lead DISPATCH section 1023). The
+-- pin is the solid dot in view and at the rim alike (the owner's
+-- settled look; the ring of marks round the place is retired — see
+-- Tests/UI/MinimapPinSolidTests.lua), so the marks stay cleared and
+-- the disc stands. The profession place gets a pin of its own; the
+-- area outline is a strip (client.minimapStrip) from the minimap's
+-- middle. Through the fake client's records. Made-up places. Not
+-- tested in game.
 local _, ns = ...
 
 local Pin = ns.MinimapPin
-local N = ns.Nav
 local tests = {}
 
 local MAP = 1436
@@ -30,24 +31,16 @@ local function named(c, suffix)
     return nil
 end
 
-tests["minimap pin draw: in view the ring is drawn as marks from the pin's middle"] = function(t)
+tests["minimap pin draw: in view the solid disc stands and no marks are drawn"] = function(t)
     local c = client()
     local r = Pin.Update(c, nil, {}, { map = MAP, x = 0.52, y = 0.5 })
-    t.eq(r.pin.look, "ring")
+    t.eq(r.pin.look, "dot")
     local h = named(c, "MinimapPin")
     t.ok(h ~= nil, "the pin was made")
     if not h then return end
-    t.ok(h.marksSet ~= nil, "marks are drawn")
-    if not h.marksSet then return end
-    local want = N.MinimapRingPoints(N.MINIMAP_RING_DOTS, N.MINIMAP_RING_RADIUS)
-    t.eq(#h.marksSet.points, #want, "one mark per ring point")
-    local same = true
-    for i, p in ipairs(want) do
-        local got = h.marksSet.points[i]
-        if not (got and near(got[1], p.x) and near(got[2], p.y)) then same = false end
-    end
-    t.ok(same, "the raw ring offsets, not the ring minus the pin")
-    t.eq(h.marksSet.r, r.r, "in the pin's colour")
+    t.eq(h.marksSet, nil, "no marks: the ring of marks is retired")
+    t.eq(h.discShown, true, "the solid disc itself stands")
+    t.ok(near(h.x, r.x) and near(h.y, r.y), "placed at the place")
 end
 
 tests["minimap pin draw: at the rim the marks are cleared and the dot is back"] = function(t)

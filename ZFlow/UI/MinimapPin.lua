@@ -240,19 +240,15 @@ function Pin.Followed(memo, now, fight, read)
 end
 
 -- Lead DISPATCH section 1010 M1: the pin's look in the report, for the
--- drawing lane (Flow's ring in view, dot at the rim: Modules/Nav/
--- MinimapPin.lua :17-39, :403). out.pin = { x, y, edge, look, r, g, b };
--- out.ring = the ring's marks, { x, y } each, from the minimap's middle
--- (none at the rim). The flat x, y, edge stay for old readers.
+-- drawing lane. out.pin = { x, y, edge, look, r, g, b }; out.ring is
+-- kept for old readers and is always empty now: the look is the solid
+-- dot in view and at the rim alike (the owner's settled design — see
+-- N.MinimapPinLook; the ring of marks round the place is retired).
+-- The flat x, y, edge stay for old readers.
 function Pin.Shape(out)
     local look = N.MinimapPinLook(out.edge)
     out.pin = { x = out.x, y = out.y, edge = out.edge, look = look, r = out.r, g = out.g, b = out.b }
     out.ring = {}
-    if look == "ring" then
-        for i, p in ipairs(N.MinimapRingPoints(N.MINIMAP_RING_DOTS, N.MINIMAP_RING_RADIUS)) do
-            out.ring[i] = { x = out.x + p.x, y = out.y + p.y }
-        end
-    end
     return out
 end
 
@@ -322,11 +318,12 @@ local function update(client, store, state, heading, followed, shade, step, corp
 end
 
 -- A2-23 wiring (lead DISPATCH section 1023): the look drawn through the
--- client's handles. In view the pin is a ring: h.marks gets the ring's
--- raw offsets from the pin's own middle ({ [1] = dx, [2] = dy } each);
--- at the rim, or on a handle that has no marks, the marks are cleared
--- and the dot is back. A handle without marks keeps its dot.
-Pin.MARK = 3           -- how wide one ring mark is. A first guess.
+-- client's handles. The pin is the solid dot (the owner's settled
+-- look): the marks are always cleared, so the handle's own disc
+-- stands — a pin drawn before this change, still showing its ring of
+-- marks, loses them at the first look. A handle without marks keeps
+-- its dot, as before.
+Pin.MARK = 3           -- the mark size handed with the (empty) marks set.
 Pin.AREA_WIDTH = 2     -- the area strip's line. A first guess.
 Pin.AREA_ALPHA = 0.6   -- the area strip's alpha. A first guess.
 Pin.AREA_YARDS = 45    -- yards round each place, as Flow's minimap area
@@ -334,15 +331,8 @@ Pin.AREA_STRIPS = 4    -- outlines drawn at most. A first guess.
 
 function Pin.Marks(handle, out)
     if type(handle) ~= "table" or type(handle.marks) ~= "function" then return end
-    local points = {}
-    local look
-    if type(out) == "table" and type(out.pin) == "table" then look = out.pin.look end
-    if look == "ring" then
-        for i, p in ipairs(N.MinimapRingPoints(N.MINIMAP_RING_DOTS, N.MINIMAP_RING_RADIUS)) do
-            points[i] = { p.x, p.y }
-        end
-    end
-    handle.marks(points, Pin.MARK, out.r, out.g, out.b)
+    if type(out) ~= "table" then out = {} end
+    handle.marks({}, Pin.MARK, out.r, out.g, out.b)
 end
 
 -- The profession place's own pin (a second client.minimapPin, its own
