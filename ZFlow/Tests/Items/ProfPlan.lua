@@ -183,9 +183,11 @@ end
 tests["prof plan: at the cap: train the next rank"] = function(t)
     if type(P()) ~= "table" then return t.ok(false, "ns.ProfPlan") end
     local lists = { a = { profession = "Blacksmithing", npc = "Test Smith", rows = {} } }
-    -- F10 r2: the trainer's window showed this rank (tierSeen).
+    -- F10 r2, r3: Test Smith's window showed this rank (tierSeen.npc), and
+    -- its place is saved.
     local steps = P().Plan(input({ skill = 75, max = 75, bags = { [2] = 9 }, trainerLists = lists,
-        tierSeen = { Blacksmithing = { cap = 75 } } }))
+        tierSeen = { Blacksmithing = { cap = 75, npc = "Test Smith" } },
+        npcs = { ["Test Smith"] = { map = 1, x = 0.5, y = 0.5 } } }))
     t.eq(kinds(steps), { "train_tier" })
     t.eq(steps[1] and steps[1].npc, "Test Smith")
     t.eq(steps[1] and steps[1].text, "Train the next Blacksmithing rank at Test Smith (75 of 75)")

@@ -61,9 +61,11 @@ tests["trainer continent e2e: next rank, only trainer on another continent: plai
     t.eq(s.target, nil, "no place on another continent")
 end
 
-tests["trainer continent e2e: next rank: the nearest trainer on this continent, not the first by name"] = function(t)
+-- F10 r3 (lead section 1172): the trainer whose window showed the rank,
+-- never the nearest by itself.
+tests["trainer continent e2e: next rank: the trainer whose window showed it"] = function(t)
     local _, addon = start({ skill = 75, max = 75, trainers = { "Aaron Away", "Bel Far", "Cor Close" },
-        tierSeen = { Blacksmithing = { cap = 75 } } })
+        tierSeen = { Blacksmithing = { cap = 75, npc = "Cor Close" } } })
     local s = first(addon)
     t.eq(s.npc, "Cor Close")
     t.eq(s.target, { map = HERE, x = 0.55, y = 0.5 })

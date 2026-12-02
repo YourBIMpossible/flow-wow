@@ -76,10 +76,27 @@ tests["prof rank facts: the trainer whose window showed the rank is named, with 
     t.eq(s.text, "Train the next Fishing rank at Test Far Angler (150 of 150)")
 end
 
-tests["prof rank facts: shown by a trainer with no place saved: the nearest trainer seen"] = function(t)
+-- r3 (Twin's CHANGES 1, lead section 1172): only the trainer whose window
+-- showed the rank; never the nearest trainer of the profession.
+tests["prof rank facts: shown by a trainer with no place saved: no trainer, unknown, nothing placed"] = function(t)
     local s = stepOf(input({ npcs = NPCS, tierSeen = { Fishing = { cap = 150, npc = "Test Unplaced" } } }))
-    t.eq(s.npc, "Test Near Angler")
-    t.eq(s.confirmed, true)
+    t.eq(s.kind, "train_tier")
+    t.eq(s.npc, nil, "never the nearest Test Near Angler")
+    t.eq(s.target, nil)
+    t.eq(s.unknown, true)
+    t.eq(s.confirmed, true, "the rank is still a trainer's")
+    t.eq(ns.Nav.ProfPlace.Pick(s, "Fishing", { here = { map = 1, x = 0.5, y = 0.5 }, npcs = NPCS }), nil,
+        "the arrow is not sent to a trainer")
+end
+
+tests["prof rank facts: shown by a trainer on another continent: no trainer, unknown"] = function(t)
+    local npcs = { ["Test Sea Angler"] = { map = 9, x = 0.5, y = 0.5, trains = { Fishing = true } },
+        ["Test Near Angler"] = NPCS["Test Near Angler"] }
+    local contOf = function(map) if map == 9 then return 2 end return 1 end
+    local s = stepOf(input({ npcs = npcs, contOf = contOf,
+        tierSeen = { Fishing = { cap = 150, npc = "Test Sea Angler" } } }))
+    t.eq(s.npc, nil)
+    t.eq(s.unknown, true)
 end
 
 tests["prof rank facts: shown for another cap does not count"] = function(t)
@@ -87,11 +104,11 @@ tests["prof rank facts: shown for another cap does not count"] = function(t)
     t.eq(s.unknown, true)
 end
 
-tests["prof rank facts: shown, and no trainer place known: still a trainer rank, with no npc"] = function(t)
-    local s = stepOf(input({ tierSeen = { Fishing = { cap = 150 } } }))
+tests["prof rank facts: shown, with no trainer named: no trainer, unknown"] = function(t)
+    local s = stepOf(input({ npcs = NPCS, tierSeen = { Fishing = { cap = 150 } } }))
     t.eq(s.kind, "train_tier")
     t.eq(s.confirmed, true)
-    t.eq(s.unknown, nil)
+    t.eq(s.unknown, true)
     t.eq(s.npc, nil)
     t.eq(s.text, P().RANK_SEEN:format("Fishing", 150, 150))
 end
@@ -126,7 +143,8 @@ tests["prof rank facts: the book beats a trainer seen that never showed the rank
 end
 
 tests["prof rank facts: a book with no seller known says so, with no place"] = function(t)
-    local facts = { Fishing = { [150] = { how = "book", name = "Test Fishing Book", firstGuess = true } } }
+    local facts = { Fishing = { [150] = { how = "book", name = "Test Fishing Book", firstGuess = true,
+        source = "test", read = "2026-12-02" } } }
     local s = stepOf(input({ rankFacts = facts }))
     t.eq(s.kind, "rank_book")
     t.eq(s.text, P().BOOK_NOBODY:format("Test Fishing Book"))
@@ -135,16 +153,41 @@ end
 
 tests["prof rank facts: a quest rank"] = function(t)
     local facts = { Cooking = { [225] = { how = "quest", name = "Test Feast", npc = "Test Cook", zone = "Test Isle",
-        map = 7, x = 0.2, y = 0.3, firstGuess = true } } }
+        map = 7, x = 0.2, y = 0.3, firstGuess = true, source = "test", read = "2026-12-02" } } }
     local s = stepOf(input({ prof = "Cooking", skill = 225, max = 225, rankFacts = facts }))
     t.eq(s.kind, "rank_quest")
     t.eq(s.text, "Do the quest Test Feast: Test Cook in Test Isle should give it")
     t.eq(s.target, { map = 7, x = 0.2, y = 0.3 })
 end
 
+-- r3 (Twin's CHANGES 2): a researched trainer is only ever a hedged first
+-- guess, even when the row says it was confirmed.
+tests["prof rank facts: a researched trainer marked confirmed is still a hedged first guess"] = function(t)
+    local facts = { Fishing = { [150] = { how = "trainer", npc = "Test Old Angler", zone = "Test Port",
+        map = 5, x = 0.1, y = 0.2, firstGuess = false, source = "test", read = "2026-12-02" } } }
+    local s = stepOf(input({ rankFacts = facts }))
+    t.eq(s.firstGuess, true)
+    t.eq(s.text, "Train the next Fishing rank: Test Old Angler in Test Port should teach it (150 of 150)")
+end
+
+tests["prof rank facts: a fact with no source, date or firstGuess is refused"] = function(t)
+    local base = { how = "book", name = "Test Fishing Book", npc = "Test Angler", zone = "Test Port",
+        source = "test", read = "2026-12-02", firstGuess = true }
+    for _, missing in ipairs({ "source", "read", "firstGuess" }) do
+        local row = {}
+        for k, v in pairs(base) do row[k] = v end
+        row[missing] = nil
+        local s = stepOf(input({ rankFacts = { Fishing = { [150] = row } } }))
+        t.eq(s.kind, "train_tier", "no " .. missing .. ": not used")
+        t.eq(s.unknown, true)
+    end
+    local ok = stepOf(input({ rankFacts = { Fishing = { [150] = base } } }))
+    t.eq(ok.kind, "rank_book", "all three: used")
+end
+
 tests["prof rank facts: a researched trainer when none is seen, hedged"] = function(t)
     local facts = { Fishing = { [150] = { how = "trainer", npc = "Test Old Angler", zone = "Test Port",
-        map = 5, x = 0.1, y = 0.2, firstGuess = true } } }
+        map = 5, x = 0.1, y = 0.2, firstGuess = true, source = "test", read = "2026-12-02" } } }
     local s = stepOf(input({ rankFacts = facts }))
     t.eq(s.kind, "train_tier")
     t.eq(s.npc, "Test Old Angler")
