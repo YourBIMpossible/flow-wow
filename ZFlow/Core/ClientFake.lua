@@ -3677,6 +3677,12 @@ function ns.make.fakeClient(opts)
             h.size = size
             return true
         end
+        -- Muse build-targetbutton-r2: h.anchorTo = { point, to, relPoint, x, y }.
+        function h.anchor(point, to, relPoint, x, y)
+            if c.combatLockdown() ~= false then return false, "lockdown" end
+            h.anchorTo = { point, to, relPoint, x, y }
+            return true
+        end
         c.clickRows[#c.clickRows + 1] = h
         return h
     end
@@ -3780,6 +3786,12 @@ function ns.make.fakeClient(opts)
                 return false, "lockdown"
             end
             face.mouse = on == true
+            return true
+        end
+        -- Muse build-targetbutton-r2: h.word(text) keeps face.word.
+        function h.word(text)
+            if type(text) ~= "string" then return false, "refused" end
+            face.word = text
             return true
         end
         return h

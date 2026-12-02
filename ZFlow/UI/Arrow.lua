@@ -1127,6 +1127,15 @@ function Arrow.Start(k, diag, own)
                 local okThere, named = pcall(plateThere.With, step)
                 if okThere and type(named) == "table" then step = named end
             end
+            -- Muse build-targetbutton-r2 (Nav/MobHopStep.lua, module
+            -- targetStep): told the settled quest step, or nil when the
+            -- arrow is not on the player's own quest step.
+            local targetStep = k.use and k.use("targetStep")
+            if targetStep and type(targetStep.Watch) == "function" then
+                local watched = nil
+                if step ~= nil and from == "your quests" then watched = step end
+                pcall(targetStep.Watch, watched)
+            end
             -- A target past a path the player walked into a cave (G38,
             -- Nav/Trails.lua) is pointed at along that path, one point at a
             -- time. Reaching a trail point clears no waypoint.

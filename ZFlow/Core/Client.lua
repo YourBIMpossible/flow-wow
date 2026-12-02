@@ -10335,6 +10335,19 @@ function ns.make.client(env)
             end
             return true
         end
+        -- Muse build-targetbutton-r2 CLIENT NEED: the row's holder set
+        -- against the frame named to (the c.cooldownFace h.anchor contract).
+        -- -> true, or false and "lockdown" (nothing touched), "no frame" or
+        -- "refused". The named frame is only handed to SetPoint. Not seen
+        -- in game.
+        function h.anchor(point, to, relPoint, x, y)
+            if not unlocked() then return false, "lockdown" end
+            local other = guideFrame(to)
+            if other == nil then return false, "no frame" end
+            method(holder, "ClearAllPoints")
+            if not method(holder, "SetPoint", point, other, relPoint, x, y) then return false, "refused" end
+            return true
+        end
         return h
     end
 
@@ -10431,6 +10444,20 @@ function ns.make.client(env)
             local okLock, locked = call(env.InCombatLockdown)
             if not okLock or locked ~= false then return false, "lockdown" end
             if not method(b, "EnableMouse", on == true) then return false, "refused" end
+            return true
+        end
+        -- Muse build-targetbutton-r2 CLIENT NEED: h.word(text) sets the word
+        -- under the button, making it as spec.label does when there is none
+        -- yet. -> true, or false and "refused". Not seen in game.
+        function h.word(text)
+            if type(text) ~= "string" then return false, "refused" end
+            if word == nil then
+                local okW, w = method(b, "CreateFontString", nil, "OVERLAY", "GameFontNormalSmall")
+                if not okW or type(w) ~= "table" then return false, "refused" end
+                word = w
+                method(word, "SetPoint", "TOP", b, "BOTTOM", 0, -1)
+            end
+            if not method(word, "SetText", text) then return false, "refused" end
             return true
         end
         return h

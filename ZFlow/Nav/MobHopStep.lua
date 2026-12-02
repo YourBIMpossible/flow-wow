@@ -534,8 +534,7 @@ ns.mobHopStep = HS.Declare(ns, ns.diag)
 -- no clickRow at all. Setting TS.SETTING (bool, account), on as made:
 -- off, Watch records nothing and no button stands.
 -- Not tested in game.
-ns.Nav = ns.Nav or {}
-local N = ns.Nav
+-- (Lead lint fix at lay: ns.Nav, N and ask are the ones above.)
 local TS = {}
 N.TargetStep = TS
 
@@ -602,13 +601,6 @@ end
 function TS.Label(spec)
     if type(spec) ~= "table" or type(spec.name) ~= "string" or spec.name == "" then return nil end
     return "Target: " .. spec.name
-end
-
-local function ask(client, name, ...)
-    if type(client) ~= "table" or type(client[name]) ~= "function" then return nil end
-    local ok, v = pcall(client[name], ...)
-    if ok then return v end
-    return nil
 end
 
 function TS.Declare(k, diag)
