@@ -18,7 +18,8 @@ local _, ns = ...
 -- the role's verdict from the kit theme (UI/Kit/Theme.lua):
 -- upgrade = good, worse = bad, same = the plain edge rim. Cannot
 -- use is not a rim colour: the badge is faded to half strength
--- with a grey (edge) rim, so the state reads without the verdict
+-- with a grey rim (GREY_RIM below — the badge look's own grey,
+-- not the theme's edge), so the state reads without the verdict
 -- colours. The role you are playing draws at full strength, the
 -- other roles at 0.75; a cannot badge is at 0.5 whichever role it
 -- is — the half-strength rule wins. The coin sits on the board's
@@ -62,6 +63,14 @@ RB.ALPHA_OTHER = 0.75
 RB.ALPHA_CANNOT = 0.5
 RB.ROLE_KEY = { dps = "dps", heal = "heal", tank = "tank" }
 
+-- The cannot-use rim's grey belongs to the settled badge look
+-- (C-37, agreed 2026-12-01: the badge faded to half strength with
+-- a grey rim). It does not follow the kit theme's edge colour:
+-- that edge is the window border colour now (the modern chrome's
+-- navy), and the badge keeps its own grey — the value the edge
+-- itself held when the look shipped ({ 0.4, 0.4, 0.4, 1 }).
+local GREY_RIM = { 0.4, 0.4, 0.4, 1 }
+
 local function rimOf(color)
     return { color[1], color[2], color[3], color[4] }
 end
@@ -75,7 +84,7 @@ local function badgeFor(role, verdicts, chosen, color)
     if key == nil then return nil end
     local verdict = verdicts[role]
     if verdict == "cannot" then
-        return { role = key, rim = rimOf(color.edge), alpha = RB.ALPHA_CANNOT }
+        return { role = key, rim = rimOf(GREY_RIM), alpha = RB.ALPHA_CANNOT }
     end
     local rim = nil
     if verdict == "upgrade" then rim = color.good end

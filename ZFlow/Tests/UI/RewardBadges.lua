@@ -14,6 +14,13 @@ local _, ns = ...
 local RB = ns.RewardBadges
 local COLOR = ns.KitTheme.color
 
+-- The cannot-use rim's grey is the settled C-37 look's own (the look
+-- doc: "faded to half strength with a grey rim"). It is pinned here
+-- as a literal: it was the kit edge's value before the modern chrome
+-- recoloured the edge to the window border navy, and the badge keeps
+-- this grey whatever the border does.
+local GREY = { 0.4, 0.4, 0.4, 1 }
+
 local tests = {}
 
 -- A badge as the fake records it: role, rim, alpha (no icon: the
@@ -79,9 +86,20 @@ tests["reward badges layout: cannot use is half strength with a grey rim, even f
     }
     local rows = RB.Rows(board)
     t.eq(rows[1], {
-        badge("dps", COLOR.edge, 0.5),
-        badge("tank", COLOR.edge, 0.5),
+        badge("dps", GREY, 0.5),
+        badge("tank", GREY, 0.5),
     }, "the half-strength rule wins over the chosen-role rule")
+end
+
+tests["reward badges layout: the cannot-use rim is the settled grey, not the theme's edge colour"] = function(t)
+    local board = {
+        roles = { "dps" }, chosen = "dps",
+        choices = { { index = 1, roles = { dps = "cannot" } } },
+    }
+    local rows = RB.Rows(board)
+    t.eq(rows[1][1].rim, { 0.4, 0.4, 0.4, 1 },
+        "the cannot-use rim is the grey the settled look shipped with, pinned as a value")
+    t.eq(rows[1][1].alpha, 0.5, "and the badge is still faded to half strength")
 end
 
 tests["reward badges layout: not gear and verdicts not read draw no badge"] = function(t)
@@ -207,7 +225,7 @@ local function drawnRows()
         [1] = recRow({ badge("dps", COLOR.bad, 1), badge("tank", COLOR.bad, 0.75) }),
         [2] = recRow({ badge("dps", COLOR.good, 1), badge("tank", COLOR.good, 0.75) }, false, true),
         [3] = recRow({ badge("dps", COLOR.good, 1), badge("tank", COLOR.good, 0.75) }),
-        [4] = recRow({ badge("dps", COLOR.edge, 0.5), badge("tank", COLOR.edge, 0.5) }),
+        [4] = recRow({ badge("dps", GREY, 0.5), badge("tank", GREY, 0.5) }),
         [5] = recRow({}, true),
     }
 end
