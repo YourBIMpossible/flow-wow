@@ -36,6 +36,7 @@ local function read(s)
         windows = type(s.windows) == "table" and s.windows or {},
         travel = type(s.travel) == "table" and s.travel or {},
         focus = type(s.focus) == "table" and s.focus or {},
+        pick = type(s.pick) == "table" and s.pick or {},
         mapToggles = type(s.mapToggles) == "table" and s.mapToggles or {},
         dungeons = dungeons,
     }
@@ -177,7 +178,15 @@ M.HIDE_BY = {
     { from = "an errand stop", hide = "errand", text = "Clear this errand stop" },
     { from = "a party member you point at", hide = "follow", text = "Stop pointing at them" },
     { from = "your own waypoint", hide = "waypoint", text = "Clear your waypoint" },
+    -- Owner fault F8 (lead section 1163): a step from the player's quests
+    -- (a dungeon entrance included) is skipped and kept skipped
+    -- (Nav/HiddenSteps.lua, Zen's zflow-zen6-f8-skip).
+    { from = "your quests", hide = "quest", text = "Skip this step" },
 }
+-- Owner fault F8 (lead section 1163): point the arrow at a quest of the
+-- log without dropping anything (Nav/QuestPick.lua api.Items / Choose).
+M.PICK = "pick"
+M.PICK_TEXT = "Point me at a quest..."
 
 local function hideOf(step)
     if type(step.from) ~= "string" then return nil end
@@ -274,6 +283,7 @@ function M.StepRow(state)
     local rows = {
         { key = M.OPEN, text = "Open it", disabled = (not (has and s.step.open == true)) or nil },
         { key = M.HIDE, text = hideText, disabled = hideOff },
+        { key = M.PICK, text = M.PICK_TEXT, children = s.pick, disabled = (#s.pick == 0) or nil },
         { key = M.NEAREST, text = "Go to the nearest...", children = nearest },
         { key = M.WAYPOINT, text = "Your waypoint", disabled = (not s.waypoint) or nil },
         { key = M.WAY_SET, text = M.WAY_SET_TEXT },
@@ -734,6 +744,16 @@ function M.Action(key, state)
     if key == M.STEP or key == M.NEAREST or key == M.OPEN or key == M.HIDE or key == M.WAYPOINT
         or key:match("^nearest%.") then
         return routeAction(key, s)
+    end
+    if key == M.PICK then
+        if #s.pick > 0 then return { open = key } end
+        return nil
+    end
+    if key:sub(1, #M.PICK + 1) == M.PICK .. "." then
+        for i = 1, #s.pick do
+            if type(s.pick[i]) == "table" and s.pick[i].key == key then return { pick = key } end
+        end
+        return nil
     end
     if key == M.DUNGEONS or key:sub(1, #M.DUNGEONS + 1) == M.DUNGEONS .. "." then
         return dungeonAction(key, s)

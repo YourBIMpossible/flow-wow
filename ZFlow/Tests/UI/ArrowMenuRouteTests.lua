@@ -84,10 +84,21 @@ return {
             t.eq(a and a.hide, c[2], c[1])
         end
         local quests = state({ step = { name = "x", from = "your quests" } })
-        t.eq(row(M.Items(quests), M.HIDE).disabled, true, "a quest step has nothing to drop it yet")
-        t.eq(row(M.Items(quests), M.HIDE).text, M.HIDE_NONE_TEXT, "the row that does nothing promises nothing")
+        -- Owner fault F8 (lead section 1163): a quest step is skipped and kept skipped.
+        t.eq(row(M.Items(quests), M.HIDE).disabled, nil, "a quest step can be skipped")
+        t.eq(row(M.Items(quests), M.HIDE).text, "Skip this step")
         t.eq(M.HIDE_NONE_TEXT, "Drop this step")
-        t.eq(M.Action(M.HIDE, quests), nil)
+        local skip = M.Action(M.HIDE, quests)
+        t.eq(skip and skip.hide, "quest")
+        local none = state({ step = { name = "x", from = "somewhere else" } })
+        t.eq(row(M.Items(none), M.HIDE).text, M.HIDE_NONE_TEXT, "the row that does nothing promises nothing")
+        t.eq(M.Action(M.HIDE, none), nil)
+        local picks = state({ step = { name = "x", from = "your quests" },
+            pick = { { key = "pick.12", text = "A quest" } } })
+        t.eq(M.Action(M.PICK, picks) and M.Action(M.PICK, picks).open, M.PICK)
+        t.eq(M.Action("pick.12", picks) and M.Action("pick.12", picks).pick, "pick.12")
+        t.eq(M.Action("pick.99", picks), nil, "only a quest offered")
+        t.eq(row(M.Items(quests), M.PICK).disabled, true, "nothing to point at, greyed")
     end,
 
     ["route: Go to the nearest lists the kinds; only a kind already seen is offered"] = function(t)

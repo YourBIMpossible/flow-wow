@@ -907,6 +907,8 @@ function Arrow.Start(k, diag, own)
     local stepName = nil
     -- stepQuest: that step's quest id, or nil (A1-44, A1-45 menu rows).
     local stepQuest = nil
+    -- stepNow: that step itself, for Skip this step (owner fault F8).
+    local stepNow = nil
     -- heading: the place of the quest arrow's step in the last source, as
     -- { cont, map, x, y }, or nil (none, the demo, or a step with no map
     -- place). Heading() gives a copy (lead section 169 B: Nav/Legs.lua
@@ -1235,9 +1237,9 @@ function Arrow.Start(k, diag, own)
         if type(qs) == "table" and type(qs.family) == "string" then family = qs.family
         elseif type(qs) == "table" and type(qs.kind) == "string" then family = qs.kind
         else family = nil end
-        stepName, stepQuest = nil, nil
+        stepName, stepQuest, stepNow = nil, nil, nil
         if not saying and type(guide.quest) == "table" and type(guide.quest.label) == "string" then
-            stepName, stepQuest = guide.quest.label, tonumber(guide.quest.quest)
+            stepName, stepQuest, stepNow = guide.quest.label, tonumber(guide.quest.quest), guide.quest
         end
         return Arrow.GuideSource(client, Arrow.Saved(k), guide, playing, Arrow.Palette(k))
     end
@@ -1575,6 +1577,13 @@ function Arrow.Start(k, diag, own)
             local okTitle, title = pcall(focusMod.TitleOf, stepQuest)
             if okTitle and title ~= nil then focus = { has = true, title = title } end
         end
+        -- Owner fault F8: the quests the arrow can be pointed at.
+        local pick = {}
+        local questPick = k.use and k.use("questPick")
+        if type(questPick) == "table" and type(questPick.Items) == "function" then
+            local okPick, items = pcall(questPick.Items)
+            if okPick and type(items) == "table" then pick = items end
+        end
         local waypoint = false
         if W and W.Get(k.store:get(W.SCOPE, W.PATH)) then waypoint = true end
         if not waypoint and N.WaypointStep and N.WaypointStep(client) then waypoint = true end
@@ -1583,7 +1592,7 @@ function Arrow.Start(k, diag, own)
                  party = party, step = { name = stepName, from = from, open = drawer ~= nil,
                      quest = stepQuest },
                  focus = focus, nearest = nearest, waypoint = waypoint, professions = professions,
-                 travel = travel, mapToggles = mapRows() }
+                 travel = travel, mapToggles = mapRows(), pick = pick }
     end
     -- The tooltip's lines for one arrow, or nil when none is on the screen.
     -- The lines are the step's own, also for an arrow whose text is off.
@@ -1753,6 +1762,8 @@ function Arrow.Start(k, diag, own)
             end
             if step then Arrow.KeepHidden(step, k.store) end
             run("the route", using("tripRoute", "Skip"))
+        elseif action.hide == "quest" then
+            if not Arrow.KeepHidden(stepNow, k.store) then say("this step cannot be skipped.") end
         elseif action.hide == "errand" then
             run("the errand stop", using("errand", "Clear"))
         elseif action.hide == "follow" then
@@ -1942,6 +1953,8 @@ function Arrow.Start(k, diag, own)
             -- Lead section 387, R3: Open it, as a left click on the quest arrow.
             local ok, err = pcall(drawer, "quest")
             if not ok then k.problems:add("arrow", "drawer", err) end
+        elseif action.pick then
+            run("pointing at a quest", using("questPick", "Choose"), action.pick)
         elseif action.hide or action.nearest or action.waypoint then
             routeChoose(action)
         elseif action.style then
