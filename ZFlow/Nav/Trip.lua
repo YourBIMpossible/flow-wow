@@ -76,6 +76,13 @@ P.FULL = "The trip is full (" .. P.MAX .. " stops); not added."
 P.NO_PLACE = "That stop has no place; not added."
 P.OTHER_MAP = "on another map"
 P.NO_DISTANCE = "distance not known"
+-- F1b (lead section 1163): a route row's distance is its leg, from the stop
+-- above (the first from you). Said so, and a leg of almost nothing is not
+-- shown as "0 yd", which read as "at you".
+P.SAME_YARDS = 5
+P.SAME_SPOT = "same place as above"
+P.HERE_SPOT = "here"
+P.THEN = "then %s"
 P.ADDED = "Added stop %d: %s."
 P.REMOVED = "Removed %s."
 P.BAD_NUMBER = "No stop %s on the trip."
@@ -506,7 +513,14 @@ function P.TrackRows(current, here)
             dist = P.NO_DISTANCE
         else
             local dx, dy = (p.x - last.x) * size.w, (p.y - last.y) * size.h
-            dist = yardsOf(math.sqrt(dx * dx + dy * dy))
+            local d = math.sqrt(dx * dx + dy * dy)
+            if d < P.SAME_YARDS then
+                dist = i == 1 and P.HERE_SPOT or P.SAME_SPOT
+            elseif i == 1 then
+                dist = yardsOf(d)
+            else
+                dist = P.THEN:format(yardsOf(d))
+            end
         end
         local row = { label = tostring(type(s) == "table" and s.label or "?"), dist = dist }
         if type(s) == "table" and s.detail ~= nil then row.detail = tostring(s.detail) end
