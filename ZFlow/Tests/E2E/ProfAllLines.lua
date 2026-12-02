@@ -12,9 +12,11 @@ local _, ns = ...
 -- Red before the code: only the pick's lines.
 --
 -- Owner fault 2 (2026-12-01) supersedes item 2 for the feed's own step
--- (F.Step): the first two tests now pin the pick's lines only. The last
--- two tests still cover the section 418 item 6 path (ProfStep's older
--- step, F.Also with a covered profession), which this fix did not touch.
+-- (F.Step): the first two tests now pin the pick's lines only. Fault 2
+-- reopened the same day: the owner's screen still showed the wall via
+-- the section 418 item 6 path (ProfStep's older step, F.Also with a
+-- covered profession), so the last two tests now pin that step's own
+-- lines only too.
 local tests = {}
 local N = ns.Nav
 
@@ -86,9 +88,11 @@ tests["prof all lines: a picked place keeps its needle; the others follow its la
 end
 
 -- Lead section 418 item 6: N.ProfChoose (Nav/ProfStep.lua) may pick the
--- older step (the trainer it knows) over the feed's training in words; the
--- other professions' lines follow that step too, none for the profession
--- it covers.
+-- older step (the trainer it knows) over the feed's training in words.
+-- Owner fault 2 reopened (2026-12-01): the other professions' lines no
+-- longer follow that step under the needle either — the owner's screen
+-- showed exactly that stack (a station step's label and craft line,
+-- then every other profession's errand).
 local TRAIN = { kind = "train_tier", text = "Train Cooking at Test Tutor" }
 local PICK = { kind = "buy_vendor", text = "Buy 2 Test Picks" }
 
@@ -104,27 +108,28 @@ local function older(map)
     return c
 end
 
-tests["prof all lines: the older trainer step with a place, then the other professions"] = function(t)
+tests["prof all lines: the older trainer step with a place, and nothing after it but how far"] = function(t)
     local c = older(1411)
     local p = c.arrows[2]
     local l = p and p.lines or {}
     t.eq(l[1], "Cooking trainer", "the older step: the trainer it knows")
-    t.eq(l[2], N.ProfFeed.OPEN:format("Alchemy"), "then Alchemy, not read")
-    t.eq(l[3], PICK.text, "then Mining's own step")
-    for _, line in ipairs(l) do t.ok(line ~= TRAIN.text, "no line for Cooking, the step covers it") end
-    t.ok(type(l[4]) == "string" and l[4]:match("^%d+ yd") ~= nil, "then how far the trainer is: " .. tostring(l[4]))
+    for _, line in ipairs(l) do
+        t.ok(line ~= N.ProfFeed.OPEN:format("Alchemy"), "no Alchemy errand under the needle")
+        t.ok(line ~= PICK.text, "no Mining errand under the needle")
+        t.ok(line ~= TRAIN.text, "no line for Cooking, the step covers it")
+    end
+    t.ok(type(l[2]) == "string" and l[2]:match("^%d+ yd") ~= nil, "then how far the trainer is: " .. tostring(l[2]))
+    t.eq(l[3], nil, "nothing after the distance line")
     c.advance(0.1, 2)
     t.ok(p and type(p.drawn) == "table" and p.drawn.body ~= 0, "the needle is drawn, at the trainer")
 end
 
-tests["prof all lines: the older trainer step in words, then the other professions"] = function(t)
+tests["prof all lines: the older trainer step in words, and nothing after it"] = function(t)
     local c = older(1453)
     local p = c.arrows[2]
     t.eq(p and p.lines, {
         "Cooking trainer" .. N.PROF_OTHER_MAP,
-        N.ProfFeed.OPEN:format("Alchemy"),
-        PICK.text,
-    }, "the trainer on another map, then Alchemy and Mining")
+    }, "the trainer on another map, with no other profession's errand after it")
     c.advance(0.1, 2)
     t.eq(p and type(p.drawn) == "table" and p.drawn.body, 0, "no needle: the step has no place")
 end

@@ -1692,6 +1692,10 @@ end
 -- other professions' lines (also, Nav/ProfFeed.lua F.Also) after its own:
 -- a text step's lines, else its also (UI/Arrow.lua says it under the label
 -- and detail). A copy; place, label and the rest are kept as they are.
+-- Owner fault 2 (reopened 2026-12-01): the profStep module's Step no
+-- longer applies this to the step it shows — the arrow carries one
+-- step's own lines only. Kept as the shape helper it was; nothing in
+-- the arrow path calls it now.
 function N.ProfWithAlso(step, also)
     if type(step) ~= "table" or type(also) ~= "table" or #also == 0 then return step end
     local out = {}
@@ -1733,10 +1737,10 @@ function N.ProfStepDeclare(k)
             local okOff, isOff = pcall(feed.Off)
             if okOff and isOff then return nil end
         end
-        local picked, pick, result
+        local picked, pick
         if feed and type(feed.Step) == "function" then
-            local okStep, s, p, r = pcall(feed.Step)
-            if okStep and type(s) == "table" then picked, pick, result = s, p, r end
+            local okStep, s, p = pcall(feed.Step)
+            if okStep and type(s) == "table" then picked, pick = s, p end
         end
         local source
         if type(ctx.use) == "function" then
@@ -1756,16 +1760,14 @@ function N.ProfStepDeclare(k)
             and type(rest) == "table" and type(rest.Watch) == "function" then
             pcall(rest.Watch, "gatherMate", nil)
         end
-        -- Lead section 418 item 6: the older step shown, the other
-        -- professions still get their lines, none for the one it covers
-        -- (a why step covers them all: no line added).
-        local covered = N.ProfCovers(older)
-        local F = N.ProfFeed
-        if chosen == older and picked ~= nil and covered ~= nil and type(result) == "table"
-            and F and type(F.Also) == "function" then
-            local okAlso, also = pcall(F.Also, result, covered)
-            if okAlso then chosen = N.ProfWithAlso(chosen, also) end
-        end
+        -- Owner fault 2, reopened 2026-12-01: the chosen step is shown
+        -- with its OWN lines only. Lead section 418 item 6 attached the
+        -- other professions' lines (F.Also, via N.ProfWithAlso) to the
+        -- older step here, and the owner's screen still showed that wall
+        -- under the arrow on a build carrying the batch-14 F.Step fix —
+        -- this attachment was the path his game took. The other
+        -- professions' steps stay in the Professions window and in
+        -- F.Lines ("/zflow prof plan"); nothing is attached here.
         return chosen
     end
 

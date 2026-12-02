@@ -47,6 +47,11 @@ local _, ns = ...
 --   other profession, by name, its own current step (F.Also): the text
 --   step's lines, a place step's also (said under its label and detail by
 --   UI/Arrow.lua). The needle still points at the pick.
+--   Owner fault 2 (2026-12-01, reopened the same day) supersedes item 2
+--   for every step the arrow shows: F.Step, F.Placed and the profStep
+--   module's Step attach none of F.Also's lines any more. F.Also stays
+--   as the aggregation itself; its lines live in the Professions
+--   window's data and in F.Lines, not under the needle.
 -- F.PlaceFor(pick, place) -> { map, x, y } or nil: the nearest known place
 --   for a pick in words (Nav/ProfStep.lua N.ProfPlace), asked as
 --   place(step, prof).
@@ -56,9 +61,10 @@ local _, ns = ...
 --   place, in the shape of a step the plan placed itself: { place, radius,
 --   label, detail, also }, so the arrow says how far it is. Every line the
 --   step in words had is kept: its text is the label (over the limit: the
---   detail, under the profession's name), and the plan's "look for" line,
---   then the other professions' lines, are its also. nil with no pick or
---   no place. Which step is picked, and its rank, do not change.
+--   detail, under the profession's name), and the plan's "look for" line
+--   is its also. The other professions' lines are not attached (owner
+--   fault 2, reopened 2026-12-01). nil with no pick or no place. Which
+--   step is picked, and its rank, do not change.
 -- F.NoPlace(pick) -> one plain line (F.NO_PLACE) for a pick in words whose
 --   kind has a place to go to (a trainer, a banker, an auctioneer, a node)
 --   when none is known; nil for any other pick. F.Step(result, note) says
@@ -317,8 +323,9 @@ function F.Also(result, covered)
 end
 
 -- Lead section 414: what to look for comes right under the step's words,
--- then any also lines the caller passes (F.Step passes none since the
--- 2026-12-01 fault-2 fix; F.Placed still passes F.Also's).
+-- then any also lines the caller passes (no caller passes any since the
+-- 2026-12-01 fault-2 fixes: F.Step from batch 14, F.Placed from the
+-- reopened fix the same day).
 local function textStep(text, look, also, note)
     local step = { still = true, lines = { text } }
     if type(look) == "string" and look ~= "" then step.lines[#step.lines + 1] = look end
@@ -388,7 +395,13 @@ function F.Placed(result, target, cont)
         or not placed(target) then
         return nil
     end
-    return placeStep(pick, target, cont, F.Also(result))
+    -- Owner fault 2, reopened 2026-12-01: only the pick's own lines go
+    -- under the needle (placeStep adds its "look for" line itself).
+    -- F.Also's lines for the other professions are NOT attached here —
+    -- on the owner's screen they stacked under this step as a wall of
+    -- text, the same fault the batch-14 fix closed in F.Step. Their
+    -- detail belongs in the Professions window and in F.Lines.
+    return placeStep(pick, target, cont, {})
 end
 
 function F.Lines(result)

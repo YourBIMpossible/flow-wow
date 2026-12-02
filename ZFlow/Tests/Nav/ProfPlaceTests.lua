@@ -442,8 +442,8 @@ tests["prof feed: a placed step is shaped so the arrow says how far, and keeps e
     t.eq(step.place, { cont = 1, map = 1454, x = 0.4, y = 0.5 })
     t.eq(step.radius, N.PROF_NEAR)
     t.eq(step.label, LEARN.text, "its own words are the label")
-    t.eq(step.also, { "Open your Cooking window once" }, "the other profession's line, as before")
-    t.eq(step.lines, nil, "no lines: the arrow then says the label, the also lines and how far")
+    t.eq(step.also, nil, "owner fault 2 reopened: no other profession's line under the needle")
+    t.eq(step.lines, nil, "no lines: the arrow then says the label and how far")
     t.eq(step.still, nil, "it has somewhere to turn to")
     -- Words over the label limit go under the profession's name; what to
     -- look for is kept, right under them.
@@ -452,7 +452,7 @@ tests["prof feed: a placed step is shaped so the arrow says how far, and keeps e
     local far = F().Placed(picked(long), { map = 1411, x = 0.3, y = 0.5 }, nil)
     t.eq(far.label, "Tailoring")
     t.eq(far.detail, long.text, "the whole of the step's words")
-    t.eq(far.also, { long.look, "Open your Cooking window once" }, "what to look for, then the other professions")
+    t.eq(far.also, { long.look }, "what to look for, and nothing else (owner fault 2 reopened)")
     t.eq(far.place, { map = 1411, x = 0.3, y = 0.5 })
     t.eq(F().Placed(result, nil, 1), nil, "no place: no placed step")
     t.eq(F().Placed(result, { map = 1454, x = 2, y = 0.5 }, 1), nil, "not a place on a map: none")
