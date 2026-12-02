@@ -44,6 +44,10 @@ local _, ns = ...
 --   The quests in the selected zones are picked from first; the others
 --   after them (nav.zonesFirst on) or not at all (off). With nothing saved
 --   yet, the player's zone and the log's quest zones are seeded.
+--   opts.store (optional, F8 (b1), lead section 1163): a function giving
+--   the store whose hidden steps (Nav/HiddenSteps.lua, char HS.PATH) the
+--   quest arrow passes over (N.HiddenRows); without one, the add-on's own
+--   (ns.store). "hidden show" brings them back.
 --   opts.pick (optional, F8 (a), lead section 1163): a function giving
 --   the quest pick module (Nav/QuestPick.lua: Chosen, Point); without one,
 --   the add-on's own (ns.questPick). A quest picked there is the step
@@ -431,6 +435,45 @@ function N.ZoneRows(rows, places, hereZone, zones, fromQuestie)
     return mine, rest
 end
 
+-- F8 (b1): N.HiddenRows(rows, isHidden) -> rows   pure
+--   The rows with the steps the player hid passed over: a hidden objective
+--   (key "q:<id>:<i>") counts as done, a quest whose every objective is
+--   then done (and is not complete) is left out, and a complete quest
+--   whose hand-in ("q:<id>:in") is hidden is left out. New tables; rows is
+--   not changed. isHidden not a function: rows as they are.
+function N.HiddenRows(rows, isHidden)
+    if type(rows) ~= "table" or type(isHidden) ~= "function" then return rows end
+    local function hidden(key)
+        local ok, v = pcall(isHidden, key)
+        return ok and v == true
+    end
+    local out = {}
+    for _, row in ipairs(rows) do
+        if type(row) == "table" then
+            local id = tostring(row.id)
+            if row.complete == true then
+                if not hidden("q:" .. id .. ":in") then out[#out + 1] = row end
+            else
+                local copy = { id = row.id, title = row.title, complete = row.complete, failed = row.failed,
+                               objectives = {} }
+                local left = false
+                local objectives = row.objectives
+                if type(objectives) ~= "table" then objectives = {} end
+                for i, o in ipairs(objectives) do
+                    local done = type(o) == "table" and o.done == true
+                    if not done and hidden("q:" .. id .. ":" .. tostring(i)) then done = true end
+                    if not done then left = true end
+                    local text = nil
+                    if type(o) == "table" then text = o.text end
+                    copy.objectives[i] = { text = text, done = done }
+                end
+                if left or #copy.objectives == 0 then out[#out + 1] = copy end
+            end
+        end
+    end
+    return out
+end
+
 function N.QuestWatch(client, opts)
     local zoneFirst = type(opts) == "table" and type(opts.zoneFirst) == "function" and opts.zoneFirst or nil
     local learned = type(opts) == "table" and type(opts.learned) == "function" and opts.learned or nil
@@ -438,6 +481,9 @@ function N.QuestWatch(client, opts)
     local zonesOf
     if type(opts) == "table" and type(opts.zones) == "function" then zonesOf = opts.zones end
     if zonesOf == nil then zonesOf = function() return ns.zoneFilter end end
+    local storeOf
+    if type(opts) == "table" and type(opts.store) == "function" then storeOf = opts.store end
+    if storeOf == nil then storeOf = function() return ns.store end end
     local pickOf
     if type(opts) == "table" and type(opts.pick) == "function" then pickOf = opts.pick end
     if pickOf == nil then pickOf = function() return ns.questPick end end
@@ -477,10 +523,18 @@ function N.QuestWatch(client, opts)
 
     -- A1-27: the rows of the selected zones, and the rest when they come
     -- after (nil when left out).
-    local function zoneSplit(hereZone)
+    -- F8 (b1): the log with the steps the player hid passed over.
+    local function visible()
+        local HS = N.HiddenSteps
+        local okS, store = pcall(storeOf)
+        if not okS or store == nil or type(HS) ~= "table" or type(HS.IsHidden) ~= "function" then return rows end
+        return N.HiddenRows(rows, function(key) return HS.IsHidden(store, key) end)
+    end
+
+    local function zoneSplit(hereZone, shown)
         local okZ, zones = pcall(zonesOf)
         if not okZ then zones = nil end
-        return N.ZoneRows(rows, places, hereZone, zones, fromQuestie)
+        return N.ZoneRows(shown, places, hereZone, zones, fromQuestie)
     end
 
     local function step()
@@ -536,7 +590,8 @@ function N.QuestWatch(client, opts)
         if chosen ~= nil then
             local nodeRest, resting = ns.nodeRest, nil
             if type(nodeRest) == "table" and type(nodeRest.Resting) == "function" then resting = nodeRest.Resting end
-            local pickedStep, how = Q.Pick(rows, places, here, { quest = chosen }, { zoneFirst = zf, resting = resting })
+            local pickedStep, how = Q.Pick(visible(), places, here, { quest = chosen },
+                { zoneFirst = zf, resting = resting })
             if pickedStep ~= nil and how == "picked" then
                 watchQuest(nodeRest, pickedStep, places)
                 last = { quest = pickedStep.quest, from = "chosen" }
@@ -565,7 +620,7 @@ function N.QuestWatch(client, opts)
         if type(rest) == "table" and type(rest.Resting) == "function" then resting = rest.Resting end
         if type(focus) ~= "table" then focus = nil end
         local pickOpts = { zoneFirst = zf, resting = resting }
-        local mine, others = zoneSplit(here.zone)
+        local mine, others = zoneSplit(here.zone, visible())
         local picked, from = Q.Pick(mine, places, here, focus, pickOpts)
         if picked == nil and others ~= nil then picked, from = Q.Pick(others, places, here, focus, pickOpts) end
         watchQuest(rest, picked, places)
