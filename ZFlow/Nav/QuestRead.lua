@@ -44,6 +44,11 @@ local _, ns = ...
 --   The quests in the selected zones are picked from first; the others
 --   after them (nav.zonesFirst on) or not at all (off). With nothing saved
 --   yet, the player's zone and the log's quest zones are seeded.
+--   opts.pick (optional, F8 (a), lead section 1163): a function giving
+--   the quest pick module (Nav/QuestPick.lua: Chosen, Point); without one,
+--   the add-on's own (ns.questPick). A quest picked there is the step
+--   before anything else, the route's own step included; a pick no longer
+--   in the log is forgotten (Point(nil)).
 --   The log and the places are read again only after refresh(), when the
 --   player's map changes, and now and then while Questie is not ready.
 ns.Nav = ns.Nav or {}
@@ -433,6 +438,9 @@ function N.QuestWatch(client, opts)
     local zonesOf
     if type(opts) == "table" and type(opts.zones) == "function" then zonesOf = opts.zones end
     if zonesOf == nil then zonesOf = function() return ns.zoneFilter end end
+    local pickOf
+    if type(opts) == "table" and type(opts.pick) == "function" then pickOf = opts.pick end
+    if pickOf == nil then pickOf = function() return ns.questPick end end
     -- A2-12 (a): the quest's dungeon; the add-on's own index when none is
     -- handed in (the arrow hands none).
     local dungeonOf = nil
@@ -452,6 +460,20 @@ function N.QuestWatch(client, opts)
     local last = {}
 
     local function refresh() stale = true end
+
+    -- F8 (a): the quest the player picked in the arrow menu, when it is
+    -- still in the log; one that left it is forgotten.
+    local function pickedQuest()
+        local okP, pick = pcall(pickOf)
+        if not okP or type(pick) ~= "table" or type(pick.Chosen) ~= "function" then return nil end
+        local okC, id = pcall(pick.Chosen)
+        if not okC or id == nil then return nil end
+        for _, row in ipairs(rows) do
+            if row.id == id and row.failed ~= true then return id end
+        end
+        if type(pick.Point) == "function" then pcall(pick.Point, nil) end
+        return nil
+    end
 
     -- A1-27: the rows of the selected zones, and the rest when they come
     -- after (nil when left out).
@@ -509,6 +531,18 @@ function N.QuestWatch(client, opts)
         -- A1-24 (lead section 739): the route planned by itself takes this,
         -- the quest arrow's own pick's place in the step chain, when the
         -- player has it walked (Nav/TripRoute.lua AutoStep).
+        -- F8 (a): the picked quest first, before the route's own step.
+        local chosen = pickedQuest()
+        if chosen ~= nil then
+            local nodeRest, resting = ns.nodeRest, nil
+            if type(nodeRest) == "table" and type(nodeRest.Resting) == "function" then resting = nodeRest.Resting end
+            local pickedStep, how = Q.Pick(rows, places, here, { quest = chosen }, { zoneFirst = zf, resting = resting })
+            if pickedStep ~= nil and how == "picked" then
+                watchQuest(nodeRest, pickedStep, places)
+                last = { quest = pickedStep.quest, from = "chosen" }
+                return pickedStep
+            end
+        end
         local trip
         if tripOf then
             local okT, v = pcall(tripOf)
