@@ -73,7 +73,7 @@ tests["prof rank facts: the trainer whose window showed the rank is named, with 
     t.eq(s.npc, "Test Far Angler", "the one that showed it, not the nearest")
     t.eq(s.target, { map = 1, x = 0.9, y = 0.9 })
     t.eq(s.cost, 900)
-    t.eq(s.text, "Train the next Fishing rank at Test Far Angler (150 of 150)")
+    t.eq(s.text, "Learn the next Fishing rank from Test Far Angler (150 of 150)")
 end
 
 -- r3 (Twin's CHANGES 1, lead section 1172): only the trainer whose window
@@ -121,7 +121,7 @@ end
 tests["prof rank facts: a book rank, a first guess: should be sold by, and the arrow can point at it"] = function(t)
     local s = stepOf(input({ rankFacts = BOOK }))
     t.eq(s.kind, "rank_book")
-    t.eq(s.text, "Buy the book Test Fishing Book: it should be sold by Test Angler in Test Port")
+    t.eq(s.text, "Buy the book Test Fishing Book: Test Angler in Test Port should sell it")
     t.eq(s.npc, "Test Angler")
     t.eq(s.item, 9001)
     t.eq(s.cost, 1000)
@@ -156,7 +156,7 @@ tests["prof rank facts: a quest rank"] = function(t)
         map = 7, x = 0.2, y = 0.3, firstGuess = true, source = "test", read = "2026-12-02" } } }
     local s = stepOf(input({ prof = "Cooking", skill = 225, max = 225, rankFacts = facts }))
     t.eq(s.kind, "rank_quest")
-    t.eq(s.text, "Do the quest Test Feast: Test Cook in Test Isle should give it")
+    t.eq(s.text, "Take the quest Test Feast: Test Cook in Test Isle should give it")
     t.eq(s.target, { map = 7, x = 0.2, y = 0.3 })
 end
 
@@ -167,7 +167,7 @@ tests["prof rank facts: a researched trainer marked confirmed is still a hedged 
         map = 5, x = 0.1, y = 0.2, firstGuess = false, source = "test", read = "2026-12-02" } } }
     local s = stepOf(input({ rankFacts = facts }))
     t.eq(s.firstGuess, true)
-    t.eq(s.text, "Train the next Fishing rank: Test Old Angler in Test Port should teach it (150 of 150)")
+    t.eq(s.text, "The next Fishing rank: Test Old Angler in Test Port should teach it (150 of 150)")
 end
 
 tests["prof rank facts: a fact with no source, date or firstGuess is refused"] = function(t)
@@ -192,7 +192,7 @@ tests["prof rank facts: a researched trainer when none is seen, hedged"] = funct
     t.eq(s.kind, "train_tier")
     t.eq(s.npc, "Test Old Angler")
     t.eq(s.target, { map = 5, x = 0.1, y = 0.2 })
-    t.eq(s.text, "Train the next Fishing rank: Test Old Angler in Test Port should teach it (150 of 150)")
+    t.eq(s.text, "The next Fishing rank: Test Old Angler in Test Port should teach it (150 of 150)")
 end
 
 tests["prof rank facts: nothing places a rank whose teacher is not known"] = function(t)

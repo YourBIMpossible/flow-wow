@@ -190,7 +190,7 @@ tests["prof plan: at the cap: train the next rank"] = function(t)
         npcs = { ["Test Smith"] = { map = 1, x = 0.5, y = 0.5 } } }))
     t.eq(kinds(steps), { "train_tier" })
     t.eq(steps[1] and steps[1].npc, "Test Smith")
-    t.eq(steps[1] and steps[1].text, "Train the next Blacksmithing rank at Test Smith (75 of 75)")
+    t.eq(steps[1] and steps[1].text, "Learn the next Blacksmithing rank from Test Smith (75 of 75)")
     steps = P().Plan(input({ skill = 75, max = 75 }))
     -- F10: no trainer seen: the place is not known, never "at a trainer".
     t.eq(steps[1] and steps[1].text, P().RANK_UNKNOWN:format("Blacksmithing", 75, 75), "no trainer seen")

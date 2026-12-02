@@ -189,16 +189,16 @@ P.NONE_RANK = "No point yet; next rank at %d"
 -- cap is the skill max the player is stuck at (Fishing 150: the rank past
 -- 150). input.rankFacts stands in for it (tests).
 P.RANK_FACTS = {}
-P.RANK_UNKNOWN = "Where the next %s rank is taught is not known yet: no trainer has been seen teaching it (%d of %d)"
-P.RANK_AT = "Train the next %s rank at %s (%d of %d)"
-P.RANK_GUESS = "Train the next %s rank: %s in %s should teach it (%d of %d)"
-P.RANK_SEEN = "Train the next %s rank at a trainer of it (%d of %d)"
+P.RANK_UNKNOWN = "Where to learn the next %s rank is not known yet: no trainer has been seen teaching it (%d of %d)"
+P.RANK_AT = "Learn the next %s rank from %s (%d of %d)"
+P.RANK_GUESS = "The next %s rank: %s in %s should teach it (%d of %d)"
+P.RANK_SEEN = "A trainer has been seen teaching the next %s rank, but there is no trainer to send you to (%d of %d)"
 P.BOOK_FROM = "Buy the book %s from %s in %s"
-P.BOOK_GUESS = "Buy the book %s: it should be sold by %s in %s"
+P.BOOK_GUESS = "Buy the book %s: %s in %s should sell it"
 P.BOOK_NOBODY = "Buy the book %s: who sells it is not known yet"
-P.QUEST_FROM = "Do the quest %s from %s in %s"
-P.QUEST_GUESS = "Do the quest %s: %s in %s should give it"
-P.QUEST_NOBODY = "Do the quest %s: who gives it is not known yet"
+P.QUEST_FROM = "Take the quest %s from %s in %s"
+P.QUEST_GUESS = "Take the quest %s: %s in %s should give it"
+P.QUEST_NOBODY = "Take the quest %s: who gives it is not known yet"
 P.CHANCE = { optimal = "sure", medium = "maybe" }
 
 local function whole(n)
