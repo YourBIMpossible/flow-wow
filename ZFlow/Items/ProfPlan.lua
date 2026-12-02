@@ -563,7 +563,7 @@ local function factTarget(f)
     return nil
 end
 
-local function named(v)
+local function given(v)
     return type(v) == "string" and v ~= ""
 end
 
@@ -572,10 +572,10 @@ local function factStep(input, f)
     local kind, from, guess, nobody = "rank_book", P.BOOK_FROM, P.BOOK_GUESS, P.BOOK_NOBODY
     if f.how == "quest" then kind, from, guess, nobody = "rank_quest", P.QUEST_FROM, P.QUEST_GUESS, P.QUEST_NOBODY end
     local what = f.name
-    if not named(what) then what = input.prof end
+    if not given(what) then what = input.prof end
     local step = { kind = kind, item = f.item, cost = f.cost, level = f.level, skill = f.skill,
         firstGuess = f.firstGuess == true }
-    if named(f.npc) and named(f.zone) then
+    if given(f.npc) and given(f.zone) then
         step.npc, step.target = f.npc, factTarget(f)
         local words = from
         if f.firstGuess == true then words = guess end
@@ -595,7 +595,7 @@ local function tierStep(input)
         return { kind = "train_tier", npc = npc, target = npcTarget(input, npc),
             text = string.format(P.RANK_AT, input.prof, npc, input.skill, input.max) }
     end
-    if fact and named(fact.npc) and named(fact.zone) then
+    if fact and given(fact.npc) and given(fact.zone) then
         local words = P.RANK_AT:format(input.prof, fact.npc, input.skill, input.max)
         if fact.firstGuess == true then
             words = P.RANK_GUESS:format(input.prof, fact.npc, fact.zone, input.skill, input.max)
