@@ -9,8 +9,10 @@ local _, ns = ...
 -- bank trip"; then "Needs materials", each short row saying everything
 -- it is missing, in full.
 --
--- LOOK ONLY, apart from the goal view's count stepper, which changes
--- only the count being planned. Nothing here crafts, buys, takes from
+-- LOOK ONLY, apart from the goal view: its count stepper saves the
+-- goal's count and its remove button takes the goal off, both through
+-- Items/Goals.lua's Set and Remove (section 1172) — the player's own
+-- saved goals, nothing else. Nothing here crafts, buys, takes from
 -- the bank, trains or clicks anything for the player.
 --
 -- A planner's reader, not a ladder table (section 379): every line comes
@@ -38,11 +40,12 @@ local _, ns = ...
 --     The goal view (owner, 2026-12-01): the first saved crafting goal
 --     (Items/Goals.lua's settings.goals) whose recipe this profession
 --     knows, planned with Items/Plan.lua (ItemPlan) over the window's
---     snapshot; `planned` is the stepper's count in place of the saved
---     one. goal = { recipe, item, name, count, goalCount, have, done,
---     rows, ready, problems } — see D.Goal. Goals.lua exposes no module
---     write API, so the window never writes a goal: setting one stays
---     with the goal word.
+--     snapshot; `planned`, when given, is a count planned in place of
+--     the saved one (the pure read keeps the parameter; the window
+--     itself no longer plans an unsaved count — see Declare). goal =
+--     { recipe, item, name, count, goalCount, have, done, rows, ready,
+--     problems } — see D.Goal. The window's writes go through
+--     ItemGoals.Set and ItemGoals.Remove in Declare (section 1172).
 --   ProfDock.BuyList(input, recipe) -> buy | nil   pure
 --     E-56 (lead section 1174 item 1): the fold-out under a "Needs
 --     materials" row — what to buy for one craft of that recipe, from
@@ -50,13 +53,14 @@ local _, ns = ...
 --     for the missing materials, or nil when any has no price seen),
 --     rows = { { item, name, count, cost (that material's line cost,
 --     or nil) } } }, priced rows first by line cost, unpriced last.
---     The read counts what is missing against the bags only, so a
---     recipe the bank covers still folds out in full; the bank
---     counting is the lead's follow-up. In the view the fold-out
---     stands only for the row the player opened (model.buy); the
---     click that opens it stands on the row's needs line (row.onBuy,
---     set by Declare), and the recipe row itself stays a line of
---     text, not a button. Look only: nothing here buys or bids.
+--     The read counts what is missing after the bags and a seen bank,
+--     so a recipe the bank covers in full has no fold-out, and a
+--     partly covered one lists only what is still short. In the view
+--     the fold-out stands only for the row the player opened
+--     (model.buy); the click that opens it stands on the row's needs
+--     line (row.onBuy, set by Declare), and the recipe row itself
+--     stays a line of text, not a button. Look only: nothing here
+--     buys or bids.
 --   ProfDock.View(model) -> a kit window spec          pure
 --     model = { prof, skill, max, next, rows, todo, pick, width, height }
 --     skill/max (when read) stand at the top as a line and a bar;
@@ -153,6 +157,10 @@ D.GOAL_HAVE = "%d of %d"
 D.GOAL_DONE = "You have all %d"
 D.GOAL_CRAFT = "First: make %d with %s"
 D.GOAL_NO_PLAN = "This recipe can't be planned from what is read."
+-- Section 1172: the goal block's remove button. The stepper above it
+-- saves through ItemGoals.Set; this takes the goal off the store
+-- through ItemGoals.Remove.
+D.GOAL_REMOVE = "Remove this goal"
 D.HEAD_TODO = "Still to do"
 -- The skill at the top: a line and the bar under it; the "Still to
 -- do" section's heading and its wrapped lines.
@@ -204,12 +212,25 @@ D.ICON = {
 -- name, {prof} the profession, {recipe} the recipe short of materials.
 D.WHY = {
     ["no reading"] = { "{addon} has not read your {prof} skill yet.", "Close this window and open it again." },
+    -- Fault 20: the plan has no reading because the saved recipe book
+    -- has not landed yet (the book is saved a settle after the window
+    -- opens). The skill may well stand in the header above, so the
+    -- block must not blame the skill, and the panel redraws itself
+    -- while it waits (see Declare), so no reopen is asked for.
+    ["still reading"] = { "{addon} has not read your {prof} recipes yet.",
+        "This fills in on its own once the reading lands; no need to reopen the window." },
     ["no colours"] = { "{addon} has not read these recipes yet.", "Close this window and open it again." },
     ["no materials"] = { "You lack the materials for {recipe}.", "The list below says what each recipe needs." },
     ["no recipe"] = { "None of your recipes gives a skill point now.",
         "Open a {prof} trainer once so {addon} can read what you can learn." },
 }
 D.WHY_NO_PROF = { "{addon} could not tell which profession this is.", "Close this window and open it again." }
+
+-- Fault 20: how many settle-spaced redraws the panel makes while the
+-- plan's reading is outstanding before it rests on the still-reading
+-- line. The readers settle in about a second; five tries is generous
+-- without polling for the whole session.
+D.READ_TRIES = 5
 
 D.FROM = {
     bank = "take it from your bank",
@@ -618,10 +639,12 @@ end
 
 -- The goal view (owner, 2026-12-01): the first saved crafting goal
 -- whose recipe this profession knows, planned with ItemPlan over the
--- window's own snapshot (bags, and the bank once seen). The count the
--- player picks on the stepper is planned instead of the saved count;
--- nothing is written back from here (Items/Goals.lua exposes no
--- module write API: the goal word is its only write surface).
+-- window's own snapshot (bags, and the bank once seen). Pure: nothing
+-- is written from here. The window's stepper saves through
+-- ItemGoals.Set in Declare (section 1172) and the view is drawn again
+-- from the store, so the count planned here is the saved one; the
+-- `planned` parameter remains for a caller that wants a count planned
+-- in place of the saved one.
 --   goal = { recipe, item, name, count, goalCount, have, done,
 --            rows = { { item, name, need, bags, bank, missing,
 --                       craft = { recipe, times } | nil, bankUnseen } },
@@ -993,11 +1016,15 @@ function D.View(model)
         if type(goal.onChange) == "function" then
             children[#children + 1] = { kind = "row", key = "goalCount",
                 label = string.format(D.GOAL_MAKE, goalName),
-                control = { kind = "number", value = goal.count, min = 1, max = 9999, step = 1,
-                    onChange = goal.onChange } }
+                control = { kind = "number", key = "goalStep", value = goal.count, min = 1, max = 9999,
+                    step = 1, onChange = goal.onChange } }
         else
             children[#children + 1] = { kind = "line", key = "goalCount",
                 text = string.format(D.GOAL_MAKE, goalName), right = "x " .. tostring(goal.count) }
+        end
+        if type(goal.onRemove) == "function" then
+            children[#children + 1] = { kind = "button", key = "goalRemove", text = D.GOAL_REMOVE,
+                onClick = goal.onRemove }
         end
         if goal.done then
             children[#children + 1] = { kind = "line", key = "goalDone",
@@ -1047,6 +1074,7 @@ function D.View(model)
         local goalLines = 0
         if type(goal.problems) == "table" then goalLines = #goal.problems end
         if goal.done then goalLines = goalLines + 1 end
+        if type(goal.onRemove) == "function" then goalLines = goalLines + 1 end
         local goalMats = 0
         if type(goal.rows) == "table" then goalMats = #goal.rows end
         more.goal = { mats = goalMats, lines = goalLines }
@@ -1171,19 +1199,24 @@ function D.Declare(k)
     local host, model
     function api.shown() return host ~= nil and host.shown() == true end
     function api.model() return model end
-    -- The goal stepper's chosen count, by recipe; set by the kit
-    -- control's onChange, read by build(). drawAgain is draw(), named
-    -- before build() so the stepper can ask for a redraw.
-    local goalState = { recipe = nil, count = nil }
+    -- drawAgain is draw(), named before build() so the goal stepper
+    -- and the remove button can ask for a redraw after a save.
+    local drawAgain = nil
     -- E-56: the recipe whose buy fold-out stands open, or nil. A
     -- click on that recipe's row closes it; a click on another
     -- "Needs materials" row opens that one instead.
     local buyState = { recipe = nil }
-    local drawAgain = nil
+
+    -- A goal save tells Reservations, as the goal word's saves do
+    -- (Items/Goals.lua's Start), so an open sell or bank list relists.
+    local function goalChanged()
+        local R = ns.Reservations
+        if type(R) == "table" and type(R.Changed) == "function" then pcall(R.Changed, k) end
+    end
 
     k:Module({
         name = D.NAME,
-        needs = { "client", "store", "bus", "settings" },
+        needs = { "client", "store", "bus", "settings", "sched" },
         settings = { {
             key = D.SETTING, scope = "account", type = "bool", default = true,
             label = "Next-step panel under the profession window",
@@ -1310,6 +1343,7 @@ function D.Declare(k)
                 local P = ns.ProfPlan
                 local prof, skill, max, known, icons = window()
                 local input, steps, why, say, list
+                local reading = false
                 if prof and type(P) == "table" then
                     local source
                     if type(ctx.use) == "function" then
@@ -1322,6 +1356,17 @@ function D.Declare(k)
                         if whole(skill) and whole(max) then input.skill, input.max = skill, max end
                         local ok, a, b, c = pcall(P.Plan, input)
                         if ok then steps, why, say = a, b, c end
+                        -- Fault 20: "no reading" here means the saved
+                        -- readings (above all the recipe book) have not
+                        -- landed; the book is saved a settle after the
+                        -- window opens. The block says that, honestly,
+                        -- and draw() redraws while it is outstanding —
+                        -- the skill in the header is not blamed and no
+                        -- reopen is asked for.
+                        if why == "no reading" then
+                            why = "still reading"
+                            reading = true
+                        end
                         list = call(P.Candidates, input)
                     end
                 end
@@ -1383,30 +1428,42 @@ function D.Declare(k)
                 local extra = extraLines({ makeNow = makeNow, done = done })
                 -- The goal view: this profession's first saved crafting
                 -- goal (char settings.goals, read through the store as
-                -- the other saved reads are). The stepper's count is
-                -- planned instead of the saved count; nothing is
-                -- written back (Goals has no module write API).
+                -- the other saved reads are). Section 1172: the
+                -- stepper saves through ItemGoals.Set (the recipe kept,
+                -- so the goal stays a make goal) and the block's remove
+                -- button through ItemGoals.Remove — the same store the
+                -- goal word uses. After a save the window is drawn
+                -- again from the store, so what stands is always what
+                -- is saved: a count the store refused is never shown
+                -- as the goal. Without the write surface the count
+                -- stands as a plain line, as it did before.
                 local goal = nil
                 local G = ns.ItemGoals
                 if type(G) == "table" and text(G.PATH) then
-                    local planned = nil
-                    if goalState.recipe ~= nil then planned = goalState.count end
-                    goal = D.Goal(input, saved("char", G.PATH), planned)
+                    goal = D.Goal(input, saved("char", G.PATH))
                 end
                 local goalMore = nil
                 if goal then
-                    if goalState.recipe ~= goal.recipe then
-                        goalState = { recipe = goal.recipe, count = nil }
+                    if type(G.Set) == "function" then
+                        goal.onChange = function(v)
+                            if whole(v) then
+                                local okCall, okSet = pcall(G.Set, k, goal.item, v, goal.recipe)
+                                if okCall and okSet == true then goalChanged() end
+                            end
+                            if drawAgain then drawAgain() end
+                        end
                     end
-                    goal.onChange = function(v)
-                        if whole(v) then
-                            goalState = { recipe = goal.recipe, count = v }
+                    if type(G.Remove) == "function" then
+                        goal.onRemove = function()
+                            local okCall, okSet = pcall(G.Remove, k, goal.item)
+                            if okCall and okSet == true then goalChanged() end
                             if drawAgain then drawAgain() end
                         end
                     end
                     local goalLines = 0
                     if type(goal.problems) == "table" then goalLines = #goal.problems end
                     if goal.done then goalLines = goalLines + 1 end
+                    if goal.onRemove then goalLines = goalLines + 1 end
                     local goalMats = 0
                     if type(goal.rows) == "table" then goalMats = #goal.rows end
                     goalMore = { mats = goalMats, lines = goalLines }
@@ -1418,7 +1475,25 @@ function D.Declare(k)
                 local point, width = slot(height)
                 return { prof = prof, skill = skill, max = max, next = nextStep, rows = rows, pick = pick,
                     todo = todo, height = height, width = width or D.WIDTH, point = point,
-                    makeNow = makeNow, done = done, goal = goal, buy = buy }
+                    makeNow = makeNow, done = done, goal = goal, buy = buy, reading = reading }
+            end
+
+            -- Fault 20: while the plan's reading is outstanding, the
+            -- panel redraws on the readers' own settle until it lands,
+            -- a bounded number of tries, so the Next step block fills
+            -- in on its own instead of standing on the not-read line.
+            local retryCancel = nil
+            local retriesLeft = 0
+            local function cancelRetry()
+                if retryCancel then retryCancel() end
+                retryCancel = nil
+            end
+            local function settleSeconds()
+                local RB = ns.RecipeBook
+                if type(RB) == "table" and type(RB.SETTLE) == "number" and RB.SETTLE > 0 then
+                    return RB.SETTLE
+                end
+                return 1
             end
 
             local function draw()
@@ -1427,10 +1502,21 @@ function D.Declare(k)
                 -- Each open: the profession window may have moved, and the
                 -- list may be longer or shorter than last time.
                 host.place(model.point, model.width, model.height)
+                if model.reading and retriesLeft > 0 and retryCancel == nil
+                    and type(ctx.sched) == "table" and type(ctx.sched.after) == "function" then
+                    retryCancel = ctx.sched:after(D.NAME, settleSeconds(), function()
+                        retryCancel = nil
+                        if model == nil or not host.shown() then return end
+                        retriesLeft = retriesLeft - 1
+                        draw()
+                    end)
+                end
             end
             drawAgain = draw
 
             local function hide()
+                cancelRetry()
+                retriesLeft = 0
                 model = nil
                 host.show(false)
             end
@@ -1440,11 +1526,13 @@ function D.Declare(k)
                     hide()
                     return
                 end
+                retriesLeft = D.READ_TRIES
                 draw()
                 host.show(true)
             end)
             ctx.bus:on(D.NAME, "TRADE_SKILL_LIST_UPDATE", function()
                 if model == nil or not host.shown() then return end
+                retriesLeft = D.READ_TRIES
                 draw()
             end)
             ctx.bus:on(D.NAME, "TRADE_SKILL_CLOSE", hide)
