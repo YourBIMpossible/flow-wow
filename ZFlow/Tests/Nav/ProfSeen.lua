@@ -474,7 +474,9 @@ tests["prof seen rank price: the next rank's row is saved with its price"] = fun
     c.setPosition(1454, 0.25, 0.75)
     trainerSeen(c, { profession = "Blacksmithing", npc = "Saru Steelfury", services = smithRows(500) })
     t.eq(w.last().ok, true)
-    t.eq(tiers(c), { Blacksmithing = { cap = 75, category = "available", skill = 50, level = 10, cost = 500, at = 5000 } })
+    -- F10 r2: with the trainer whose window showed it.
+    t.eq(tiers(c), { Blacksmithing = { cap = 75, category = "available", skill = 50, level = 10, cost = 500, at = 5000,
+        npc = "Saru Steelfury" } })
 end
 
 tests["prof seen rank price: a cost that is not a whole number of copper is not saved"] = function(t)

@@ -20,7 +20,8 @@ local function list(npc, rows)
     return { profession = "Blacksmithing", npc = npc, rows = rows or {} }
 end
 
--- opts: skill, max, trainers (names), rows (Aaron Away's rows), book
+-- opts: skill, max, trainers (names), rows (Aaron Away's rows), book,
+-- tierSeen (F10 r2: what a trainer's window showed for the next rank)
 local function start(opts)
     local lists = {}
     for i, npc in ipairs(opts.trainers) do
@@ -30,7 +31,7 @@ local function start(opts)
     c.setSaved(ns.id.accountDB, { learned = { places = { npcs = NPCS } } })
     c.setSaved(ns.id.charDB, { learned = {
         facts = { profSkill = { Blacksmithing = { skill = opts.skill, max = opts.max } },
-                  recipeBook = opts.book or {} },
+                  recipeBook = opts.book or {}, tierSeen = opts.tierSeen },
         recipeColors = {},
         trainerLists = lists,
     } })
@@ -54,13 +55,17 @@ tests["trainer continent e2e: next rank, only trainer on another continent: plai
     local _, addon = start({ skill = 75, max = 75, trainers = { "Aaron Away" } })
     local s = first(addon)
     t.eq(s.kind, "train_tier")
-    t.eq(s.text, "Train the next Blacksmithing rank at a trainer (75 of 75)")
+    -- F10: the plain line says the place is not known (never "at a trainer").
+    t.eq(s.text, ns.ProfPlan.RANK_UNKNOWN:format("Blacksmithing", 75, 75))
     t.eq(s.npc, nil, "the far trainer is not named")
     t.eq(s.target, nil, "no place on another continent")
 end
 
-tests["trainer continent e2e: next rank: the nearest trainer on this continent, not the first by name"] = function(t)
-    local _, addon = start({ skill = 75, max = 75, trainers = { "Aaron Away", "Bel Far", "Cor Close" } })
+-- F10 r3 (lead section 1172): the trainer whose window showed the rank,
+-- never the nearest by itself.
+tests["trainer continent e2e: next rank: the trainer whose window showed it"] = function(t)
+    local _, addon = start({ skill = 75, max = 75, trainers = { "Aaron Away", "Bel Far", "Cor Close" },
+        tierSeen = { Blacksmithing = { cap = 75, npc = "Cor Close" } } })
     local s = first(addon)
     t.eq(s.npc, "Cor Close")
     t.eq(s.target, { map = HERE, x = 0.55, y = 0.5 })

@@ -183,12 +183,18 @@ end
 tests["prof plan: at the cap: train the next rank"] = function(t)
     if type(P()) ~= "table" then return t.ok(false, "ns.ProfPlan") end
     local lists = { a = { profession = "Blacksmithing", npc = "Test Smith", rows = {} } }
-    local steps = P().Plan(input({ skill = 75, max = 75, bags = { [2] = 9 }, trainerLists = lists }))
+    -- F10 r2, r3: Test Smith's window showed this rank (tierSeen.npc), and
+    -- its place is saved.
+    local steps = P().Plan(input({ skill = 75, max = 75, bags = { [2] = 9 }, trainerLists = lists,
+        tierSeen = { Blacksmithing = { cap = 75, npc = "Test Smith" } },
+        npcs = { ["Test Smith"] = { map = 1, x = 0.5, y = 0.5 } } }))
     t.eq(kinds(steps), { "train_tier" })
     t.eq(steps[1] and steps[1].npc, "Test Smith")
     t.eq(steps[1] and steps[1].text, "Train the next Blacksmithing rank at Test Smith (75 of 75)")
     steps = P().Plan(input({ skill = 75, max = 75 }))
-    t.eq(steps[1] and steps[1].text, "Train the next Blacksmithing rank at a trainer (75 of 75)", "no trainer seen")
+    -- F10: no trainer seen: the place is not known, never "at a trainer".
+    t.eq(steps[1] and steps[1].text, P().RANK_UNKNOWN:format("Blacksmithing", 75, 75), "no trainer seen")
+    t.eq(steps[1] and steps[1].unknown, true)
     t.eq(steps[1] and steps[1].target, nil)
 end
 
