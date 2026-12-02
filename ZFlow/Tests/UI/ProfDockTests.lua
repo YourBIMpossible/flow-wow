@@ -184,7 +184,10 @@ end
 tests["prof dock: each row says what one craft is missing, and where it comes from"] = function(t)
     if not has(t) then return end
     local rows = D().Rows(input({ bags = { [2] = 1 } }))
-    local buckle, nail = rows[1], rows[2]
+    -- F7: what the bags make now comes first.
+    local nail, buckle = rows[1], rows[2]
+    t.eq(nail.recipe, "Test Nail")
+    t.eq(buckle.recipe, "Test Buckle")
     t.eq(buckle.ready, false)
     t.eq(#buckle.missing, 1)
     t.eq(buckle.missing[1].item, 2)
@@ -209,14 +212,16 @@ tests["prof dock: the hover gives the reason"] = function(t)
     if not has(t) then return end
     local rows = D().Rows(input({ bank = { [2] = 1 } }))
     local tip = rows[1].tooltip
-    t.ok(tip:find("Sure skill point: this recipe is orange.", 1, true), tip)
+    -- F7: not made now: never "sure".
+    t.ok(tip:find(D().ORANGE_LATER, 1, true), tip)
     t.ok(tip:find("(estimate)", 1, true), "a price is always called an estimate: " .. tip)
     t.ok(tip:find("The cheapest of your recipes that still give a point.", 1, true), tip)
     t.ok(tip:find("Missing 2 Test Bar: take it from your bank (1 there).", 1, true), tip)
-    t.ok(rows[2].tooltip:find("Might give a skill point: this recipe is yellow.", 1, true), rows[2].tooltip)
+    t.ok(rows[2].tooltip:find(D().YELLOW_LATER, 1, true), rows[2].tooltip)
     t.ok(not rows[2].tooltip:find("The cheapest of your recipes", 1, true), "only the first row is the cheapest")
     local ready = D().Rows(input({ bags = { [2] = 5 } }))
-    t.ok(ready[1].tooltip:find("You have everything to make one.", 1, true), ready[1].tooltip)
+    t.ok(ready[1].tooltip:find("Sure skill point: this recipe is orange.", 1, true), ready[1].tooltip)
+    t.ok(ready[1].tooltip:find("Your bags make 2 now.", 1, true), ready[1].tooltip)
     local unpriced = D().Rows(input({ price = function() return nil end }))
     t.ok(unpriced[1].tooltip:find("No price seen for its materials yet", 1, true), unpriced[1].tooltip)
 end
@@ -249,15 +254,18 @@ tests["prof dock: the view is a next-step box, then the list; no empty boxes"] =
     t.eq(view.children[1].kind, "section")
     t.eq(view.children[1].text, "Next step")
     t.eq(keyed(view, "next").text, "Take 6 Test Ore from the bank")
-    t.eq(keyed(view, "listHead").text, "Cheapest skill points")
+    -- F7: the nail can be made now; the buckle needs a bar.
+    t.eq(keyed(view, "nowHead").text, D().HEAD_NOW)
+    t.eq(keyed(view, "needsHead").text, D().HEAD_NEEDS)
     local first, second = keyed(view, "row1"), keyed(view, "row2")
     local q = ns.Kit.Quality(2)
-    t.eq(first.text, "|cff" .. q.hex .. "Test Buckle|r", "the item's name in its rarity colour")
-    t.eq(first.icon, "Interface\\Icons\\TestBuckle")
-    t.eq(first.right, "Need 1 Test Bar")
-    t.eq(first.tone, "warn")
-    t.eq(second.right, "Ready")
-    t.eq(second.tone, "good")
+    t.eq(second.text, "|cff" .. q.hex .. "Test Buckle|r", "the item's name in its rarity colour")
+    t.eq(second.icon, "Interface\\Icons\\TestBuckle")
+    t.eq(second.right, D().ORANGE)
+    t.eq(second.tone, "warn")
+    t.eq(keyed(view, "row2need").text, "Need 1 Test Bar")
+    t.eq(first.right, string.format(D().CAN_MAKE, 1))
+    t.eq(first.tone, "good")
     t.ok(type(first.tooltip) == "string" and first.tooltip ~= "")
     for _, part in ipairs(view.children) do
         t.ok(type(part.text) == "string" and part.text ~= "", "every part has text: " .. tostring(part.key))
@@ -267,21 +275,22 @@ tests["prof dock: the view is a next-step box, then the list; no empty boxes"] =
     t.ok(ns.Kit.Window(view) ~= nil, "the kit takes the view")
 
     local bare = D().View({ prof = "Blacksmithing", rows = {}, next = D().Next({}, "no recipe", nil, i) })
-    t.eq(keyed(bare, "listHead"), nil, "no heading over an empty list")
+    t.eq(keyed(bare, "nowHead"), nil, "no heading over an empty list")
+    t.eq(keyed(bare, "needsHead"), nil, "no heading over an empty list")
     t.eq(#bare.children, 2)
     t.ok(bare.height < view.height, "a panel with no list is shorter")
     t.ok(#D().View(nil).children == 2 and D().View(nil).children[2].text ~= "", "no model still draws a line")
 end
 
-tests["prof dock: more than one missing material is counted, and an unread rarity is plain"] = function(t)
+tests["prof dock: every missing material is named (F7), and an unread rarity is plain"] = function(t)
     if not has(t) then return end
     local rows = D().Rows(input({ prof = "Tailoring" }))
     local view = D().View({ prof = "Tailoring", rows = rows, next = D().Next({}, "no materials", nil, input()) })
     t.eq(keyed(view, "row1").text, "Test Bolt", "no rarity read: the plain name")
-    t.eq(keyed(view, "row1").right, "Need 2 Test Cloth +1 more")
+    t.eq(keyed(view, "row1need").text, "Need 2 Test Cloth, 1 Test Thread")
     local plain = D().Plain({ rows = rows, next = D().Next({}, "no recipe", nil, input({ prof = "Tailoring" })) })
     t.eq(plain[1].text, "Next step: None of your recipes gives a skill point now.")
-    t.eq(plain[3].text, "Test Bolt: Need 2 Test Cloth +1 more")
+    t.eq(plain[3].text, "Test Bolt: Need 2 Test Cloth, 1 Test Thread")
 end
 
 -- ------------------------------------------------------------------ place
@@ -445,7 +454,8 @@ tests["prof dock module: nothing learned yet: a plain reason, never blank"] = fu
     local at = {}
     for i, part in ipairs(w.parts) do at[part.key or i] = part.text end
     t.ok(type(at.next) == "string" and at.next ~= "", "a reason, not a blank box")
-    t.eq(at.listHead, nil, "no heading over an empty list")
+    t.eq(at.nowHead, nil, "no heading over an empty list")
+    t.eq(at.needsHead, nil, "no heading over an empty list")
 end
 
 tests["prof dock module: no kit window: the plain panel says the same"] = function(t)

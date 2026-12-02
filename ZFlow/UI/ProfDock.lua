@@ -27,7 +27,13 @@ local _, ns = ...
 --     opts.limit   how many rows (ProfDock.ROWS)
 --     opts.info(item) -> { name, quality }; opts.icon(recipe, entry) -> icon
 --     row = { recipe, name, quality, icon, item, chance, cost, ready,
+--             count, sure, maybe,
 --             missing = { { item, name, count, bank, from } }, tooltip }
+--     F7 (lead section 1163): count is how many the bags alone make now;
+--     sure = the crafts still orange among those (min(count, optimal.hi -
+--     skill + 1)), maybe the rest; a row that cannot be made now has sure
+--     0. Rows that can be made now come first, in the planner's order,
+--     then the rest; the limit cuts the whole list.
 --   ProfDock.View(model) -> a kit window spec          pure
 --     model = { prof, skill, max, next, rows, todo, pick, width, height }
 --     skill/max (when read) stand at the top as a line and a bar;
@@ -95,7 +101,16 @@ D.SOME = "some"
 D.MAKE_NOW_SOME = "Your bags make some of these now"
 D.DONE = "Done for now: %s is %d"
 D.DONE_NEXT = "Next: %s"
-D.HEAD_LIST = "Cheapest skill points"
+-- F7 (lead section 1163): the list in two parts, what the bags make now
+-- (with the count) and what needs materials (with all that is missing).
+D.HEAD_NOW = "You can make now"
+D.HEAD_NEEDS = "Needs materials"
+D.CAN_MAKE = "Can make %d"
+D.CHANCE_SOME = "%d sure skill points, then might give one"
+D.ORANGE = "Orange recipe"
+D.YELLOW = "Yellow recipe"
+D.ORANGE_LATER = "Orange: a sure skill point once you have the materials."
+D.YELLOW_LATER = "Yellow: might give a skill point once you have the materials."
 D.HEAD_TODO = "Still to do"
 -- The skill at the top: a line and the bar under it; the "Still to
 -- do" section's heading and its wrapped lines.
@@ -106,8 +121,7 @@ D.TODO_HEAD, D.TODO_ROW = 36, 40
 D.CHANCE_SURE = "Sure skill point"
 D.CHANCE_MIGHT = "Might give a skill point"
 D.READY = "Ready"
-D.NEED = "Need %d %s"
-D.MORE = " +%d more"
+D.NEED = "Need %s"
 D.UNNAMED = "of a material"
 
 D.HEAD_PICK = "Free profession slot"
@@ -328,7 +342,12 @@ end
 -- Why this row is where it is and what it lacks, for the hover.
 function D.Reason(row, rank)
     local lines = {}
-    if row.chance == "sure" then
+    -- F7: "sure" only for what the bags make now.
+    if not row.ready and row.chance == "sure" then
+        lines[#lines + 1] = D.ORANGE_LATER
+    elseif not row.ready then
+        lines[#lines + 1] = D.YELLOW_LATER
+    elseif row.sure > 0 then
         lines[#lines + 1] = "Sure skill point: this recipe is orange."
     else
         lines[#lines + 1] = "Might give a skill point: this recipe is yellow."
@@ -341,7 +360,7 @@ function D.Reason(row, rank)
         lines[#lines + 1] = "No price seen for its materials yet, so it comes after the priced ones."
     end
     if row.ready then
-        lines[#lines + 1] = "You have everything to make one."
+        lines[#lines + 1] = string.format("Your bags make %d now.", row.count)
     else
         for _, m in ipairs(row.missing) do
             local where = D.FROM[m.from] or D.FROM.buy_auction
@@ -361,11 +380,12 @@ function D.Rows(input, opts)
     if type(input) ~= "table" or type(P) ~= "table" then return out end
     if type(opts) ~= "table" then opts = {} end
     local known = type(opts.known) == "table" and opts.known or {}
-    local limit = whole(opts.limit) and opts.limit or D.ROWS
+    local limit = D.ROWS
+    if whole(opts.limit) then limit = opts.limit end
     local list = call(P.Candidates, input)
     if type(list) ~= "table" then return out end
-    for _, c in ipairs(list) do
-        if #out >= limit then break end
+    local now, later = {}, {}
+    for rank, c in ipairs(list) do
         local entry = type(c) == "table" and c.entry or nil
         -- "Learn the recipe first": never a recipe the window says is not
         -- learned, whatever an older save still holds.
@@ -375,16 +395,38 @@ function D.Rows(input, opts)
                 name = type(info) == "table" and text(info.name) and info.name or c.recipe,
                 quality = type(info) == "table" and info.quality or nil,
                 icon = call(opts.icon, c.recipe, entry) }
+            local n
             for _, item in ipairs(sortedKeys(entry.mats)) do
-                local per = entry.mats[item]
-                local short = (whole(per) and per or 0) - count(input.bags, item)
+                local per = 0
+                if whole(entry.mats[item]) then per = entry.mats[item] end
+                local held = count(input.bags, item)
+                local short = per - held
                 if short > 0 then
                     row.missing[#row.missing + 1] = { item = item, name = nameOf(input, item), count = short,
                         bank = count(input.bank, item), from = from(input, item, short) }
                 end
+                local can = 0
+                if per > 0 then can = math.floor(held / per) end
+                if n == nil or can < n then n = can end
             end
-            row.ready = #row.missing == 0
-            row.tooltip = D.Reason(row, #out + 1)
+            row.count = n or 0
+            row.ready = #row.missing == 0 and row.count > 0
+            -- F7: sure only while orange, and only for what can be made now.
+            row.sure = 0
+            if row.ready and c.chance == "sure" and not c.stale and type(c.span) == "table"
+                and whole(c.span.hi) and whole(input.skill) then
+                row.sure = math.max(0, math.min(row.count, c.span.hi - input.skill + 1))
+            end
+            row.maybe = row.count - row.sure
+            row.rank = rank
+            if row.ready then now[#now + 1] = row else later[#later + 1] = row end
+        end
+    end
+    for _, part in ipairs({ now, later }) do
+        for _, row in ipairs(part) do
+            if #out >= limit then break end
+            -- The hover's "cheapest" is the planner's first, wherever it stands.
+            row.tooltip = D.Reason(row, row.rank)
             out[#out + 1] = row
         end
     end
@@ -400,11 +442,11 @@ local function coloured(name, quality)
     return "|cff" .. q.hex .. name .. "|r"
 end
 
+-- F7: everything one craft lacks, never "+N more".
 local function need(row)
-    local first = row.missing[1]
-    local said = string.format(D.NEED, first.count, first.name or D.UNNAMED)
-    if #row.missing > 1 then said = said .. string.format(D.MORE, #row.missing - 1) end
-    return said
+    local parts = {}
+    for _, m in ipairs(row.missing) do parts[#parts + 1] = counted(m.count, m.name) end
+    return string.format(D.NEED, table.concat(parts, ", "))
 end
 
 -- The lines for a free profession slot: one per profession advised, with
@@ -534,7 +576,17 @@ function D.Height(rows, pick, more)
     -- E-53: the make-now and done lines under the next step.
     if type(more) == "table" and whole(more.lines) then h = h + more.lines * D.LINE_HEIGHT end
     if type(more) == "table" and more.bar then h = h + D.SKILL_LINE + D.BAR end
-    if n > 0 then h = h + D.LIST_HEAD + n * D.ROW_HEIGHT end
+    -- F7: a heading for each part shown, and a needs line under each row
+    -- that cannot be made now.
+    if n > 0 then
+        local ready, later = 0, 0
+        for _, row in ipairs(rows) do
+            if type(row) == "table" and row.ready then ready = ready + 1 else later = later + 1 end
+        end
+        if ready > 0 then h = h + D.LIST_HEAD end
+        if later > 0 then h = h + D.LIST_HEAD + later * D.LINE_HEIGHT end
+        h = h + n * D.ROW_HEIGHT
+    end
     local todo = 0
     if type(more) == "table" and whole(more.todo) then todo = more.todo end
     if todo > 0 then h = h + D.TODO_HEAD + todo * D.TODO_ROW end
@@ -545,8 +597,16 @@ end
 -- A cheapest row's smaller line: its difficulty in words (never
 -- colour alone), and its cost in coins when a price is known.
 local function rowSub(row)
-    local said
-    if row.chance == "sure" then said = D.CHANCE_SURE else said = D.CHANCE_MIGHT end
+    local said = D.CHANCE_MIGHT
+    if not row.ready then
+        -- F7: not made now: its colour stands at the right; here only the
+        -- cost, never "sure".
+        return costText(row.cost)
+    elseif row.sure > 0 and row.maybe > 0 then
+        said = string.format(D.CHANCE_SOME, row.sure)
+    elseif row.sure > 0 then
+        said = D.CHANCE_SURE
+    end
     local cost = costText(row.cost)
     if cost then said = said .. " · " .. cost end
     return said
@@ -576,13 +636,29 @@ function D.View(model)
     for _, l in ipairs(extra) do
         children[#children + 1] = { kind = "line", key = l.key, text = l.text, wrap = true }
     end
-    if #rows > 0 then
-        children[#children + 1] = { kind = "section", key = "listHead", text = D.HEAD_LIST }
-        for i, row in ipairs(rows) do
-            local right, tone = D.READY, "good"
-            if not row.ready then right, tone = need(row), "warn" end
+    -- F7: "You can make now" (with the count), then "Needs materials" (each
+    -- with a wrapped line of all it lacks). Rows keep one numbering.
+    local nowShown, needsShown = false, false
+    for i, row in ipairs(rows) do
+        if row.ready then
+            if not nowShown then
+                nowShown = true
+                children[#children + 1] = { kind = "section", key = "nowHead", text = D.HEAD_NOW }
+            end
             children[#children + 1] = { kind = "line", key = "row" .. i, text = coloured(row.name, row.quality),
-                icon = row.icon, sub = rowSub(row), right = right, tone = tone, tooltip = row.tooltip }
+                icon = row.icon, sub = rowSub(row), right = string.format(D.CAN_MAKE, row.count), tone = "good",
+                tooltip = row.tooltip }
+        else
+            if not needsShown then
+                needsShown = true
+                children[#children + 1] = { kind = "section", key = "needsHead", text = D.HEAD_NEEDS }
+            end
+            local colour = D.YELLOW
+            if row.chance == "sure" then colour = D.ORANGE end
+            children[#children + 1] = { kind = "line", key = "row" .. i, text = coloured(row.name, row.quality),
+                icon = row.icon, sub = rowSub(row), right = colour, tone = "warn", tooltip = row.tooltip }
+            children[#children + 1] = { kind = "line", key = "row" .. i .. "need", text = need(row), tone = "warn",
+                wrap = true, tooltip = row.tooltip }
         end
     end
     local todo = {}
@@ -625,7 +701,9 @@ function D.Plain(model)
     if text(nextStep.sub) then out[#out + 1] = { kind = "info", text = nextStep.sub } end
     for _, l in ipairs(extraLines(model)) do out[#out + 1] = { kind = "info", text = l.text } end
     for _, row in ipairs(type(model) == "table" and type(model.rows) == "table" and model.rows or {}) do
-        out[#out + 1] = { kind = "info", text = row.name .. ": " .. (row.ready and D.READY or need(row)) }
+        local said = need(row)
+        if row.ready then said = string.format(D.CAN_MAKE, row.count) end
+        out[#out + 1] = { kind = "info", text = row.name .. ": " .. said }
     end
     local todoRows = {}
     if type(model) == "table" and type(model.todo) == "table" then todoRows = model.todo end
