@@ -317,6 +317,10 @@ READS.questShareable = false
 -- Lead section 337 item 1 (ACTING): one bag slot sold to the open merchant,
 -- only on the player click on Sell these, out of combat. Never the capture.
 KIND.act[#KIND.act + 1] = "sellBagItem"
+-- Muse fix-banklist CLIENT NEED (owner fault 19): one bag slot moved into
+-- the open bank, only on the player click on Deposit, out of combat.
+-- Never the capture.
+KIND.act[#KIND.act + 1] = "bankBagItem"
 -- Lead section 382: a map's continent name; read by Nav/ProfFeed.lua only.
 -- Its name (C_Map.GetMapInfo, Enum.UIMapType) is in Diag.NAMES.
 READS.mapContName = false
