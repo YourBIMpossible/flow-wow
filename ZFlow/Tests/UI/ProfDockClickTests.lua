@@ -202,6 +202,9 @@ local function startRows(select)
             selected[#selected + 1] = id
             return true
         end
+    else
+        -- The fake client has the call (lead wiring); without it here.
+        c.selectRecipe = nil
     end
     c.setSaved(ns.id.accountDB, { layout = { arrowIntroSeen = true } })
     c.setSaved(ns.id.charDB, { learned = {

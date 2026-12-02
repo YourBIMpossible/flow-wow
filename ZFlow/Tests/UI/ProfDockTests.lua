@@ -518,6 +518,8 @@ end
 tests["prof dock module: with neither click offered, nothing on the panel acts"] = function(t)
     if not has(t) then return end
     local c = start({ bags = { { id = 2, count = 5 } } })
+    -- The fake client has the select call (lead wiring); none here.
+    c.selectRecipe = nil
     c.fire("TRADE_SKILL_SHOW")
     for _, key in ipairs({ "next", "row1", "row2", "make" }) do
         t.eq(c.kitClick(D().ID, key), false, key .. " offers no click in this state")
