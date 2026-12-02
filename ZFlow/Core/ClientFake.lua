@@ -4029,7 +4029,7 @@ function ns.make.fakeClient(opts)
                         if type(b) == "table" then
                             local rim = nil
                             if type(b.rim) == "table" then rim = { b.rim[1], b.rim[2], b.rim[3], b.rim[4] } end
-                            copy[i] = { role = b.role, rim = rim, alpha = b.alpha, icon = b.icon }
+                            copy[i] = { role = b.role, rim = rim, alpha = b.alpha, icon = b.icon, spec = b.spec }
                         end
                     end
                     badgeRows[index] = copy
@@ -4046,7 +4046,7 @@ function ns.make.fakeClient(opts)
                 for i, b in ipairs(row) do
                     local rim = nil
                     if type(b.rim) == "table" then rim = { b.rim[1], b.rim[2], b.rim[3], b.rim[4] } end
-                    copy[i] = { role = b.role, rim = rim, alpha = b.alpha, icon = b.icon }
+                    copy[i] = { role = b.role, rim = rim, alpha = b.alpha, icon = b.icon, spec = b.spec }
                 end
                 out[index] = copy
             end
