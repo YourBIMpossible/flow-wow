@@ -14,7 +14,8 @@ local _, ns = ...
 -- checks it too, Builtins.lua:182).
 --
 --   list = BarAdvice.Missing(client, pack) -> sorted names, or nil
---   text = BarAdvice.Text(spell)
+--   text = BarAdvice.Text(names)   one card for every missing spell
+--     (F5, lead section 1163: one card, not one per spell), id BA.ID
 --   api  = BarAdvice.Declare(k[, packs])
 
 ns.BarAdvice = {}
@@ -23,12 +24,16 @@ local BA = ns.BarAdvice
 BA.NAME = "barAdvice"
 BA.ADVISOR = "advisor"
 BA.PREFIX = "bars."
+BA.ID = "bars.missing"
 BA.PRIORITY = 40
 BA.LISTS = { "default", "aoe" }
 BA.EVENTS = { "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "SPELLS_CHANGED" }
 
-function BA.Text(spell)
-    return tostring(spell) .. " is not on your bars yet; place it to have it suggested."
+function BA.Text(names)
+    if #names == 1 then
+        return tostring(names[1]) .. " is not on your bars yet; place it to have it suggested."
+    end
+    return "Not on your bars yet: " .. table.concat(names, ", ") .. ". Place them to have them suggested."
 end
 
 local function isKnown(client, name)
@@ -63,7 +68,7 @@ end
 
 function BA.Declare(k, packs)
     local api = {}
-    local shown = {}
+    local shown = nil
     k:Module({
         name = BA.NAME,
         needs = { "client", "bus" },
@@ -83,20 +88,14 @@ function BA.Declare(k, packs)
                 local pack = nil
                 if type(all) == "table" and type(class) == "string" then pack = all[class] end
                 local missing = BA.Missing(client, pack) or {}
-                local want = {}
-                for _, name in ipairs(missing) do
-                    local id = BA.PREFIX .. name
-                    want[id] = true
-                    if not shown[id] and type(a.Add) == "function" then
-                        pcall(a.Add, id, BA.Text(name), BA.PRIORITY)
-                        shown[id] = true
-                    end
-                end
-                for id in pairs(shown) do
-                    if not want[id] then
-                        if type(a.Remove) == "function" then pcall(a.Remove, id) end
-                        shown[id] = nil
-                    end
+                local text = nil
+                if #missing > 0 then text = BA.Text(missing) end
+                if text == shown then return end
+                if shown ~= nil and type(a.Remove) == "function" then pcall(a.Remove, BA.ID) end
+                shown = nil
+                if text ~= nil and type(a.Add) == "function" then
+                    pcall(a.Add, BA.ID, text, BA.PRIORITY)
+                    shown = text
                 end
             end
             for _, event in ipairs(BA.EVENTS) do ctx.bus:on(BA.NAME, event, check) end
