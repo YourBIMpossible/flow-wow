@@ -188,7 +188,9 @@ tests["prof plan: at the cap: train the next rank"] = function(t)
     t.eq(steps[1] and steps[1].npc, "Test Smith")
     t.eq(steps[1] and steps[1].text, "Train the next Blacksmithing rank at Test Smith (75 of 75)")
     steps = P().Plan(input({ skill = 75, max = 75 }))
-    t.eq(steps[1] and steps[1].text, "Train the next Blacksmithing rank at a trainer (75 of 75)", "no trainer seen")
+    -- F10: no trainer seen: the place is not known, never "at a trainer".
+    t.eq(steps[1] and steps[1].text, P().RANK_UNKNOWN:format("Blacksmithing", 75, 75), "no trainer seen")
+    t.eq(steps[1] and steps[1].unknown, true)
     t.eq(steps[1] and steps[1].target, nil)
 end
 

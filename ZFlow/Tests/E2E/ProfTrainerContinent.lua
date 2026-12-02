@@ -54,7 +54,8 @@ tests["trainer continent e2e: next rank, only trainer on another continent: plai
     local _, addon = start({ skill = 75, max = 75, trainers = { "Aaron Away" } })
     local s = first(addon)
     t.eq(s.kind, "train_tier")
-    t.eq(s.text, "Train the next Blacksmithing rank at a trainer (75 of 75)")
+    -- F10: the plain line says the place is not known (never "at a trainer").
+    t.eq(s.text, ns.ProfPlan.RANK_UNKNOWN:format("Blacksmithing", 75, 75))
     t.eq(s.npc, nil, "the far trainer is not named")
     t.eq(s.target, nil, "no place on another continent")
 end
