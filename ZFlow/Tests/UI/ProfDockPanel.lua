@@ -81,7 +81,7 @@ tests["professions panel: a cheapest row says its difficulty in words and its co
         "yellow says so in words: " .. tostring(second.sub))
     local coins = first.sub:match("· (.+)$")
     t.ok(coins ~= nil and coins ~= "", "the cost in coins on the row: " .. tostring(first.sub))
-    t.eq(first.right, "Ready", "what to do stays at the right")
+    t.eq(first.right, "Can make 1", "what to do stays at the right: how many the bags make")
 end
 
 tests["professions panel: still to do gathers the rank and the bag recipes"] = function(t)    local card = {

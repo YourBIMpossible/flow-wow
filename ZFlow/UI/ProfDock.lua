@@ -3,13 +3,15 @@ local _, ns = ...
 -- Profession panel (lead section 387): ONE compact panel that hangs under
 -- the game's own profession window, shown when that window opens and hidden
 -- when it closes. It says what to do next for a skill point, in plain
--- words, and lists the cheapest of the player's own recipes that still give
--- a point and that the bags can make now: a recipe short of materials is
--- never recommended here.
+-- words, and lists the player's own recipes that still give a point,
+-- grouped by what can be done (F7, lead sections 1163 and 1165): "You can
+-- make now" first, from the bags only, with the count; then "After one
+-- bank trip"; then "Needs materials", each short row saying everything
+-- it is missing, in full.
 --
--- LOOK ONLY. Nothing here crafts, buys, takes from the bank, trains or
--- clicks anything: every part is a line of text with a picture, and no part
--- carries a click.
+-- LOOK ONLY, apart from the goal view's count stepper, which changes
+-- only the count being planned. Nothing here crafts, buys, takes from
+-- the bank, trains or clicks anything for the player.
 --
 -- A planner's reader, not a ladder table (section 379): every line comes
 -- from Items/ProfPlan.lua (Plan and Candidates) and Items/ProfSources.lua,
@@ -28,7 +30,19 @@ local _, ns = ...
 --     opts.limit   how many rows (ProfDock.ROWS)
 --     opts.info(item) -> { name, quality }; opts.icon(recipe, entry) -> icon
 --     row = { recipe, name, quality, icon, item, chance, cost, ready,
+--             group (1 make now, 2 after one bank trip, 3 needs
+--             materials), count (crafts the bags make), sure, maybe,
+--             missingTotal,
 --             missing = { { item, name, count, bank, from } }, tooltip }
+--   ProfDock.Goal(input, goals, planned) -> goal | nil   pure
+--     The goal view (owner, 2026-12-01): the first saved crafting goal
+--     (Items/Goals.lua's settings.goals) whose recipe this profession
+--     knows, planned with Items/Plan.lua (ItemPlan) over the window's
+--     snapshot; `planned` is the stepper's count in place of the saved
+--     one. goal = { recipe, item, name, count, goalCount, have, done,
+--     rows, ready, problems } — see D.Goal. Goals.lua exposes no module
+--     write API, so the window never writes a goal: setting one stays
+--     with the goal word.
 --   ProfDock.View(model) -> a kit window spec          pure
 --     model = { prof, skill, max, next, rows, todo, pick, width, height }
 --     skill/max (when read) stand at the top as a line and a bar;
@@ -96,7 +110,28 @@ D.SOME = "some"
 D.MAKE_NOW_SOME = "Your bags make some of these now"
 D.DONE = "Done for now: %s is %d"
 D.DONE_NEXT = "Next: %s"
-D.HEAD_LIST = "Cheapest skill points"
+-- F7 (lead sections 1163 and 1165): the list is grouped by what the
+-- player can do, and each heading says what its group is. A heading
+-- never claims a price ("Cheapest") that the rows may not have.
+D.HEAD_NOW = "You can make now"
+D.HEAD_BANK = "After one bank trip"
+D.HEAD_NEEDS = "Needs materials"
+D.CAN_MAKE = "Can make %d"
+D.BANK_HAS = "In your bank"
+D.SURE_MIGHT = "%d sure, %d might"
+-- An orange recipe that cannot be made yet: it never says "sure".
+D.ORANGE_LATER = "Gives a skill point once you have the materials"
+D.NEED_LINE = "Need %s"
+D.BANK_LINE = "From your bank: %s"
+-- The goal view (owner, 2026-12-01): a saved crafting goal for this
+-- profession, its count as a stepper, and its materials.
+D.HEAD_GOAL = "Your goal"
+D.GOAL_HEAD, D.GOAL_ROW = 36, 40
+D.GOAL_MAKE = "Make %s"
+D.GOAL_HAVE = "%d of %d"
+D.GOAL_DONE = "You have all %d"
+D.GOAL_CRAFT = "First: make %d with %s"
+D.GOAL_NO_PLAN = "This recipe can't be planned from what is read."
 D.HEAD_TODO = "Still to do"
 -- The skill at the top: a line and the bar under it; the "Still to
 -- do" section's heading and its wrapped lines.
@@ -106,9 +141,6 @@ D.TODO_HEAD, D.TODO_ROW = 36, 40
 -- never carried by colour alone.
 D.CHANCE_SURE = "Sure skill point"
 D.CHANCE_MIGHT = "Might give a skill point"
-D.READY = "Ready"
-D.NEED = "Need %d %s"
-D.MORE = " +%d more"
 D.UNNAMED = "of a material"
 
 D.HEAD_PICK = "Free profession slot"
@@ -346,22 +378,32 @@ local function costText(cost)
 end
 
 -- Why this row is where it is and what it lacks, for the hover.
+-- "Sure skill point" is said only for a row that can be made now.
 function D.Reason(row, rank)
     local lines = {}
-    if row.chance == "sure" then
-        lines[#lines + 1] = "Sure skill point: this recipe is orange."
+    if row.group == 1 then
+        lines[#lines + 1] = string.format("Your bags make %d now.", row.count)
+        if row.sure > 0 and row.maybe > 0 then
+            lines[#lines + 1] = string.format("%d of these are sure skill points; %d more might give one.",
+                row.sure, row.maybe)
+        elseif row.sure > 0 then
+            lines[#lines + 1] = "Sure skill point: this recipe is orange."
+        else
+            lines[#lines + 1] = "Might give a skill point: this recipe is yellow."
+        end
+    elseif row.chance == "sure" then
+        lines[#lines + 1] = "This recipe is orange: it gives a skill point when you can make it."
     else
         lines[#lines + 1] = "Might give a skill point: this recipe is yellow."
     end
     local cost = costText(row.cost)
     if cost then
         lines[#lines + 1] = "Materials for one: " .. cost .. "."
-        if rank == 1 then lines[#lines + 1] = "The cheapest of your recipes that still give a point." end
     else
         lines[#lines + 1] = "No price seen for its materials yet, so it comes after the priced ones."
     end
-    if row.ready then
-        lines[#lines + 1] = "You have everything to make one."
+    if row.group == 1 then
+        lines[#lines + 1] = "You have everything in your bags."
     else
         for _, m in ipairs(row.missing) do
             local where = D.FROM[m.from] or D.FROM.buy_auction
@@ -372,11 +414,69 @@ function D.Reason(row, rank)
     return table.concat(lines, "\n")
 end
 
--- The cheapest recipes that still give a point, in the planner's order
--- (sure first, then cheapest, unpriced last, then by name). What one
--- craft lacks from the bags is still worked out for every candidate --
--- it is how "ready" is decided -- but only a ready recipe is returned:
--- the panel never recommends a recipe the player cannot craft now.
+-- Everything a row is short of, in full, as one line of text: the
+-- whole list, never cut short with "+N more".
+local function missingList(row)
+    local parts = {}
+    for _, m in ipairs(row.missing) do parts[#parts + 1] = counted(m.count, m.name) end
+    return table.concat(parts, ", ")
+end
+
+function D.NeedLine(row)
+    return string.format(D.NEED_LINE, missingList(row))
+end
+
+function D.BankLine(row)
+    return string.format(D.BANK_LINE, missingList(row))
+end
+
+-- The group a row stands in (section 1165): 1 when the bags alone
+-- cover a craft, 2 when the bags plus a seen bank cover it (one bank
+-- trip), 3 the rest. Sure crafts are counted only for group 1: how
+-- many of the crafts the bags make are still inside the orange span.
+local function groupOf(input, entry, missing)
+    local makes = nil
+    for item, per in pairs(entry.mats) do
+        if not whole(per) then return 3, 0 end
+        local n = math.floor(count(input.bags, item) / per)
+        if makes == nil or n < makes then makes = n end
+    end
+    if makes == nil then makes = 0 end
+    if makes > 0 then return 1, makes end
+    if input.bankAt ~= nil then
+        local covered = true
+        for _, m in ipairs(missing) do
+            if m.bank < m.count then covered = false end
+        end
+        if covered then return 2, 0 end
+    end
+    return 3, 0
+end
+
+local function classRank(row)
+    if row.group == 1 then
+        if row.sure > 0 then return 0 end
+        return 1
+    end
+    if row.chance == "sure" then return 0 end
+    return 1
+end
+
+local function groupKey(row)
+    if row.group == 1 then return -row.count end
+    return row.missingTotal
+end
+
+local function costRank(row)
+    if row.cost ~= nil then return 0 end
+    return 1
+end
+
+-- The recipes that still give a point, grouped and ordered (section
+-- 1165): group 1 most makes first, group 3 fewest missing first, sure
+-- before maybe in each group, a known price only breaking a tie.
+-- What one craft lacks from the bags is worked out for every
+-- candidate: it decides the group, and a short row says all of it.
 function D.Rows(input, opts)
     local out = {}
     local P = ns.ProfPlan
@@ -387,7 +487,6 @@ function D.Rows(input, opts)
     local list = call(P.Candidates, input)
     if type(list) ~= "table" then return out end
     for _, c in ipairs(list) do
-        if #out >= limit then break end
         local entry = type(c) == "table" and c.entry or nil
         -- "Learn the recipe first": never a recipe the window says is not
         -- learned, whatever an older save still holds.
@@ -397,25 +496,127 @@ function D.Rows(input, opts)
                 name = type(info) == "table" and text(info.name) and info.name or c.recipe,
                 quality = type(info) == "table" and info.quality or nil,
                 icon = call(opts.icon, c.recipe, entry) }
+            local missingTotal = 0
             for _, item in ipairs(sortedKeys(entry.mats)) do
                 local per = entry.mats[item]
                 local short = (whole(per) and per or 0) - count(input.bags, item)
                 if short > 0 then
+                    missingTotal = missingTotal + short
                     row.missing[#row.missing + 1] = { item = item, name = nameOf(input, item), count = short,
                         bank = count(input.bank, item), from = from(input, item, short) }
                 end
             end
-            row.ready = #row.missing == 0
-            -- Only a recipe the bags can make now is listed: a row that
-            -- is short of materials recommends something the player
-            -- cannot do at the window, so it never earns a place here.
-            if row.ready then
-                row.tooltip = D.Reason(row, #out + 1)
-                out[#out + 1] = row
+            row.missingTotal = missingTotal
+            local group, makes = groupOf(input, entry, row.missing)
+            row.group, row.count = group, makes
+            row.sure, row.maybe = 0, 0
+            if group == 1 then
+                if c.chance == "sure" then
+                    local sure = makes
+                    if type(c.span) == "table" and whole(c.span.hi) and whole(input.skill) then
+                        sure = math.min(makes, math.max(0, c.span.hi - input.skill + 1))
+                    end
+                    row.sure, row.maybe = sure, makes - sure
+                else
+                    row.maybe = makes
+                end
+            end
+            row.ready = group == 1
+            out[#out + 1] = row
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.group ~= b.group then return a.group < b.group end
+        local ca, cb = classRank(a), classRank(b)
+        if ca ~= cb then return ca < cb end
+        local ka, kb = groupKey(a), groupKey(b)
+        if ka ~= kb then return ka < kb end
+        local pa, pb = costRank(a), costRank(b)
+        if pa ~= pb then return pa < pb end
+        if a.cost ~= b.cost then
+            if a.cost == nil then return false end
+            if b.cost == nil then return true end
+            return a.cost < b.cost
+        end
+        return a.recipe < b.recipe
+    end)
+    while #out > limit do out[#out] = nil end
+    for i, row in ipairs(out) do row.tooltip = D.Reason(row, i) end
+    return out
+end
+
+-- The goal view (owner, 2026-12-01): the first saved crafting goal
+-- whose recipe this profession knows, planned with ItemPlan over the
+-- window's own snapshot (bags, and the bank once seen). The count the
+-- player picks on the stepper is planned instead of the saved count;
+-- nothing is written back from here (Items/Goals.lua exposes no
+-- module write API: the goal word is its only write surface).
+--   goal = { recipe, item, name, count, goalCount, have, done,
+--            rows = { { item, name, need, bags, bank, missing,
+--                       craft = { recipe, times } | nil, bankUnseen } },
+--            ready, problems }
+function D.Goal(input, goals, planned)
+    if type(input) ~= "table" or type(goals) ~= "table" or type(input.book) ~= "table" then return nil end
+    local IP = ns.ItemPlan
+    if type(IP) ~= "table" or type(IP.Build) ~= "function" then return nil end
+    for _, g in ipairs(goals) do
+        if type(g) == "table" and text(g.recipe) and whole(g.count) then
+            local entry = input.book[g.recipe]
+            if type(entry) == "table" and entry.profession == input.prof and entry.makes ~= nil then
+                local goal = { recipe = g.recipe, item = entry.makes, goalCount = g.count, rows = {},
+                    problems = {} }
+                goal.name = nameOf(input, entry.makes) or g.recipe
+                local n = g.count
+                if whole(planned) then n = planned end
+                goal.count = n
+                local have = count(input.bags, entry.makes)
+                if input.bankAt ~= nil then have = have + count(input.bank, entry.makes) end
+                goal.have = have
+                local rest = n - math.min(have, n)
+                if rest == 0 then
+                    goal.done = true
+                    return goal
+                end
+                local ok, plan = pcall(IP.Build, { recipe = g.recipe, count = rest }, {
+                    recipes = input.book,
+                    snapshot = { bags = input.bags, bank = input.bank, bankKnown = input.bankAt ~= nil },
+                })
+                if not ok or type(plan) ~= "table" or plan.ok ~= true then
+                    local problem = D.GOAL_NO_PLAN
+                    if ok and type(plan) == "table" and text(plan.problem) then problem = plan.problem end
+                    goal.problems = { problem }
+                    return goal
+                end
+                goal.ready = plan.ready
+                if type(plan.problems) == "table" then goal.problems = plan.problems end
+                local planRows = {}
+                if type(plan.rows) == "table" then planRows = plan.rows end
+                for _, pr in ipairs(planRows) do
+                    local row = { item = pr.key, name = nameOf(input, pr.key), need = 0, bags = 0, bank = 0,
+                        missing = 0, bankUnseen = pr.bankUnseen == true }
+                    if whole(pr.need) then row.need = pr.need end
+                    if type(pr.have) == "table" then
+                        if whole(pr.have.bags) then row.bags = pr.have.bags end
+                        if whole(pr.have.bank) then row.bank = pr.have.bank end
+                    end
+                    if whole(pr.missing) then row.missing = pr.missing end
+                    if type(pr.sources) == "table" then
+                        for _, s in ipairs(pr.sources) do
+                            if type(s) == "table" and s.from == "craft" and text(s.recipe) then
+                                local times = 1
+                                if whole(s.times) then times = s.times end
+                                row.craft = { recipe = s.recipe, times = times }
+                                break
+                            end
+                        end
+                    end
+                    goal.rows[#goal.rows + 1] = row
+                end
+                return goal
             end
         end
     end
-    return out
+    return nil
 end
 
 -- The item's name in the game's colour for its rarity; plain when the
@@ -427,11 +628,18 @@ local function coloured(name, quality)
     return "|cff" .. q.hex .. name .. "|r"
 end
 
-local function need(row)
-    local first = row.missing[1]
-    local said = string.format(D.NEED, first.count, first.name or D.UNNAMED)
-    if #row.missing > 1 then said = said .. string.format(D.MORE, #row.missing - 1) end
-    return said
+-- A goal material's smaller line: an intermediate names the craft
+-- that makes it; otherwise where what is held stands, and what is
+-- still missing.
+local function goalMatSub(row)
+    if row.craft then return string.format(D.GOAL_CRAFT, row.craft.times, row.craft.recipe) end
+    local parts = {}
+    if row.bags > 0 then parts[#parts + 1] = string.format("%d in your bags", row.bags) end
+    if row.bank > 0 then parts[#parts + 1] = string.format("%d in your bank", row.bank) end
+    if row.missing > 0 then parts[#parts + 1] = string.format("missing %d", row.missing) end
+    if row.bankUnseen then parts[#parts + 1] = "your bank was not seen" end
+    if #parts == 0 then return "In your bags" end
+    return table.concat(parts, " · ")
 end
 
 -- The lines for a free profession slot: one per profession advised, with
@@ -561,7 +769,22 @@ function D.Height(rows, pick, more)
     -- E-53: the make-now and done lines under the next step.
     if type(more) == "table" and whole(more.lines) then h = h + more.lines * D.LINE_HEIGHT end
     if type(more) == "table" and more.bar then h = h + D.SKILL_LINE + D.BAR end
-    if n > 0 then h = h + D.LIST_HEAD + n * D.ROW_HEIGHT end
+    if n > 0 then
+        -- F7: one heading per group the rows stand in, and one line
+        -- under each row that is short of materials.
+        local sections, needsLines, lastGroup = 0, 0, nil
+        for _, row in ipairs(rows) do
+            if row.group ~= lastGroup then sections = sections + 1; lastGroup = row.group end
+            if row.group == 2 or row.group == 3 then needsLines = needsLines + 1 end
+        end
+        h = h + sections * D.LIST_HEAD + n * D.ROW_HEIGHT + needsLines * D.LINE_HEIGHT
+    end
+    if type(more) == "table" and type(more.goal) == "table" then
+        local mats, lines = 0, 0
+        if whole(more.goal.mats) then mats = more.goal.mats end
+        if whole(more.goal.lines) then lines = more.goal.lines end
+        h = h + D.GOAL_HEAD + D.GOAL_ROW + mats * D.ROW_HEIGHT + lines * D.LINE_HEIGHT
+    end
     local todo = 0
     if type(more) == "table" and whole(more.todo) then todo = more.todo end
     if todo > 0 then h = h + D.TODO_HEAD + todo * D.TODO_ROW end
@@ -569,15 +792,32 @@ function D.Height(rows, pick, more)
     return h
 end
 
--- A cheapest row's smaller line: its difficulty in words (never
--- colour alone), and its cost in coins when a price is known.
+-- A list row's smaller line: its difficulty in words (never colour
+-- alone), and its cost in coins when a price is known. "Sure skill
+-- point" is said only on a row that can be made now, and only for
+-- the crafts still inside the orange span.
 local function rowSub(row)
     local said
-    if row.chance == "sure" then said = D.CHANCE_SURE else said = D.CHANCE_MIGHT end
+    if row.group == 1 then
+        if row.sure > 0 and row.maybe > 0 then
+            said = string.format(D.SURE_MIGHT, row.sure, row.maybe)
+        elseif row.sure > 0 then
+            said = D.CHANCE_SURE
+        else
+            said = D.CHANCE_MIGHT
+        end
+    elseif row.chance == "sure" then
+        said = D.ORANGE_LATER
+    else
+        said = D.CHANCE_MIGHT
+    end
     local cost = costText(row.cost)
     if cost then said = said .. " · " .. cost end
     return said
 end
+
+local GROUP_HEAD = { [1] = "nowHead", [2] = "bankHead", [3] = "needsHead" }
+local GROUP_TEXT = { [1] = D.HEAD_NOW, [2] = D.HEAD_BANK, [3] = D.HEAD_NEEDS }
 
 function D.View(model)
     if type(model) ~= "table" then model = {} end
@@ -604,12 +844,68 @@ function D.View(model)
         children[#children + 1] = { kind = "line", key = l.key, text = l.text, wrap = true }
     end
     if #rows > 0 then
-        children[#children + 1] = { kind = "section", key = "listHead", text = D.HEAD_LIST }
+        local lastGroup = nil
         for i, row in ipairs(rows) do
-            local right, tone = D.READY, "good"
-            if not row.ready then right, tone = need(row), "warn" end
+            if row.group ~= lastGroup then
+                lastGroup = row.group
+                local headKey = GROUP_HEAD[row.group]
+                if headKey == nil then headKey = "needsHead" end
+                local headText = GROUP_TEXT[row.group]
+                if headText == nil then headText = D.HEAD_NEEDS end
+                children[#children + 1] = { kind = "section", key = headKey, text = headText }
+            end
+            local right, tone = nil, nil
+            if row.group == 1 then
+                right, tone = string.format(D.CAN_MAKE, row.count), "good"
+            elseif row.group == 2 then
+                right = D.BANK_HAS
+            end
             children[#children + 1] = { kind = "line", key = "row" .. i, text = coloured(row.name, row.quality),
                 icon = row.icon, sub = rowSub(row), right = right, tone = tone, tooltip = row.tooltip }
+            if row.group == 2 then
+                children[#children + 1] = { kind = "line", key = "row" .. i .. "need", text = D.BankLine(row),
+                    wrap = true }
+            elseif row.group == 3 then
+                children[#children + 1] = { kind = "line", key = "row" .. i .. "need", text = D.NeedLine(row),
+                    wrap = true }
+            end
+        end
+    end
+    local goal = nil
+    if type(model.goal) == "table" then goal = model.goal end
+    if goal then
+        children[#children + 1] = { kind = "section", key = "goalHead", text = D.HEAD_GOAL }
+        local goalName = goal.name
+        if not text(goalName) then goalName = goal.recipe end
+        if type(goal.onChange) == "function" then
+            children[#children + 1] = { kind = "row", key = "goalCount",
+                label = string.format(D.GOAL_MAKE, goalName),
+                control = { kind = "number", value = goal.count, min = 1, max = 9999, step = 1,
+                    onChange = goal.onChange } }
+        else
+            children[#children + 1] = { kind = "line", key = "goalCount",
+                text = string.format(D.GOAL_MAKE, goalName), right = "x " .. tostring(goal.count) }
+        end
+        if goal.done then
+            children[#children + 1] = { kind = "line", key = "goalDone",
+                text = string.format(D.GOAL_DONE, goal.count), tone = "good" }
+        end
+        local goalRows = {}
+        if type(goal.rows) == "table" then goalRows = goal.rows end
+        for i, row in ipairs(goalRows) do
+            local rowName = row.name
+            if not text(rowName) then rowName = D.UNNAMED end
+            local tone = "good"
+            if row.missing > 0 then tone = "warn" end
+            children[#children + 1] = { kind = "line", key = "goalMat" .. i, text = rowName,
+                right = string.format(D.GOAL_HAVE, row.bags + row.bank, row.need), sub = goalMatSub(row),
+                tone = tone }
+        end
+        local problems = {}
+        if type(goal.problems) == "table" then problems = goal.problems end
+        for i, problem in ipairs(problems) do
+            children[#children + 1] = { kind = "line", key = "goalBlock" .. i, text = problem, wrap = true,
+                tone = "bad" }
         end
     end
     local todo = {}
@@ -631,6 +927,14 @@ function D.View(model)
         end
     end
     local more = { bar = hasSkill, todo = #todo, lines = #extra }
+    if goal then
+        local goalLines = 0
+        if type(goal.problems) == "table" then goalLines = #goal.problems end
+        if goal.done then goalLines = goalLines + 1 end
+        local goalMats = 0
+        if type(goal.rows) == "table" then goalMats = #goal.rows end
+        more.goal = { mats = goalMats, lines = goalLines }
+    end
     return {
         id = D.ID,
         title = text(model.prof) and string.format(D.TITLE, title(), model.prof)
@@ -652,7 +956,38 @@ function D.Plain(model)
     if text(nextStep.sub) then out[#out + 1] = { kind = "info", text = nextStep.sub } end
     for _, l in ipairs(extraLines(model)) do out[#out + 1] = { kind = "info", text = l.text } end
     for _, row in ipairs(type(model) == "table" and type(model.rows) == "table" and model.rows or {}) do
-        out[#out + 1] = { kind = "info", text = row.name .. ": " .. (row.ready and D.READY or need(row)) }
+        local said
+        if row.group == 1 then
+            said = string.format(D.CAN_MAKE, row.count)
+        elseif row.group == 2 then
+            said = D.BankLine(row)
+        else
+            said = D.NeedLine(row)
+        end
+        out[#out + 1] = { kind = "info", text = row.name .. ": " .. said }
+    end
+    if type(model) == "table" and type(model.goal) == "table" then
+        local goal = model.goal
+        local goalName = goal.name
+        if not text(goalName) then goalName = goal.recipe end
+        out[#out + 1] = { kind = "info", text = D.HEAD_GOAL .. ": " .. string.format(D.GOAL_MAKE, goalName)
+            .. " x " .. tostring(goal.count) }
+        if goal.done then
+            out[#out + 1] = { kind = "info", text = string.format(D.GOAL_DONE, goal.count) }
+        end
+        local goalRows = {}
+        if type(goal.rows) == "table" then goalRows = goal.rows end
+        for _, row in ipairs(goalRows) do
+            local rowName = row.name
+            if not text(rowName) then rowName = D.UNNAMED end
+            out[#out + 1] = { kind = "info", text = rowName .. ": "
+                .. string.format(D.GOAL_HAVE, row.bags + row.bank, row.need) .. ". " .. goalMatSub(row) }
+        end
+        local problems = {}
+        if type(goal.problems) == "table" then problems = goal.problems end
+        for _, problem in ipairs(problems) do
+            out[#out + 1] = { kind = "info", text = problem }
+        end
     end
     local todoRows = {}
     if type(model) == "table" and type(model.todo) == "table" then todoRows = model.todo end
@@ -702,6 +1037,11 @@ function D.Declare(k)
     local host, model
     function api.shown() return host ~= nil and host.shown() == true end
     function api.model() return model end
+    -- The goal stepper's chosen count, by recipe; set by the kit
+    -- control's onChange, read by build(). drawAgain is draw(), named
+    -- before build() so the stepper can ask for a redraw.
+    local goalState = { recipe = nil, count = nil }
+    local drawAgain = nil
 
     k:Module({
         name = D.NAME,
@@ -870,12 +1210,42 @@ function D.Declare(k)
                 if not nextStep.empty then makeNow = D.MakeNow(nextStep, input) end
                 local done = D.DoneFor(nextStep, input, routeLabel())
                 local extra = extraLines({ makeNow = makeNow, done = done })
+                -- The goal view: this profession's first saved crafting
+                -- goal (char settings.goals, read through the store as
+                -- the other saved reads are). The stepper's count is
+                -- planned instead of the saved count; nothing is
+                -- written back (Goals has no module write API).
+                local goal = nil
+                local G = ns.ItemGoals
+                if type(G) == "table" and text(G.PATH) then
+                    local planned = nil
+                    if goalState.recipe ~= nil then planned = goalState.count end
+                    goal = D.Goal(input, saved("char", G.PATH), planned)
+                end
+                local goalMore = nil
+                if goal then
+                    if goalState.recipe ~= goal.recipe then
+                        goalState = { recipe = goal.recipe, count = nil }
+                    end
+                    goal.onChange = function(v)
+                        if whole(v) then
+                            goalState = { recipe = goal.recipe, count = v }
+                            if drawAgain then drawAgain() end
+                        end
+                    end
+                    local goalLines = 0
+                    if type(goal.problems) == "table" then goalLines = #goal.problems end
+                    if goal.done then goalLines = goalLines + 1 end
+                    local goalMats = 0
+                    if type(goal.rows) == "table" then goalMats = #goal.rows end
+                    goalMore = { mats = goalMats, lines = goalLines }
+                end
                 local height = D.Height(rows, pick, { bar = D.HasSkill(prof, skill, max), todo = #todo,
-                    lines = #extra })
+                    lines = #extra, goal = goalMore })
                 local point, width = slot(height)
                 return { prof = prof, skill = skill, max = max, next = nextStep, rows = rows, pick = pick,
                     todo = todo, height = height, width = width or D.WIDTH, point = point,
-                    makeNow = makeNow, done = done }
+                    makeNow = makeNow, done = done, goal = goal }
             end
 
             local function draw()
@@ -885,6 +1255,7 @@ function D.Declare(k)
                 -- list may be longer or shorter than last time.
                 host.place(model.point, model.width, model.height)
             end
+            drawAgain = draw
 
             local function hide()
                 model = nil
