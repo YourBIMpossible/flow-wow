@@ -475,3 +475,301 @@ function HS.Declare(k, diag)
 end
 
 ns.mobHopStep = HS.Declare(ns, ns.diag)
+
+-- ----------------------------------------------------------------------
+-- The target button module ("targetStep") lives in this file, folded in
+-- from its own Nav/TargetStep.lua (build-targetbutton-r2, White's recut
+-- ask): no new addon file and no load-list line, so the slice ships by
+-- /reload. The code below is the r1 module unchanged in effect.
+-- The target button (owner's ask, 2026-12-01): while the player's
+-- current quest step is to slay ONE specific named mob, a button stands
+-- with the Flow buttons reading "Target: <name>"; the player clicks it
+-- and the mob is targeted, instead of typing /target and the name.
+-- The owner's narrowing, his words: "Only when it's a specific add,
+-- like if I'm trying to kill Bloodfury Ripper Elite, I'd like to find
+-- that add. I don't need it to do every single different version or
+-- option inside a quest." So: a count objective (kill 10 harpies), an
+-- objective naming several mobs, a place, object or item step and a
+-- turn-in all get NO button.
+--
+-- The game forbids an add-on targeting anything without a real click,
+-- so the button is a secure macro button (the client's clickRow,
+-- Core/Client.lua c.clickRow: SecureActionButtonTemplate) holding
+-- type = "macro" and macrotext = "/targetexact <name>". The click is
+-- the player's; nothing here targets, clicks or casts for them. A
+-- secure button's attributes can only be set out of combat (the
+-- client's handles answer false, "lockdown" in one), so in a fight the
+-- button keeps the aim it last took, and the new aim is set when the
+-- fight ends (PLAYER_REGEN_ENABLED) or on the next refresh tick.
+--
+-- Pure:
+--   TS.Spec(step, quest, db) -> { name, macro } or nil
+--     step:  the arrow's quest step, Nav/QuestSource.lua's shape
+--            ({ quest, objective, turnIn, label, detail }); detail is
+--            the objective's own text (Nav/QuestSource.lua:69-70).
+--     quest: the quest's Questie row (db.GetQuest(step.quest)); its
+--            ObjectiveData[i] is objective i of the log
+--            (Nav/QuestRead.lua:23).
+--     db:    QuestieDB, for GetNPC(id).name (Nav/DungeonRead.lua:568).
+--   TS.Label(spec) -> "Target: <name>" or nil
+--
+-- The single-named-mob reading, from the structured data first:
+-- ObjectiveData[i].Type is "monster" (the one switch,
+-- Nav/QuestRead.lua:221-232) and its Id resolves to exactly ONE npc
+-- id. The required count is the one fact the client does not hand the
+-- modules in structured form: c.questLog (Core/Client.lua:2483) keeps
+-- only { text, done } of each objective, dropping the game's
+-- numRequired. The count is therefore read from the objective's own
+-- text the way the add-on already reads it (UI/PlateQuests.lua:103-108,
+-- Nav/TrackerList.lua:103): "x/y" in step.detail; the button needs
+-- y = 1 and x = 0. No count in the words, no button: never guessed.
+--
+-- Module "targetStep": Watch(step) is the one call the arrow's hook
+-- makes with the settled quest step (or nil) — the hook itself is the
+-- lead's patch to UI/Arrow.lua, named in this slice's READY beside the
+-- CLIENT NEED for the two handle methods the button's docking and
+-- words take (clickRow h.anchor, buttonFace h.word). Without them the
+-- module still stands the button (at a fallback place, with the face's
+-- creation label) and aims it; it is inert only where the client makes
+-- no clickRow at all. Setting TS.SETTING (bool, account), on as made:
+-- off, Watch records nothing and no button stands.
+-- Not tested in game.
+ns.Nav = ns.Nav or {}
+local N = ns.Nav
+local TS = {}
+N.TargetStep = TS
+
+TS.NAME = "targetStep"
+TS.SETTING = "targetButton.enabled"
+TS.LABEL = "Target button for named quest mobs"
+TS.FRAME = "TargetButton"          -- the clickRow's name is framePrefix .. this
+TS.SIZE = 52                       -- the Flow button's side (Rotation/FlowButton.lua:98)
+TS.FACE_WORD = "Target:"           -- the face's word until h.word names the mob
+TS.DEFAULT_POINT = { "CENTER", "CENTER", 0, -140 }   -- fallback place, only until h.anchor lands
+
+-- A number or a list of them -> the whole ids above 0, as a list
+-- (Nav/QuestRead.lua's idList, the same reading).
+local function idList(v)
+    local out = {}
+    if type(v) == "number" then v = { v } end
+    if type(v) ~= "table" then return out end
+    for _, n in ipairs(v) do
+        if type(n) == "number" and n > 0 and n == math.floor(n) then out[#out + 1] = n end
+    end
+    return out
+end
+
+-- A function of a Questie module, called both ways it is written in
+-- Questie: db.Fn(id), then db:Fn(id). An error is no answer
+-- (Nav/QuestRead.lua's call, the same reading).
+local function call(mod, name, id)
+    if type(mod) ~= "table" or type(mod[name]) ~= "function" then return nil end
+    local ok, v = pcall(mod[name], id)
+    if ok and v ~= nil then return v end
+    ok, v = pcall(mod[name], mod, id)
+    if ok then return v end
+    return nil
+end
+
+-- The "x/y" of an objective's own text (UI/PlateQuests.lua:103-108):
+-- how many are done, how many are needed; nil when the words carry no
+-- count.
+local function countOf(detail)
+    if type(detail) ~= "string" then return nil end
+    local have, need = detail:match("(%d+)%s*/%s*(%d+)")
+    if have == nil then return nil end
+    return tonumber(have), tonumber(need)
+end
+
+function TS.Spec(step, quest, db)
+    if type(step) ~= "table" then return nil end
+    if step.turnIn == true then return nil end
+    if step.quest == nil or type(step.objective) ~= "number" then return nil end
+    if type(quest) ~= "table" or type(quest.ObjectiveData) ~= "table" then return nil end
+    local o = quest.ObjectiveData[step.objective]
+    if type(o) ~= "table" or o.Type ~= "monster" then return nil end
+    local ids = idList(o.Id)
+    if #ids ~= 1 then return nil end
+    local have, need = countOf(step.detail)
+    if need ~= 1 then return nil end
+    if have == nil or have >= need then return nil end
+    local npc = call(db, "GetNPC", ids[1])
+    if type(npc) ~= "table" or type(npc.name) ~= "string" or npc.name == "" then return nil end
+    if npc.name:find("\n", 1, true) then return nil end
+    return { name = npc.name, macro = "/targetexact " .. npc.name }
+end
+
+function TS.Label(spec)
+    if type(spec) ~= "table" or type(spec.name) ~= "string" or spec.name == "" then return nil end
+    return "Target: " .. spec.name
+end
+
+local function ask(client, name, ...)
+    if type(client) ~= "table" or type(client[name]) ~= "function" then return nil end
+    local ok, v = pcall(client[name], ...)
+    if ok then return v end
+    return nil
+end
+
+function TS.Declare(k, diag)
+    local api = {}
+    local ctx
+    local cancels = {}
+    local row, face, aimed, placed
+    local spec, lastKey
+
+    local function client()
+        if ctx and ctx.client then return ctx.client end
+        return k.client
+    end
+
+    local function settingOff()
+        if ctx and ctx.settings and ctx.settings:get(TS.SETTING) == false then return true end
+        return false
+    end
+
+    local function prefix()
+        if type(ns.id) == "table" and type(ns.id.framePrefix) == "string" then return ns.id.framePrefix end
+        return ""
+    end
+
+    -- The Flow button's frame name, as Rotation/Cooldowns.lua:285-289
+    -- reads it for its own anchoring.
+    local function flowName()
+        local FB = ns.FlowButton
+        local base = "FlowButton"
+        if type(FB) == "table" and type(FB.FRAME) == "string" then base = FB.FRAME end
+        return prefix() .. base
+    end
+
+    -- The spec of a step, read live: the quest's Questie row, then the
+    -- pure decision. Nil for every step that is not a single named kill.
+    local function compute(step)
+        if type(step) ~= "table" then return nil end
+        local c = client()
+        local db = ask(c, "questieModule", "QuestieDB")
+        if type(db) ~= "table" or type(db.GetQuest) ~= "function" then return nil end
+        local okQ, quest = pcall(db.GetQuest, step.quest)
+        if not okQ then return nil end
+        return TS.Spec(step, quest, db)
+    end
+
+    local function hide()
+        if row == nil then return end
+        pcall(row.show, 1, false)
+        pcall(row.show, 0, false)
+    end
+
+    -- Make the row and its face once, out of a fight; false while the
+    -- client cannot (a fight, or no clickRow at all).
+    local function ensure()
+        if row ~= nil then return true end
+        local c = client()
+        if type(c) ~= "table" or type(c.clickRow) ~= "function" then return false end
+        local name = prefix() .. TS.FRAME
+        local ok, made = pcall(c.clickRow, { name = name, count = 1, size = TS.SIZE, gap = 0 })
+        if not ok or type(made) ~= "table" or type(made.set) ~= "function" then return false end
+        row = made
+        if type(c.buttonFace) == "function" then
+            local okFace, got = pcall(c.buttonFace, { button = name .. "1", label = TS.FACE_WORD })
+            if okFace and type(got) == "table" then
+                face = got
+                if type(face.dim) == "function" then pcall(face.dim, "word") end
+                if type(face.mouse) == "function" then pcall(face.mouse, true) end
+            end
+        end
+        -- Docked with the Flow button block: to the Flow button's
+        -- right, the Cooldowns faces' spot (Rotation/Cooldowns.lua:369),
+        -- once the client's h.anchor lands (CLIENT NEED). Until then a
+        -- plain fallback place, so the button still stands somewhere.
+        if type(row.anchor) == "function" then
+            local okC, okA = pcall(row.anchor, "LEFT", flowName(), "RIGHT", 6, 0)
+            if okC and okA == true then placed = true end
+        end
+        if not placed and type(row.place) == "function" then
+            local okC, okP = pcall(row.place, TS.DEFAULT_POINT)
+            if okC and okP == true then placed = true end
+        end
+        return true
+    end
+
+    -- Stand the button for the watched spec, or hide it. In a fight the
+    -- client's answers are "lockdown" and nothing changes: the button
+    -- keeps the aim and the standing it had, and the next tick out of
+    -- the fight (or PLAYER_REGEN_ENABLED) sets the new state.
+    local function apply()
+        if ctx == nil then return end
+        if settingOff() then hide() return end
+        if spec == nil then hide() return end
+        if not ensure() then return end
+        if aimed ~= spec.name then
+            local okC, okT = pcall(row.set, 1, "type", "macro")
+            if not okC or okT ~= true then return end
+            local okM = select(2, pcall(row.set, 1, "macrotext", spec.macro))
+            if okM ~= true then return end
+            if face ~= nil and type(face.word) == "function" then pcall(face.word, TS.Label(spec)) end
+            aimed = spec.name
+        end
+        pcall(row.show, 0, true)
+        pcall(row.show, 1, true)
+    end
+
+    local function keyOf(step)
+        if type(step) ~= "table" then return "" end
+        return tostring(step.quest) .. "|" .. tostring(step.objective) .. "|"
+            .. tostring(step.turnIn) .. "|" .. tostring(step.detail)
+    end
+
+    -- The arrow hook's one call, with the settled quest step (the
+    -- player's own quests only) or nil. The spec is worked out again
+    -- only when the step changes; apply runs either way.
+    function api.Watch(step)
+        local key = keyOf(step)
+        if key ~= lastKey then
+            lastKey = key
+            if settingOff() then spec = nil else spec = compute(step) end
+        end
+        apply()
+    end
+
+    -- The spec the button currently answers to (the last Watch's).
+    function api.Spec() return spec end
+
+    k:Module({
+        name = TS.NAME,
+        needs = { "client", "settings" },
+        settings = { {
+            key = TS.SETTING, scope = "account", type = "bool", default = true,
+            label = TS.LABEL,
+            help = "While your current quest step is to slay one named mob, a button stands by the "
+                .. "Flow button reading \"Target:\" and the mob's name; click it to target that mob. "
+                .. "It never stands for kill-so-many quests, steps naming several mobs, or any other "
+                .. "step. Set outside fights only: in a fight the button keeps the last mob it was "
+                .. "set to. Nothing is targeted for you; the click is yours.",
+            group = "combat",
+            synonyms = { "target", "mob", "named", "button", "find" },
+        } },
+        provides = { Watch = function(step) return api.Watch(step) end,
+                     Spec = function() return api.Spec() end },
+        start = function(c)
+            ctx = c
+            if type(c.client) == "table" and type(c.client.listen) == "function" then
+                local okL, cancel = pcall(c.client.listen, "PLAYER_REGEN_ENABLED", apply)
+                if okL and type(cancel) == "function" then cancels[#cancels + 1] = cancel end
+            end
+            if type(c.sched) == "table" and type(c.sched.every) == "function" then
+                pcall(c.sched.every, c.sched, TS.NAME, 1, apply)
+            end
+            apply()
+        end,
+        stop = function()
+            for _, cancel in ipairs(cancels) do pcall(cancel) end
+            cancels, ctx = {}, nil
+            row, face, aimed, placed = nil, nil, nil, nil
+            spec, lastKey = nil, nil
+        end,
+    })
+    return api
+end
+
+ns.targetStep = TS.Declare(ns, ns.diag)
