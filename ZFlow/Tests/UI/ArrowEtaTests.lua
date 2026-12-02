@@ -1,7 +1,8 @@
 -- The arrow's time to arrive (G40), over the fake client: after the
--- distance and the compass word, about how long the straight line takes at
--- the speed the player moves now. No game client is involved. Not seen in
--- game.
+-- distance and the compass word, how long the straight line takes at the
+-- speed the player moves now, in the original Flow's words ("~3m 40s";
+-- Modules/Nav/Nav.lua FormatSeconds). No game client is involved. Not
+-- seen in game.
 local _, ns = ...
 
 local A = ns.Arrow
@@ -34,13 +35,14 @@ local function lines(c, guide) return A.GuideSource(c, {}, guide).lines end
 
 return {
     ["arrow eta: the words"] = function(t)
-        t.eq(A.EtaText(100, 7), "about 15 sec")
-        t.eq(A.EtaText(100, 14), "about 10 sec", "mounted: sooner")
-        t.eq(A.EtaText(3, 7), "about 5 sec", "never less than five")
-        t.eq(A.EtaText(413, 7), "about 60 sec", "just under a minute")
-        t.eq(A.EtaText(420, 7), "about 1 min", "a minute and over: minutes")
-        t.eq(A.EtaText(2100, 7), "about 5 min")
-        t.eq(A.EtaText(100, 0), "about 15 sec", "standing still: at a run on foot")
+        t.eq(A.EtaText(100, 7), "~14s")
+        t.eq(A.EtaText(100, 14), "~7s", "mounted: sooner")
+        t.eq(A.EtaText(3, 7), "~1s", "never less than one")
+        t.eq(A.EtaText(413, 7), "~59s", "just under a minute")
+        t.eq(A.EtaText(420, 7), "~1m 00s", "a minute and over: minutes and seconds")
+        t.eq(A.EtaText(2100, 7), "~5m 00s")
+        t.eq(A.EtaText(30000, 7), "~1h 11m", "an hour and over: hours and minutes")
+        t.eq(A.EtaText(100, 0), "~14s", "standing still: at a run on foot")
     end,
 
     ["arrow eta: nothing is said without a distance or a speed"] = function(t)
@@ -54,9 +56,9 @@ return {
 
     ["arrow eta: the time stands after the distance and the compass word"] = function(t)
         local c = start(7)
-        t.eq(lines(c, { quest = at(0.5, 0.3, "Kill boars") }).quest, { "Kill boars", "100 yd N, about 15 sec" })
+        t.eq(lines(c, { quest = at(0.5, 0.3, "Kill boars") }).quest, { "Kill boars", "100 yd N, ~14s" })
         c.setSpeed(14)
-        t.eq(lines(c, { quest = at(0.8, 0.5, "Kill boars") }).quest, { "Kill boars", "300 yd E, about 25 sec" })
+        t.eq(lines(c, { quest = at(0.8, 0.5, "Kill boars") }).quest, { "Kill boars", "300 yd E, ~21s" })
     end,
 
     ["arrow eta: both arrows say their own"] = function(t)
@@ -64,8 +66,8 @@ return {
         local guide = { quest = at(0.5, 0.3, "Kill boars"), prof = at(0.8, 0.5, "Copper vein") }
         guide.prof.on = true
         local out = lines(c, guide)
-        t.eq(out.quest, { "Kill boars", "100 yd N, about 15 sec" })
-        t.eq(out.prof, { "Copper vein", "300 yd E, about 45 sec" })
+        t.eq(out.quest, { "Kill boars", "100 yd N, ~14s" })
+        t.eq(out.prof, { "Copper vein", "300 yd E, ~43s" })
     end,
 
     ["arrow eta: at the place it is you're here, with no time"] = function(t)

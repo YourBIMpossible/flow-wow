@@ -1097,6 +1097,26 @@ function D.Step(client, pack, prefs, bias, applied, role, extra)
             end
         end
     end
+    -- The "Well Fed in N" countdown (BuffFood.WellFedView, the original
+    -- Flow's Engine.lua): the food suggestion is noted while it stands
+    -- (extra.wellFed, the driver's state table); once eating begins, out
+    -- of a fight, the view counts the seconds down instead — look only,
+    -- so the key never eats a second one.
+    local wfState = nil
+    if type(extra) == "table" then wfState = extra.wellFed end
+    if type(wfState) == "table" and type(ns.BuffFood) == "table" and type(client.now) == "function" then
+        local okNow, now = pcall(client.now)
+        if okNow and type(now) == "number" then
+            local shownId = nil
+            if type(suggestion) == "table" then shownId = suggestion.itemId end
+            ns.BuffFood.NoteShown(wfState, type(suggestion) == "table" and suggestion.kind == "food", shownId, now)
+            if snapshot.inCombat == false and type(snapshot.buffs) == "table" then
+                local view = ns.BuffFood.WellFedView(wfState, now,
+                    ns.BuffFood.Eating(snapshot.buffs) == true, snapshot.buffs[ns.BuffFood.WELL_FED] ~= nil)
+                if view ~= nil then suggestion, onKey = view, view end
+            end
+        end
+    end
     local keys = ns.cast.Apply(plan, applied, lockdown)
     local attrs = ns.cast.Attributes(onKey, plan, applied, lockdown, nil)
     -- Lead section 340: the swing on the key now: what it takes as the
@@ -1230,6 +1250,8 @@ function D.Declare(k, packs)
     local heal = {}
     -- G26: the hurt estimate (D.StepHurt) and the time of its last step.
     local hurt, hurtAt = 0, nil
+    -- The Well Fed countdown's state (BuffFood.NoteShown and friends).
+    local wellFed = {}
     local function ask(client, name)
         if type(client[name]) ~= "function" then return nil end
         local ok, v = pcall(client[name])
@@ -1285,7 +1307,7 @@ function D.Declare(k, packs)
         local ok, got = pcall(work, ctx.client, packs or ns.Packs, ctx.settings:get(D.ROLE),
             { food = food, heal = heal, chosen = chosenOf(k), combo = comboOf(k), controls = controls,
               keyActions = keyActions, spellKeys = spellKeys, counts = counts,
-              hurt = math.floor(hurt),
+              hurt = math.floor(hurt), wellFed = wellFed,
               bias = D.BiasFor(k.use("profiler"), ctx.client, ctx.settings:get(D.ROLE)) })
         local Dg = ns.Diag
         if type(Dg) == "table" and type(Dg.MARK_EVENT) == "string" then

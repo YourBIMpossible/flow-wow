@@ -201,4 +201,21 @@ tests["profiler follow: the line, first, when the gap is 0.15 or more; never of 
     end
 end
 
+tests["fight follow: the fight's first cast is kept as its opener"] = function(t)
+    local rec = ns.Fights.New()
+    if type(rec.sawCast) ~= "function" then return t.ok(false, "no rec:sawCast") end
+    rec:enter(10)
+    rec:sawCast("Moonfire", "Wrath", false)
+    rec:sawCast("Wrath", "Wrath", false)
+    rec:leave(30)
+    t.eq(rec:list()[1].opener, "Moonfire", "the first cast, not the most cast")
+    rec:enter(40)
+    rec:sawCast("Wrath", "Wrath", true)
+    rec:leave(50)
+    t.eq(rec:list()[1].opener, "Wrath", "a cast through the key opens too")
+    rec:enter(60)
+    rec:leave(70)
+    t.eq(rec:list()[1].opener, nil, "no cast: no opener")
+end
+
 return tests

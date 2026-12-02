@@ -124,4 +124,11 @@ tests["rotation icon cooldown: the icon hidden clears the text"] = function(t)
     t.eq(caption(c), nil)
 end
 
+tests["rotation icon caption: the well fed countdown says its seconds"] = function(t)
+    local view = { suggestion = { step = "wellFed", kind = "food", look = true, label = "Well Fed in", countdown = 7 } }
+    t.eq(I.Caption(view, nil), "Well Fed in 7s")
+    t.eq(I.Caption({ suggestion = { step = "wellFed", kind = "food", look = true, label = "Well Fed in", countdown = 0.2 } }, nil), "Well Fed in 1s", "a part second counts up")
+    t.eq(I.Caption({ suggestion = { step = "wellFed", kind = "food", look = true, label = "Well Fed in" } }, nil), nil, "no count read: no line")
+end
+
 return tests

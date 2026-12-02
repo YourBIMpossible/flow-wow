@@ -33,6 +33,9 @@ local _, ns = ...
 --   BuffFood.Best(foods)               the best of { id, score } rows, or nil;
 --                                      one worth nothing, or whose score is
 --                                      not known, is never picked
+--   BuffFood.NoteShown / WellFedIn / WellFedWatch / WellFedView
+--                                      the "Well Fed in N" countdown over
+--                                      a state table the caller keeps
 --   BuffFood.WhyText(foods, role, fed) the lines of `<slash> food` (D-13):
 --                                      every food, best first, what each
 --                                      gives, its score, the pick and when.
@@ -51,6 +54,67 @@ function BF.Eating(buffs)
         if buffs[name] then return true end
     end
     return false
+end
+
+-- The "Well Fed in N" countdown (the original Flow's Engine.lua
+-- NoteKeyShown / WellFedIn / WellFedWatch / WellFedView, ported): the
+-- state is a plain table the caller keeps ({ shownAt, item, untilAt }).
+-- The food suggestion is noted while it stands; eating that begins
+-- within BF.WELL_FED_SOON seconds of the showing starts a count of
+-- BF.WELL_FED_SECS; the count ends when the buff lands, the ten seconds
+-- pass, or the showing is replaced. Eating read false mid-count says
+-- nothing that tick; eating again inside the ten goes on counting.
+BF.WELL_FED_SECS = 10
+BF.WELL_FED_SOON = 3
+BF.WELL_FED_REASON = "Eating Well Fed food: keep eating until the buff lands"
+
+function BF.NoteShown(st, isFood, itemId, now)
+    if type(st) ~= "table" then return end
+    if isFood == true and type(now) == "number" then
+        st.shownAt, st.item = now, itemId
+    else
+        st.shownAt, st.item = nil, nil
+    end
+end
+
+-- Seconds left, or nil. fed true clears the count for good.
+function BF.WellFedIn(st, now, eating, fed)
+    if type(st) ~= "table" or type(now) ~= "number" then return nil end
+    if fed == true then
+        st.untilAt = nil
+        return nil
+    end
+    if st.untilAt == nil then
+        if eating == true and st.shownAt ~= nil and now - st.shownAt <= BF.WELL_FED_SOON then
+            st.untilAt = now + BF.WELL_FED_SECS
+        else
+            return nil
+        end
+    end
+    if now >= st.untilAt then
+        st.untilAt = nil
+        return nil
+    end
+    if eating ~= true then return nil end
+    return math.ceil(st.untilAt - now)
+end
+
+-- True while a showing is fresh or a count is running: the ticks when
+-- reading the buffs for the count is worth anything.
+function BF.WellFedWatch(st, now)
+    if type(st) ~= "table" or type(now) ~= "number" then return false end
+    if st.untilAt ~= nil and now < st.untilAt then return true end
+    if st.shownAt ~= nil and now - st.shownAt <= BF.WELL_FED_SOON then return true end
+    return false
+end
+
+-- The countdown as a suggestion: look only, so the key never eats a
+-- second one while the first is going down.
+function BF.WellFedView(st, now, eating, fed)
+    local left = BF.WellFedIn(st, now, eating, fed)
+    if left == nil then return nil end
+    return { itemId = st.item, kind = "food", step = "wellFed", look = true,
+        label = "Well Fed in", countdown = left, reason = BF.WELL_FED_REASON }
 end
 
 function BF.IsBuffFood(lines)

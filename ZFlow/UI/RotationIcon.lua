@@ -121,11 +121,22 @@ function I.CooldownText(left)
     return math.ceil(left / 60) .. "m"
 end
 
+-- The Well Fed countdown's line (BuffFood.WellFedView): its own seconds,
+-- not a cooldown; a part second counts up.
+I.WELL_FED_IN = "Well Fed in %ds"
+
 -- The line under the icon for a view and the suggested spell's seconds
--- left: the look-only words first (I.Words), else the cooldown text, else nil.
+-- left: the look-only words first (I.Words), then the Well Fed countdown,
+-- else the cooldown text, else nil.
 function I.Caption(view, left)
     local words = I.Words(view)
     if words then return words end
+    if type(view) == "table" and type(view.suggestion) == "table"
+        and view.suggestion.step == "wellFed" then
+        local n = view.suggestion.countdown
+        if type(n) ~= "number" or n ~= n or n <= 0 then return nil end
+        return I.WELL_FED_IN:format(math.ceil(n))
+    end
     if not I.Spell(view) then return nil end
     return I.CooldownText(left)
 end

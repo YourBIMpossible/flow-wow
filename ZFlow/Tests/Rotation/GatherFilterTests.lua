@@ -230,4 +230,43 @@ tests["nodes filter: nodes at the same distance keep their saved order"] = funct
     t.eq(names(nodes({ "Herbalism" }, list).nearest()), want)
 end
 
+-- The gather interact press and "Clear your target" (the original
+-- Flow's gather:interact and ClearTargetStep, Modules/Rotation/
+-- Actions.lua): the decision only. The wiring (the current step's
+-- place and profession in the snapshot, the SoftTargetInteract read,
+-- the key taking the game's Interact command) is named in the READY;
+-- nothing here is on the key yet.
+tests["gather interact: at a node with the interact key on, the press gathers"] = function(t)
+    local got = G.InteractStep({ at = true, prof = "Mining", canInteract = true })
+    t.eq(got.kind, "interact")
+    t.eq(got.step, "gather")
+    t.eq(got.label, "Mine (stand next to it and press)")
+    t.eq(G.InteractStep({ at = true, prof = "Herbalism", canInteract = true }).label,
+        "Gather (stand next to it and press)")
+end
+
+tests["gather interact: a friendly target stands in the way: clear it first"] = function(t)
+    local got = G.InteractStep({ at = true, prof = "Mining", canInteract = true, friendlyTarget = true })
+    t.eq(got.kind, "clear")
+    t.eq(got.label, "Clear your target (so the key gathers, not talks to your target)")
+    t.eq(got.urgent, true)
+end
+
+tests["gather interact: every gate stands it down"] = function(t)
+    t.eq(G.InteractStep({ at = false, prof = "Mining", canInteract = true }), nil, "not at the step's place")
+    t.eq(G.InteractStep({ at = true, prof = "Skinning", canInteract = true }), nil, "not a gathering step Flow presses for")
+    t.eq(G.InteractStep({ at = true, prof = "Mining", canInteract = true, merchant = true }), nil, "at a merchant")
+    t.eq(G.InteractStep({ at = true, prof = "Mining", canInteract = false }), nil, "the interact key is off in the game")
+    t.eq(G.InteractStep({ at = true, prof = "Mining" }), nil, "the interact key not read: no guess")
+    t.eq(G.InteractStep(nil), nil)
+end
+
+tests["gather interact: a friendly target is one that is there and cannot be attacked"] = function(t)
+    t.eq(G.FriendlyTarget({ exists = true, hostile = false }), true)
+    t.eq(G.FriendlyTarget({ exists = true, hostile = true }), false)
+    t.eq(G.FriendlyTarget({ exists = false, hostile = false }), false)
+    t.eq(G.FriendlyTarget({ exists = true }), nil, "hostility not read: not known")
+    t.eq(G.FriendlyTarget(nil), false)
+end
+
 return tests

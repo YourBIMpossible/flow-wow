@@ -7,10 +7,15 @@ local _, ns = ...
 -- that is the action and the destination is next", and that it must not
 -- look clickable.
 --
--- SHOWS ONLY. Legacy Flow's Flow-key cast and Tracker button are not
--- ported (§143: advisory only). The action names no cast type, no item and
+-- The icon SHOWS ONLY. The action names no cast type, no item and
 -- no macro. Drawing it in the arrow frame is UI/Arrow*.lua's (an ARROW
 -- NEED in the delivery note). Pure. Not tested in game.
+-- Legacy Flow's Flow-key cast IS ported now, on this action's shape:
+-- Nav/Travel.lua keeps the current step's action and
+-- Rotation/KeyActions.lua puts it on the rotation key under the
+-- actions.travel setting (the parity sweep's travel:go item, owner's
+-- corrected scope 2026-12-02; this supersedes §143's advisory-only hold
+-- for the key). Legacy Flow's Tracker-row button is still not ported.
 --
 -- N.TravelAction(spellStep, hearthStep, skipped) -> action or nil
 --   spellStep   from N.TravelSpellStep (a "learn" step is not an icon)

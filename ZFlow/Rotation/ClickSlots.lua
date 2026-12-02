@@ -41,6 +41,80 @@ function S.Width()
     return #S.SLOTS * S.SIZE + (#S.SLOTS - 1) * S.GAP
 end
 
+-- The auto-attack badge (the original Flow's ns.SwingBadge and
+-- S.AttackVia, Modules/Rotation/Display.lua and ClickSlots.lua; the
+-- D-07 row): "on" while auto-attack is swinging, "off" (dim) in a
+-- fight or with an enemy targeted, else no badge. The badge's click
+-- toggles Attack by its bar slot when it is on the bars, else by the
+-- spell. The badge button itself is a client handle Z-Flow does not
+-- have yet (named in the delivery note); c.mainHand was built for its
+-- picture and edge (Core/Client.lua's D-07 note). Until the handle
+-- exists, S.SwingSpec is computed and handed over only when the
+-- client offers client.swingBadge; nothing shows.
+S.ATTACK_NAMES = { "Attack", "Auto Attack" }
+S.BADGE_ON, S.BADGE_OFF = "on", "off"
+
+function S.SwingBadge(shown, swinging, inCombat, hostile)
+    if shown ~= true then return nil end
+    if swinging == true then return S.BADGE_ON end
+    if inCombat == true or hostile == true then return S.BADGE_OFF end
+    return nil
+end
+
+function S.AttackVia(slot, spell)
+    if type(slot) == "number" and slot > 0 then return "action", slot end
+    if type(spell) == "string" then return "spell", spell end
+    return nil
+end
+
+-- The badge's whole ask of the client, from the reads the client has:
+-- { state, via, value, picture, quality } — the picture the Attack
+-- spell's, else the main hand weapon's; the quality the main hand's,
+-- for the edge colour. nil when the badge is not shown.
+function S.SwingSpec(client, f)
+    if type(client) ~= "table" or type(f) ~= "table" then return nil end
+    local state = S.SwingBadge(f.shown, f.swinging, f.inCombat, f.hostile)
+    if state == nil then return nil end
+    local bars = nil
+    if type(client.actionSpells) == "function" then
+        local ok, got = pcall(client.actionSpells)
+        if ok and type(got) == "table" then bars = got end
+    end
+    local name = nil
+    if type(client.spellId) == "function" then
+        for _, n in ipairs(S.ATTACK_NAMES) do
+            local ok, id = pcall(client.spellId, n)
+            if ok and type(id) == "number" then
+                name = n
+                break
+            end
+        end
+    end
+    if name == nil then name = S.ATTACK_NAMES[1] end
+    local slot = nil
+    if bars ~= nil then slot = bars[name] end
+    local via, value = S.AttackVia(slot, name)
+    local picture = nil
+    if type(client.spellTexture) == "function" and type(client.spellId) == "function" then
+        local okId, id = pcall(client.spellId, name)
+        if okId and type(id) == "number" then
+            local okT, tex = pcall(client.spellTexture, id)
+            if okT and (type(tex) == "string" or type(tex) == "number") then picture = tex end
+        end
+    end
+    local hand = nil
+    if type(client.mainHand) == "function" then
+        local ok, got = pcall(client.mainHand)
+        if ok and type(got) == "table" then hand = got end
+    end
+    if picture == nil and hand ~= nil and (type(hand.texture) == "string" or type(hand.texture) == "number") then
+        picture = hand.texture
+    end
+    local quality = nil
+    if hand ~= nil then quality = hand.quality end
+    return { state = state, via = via, value = value, picture = picture, quality = quality }
+end
+
 -- One slot from a kind, a spell, a unit and an item text; nil when none.
 local function entry(kind, spell, unit, item)
     if kind == "spell" and type(spell) == "string" and spell ~= "" then
@@ -350,6 +424,20 @@ function S.Declare(k, diag)
 
     local function onView(view)
         lastView = view
+        -- The auto-attack badge (S.SwingSpec): handed to the client only
+        -- when it offers the handle (it does not yet; the need is named
+        -- in the delivery note). No handle: nothing is asked, no problem
+        -- is raised — the badge waits for the client piece.
+        if type(client) == "table" and type(client.swingBadge) == "function" then
+            local spec = nil
+            if type(view) == "table" and type(view.snapshot) == "table" then
+                local snap = view.snapshot
+                spec = S.SwingSpec(client, { shown = switchedOn(),
+                    swinging = snap.attacking == true, inCombat = snap.inCombat == true,
+                    hostile = snap.hostile == true })
+            end
+            pcall(client.swingBadge, spec)
+        end
         if not (switchedOn() and type(view) == "table" and view.pack == true) then
             clear()
             return

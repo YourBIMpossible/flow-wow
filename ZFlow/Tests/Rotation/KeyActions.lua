@@ -452,4 +452,105 @@ tests["key actions: the key controls' fishing hook gives the fishing step"] = fu
     t.eq(field(ns.KeyControls.Fishing(fishing()), "itemId"), POLE)
 end
 
+-- The "Learn: <recipe>" key action (the original Flow's bag:learn,
+-- Modules/Rotation/Actions.lua Learnables): a recipe in the bags you
+-- have not learned goes on the key; with the bags nearly full it is
+-- urgent. Detection is the ProfLearn one (UI/ProfLearn.lua): the name's
+-- prefix and the recipe book.
+local RECIPE, PATTERN, KNOWN_RECIPE = 7001, 7002, 7003
+local NAMES = {
+    [RECIPE] = "Recipe: Elixir of Minor Agility",
+    [PATTERN] = "Pattern: Nightscape Tunic",
+    [KNOWN_RECIPE] = "Recipe: Minor Healing Potion",
+    [BETTER] = "Shiny Sword",
+}
+local function nameOf(id) return NAMES[id] end
+
+tests["key actions: learnables are the unlearned recipes in the bags, first by id"] = function(t)
+    if not ready(t) then return end
+    local book = { ["Minor Healing Potion"] = true }
+    local got = KA().Learnables({ PATTERN, KNOWN_RECIPE, BETTER, RECIPE }, nameOf, book)
+    t.eq(#got, 2)
+    t.eq(got[1], { id = RECIPE, name = "Recipe: Elixir of Minor Agility", recipe = "Elixir of Minor Agility" })
+    t.eq(got[2].recipe, "Nightscape Tunic")
+    t.eq(KA().Learnables({ KNOWN_RECIPE }, nameOf, book), {}, "already in the book: none")
+    t.eq(KA().Learnables({ BETTER }, nameOf, nil), {}, "no recipe name: none")
+    t.eq(KA().Learnables(nil, nameOf, nil), {})
+end
+
+tests["key actions: the learn step says Learn, and Bags full when the bags nearly are"] = function(t)
+    if not ready(t) then return end
+    local s = base({ learn = { id = RECIPE, name = NAMES[RECIPE], recipe = "Elixir of Minor Agility" } })
+    local got = KA().Pick(s, nil)
+    t.eq(field(got, "itemId"), RECIPE)
+    t.eq(stepOf(got), "learn")
+    t.eq(field(got, "reason"), "Learn: Elixir of Minor Agility")
+    s.bagsFull = true
+    t.eq(field(KA().Pick(s, nil), "reason"), "Bags full: learn Elixir of Minor Agility")
+    t.eq(KA().Pick(base(), nil), nil, "nothing to learn: nothing")
+end
+
+tests["key actions: read finds the learnable and the bags' room"] = function(t)
+    if not ready(t) then return end
+    local client = {
+        inCombat = function() return false end,
+        bagItems = function() return { { item = PATTERN, count = 1 }, { item = RECIPE, count = 1 } } end,
+        itemInfo = function(id) return { name = NAMES[id] } end,
+        bags = function() return { { bag = 0, free = 0, total = 16 }, { bag = 1, free = 1, total = 16 } } end,
+    }
+    local s = KA().Read(client, { on = {}, book = {} }, nil, nil, false)
+    t.eq(s.learn, { id = RECIPE, name = NAMES[RECIPE], recipe = "Elixir of Minor Agility" }, "the first by id")
+    t.eq(s.bagsFull, true, "one free slot in all: full")
+    client.bags = function() return { { bag = 0, free = 5, total = 16 } } end
+    t.eq(KA().Read(client, { on = {}, book = {} }, nil, nil, false).bagsFull, false)
+    local s2 = KA().Read(client, { on = {}, book = { ["Elixir of Minor Agility"] = true, ["Nightscape Tunic"] = true } }, nil, nil, false)
+    t.eq(s2.learn, nil, "both in the book: nothing to learn")
+end
+
+-- The teleport / hearthstone key (the original Flow's travel:go,
+-- Modules/Nav/TravelIcon.lua): the travel module's action for the
+-- arrow's current step goes on the key under the actions.travel
+-- setting, out of a fight with no enemy targeted.
+tests["key actions: the travel step casts the teleport, or uses the stone"] = function(t)
+    if not ready(t) then return end
+    local spell = base({ travel = { kind = "spell", spell = "Teleport: Stormwind", text = "Teleport to Stormwind" }, travelOn = true })
+    local got = KA().Pick(spell, nil)
+    t.eq(field(got, "spell"), "Teleport: Stormwind")
+    t.eq(field(got, "unit"), "player")
+    t.eq(stepOf(got), "travel")
+    t.eq(field(got, "reason"), "Teleport to Stormwind")
+    local stone = base({ travel = { kind = "hearth", text = "Hearth to Crossroads" }, travelOn = true, stones = 1 })
+    t.eq(field(KA().Pick(stone, nil), "itemId"), 6948, "the hearthstone")
+    stone.stones = 0
+    t.eq(KA().Pick(stone, nil), nil, "no stone in the bags: nothing")
+    stone.stones = nil
+    t.eq(KA().Pick(stone, nil), nil, "the stone's count not read: nothing")
+end
+
+tests["key actions: the travel step stands down when off, or an enemy is targeted"] = function(t)
+    if not ready(t) then return end
+    local act = { kind = "spell", spell = "Teleport: Stormwind", text = "Teleport to Stormwind" }
+    t.eq(KA().Pick(base({ travel = act, travelOn = false }), nil), nil, "the setting off")
+    t.eq(KA().Pick(base({ travel = act, travelOn = true, enemy = true }), nil), nil, "an enemy targeted")
+    t.eq(KA().Pick(base({ travelOn = true }), nil), nil, "no travel action on this step")
+    local got = KA().Pick(base({ travel = act }), nil)
+    t.eq(field(got, "spell"), "Teleport: Stormwind", "the setting unread counts as on, as the original")
+end
+
+tests["key actions: read carries the travel action and counts the stones"] = function(t)
+    if not ready(t) then return end
+    local client = {
+        inCombat = function() return false end,
+        itemCount = function(id) if id == 6948 then return 2 end return 0 end,
+    }
+    local input = { on = {}, travel = { kind = "hearth", text = "Hearth to Crossroads" }, travelOn = true }
+    local s = KA().Read(client, input, nil, nil, false)
+    t.eq(s.travel, { kind = "hearth", text = "Hearth to Crossroads" })
+    t.eq(s.stones, 2)
+    t.eq(s.travelOn, true)
+    local s2 = KA().Read(client, { on = {}, travelOn = false }, nil, nil, false)
+    t.eq(s2.travelOn, false)
+    t.eq(s2.stones, nil, "no hearth action: the stone is not counted")
+end
+
 return tests

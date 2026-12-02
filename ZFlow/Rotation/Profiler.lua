@@ -25,6 +25,13 @@ local _, ns = ...
 -- Saved per character: PR.PATH, newest first, at most KEEP rows of
 --   { at, kind, role, level, dur, v, hits = { [spell] = hits } }
 -- (no names, no targets). The bias is worked out again, never saved.
+-- A row also keeps the fight's first cast (opener, for the opener
+-- insight) and the rates a second the record supports — damage done,
+-- healing, damage taken — each only when its side was fully read
+-- (Flow's metric registry). Threat a second and the kill-speed proxy
+-- have no probe in the recorder: no threat is accumulated anywhere,
+-- and no target's greatest health, killed flag or attacker count is
+-- kept, so neither is measured rather than guessed.
 -- "<slash> profiler" says what was learned; "<slash> profiler reset"
 -- clears your rows. The setting PR.SETTING (on as made) off passes no bias
 -- and keeps the rows.
@@ -71,6 +78,9 @@ PR.KIND_WORD = { solo = "Solo", elite = "Elite", group = "Group" }
 PR.FOLLOW_GAP = 0.15
 PR.FOLLOW = "In %s fights, follow the suggested spell more. You followed it %d%% of the time in your best fights."
     .. " Only %d%% in your worst."
+-- The opener insight (Flow's Profiler P:Insights): the first cast the
+-- best third of fights usually opened with.
+PR.OPENER = "In %s fights, your best fights usually open with %s."
 
 local function finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 
@@ -116,6 +126,23 @@ function PR.Row(f, role, level)
     if finite(f.chosen) and f.chosen > 0 and finite(f.followed) then
         row.follow = { n = f.chosen, hit = f.followed }
     end
+    -- The opener (Flow's Profiler): the fight's first cast, when one
+    -- was counted (Rotation/Fights.lua rec:sawCast).
+    if type(f.opener) == "string" then row.opener = f.opener end
+    -- The metric set's rates (Flow's metric registry): damage done a
+    -- second and healing a second are v for their own roles; each rate
+    -- is kept for every role whose fight counted, and damage taken a
+    -- second with it, each only when its side was fully read. Threat a
+    -- second has no read anywhere (the header's standing note), so a
+    -- tank's fights still do not count.
+    if dealt and dealt.unread == 0 and finite(dealt.total) then row.dealt = dealt.total / dur end
+    if healed and healed.unread == 0 and finite(healed.total) then
+        local over = 0
+        if finite(healed.over) then over = healed.over end
+        row.healed = (healed.total - over) / dur
+    end
+    local taken = side(f, "taken")
+    if taken and taken.unread == 0 and finite(taken.total) then row.taken = taken.total / dur end
     return row
 end
 
@@ -201,7 +228,18 @@ function PR.Analyze(rows, kind, role, level)
         if math.abs(ax - ay) > 1e-9 then return ax > ay end
         return tostring(x.spell) < tostring(y.spell)
     end)
-    return { count = #use, spells = list }
+    -- The opener (Flow's Analyze): the first cast the best third of
+    -- fights most often opened with; nil when none was recorded.
+    local openers = {}
+    for i = 1, third do
+        local o = use[i].opener
+        if type(o) == "string" then openers[o] = (openers[o] or 0) + 1 end
+    end
+    local opener, openerN = nil, 0
+    for o, n in pairs(openers) do
+        if n > openerN then opener, openerN = o, n end
+    end
+    return { count = #use, spells = list, opener = opener }
 end
 
 -- Bias's filter (Flow's Insights filter): a strong enough lean, and the
@@ -232,6 +270,9 @@ function PR.Insights(rows, kind, role, level)
     local top, bottom = PR.Follow(rows, kind, role, level)
     if top ~= nil and math.abs(top - bottom) >= PR.FOLLOW_GAP then
         out[1] = PR.FOLLOW:format(word, math.floor(top * 100 + 0.5), math.floor(bottom * 100 + 0.5))
+    end
+    if a.opener ~= nil and #out < PR.INSIGHTS_MAX then
+        out[#out + 1] = PR.OPENER:format(word, a.opener)
     end
     for _, d in ipairs(a.spells) do
         if #out >= PR.INSIGHTS_MAX then break end

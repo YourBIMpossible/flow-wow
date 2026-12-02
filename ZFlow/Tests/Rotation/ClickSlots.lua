@@ -163,4 +163,52 @@ tests["click slots lines: off, waiting, set and failed say so"] = function(t)
         :find("could not be set", 1, true) ~= nil)
 end
 
+-- The auto-attack badge (the original Flow's ns.SwingBadge and
+-- S.AttackVia, Modules/Rotation/Display.lua and ClickSlots.lua): the
+-- state and the click's way, pure. The badge button itself is a client
+-- handle Z-Flow does not have (named in the READY); c.mainHand was
+-- built for its picture (Core/Client.lua's D-07 note).
+tests["click slots: the swing badge is on while swinging, dim in a fight, else gone"] = function(t)
+    t.eq(S.SwingBadge(true, true, true, true), "on", "swinging")
+    t.eq(S.SwingBadge(true, true, false, false), "on", "swinging out of a fight still reads on")
+    t.eq(S.SwingBadge(true, false, true, false), "off", "in a fight, not swinging")
+    t.eq(S.SwingBadge(true, false, false, true), "off", "an enemy targeted")
+    t.eq(S.SwingBadge(true, false, false, false), nil, "nothing to fight: no badge")
+    t.eq(S.SwingBadge(false, true, true, true), nil, "the slots hidden: no badge")
+end
+
+tests["click slots: the badge's click goes by the bar slot, else the spell"] = function(t)
+    local kind, value = S.AttackVia(5, "Attack")
+    t.eq(kind, "action"); t.eq(value, 5)
+    kind, value = S.AttackVia(0, "Attack")
+    t.eq(kind, "spell"); t.eq(value, "Attack", "a stance slot (0) is not a bar slot")
+    kind, value = S.AttackVia(nil, "Attack")
+    t.eq(kind, "spell"); t.eq(value, "Attack")
+    t.eq(S.AttackVia(nil, nil), nil)
+    t.eq(S.AttackVia(0, nil), nil)
+end
+
+tests["click slots: the badge spec reads the attack slot, picture and weapon edge"] = function(t)
+    local client = {
+        actionSpells = function() return { Attack = 5 } end,
+        spellId = function(name) if name == "Attack" then return 6603 end return nil end,
+        spellTexture = function(id) if id == 6603 then return "attack-tex" end return nil end,
+        mainHand = function() return { texture = "sword-tex", quality = 3 } end,
+    }
+    local spec = S.SwingSpec(client, { shown = true, swinging = true, inCombat = true, hostile = true })
+    t.eq(spec.state, "on")
+    t.eq(spec.via, "action"); t.eq(spec.value, 5)
+    t.eq(spec.picture, "attack-tex", "the Attack spell's picture first")
+    t.eq(spec.quality, 3, "the main hand's quality colours the edge")
+    client.actionSpells = function() return {} end
+    local spec2 = S.SwingSpec(client, { shown = true, swinging = false, inCombat = true, hostile = false })
+    t.eq(spec2.state, "off")
+    t.eq(spec2.via, "spell"); t.eq(spec2.value, "Attack", "not on the bars: by the spell")
+    client.spellTexture = function() return nil end
+    local spec3 = S.SwingSpec(client, { shown = true, swinging = true, inCombat = false, hostile = true })
+    t.eq(spec3.picture, "sword-tex", "no spell picture: the weapon's")
+    t.eq(S.SwingSpec(client, { shown = true, swinging = false, inCombat = false, hostile = false }), nil, "no badge state: no spec")
+    t.eq(S.SwingSpec(nil, { shown = true, swinging = true, inCombat = true, hostile = true }), nil, "no client: no spec")
+end
+
 return tests

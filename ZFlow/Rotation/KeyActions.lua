@@ -35,6 +35,18 @@ local _, ns = ...
 --       can use it, a clear gain); else it is advice to read, not equipped.
 --       Scored with the class pack's own weights (Gear/Verdict.lua), never a
 --       second set of role tables. A class buff suggestion is never replaced.
+--   A recipe in the bags you have not learned (Flow's bag:learn,
+--       Modules/Rotation/Actions.lua): the key uses it — "Learn: <recipe>",
+--       or "Bags full: learn <recipe>" when one free slot or none is left.
+--       Told the ProfLearn way (UI/ProfLearn.lua): the item's name starts
+--       with a recipe prefix and the recipe is not in the recipe book
+--       (char learned.facts.recipeBook). No setting: Flow has none.
+--   The travel action (Flow's travel:go, Modules/Nav/TravelIcon.lua):
+--       the travel module's action for the arrow's current step (a
+--       teleport spell or the hearthstone) goes on the key under the
+--       actions.travel setting (declared by Nav/Travel.lua, on unless
+--       switched off), with no enemy targeted; the hearthstone only
+--       while one is in the bags.
 --
 --   KA.Pick(s, current) -> a suggestion or nil. Only with s.inCombat and
 --       s.lockdown both a plain false. Weapons back with an enemy targeted
@@ -42,6 +54,9 @@ local _, ns = ...
 --       look-only one, or a food, tracking or group step).
 --   KA.Fishing(s), KA.WeaponsBack(s), KA.Corpse(s), KA.Station(s),
 --   KA.Upgrade(s) -> each one action's suggestion, or nil.
+--   KA.Learnables(stacks, nameOf, book) -> the unlearned recipes in the
+--       bags: { { id, name, recipe } }, first by item id.
+--   KA.LearnStep(s), KA.Travel(s) -> the learn and travel suggestions.
 --   KA.Learn(list, pos, kind) -> true when a station is added, else false.
 --   KA.LureOf(lines) -> the Fishing bonus of a lure, or nil: an item whose
 --       tooltip has a "Use:" line naming the fishing pole and "Fishing by
@@ -57,7 +72,8 @@ local _, ns = ...
 --       pcall; a read that fails or gives nothing is not known.
 --   KA.Declare(k) -> api; api.input(settings) -> what the driver hands
 --       KA.Read each tick (the rows, the stations, the weapons, the
---       trainer places).
+--       trainer places, the recipe book, the travel module's action and
+--       its setting).
 -- First guesses, not tested in game: the tool names, the reach, the ore
 -- ids, the gather spell names.
 local KA = {}
@@ -77,6 +93,11 @@ KA.STATION_HELP = "By a forge with ore the rotation key opens Smelting; by an an
 KA.WEAPONS_PATH = "state.keyWeapons"
 KA.STATIONS_MAX = 200
 KA.NPCS_PATH = "learned.places.npcs"
+KA.BOOK_PATH = "learned.facts.recipeBook"
+-- The recipe prefixes, the same list UI/ProfLearn.lua reads by.
+KA.RECIPE_PREFIXES = { "Recipe: ", "Pattern: ", "Plans: ", "Formula: ", "Schematic: ", "Manual: " }
+-- The travel key's setting, declared by Nav/Travel.lua (account).
+KA.TRAVEL_SETTING = "actions.travel"
 -- How near a station counts, as a share of the map (first guess).
 KA.REACH = 0.004
 -- How near a trainer the guess counts, and how near a learned station
@@ -172,6 +193,64 @@ function KA.Corpse(s)
     local spell = KA.GATHER_SPELL[c.needs]
     if spell == nil or not has(s.professions, c.needs) or not has(s.known, spell) then return nil end
     return { spell = spell, unit = "target", step = "corpse", reason = spell .. " the corpse" }
+end
+
+-- The unlearned recipes among the bag stacks (item ids in any order):
+-- an item whose name starts with a recipe prefix, whose recipe (the
+-- name past the prefix) the book does not hold. First by item id, as
+-- ProfLearn lists them. Flow also left out recipes your skill is too
+-- low for, by the tooltip's red lines; the client's line read gives no
+-- colours, so that much is not told here.
+function KA.Learnables(stacks, nameOf, book)
+    local out = {}
+    if type(stacks) ~= "table" or type(nameOf) ~= "function" then return out end
+    for _, id in ipairs(stacks) do
+        if type(id) == "number" then
+            local ok, name = pcall(nameOf, id)
+            if ok and type(name) == "string" then
+                for _, prefix in ipairs(KA.RECIPE_PREFIXES) do
+                    if name:sub(1, #prefix) == prefix then
+                        local recipe = name:sub(#prefix + 1)
+                        if type(book) ~= "table" or book[recipe] == nil then
+                            out[#out + 1] = { id = id, name = name, recipe = recipe }
+                        end
+                        break
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.id < b.id end)
+    return out
+end
+
+function KA.LearnStep(s)
+    if type(s) ~= "table" or type(s.learn) ~= "table" then return nil end
+    if type(s.learn.id) ~= "number" or type(s.learn.recipe) ~= "string" then return nil end
+    local head = "Learn: "
+    if s.bagsFull == true then head = "Bags full: learn " end
+    return { itemId = s.learn.id, step = "learn", reason = head .. s.learn.recipe }
+end
+
+-- The travel action on the key (Flow's travel:go): off under the
+-- setting, with an enemy targeted, or with no action on this step.
+-- The hearthstone only while its count in the bags was read above 0.
+function KA.Travel(s)
+    if type(s) ~= "table" or s.travelOn == false then return nil end
+    local act = s.travel
+    if type(act) ~= "table" or s.enemy == true then return nil end
+    local text = "Travel"
+    if type(act.text) == "string" then text = act.text end
+    if act.kind == "spell" and type(act.spell) == "string" then
+        return { spell = act.spell, unit = "player", step = "travel", reason = text }
+    end
+    if act.kind == "hearth" then
+        if type(s.stones) ~= "number" or s.stones <= 0 then return nil end
+        local item = 6948
+        if type(ns.Nav) == "table" and type(ns.Nav.HEARTH_ITEM) == "number" then item = ns.Nav.HEARTH_ITEM end
+        return { itemId = item, step = "travel", reason = text }
+    end
+    return nil
 end
 
 local function within(a, b, reach)
@@ -295,7 +374,11 @@ function KA.Pick(s, current)
         got = KA.WeaponsBack(s)
     end
     if got then return got end
+    got = KA.LearnStep(s)
+    if got then return got end
     got = KA.Station(s)
+    if got then return got end
+    got = KA.Travel(s)
     if got then return got end
     got = KA.Upgrade(s)
     -- Advice (look only) shows only when nothing else is suggested.
@@ -429,12 +512,14 @@ function KA.Read(client, input, pack, role, lockdown)
     s.pole = ask(client, "fishingPole") == true
 
     local links, skip = {}, {}
+    local stacks = {}
     local lureBonus
     local rows = ask(client, "bagItems")
     for _, row in ipairs(type(rows) == "table" and rows or {}) do
         local id = type(row) == "table" and idOf(row.item)
         if id and (type(row.count) ~= "number" or row.count > 0) and not s.bag[id] then
             s.bag[id] = true
+            stacks[#stacks + 1] = id
             if type(row.item) == "string" then links[#links + 1] = row.item else links[#links + 1] = "item:" .. id end
             local info = infoOf(client, id)
             if s.poleBag == nil and type(info) == "table" and info.classID == KA.POLE_CLASS
@@ -485,6 +570,31 @@ function KA.Read(client, input, pack, role, lockdown)
         if type(s.weapons.off) == "number" then skip[s.weapons.off] = true end
     end
 
+    -- The learn action: the first unlearned recipe in the bags, and
+    -- whether the bags are nearly full (one free slot in all, or none:
+    -- Flow's freeSlots <= 1 over c.bags' per-bag free counts).
+    local learn = KA.Learnables(stacks, function(id)
+        local info = infoOf(client, id)
+        if type(info) == "table" then return info.name end
+        return nil
+    end, input.book)
+    if learn[1] then s.learn = learn[1] end
+    local bags = ask(client, "bags")
+    if type(bags) == "table" then
+        local free = 0
+        for _, row in ipairs(bags) do
+            if type(row) == "table" and type(row.free) == "number" then free = free + row.free end
+        end
+        s.bagsFull = free <= 1
+    end
+    -- The travel action, as the travel module last kept it, and the
+    -- hearthstone's count when the action is the stone.
+    if type(input.travel) == "table" then s.travel = input.travel end
+    s.travelOn = input.travelOn ~= false
+    if type(s.travel) == "table" and s.travel.kind == "hearth" then
+        local n = ask(client, "itemCount", 6948)
+        if type(n) == "number" then s.stones = n end
+    end
     if s.on.corpse then s.corpse = ask(client, "targetCorpse") end
     local professions = ask(client, "professions")
     if type(professions) == "table" then s.professions = professions end
@@ -533,6 +643,26 @@ function KA.Declare(k)
         return state.npcs
     end
 
+    -- The recipe book, read fresh the same way (a recipe learned this
+    -- session stops being offered at once); nil when not read.
+    local function bookOf()
+        if storeRef then
+            local ok, book = pcall(storeRef.table, storeRef, "char", KA.BOOK_PATH)
+            if ok and type(book) == "table" then return book end
+        end
+        return nil
+    end
+
+    -- The travel module's kept action for the arrow's current step.
+    local function travelOf()
+        if type(k.use) ~= "function" then return nil end
+        local ok, travel = pcall(k.use, "travel")
+        if not ok or type(travel) ~= "table" or type(travel.Action) ~= "function" then return nil end
+        local okA, action = pcall(travel.Action)
+        if okA and type(action) == "table" then return action end
+        return nil
+    end
+
     function api.input(settings)
         if type(settings) ~= "table" or type(settings.get) ~= "function" then return nil end
         return {
@@ -543,7 +673,8 @@ function KA.Declare(k)
                 upgrade = settings:get(KA.UPGRADE) ~= false,
             },
             stations = state.stations, weapons = state.weapons, cache = state.cache,
-            npcs = npcsOf(),
+            npcs = npcsOf(), book = bookOf(), travel = travelOf(),
+            travelOn = settings:get(KA.TRAVEL_SETTING) ~= false,
         }
     end
 

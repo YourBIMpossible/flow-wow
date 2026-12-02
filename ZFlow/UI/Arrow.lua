@@ -322,26 +322,32 @@ Arrow.HERE_TEXT = "you're here"
 -- toward it (the game does not give a plate's place), so the words say
 -- "in view", not where.
 Arrow.THERE_TEXT = "In view: %s"
--- The time to arrive (G40), after the distance: "100 yd N, about 15 sec".
+-- The time to arrive (G40), after the distance: "100 yd N, ~14s".
 -- A straight line at the speed the player moves now; standing still, at
 -- Arrow.RUN_SPEED (running on foot: a first guess, not measured in game).
--- Seconds go up in fives, a minute and over in whole minutes, so the line
--- does not flicker. No speed read (nil): no time is said.
+-- The words are the original Flow's (Modules/Nav/Nav.lua FormatSeconds):
+-- "~%ds" under a minute, "~%dm %02ds" under an hour, "~%dh %02dm" over,
+-- the seconds rounded to the nearest and never under one. No speed read
+-- (nil): no time is said.
 Arrow.RUN_SPEED = 7
 Arrow.ETA_JOIN = "%s, %s"
-Arrow.ETA_SEC = "about %d sec"
-Arrow.ETA_MIN = "about %d min"
+Arrow.ETA_SEC = "~%ds"
+Arrow.ETA_MIN = "~%dm %02ds"
+Arrow.ETA_HOUR = "~%dh %02dm"
 
 function Arrow.EtaText(distance, speed)
     if type(distance) ~= "number" or type(speed) ~= "number" then return nil end
     if distance ~= distance or speed ~= speed or distance < 0 or speed < 0 then return nil end
     if distance == math.huge or speed == math.huge then return nil end
     if speed < 1 then speed = Arrow.RUN_SPEED end
-    local seconds = distance / speed
+    local seconds = math.max(1, math.floor(distance / speed + 0.5))
     if seconds < 60 then
-        return Arrow.ETA_SEC:format(math.max(5, math.ceil(seconds / 5) * 5))
+        return Arrow.ETA_SEC:format(seconds)
     end
-    return Arrow.ETA_MIN:format(math.floor(seconds / 60 + 0.5))
+    if seconds < 3600 then
+        return Arrow.ETA_MIN:format(math.floor(seconds / 60), seconds % 60)
+    end
+    return Arrow.ETA_HOUR:format(math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))
 end
 
 -- The arrow source for a guide's steps: ViewState's state and turns, with

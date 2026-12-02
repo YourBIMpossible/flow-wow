@@ -360,4 +360,23 @@ tests["travel via: a spell to learn with its own line is said as it is"] = funct
     t.eq(N.TravelVia(boars(), { spell = learn }, false).hint, SPELL .. " needs level 10")
 end
 
+-- The travel key's setting and kept action (the original Flow's
+-- actions.travel, Modules/Nav/TravelIcon.lua): the module declares the
+-- setting (on unless switched off) and keeps the current step's action
+-- for the rotation key (Rotation/KeyActions.lua).
+tests["travel: the key setting is declared, on as made"] = function(t)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    local k = ns.Kernel({}, c)
+    local diag = ns.Diag.Start(k)
+    N.Travel.Declare(k, diag)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    t.ok(k.settings:row("actions.travel") ~= nil, "a row the panel shows")
+    t.eq(k.settings:get("actions.travel"), true, "on as made")
+    local travel = k.use("travel")
+    t.eq(type(travel.Action), "function", "the action is provided for the key")
+    t.eq(travel.Action(), nil, "no step yet: no action")
+end
+
 return tests

@@ -39,7 +39,7 @@ end
 tests["profiler row: a usable fight becomes a compact row; anything unread or short does not"] = function(t)
     if type(PR()) ~= "table" then return t.ok(false, "not loaded") end
     local row = PR().Row(fight(100, 20, 400, { Wrath = 4, Moonfire = 2 }), "dps", 12)
-    t.eq(row, { kind = "solo", role = "dps", level = 12, dur = 20, v = 20, hits = { Wrath = 4, Moonfire = 2 } })
+    t.eq(row, { kind = "solo", role = "dps", level = 12, dur = 20, v = 20, dealt = 20, healed = 0, taken = 0, hits = { Wrath = 4, Moonfire = 2 } })
     local heal = PR().Row(fight(100, 10, 0, {}, { healed = 300, over = 100 }), "heal", 12)
     t.eq(heal and heal.v, 20, "healing done without overhealing, a second")
     t.eq(PR().Row(fight(100, 5, 400, {}), "dps", 12), nil, "under 6 seconds")
@@ -218,6 +218,47 @@ tests["profiler insights: up to three lines, hits a minute, in our words"] = fun
         end
     end
     t.eq(#PR().Insights(many, "solo", "dps", 12), 3, "three at most")
+end
+
+tests["profiler row: the opener and the damage taken a second are kept"] = function(t)
+    if type(PR()) ~= "table" then return t.ok(false, "not loaded") end
+    local f = fight(100, 20, 400, {})
+    f.opener = "Moonfire"
+    f.taken = { total = 100, hits = 3, unread = 0, over = 0, spells = {} }
+    local row = PR().Row(f, "dps", 12)
+    t.eq(row.opener, "Moonfire")
+    t.eq(row.taken, 5, "100 taken over 20 seconds")
+    f.taken.unread = 1
+    t.eq(PR().Row(f, "dps", 12).taken, nil, "a taken amount not read: no rate")
+end
+
+-- Nine fights: the best open with Moonfire two times in three; the
+-- worst all open with Wrath. rows() gives the good fights v = 100 + i
+-- for i <= 4, so the top three are rows 4, 3, 2 (v 104, 103, 102).
+local function openerRows()
+    local out = rows(9)
+    for _, r in ipairs(out) do r.opener = "Wrath" end
+    out[4].opener = "Moonfire" -- v 104, the best fight
+    out[3].opener = "Moonfire" -- v 103
+    return out
+end
+
+tests["profiler: the best fights' usual opener is named"] = function(t)
+    if type(PR()) ~= "table" then return t.ok(false, "not loaded") end
+    local a = PR().Analyze(openerRows(), "solo", "dps", 12)
+    t.eq(a.opener, "Moonfire")
+    local lines = PR().Insights(openerRows(), "solo", "dps", 12)
+    local found = false
+    for _, line in ipairs(lines) do
+        if line == "In Solo fights, your best fights usually open with Moonfire." then found = true end
+    end
+    t.ok(found, "the opener line stands among the insights: " .. table.concat(lines, " | "))
+end
+
+tests["profiler: no openers recorded: no opener line"] = function(t)
+    if type(PR()) ~= "table" then return t.ok(false, "not loaded") end
+    local a = PR().Analyze(rows(9), "solo", "dps", 12)
+    t.eq(a.opener, nil)
 end
 
 return tests

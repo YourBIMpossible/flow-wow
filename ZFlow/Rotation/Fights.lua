@@ -198,7 +198,7 @@ end
 
 local function copyFight(f)
     local out = { open = f.open, started = f.started, ended = f.ended, group = f.group, elite = f.elite,
-                  chosen = f.chosen, followed = f.followed, keyed = f.keyed }
+                  chosen = f.chosen, followed = f.followed, keyed = f.keyed, opener = f.opener }
     for i = 1, #SIDES do
         local b = f[SIDES[i]]
         local spells = {}
@@ -267,9 +267,12 @@ function Fights.New(keep)
     end
 
     -- C-51(b): a cast and the suggestion it was sent under. A key cast
-    -- always matches, so it is only counted apart.
+    -- always matches, so it is only counted apart. The fight's first
+    -- cast, by either way, is its opener (the profiler's opener insight,
+    -- Flow's Profiler record f.opener).
     function rec:sawCast(name, suggested, viaKey)
         if not open or type(name) ~= "string" or type(suggested) ~= "string" then return end
+        if open.opener == nil then open.opener = name end
         if viaKey == true then
             open.keyed = open.keyed + 1
             return

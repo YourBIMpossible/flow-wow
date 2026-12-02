@@ -64,9 +64,12 @@ local _, ns = ...
 --                   answers for it: the providers judge that themselves).
 --   api.walk()      the word N.Travel.WORD: walk to this step instead, or
 --                   back to the shortcut when said again. This session only.
---   ns.use("travel") -> { Via = api.via }
+--   api.action()    the current step's travel action for the rotation
+--                   key (N.TravelAction's answer, kept by api.via), or nil.
+--   ns.use("travel") -> { Via = api.via, State, Walk, Action = api.action }
 --   UI/Arrow.lua asks Via for the step it chose. With this module off the
---   arrow is as before. No setting is read here.
+--   arrow is as before. The one setting declared here (actions.travel,
+--   the key's travel cast) is read by Rotation/KeyActions.lua, not here.
 ns.Nav = ns.Nav or {}
 local N = ns.Nav
 
@@ -266,6 +269,11 @@ function Travel.Declare(k, diag)
     local ctx
     local skips = {}                 -- [key] = true: walk to this step (this session)
     local lastKey, lastHow = nil, nil
+    -- The current step's action for the rotation key (TravelAction's
+    -- answer for the same ways; nil when walking was chosen or no
+    -- shortcut stands). Read by Rotation/KeyActions.lua under the
+    -- actions.travel setting.
+    local lastAction = nil
 
     local function say(line)
         if ctx then ctx.client.print(ns.id.title .. ": " .. line) end
@@ -274,7 +282,7 @@ function Travel.Declare(k, diag)
     function api.via(step)
         local key = keyOf(step)
         if not ctx or not key then
-            lastKey, lastHow = nil, nil
+            lastKey, lastHow, lastAction = nil, nil, nil
             return step
         end
         local client, target = ctx.client, step.place
@@ -344,7 +352,15 @@ function Travel.Declare(k, diag)
         lastKey = key
         lastHow = (shortcut == "spell" or shortcut == "hearth" or shortcut == "ride" or shortcut == "flight")
             and shortcut or nil
+        lastAction = N.TravelAction(ways.spell, ways.hearth, skips[key] == true)
         return N.TravelVia(step, ways, skips[key] == true)
+    end
+
+    -- The current step's travel action for the rotation key (the
+    -- original Flow's travel:go read of its icon action): { kind =
+    -- "spell", spell, text } or { kind = "hearth", text, saves }, or nil.
+    function api.action()
+        return lastAction
     end
 
     -- menu: true from the arrow menu's row (parity B-30), whose own row
@@ -380,10 +396,21 @@ function Travel.Declare(k, diag)
             Via = function(step) return api.via(step) end,
             State = function() return api.state() end,
             Walk = function() return api.walk(true) end,
+            Action = function() return api.action() end,
         },
+        -- The original Flow's row (Modules/Nav/TravelIcon.lua): the key
+        -- casts the teleport or uses the hearthstone when that is the way
+        -- to the next step. Account scope: the row the original's import
+        -- names (Import/FromFlow.lua's actions.travel, no character mark).
+        settings = { {
+            key = "actions.travel", scope = "account", type = "bool", default = true,
+            label = "The Flow key casts your teleport or hearthstone",
+            help = "Out of a fight, with no enemy targeted, the rotation key casts your teleport or uses your hearthstone when that is the way to your next step. Walking to a step instead (the walk word) takes it off the key for that step.",
+            group = "travel.arrow", synonyms = { "teleport", "hearthstone", "hearth", "travel", "key" },
+        } },
         start = function(c) ctx = c end,
         stop = function()
-            skips, lastKey, lastHow = {}, nil, nil
+            skips, lastKey, lastHow, lastAction = {}, nil, nil, nil
         end,
     })
 

@@ -610,4 +610,73 @@ tests["well fed food why: the driver says whether a pole is on"] = function(t)
     t.eq(none, false)
 end
 
+-- The "Well Fed in N" countdown (the original Flow's Engine.lua
+-- NoteKeyShown / WellFedIn / WellFedWatch / WellFedView): once the food
+-- has been shown and eating starts within a few seconds, the suggestion
+-- counts the seconds down until the buff lands. Pure, on a state table
+-- the caller keeps.
+tests["well fed countdown: eating soon after the food was shown counts down"] = function(t)
+    local BF = ns.BuffFood
+    local st = {}
+    BF.NoteShown(st, true, RIBS, 50)
+    t.eq(BF.WellFedIn(st, 52, true, false), 10, "eating begins: the full ten")
+    t.eq(BF.WellFedIn(st, 55, true, false), 7)
+    t.eq(BF.WellFedIn(st, 61.5, true, false), 1, "the last second still counts")
+    t.eq(BF.WellFedIn(st, 62, true, false), nil, "ten seconds gone: no count")
+end
+
+tests["well fed countdown: eating too late, or standing up, stops it"] = function(t)
+    local BF = ns.BuffFood
+    local st = {}
+    BF.NoteShown(st, true, RIBS, 50)
+    t.eq(BF.WellFedIn(st, 60, true, false), nil, "eating ten seconds after the showing is not this food")
+    local st2 = {}
+    BF.NoteShown(st2, true, RIBS, 50)
+    t.eq(BF.WellFedIn(st2, 51, true, false), 10)
+    t.eq(BF.WellFedIn(st2, 53, false, false), nil, "not eating: nothing counts")
+    t.eq(BF.WellFedIn(st2, 54, true, false), 7, "eating again inside the ten: the count goes on")
+    t.eq(BF.WellFedIn(st2, 55, true, true), nil, "the buff landed: no count")
+    t.eq(BF.WellFedIn(st2, 56, true, false), nil, "and it does not start again")
+end
+
+tests["well fed countdown: the showing is the food suggestion only"] = function(t)
+    local BF = ns.BuffFood
+    local st = {}
+    BF.NoteShown(st, true, RIBS, 50)
+    BF.NoteShown(st, false, nil, 51)
+    t.eq(BF.WellFedIn(st, 52, true, false), nil, "another suggestion took the place: no count")
+    BF.NoteShown(st, true, FISH, 52)
+    t.eq(BF.WellFedIn(st, 53, true, false), 10, "a new food shown: its own count")
+    t.eq(st.item, FISH)
+end
+
+tests["well fed countdown: the watch says when buffs are worth reading"] = function(t)
+    local BF = ns.BuffFood
+    local st = {}
+    t.eq(BF.WellFedWatch(st, 50), false, "nothing shown: no watch")
+    BF.NoteShown(st, true, RIBS, 50)
+    t.eq(BF.WellFedWatch(st, 52), true, "just shown: watching for the eating")
+    t.eq(BF.WellFedWatch(st, 60), false, "the showing is stale: no watch")
+    BF.WellFedIn(st, 52, true, false)
+    t.eq(BF.WellFedWatch(st, 58), true, "counting: watching for the buff")
+    t.eq(BF.WellFedWatch(st, 63), false, "the count is over: no watch")
+end
+
+tests["well fed countdown: the view is a look-only food suggestion"] = function(t)
+    local BF = ns.BuffFood
+    local st = {}
+    t.eq(BF.WellFedView(st, 50, true, false), nil, "nothing shown: no view")
+    BF.NoteShown(st, true, RIBS, 50)
+    t.eq(BF.WellFedView(st, 52, true, false).countdown, 10, "eating begins: the count starts")
+    local v = BF.WellFedView(st, 55, true, false)
+    t.eq(v.itemId, RIBS)
+    t.eq(v.kind, "food")
+    t.eq(v.step, "wellFed")
+    t.eq(v.look, true, "look only: the key never eats a second one")
+    t.eq(v.label, "Well Fed in")
+    t.eq(v.countdown, 7)
+    t.eq(v.reason, BF.WELL_FED_REASON)
+    t.eq(BF.WellFedView(st, 55, true, true), nil, "fed: no view")
+end
+
 return tests

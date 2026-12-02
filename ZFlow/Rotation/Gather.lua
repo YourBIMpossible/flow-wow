@@ -34,6 +34,10 @@ local _, ns = ...
 --     rotation's "track" step is last, so with anything else to suggest it
 --     never showed; the self button shows it then (Rotation/FlowButton.lua
 --     refresh, after the self buffs). The player's click or key casts it.
+--   G.InteractStep(f) -> the gather press decision (Flow's
+--                          gather:interact), or the clear-target step
+--                          before it; pure, NOT wired (see its note).
+--   G.FriendlyTarget(target) -> Flow's friendly-target read, pure.
 --   G.Declare(k) -> api    the module: the settings row, and the setting
 --                          read for G.Read.
 -- Not tested in game: the tracking and profession reads are first guesses.
@@ -138,6 +142,41 @@ function G.Step(s)
         end
     end
     return nil, "no gathering tracking to turn on"
+end
+
+-- The gather interact press (Flow's gather:interact, Actions.lua):
+-- the decision only, pure. f = { at, prof, merchant, canInteract,
+-- friendlyTarget }: at the step's place, the step's gathering
+-- profession, the step at a merchant, the game's Interact key on
+-- (its SoftTargetInteract setting), a friendly target in the way.
+-- A friendly target gives the clear step first (Flow's
+-- ClearTargetStep: "so the key gathers, not talks to your target").
+-- NOT WIRED: no snapshot field carries the current step's place or
+-- profession, the client has no SoftTargetInteract read, and the key
+-- has no way to take the game's Interact command; the three needs are
+-- named in the delivery note (MUSE-READY-build-smallpieces).
+G.VERB = { Mining = "Mine", Herbalism = "Gather" }
+G.CLEAR_WHY = "so the key gathers, not talks to your target"
+G.CLEAR_LABEL = "Clear your target (" .. G.CLEAR_WHY .. ")"
+
+function G.InteractStep(f)
+    if type(f) ~= "table" or f.at ~= true then return nil end
+    local verb = G.VERB[f.prof]
+    if verb == nil or f.merchant == true or f.canInteract ~= true then return nil end
+    if f.friendlyTarget == true then
+        return { kind = "clear", step = "gatherClear", label = G.CLEAR_LABEL, urgent = true }
+    end
+    return { kind = "interact", step = "gather", verb = verb,
+        label = verb .. " (stand next to it and press)" }
+end
+
+-- Flow's FriendlyTarget over the client's target read ({ exists,
+-- hostile }): there and cannot be attacked. Hostility not read: nil.
+function G.FriendlyTarget(target)
+    if type(target) ~= "table" or target.exists ~= true then return false end
+    if target.hostile == true then return false end
+    if target.hostile == false then return true end
+    return nil
 end
 
 function G.Self(s, skip)
