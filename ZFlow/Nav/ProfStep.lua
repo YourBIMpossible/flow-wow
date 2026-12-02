@@ -1688,29 +1688,12 @@ function N.ProfChoose(picked, pick, older)
     return picked
 end
 
--- Lead section 418 item 6: the older step N.ProfChoose shows, with the
--- other professions' lines (also, Nav/ProfFeed.lua F.Also) after its own:
--- a text step's lines, else its also (UI/Arrow.lua says it under the label
--- and detail). A copy; place, label and the rest are kept as they are.
--- Owner fault 2 (reopened 2026-12-01): the profStep module's Step no
--- longer applies this to the step it shows — the arrow carries one
--- step's own lines only. Kept as the shape helper it was; nothing in
--- the arrow path calls it now.
-function N.ProfWithAlso(step, also)
-    if type(step) ~= "table" or type(also) ~= "table" or #also == 0 then return step end
-    local out = {}
-    for key, v in pairs(step) do out[key] = v end
-    if type(step.lines) == "table" then
-        out.lines = {}
-        for i = 1, #step.lines do out.lines[i] = step.lines[i] end
-        for i = 1, #also do out.lines[#out.lines + 1] = also[i] end
-    else
-        out.also = {}
-        for i = 1, #also do out.also[i] = also[i] end
-    end
-    COVERS[out] = COVERS[step]
-    return out
-end
+-- Lead section 418 item 6's helper (N.ProfWithAlso, which copied a step
+-- with the other professions' lines attached) is REMOVED — owner fault 2,
+-- second reopening (2026-12-01): nothing may attach the other
+-- professions' lines to a step the arrow shows, and UI/Arrow.lua no
+-- longer draws a step's `also` list. F.Also itself stays for the
+-- Professions window and the step card.
 
 function N.ProfStepDeclare(k)
     local api = {}

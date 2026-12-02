@@ -41,17 +41,19 @@ local _, ns = ...
 -- (The module's Step also gives the pick, for Nav/ProfStep.lua's
 -- N.ProfChoose between it and the older step.)
 -- F.Step(result) -> the step the needle takes (Nav/ProfStep.lua's shapes):
---   a place: { place = { cont, map, x, y }, radius, label, detail, also }
+--   a place: { place = { cont, map, x, y }, radius, label, detail, look }
 --   else text: { still = true, lines = { text, ... }, label }
 --   Lead section 416 item 2: after the pick's own lines, one line for each
 --   other profession, by name, its own current step (F.Also): the text
 --   step's lines, a place step's also (said under its label and detail by
 --   UI/Arrow.lua). The needle still points at the pick.
---   Owner fault 2 (2026-12-01, reopened the same day) supersedes item 2
---   for every step the arrow shows: F.Step, F.Placed and the profStep
---   module's Step attach none of F.Also's lines any more. F.Also stays
---   as the aggregation itself; its lines live in the Professions
---   window's data and in F.Lines, not under the needle.
+--   Owner fault 2 (2026-12-01, reopened the same day, reopened a second
+--   time that evening) supersedes item 2 for every step the arrow shows:
+--   F.Step, F.Placed and the profStep module's Step attach none of
+--   F.Also's lines any more, a place step's "look for" line rides as its
+--   own step.look, and UI/Arrow.lua does not draw a step's `also` list
+--   at all. F.Also stays as the aggregation itself; its lines live in
+--   the Professions window's data and in F.Lines, not under the needle.
 -- F.PlaceFor(pick, place) -> { map, x, y } or nil: the nearest known place
 --   for a pick in words (Nav/ProfStep.lua N.ProfPlace), asked as
 --   place(step, prof).
@@ -59,10 +61,10 @@ local _, ns = ...
 --   continent, one with no step, and when no place is known.
 -- F.Placed(result, target, cont) -> the pick in words as a step with that
 --   place, in the shape of a step the plan placed itself: { place, radius,
---   label, detail, also }, so the arrow says how far it is. Every line the
+--   label, detail, look }, so the arrow says how far it is. Every line the
 --   step in words had is kept: its text is the label (over the limit: the
 --   detail, under the profession's name), and the plan's "look for" line
---   is its also. The other professions' lines are not attached (owner
+--   is its look. The other professions' lines are not attached (owner
 --   fault 2, reopened 2026-12-01). nil with no pick or no place. Which
 --   step is picked, and its rank, do not change.
 -- F.NoPlace(pick) -> one plain line (F.NO_PLACE) for a pick in words whose
@@ -322,22 +324,24 @@ function F.Also(result, covered)
     return out
 end
 
--- Lead section 414: what to look for comes right under the step's words,
--- then any also lines the caller passes (no caller passes any since the
--- 2026-12-01 fault-2 fixes: F.Step from batch 14, F.Placed from the
--- reopened fix the same day).
-local function textStep(text, look, also, note)
+-- Lead section 414: what to look for comes right under the step's words.
+-- Owner fault 2, second reopening (2026-12-01): no `also` lines are
+-- attached to a step at all any more — the parameter is gone, so no
+-- caller can pass the other professions' lines in. UI/Arrow.lua no
+-- longer draws a step's `also` list either; the two ends of that path
+-- are both closed.
+local function textStep(text, look, note)
     local step = { still = true, lines = { text } }
     if type(look) == "string" and look ~= "" then step.lines[#step.lines + 1] = look end
     if type(note) == "string" and note ~= "" then step.lines[#step.lines + 1] = note end
-    for _, line in ipairs(also) do step.lines[#step.lines + 1] = line end
     if #text <= (N.Waypoint and N.Waypoint.LABEL_MAX or 40) then step.label = text end
     return step
 end
 
 -- The pick as a step with a place: its words as the label (or the detail),
--- then what to look for and any also lines the caller passes.
-local function placeStep(pick, to, cont, also)
+-- and what to look for as the step's own look line (step.look, drawn by
+-- UI/Arrow.lua under the step's own words — its own line only).
+local function placeStep(pick, to, cont)
     local step = { place = { cont = cont, map = to.map, x = to.x, y = to.y },
                    radius = N.PROF_NEAR or 10 }
     local max = N.Waypoint and N.Waypoint.LABEL_MAX or 40
@@ -347,10 +351,7 @@ local function placeStep(pick, to, cont, also)
         step.detail = pick.text
         if #pick.prof <= max then step.label = pick.prof end
     end
-    local under = {}
-    if type(pick.look) == "string" and pick.look ~= "" then under[1] = pick.look end
-    for _, line in ipairs(also) do under[#under + 1] = line end
-    if #under > 0 then step.also = under end
+    if type(pick.look) == "string" and pick.look ~= "" then step.look = pick.look end
     return step
 end
 
@@ -358,14 +359,12 @@ function F.Step(result, note)
     local pick = type(result) == "table" and result.pick or nil
     if type(pick) ~= "table" then return nil end
     -- Owner fault 2 (2026-12-01): the arrow carries the pick's step only.
-    -- F.Also's lines for the other professions are NOT attached here any
-    -- more — stacked under the chevrons they were a wall of text. Their
-    -- detail belongs in the Professions window. F.Also itself stays: it
-    -- has other callers (F.Placed, Nav/ProfStep.lua), which are a
-    -- separate question for the lead.
-    local also = {}
-    if pick.rank ~= 2 and pick.rank ~= 3 then return textStep(pick.text, pick.look, also, note) end
-    return placeStep(pick, pick.step.target, pick.cont, also)
+    -- F.Also's lines for the other professions are NOT attached here —
+    -- stacked under the chevrons they were a wall of text. Their detail
+    -- belongs in the Professions window. F.Also itself stays for its
+    -- window and step-card readers.
+    if pick.rank ~= 2 and pick.rank ~= 3 then return textStep(pick.text, pick.look, note) end
+    return placeStep(pick, pick.step.target, pick.cont)
 end
 
 function F.PlaceFor(pick, place)
@@ -401,7 +400,7 @@ function F.Placed(result, target, cont)
     -- on the owner's screen they stacked under this step as a wall of
     -- text, the same fault the batch-14 fix closed in F.Step. Their
     -- detail belongs in the Professions window and in F.Lines.
-    return placeStep(pick, target, cont, {})
+    return placeStep(pick, target, cont)
 end
 
 function F.Lines(result)

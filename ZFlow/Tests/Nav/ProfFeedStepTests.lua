@@ -7,7 +7,9 @@ local _, ns = ...
 -- Professions window, so F.Step must not attach F.Also's lines any more
 -- (F.Also itself stays; other callers are a separate question).
 -- Red before the fix: F.Step's text step carries the other professions'
--- lines, and its placed step carries them in step.also.
+-- lines, and its placed step carries them in step.also. (Second
+-- reopening, 2026-12-01: the placed step's own look line now rides as
+-- step.look and no step carries an also list at all.)
 -- Made-up names and places only. Not tested in game.
 
 local N = ns.Nav

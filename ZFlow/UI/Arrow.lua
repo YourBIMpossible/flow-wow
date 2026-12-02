@@ -472,15 +472,21 @@ function Arrow.GuideSource(client, layout, guide, intro, palette)
             end
             -- A step may say one more line of its own under its label (S43).
             if step.detail ~= nil then out[#out + 1] = tostring(step.detail) end
+            -- The step's own "what to look for" line (Nav/ProfFeed.lua's
+            -- placed pick), under its own words. One line, its own.
+            if step.look ~= nil then out[#out + 1] = tostring(step.look) end
             -- A2-25: whose group this is, then the next mob group's
             -- distance (Arrow.NextGroup).
             if step.hopFor ~= nil then out[#out + 1] = tostring(step.hopFor) end
             if step.nextGroup ~= nil then out[#out + 1] = tostring(step.nextGroup) end
-            -- Lead section 416 item 2: the other professions' next steps
-            -- (Nav/ProfFeed.lua F.Also), one line each. Not tested in game.
-            if type(step.also) == "table" then
-                for i = 1, #step.also do out[#out + 1] = tostring(step.also[i]) end
-            end
+            -- Owner fault 2, second reopening (2026-12-01): a step's
+            -- `also` list (lead section 416 item 2: the other professions'
+            -- next steps, Nav/ProfFeed.lua F.Also) is NOT drawn here any
+            -- more. It stacked every profession's errand under the arrow
+            -- on screen; the settled design is one chevron for the nearest
+            -- profession step, and the other professions' next steps live
+            -- in the Professions window and the step card (F.Also's
+            -- readers there are unchanged).
             -- How to get there, or why there is no way (section 286).
             if step.hint ~= nil then out[#out + 1] = tostring(step.hint) end
             -- The quest's own item in words (S42, Nav/QuestItems.lua).

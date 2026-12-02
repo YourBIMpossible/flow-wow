@@ -20,7 +20,8 @@ local _, ns = ...
 --   QS.Record(book, change, at, now) -> true when kept
 --   QS.Places(book, rows, map) -> places as N.QuestSource Q.Pick takes them
 --   QS.Merge(primary, learned) -> places: primary's spots, learned where
---     primary has none on this map
+--     primary has none on this map — OBJECTIVES only: a turn-in spot is
+--     the primary's or none at all (owner fault 24, 2026-12-01)
 --   QS.Lines(book, titles, mapName) -> chat lines for /zflow questspots (parity
 --     row C-08, lead section 603): one line per quest, by quest id, its
 --     objectives then the hand-in, each spot "<map> x, y" in percent;
@@ -87,7 +88,12 @@ function QS.Changes(before, after, doneFn)
                     local ok, v = pcall(doneFn, r.id)
                     if ok then done = v end
                 end
-                if done ~= false then out[#out + 1] = { quest = r.id, objective = QS.TURN_IN } end
+                -- Owner fault 24 (2026-12-01): a hand-in is recorded only
+                -- on a plain yes. "Not known" (nil) used to count as handed
+                -- in, so a quest that left a snapshot for any other reason
+                -- wrote a turn-in spot where the player happened to stand —
+                -- the phantom point the arrow then pointed at.
+                if done == true then out[#out + 1] = { quest = r.id, objective = QS.TURN_IN } end
             end
         end
     end
@@ -214,22 +220,47 @@ local function better(p, l)
     return p
 end
 
+-- Owner fault 24 (2026-12-01): the turn-in spot is the quest data's,
+-- always. A learned spot is where the player stood, not where the quest
+-- is handed in; letting one stand in for the data's turn-in — because the
+-- data's spot had no point on the player's map, or because the data did
+-- not know the quest at all — pointed a completed quest's turn-in step at
+-- a phantom a few yards away (Bloodfury Bloodline: "Turn in: Maggran
+-- Earthbinder / 29 yd N" in the Charred Vale; he is in Stonetalon
+-- Mountains). Learned spots still fill in OBJECTIVE places, which is
+-- where the player really was doing the objective. A quest whose data
+-- turn-in place is absent gets no turn-in spot here, and the step says
+-- the place is not known instead of inventing one.
+local function withoutTurnIn(l)
+    local m = { objectives = {} }
+    local objectives = {}
+    if type(l.objectives) == "table" then objectives = l.objectives end
+    for i, s in pairs(objectives) do m.objectives[i] = s end
+    return m
+end
+
 function QS.Merge(primary, learned)
     if type(learned) ~= "table" then return primary end
-    if type(primary) ~= "table" then return learned end
+    if type(primary) ~= "table" then
+        local out = {}
+        for id, l in pairs(learned) do
+            if type(l) == "table" then out[id] = withoutTurnIn(l) end
+        end
+        return out
+    end
     local out = {}
     for id, e in pairs(primary) do out[id] = e end
     for id, l in pairs(learned) do
         local p = out[id]
         if type(p) ~= "table" then
-            out[id] = l
+            if type(l) == "table" then out[id] = withoutTurnIn(l) end
         elseif type(l) == "table" then
             local m = { objectives = {} }
             for i, s in pairs(type(p.objectives) == "table" and p.objectives or {}) do m.objectives[i] = s end
             for i, s in pairs(type(l.objectives) == "table" and l.objectives or {}) do
                 m.objectives[i] = better(m.objectives[i], s)
             end
-            m.turnIn = better(p.turnIn, l.turnIn)
+            m.turnIn = p.turnIn
             out[id] = m
         end
     end

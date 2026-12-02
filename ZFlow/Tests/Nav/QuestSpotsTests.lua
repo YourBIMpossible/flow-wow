@@ -27,10 +27,14 @@ tests["quest spots: an objective whose text changes is a change; a new quest is 
     t.eq(got, { { quest = 1, objective = 1 } })
 end
 
-tests["quest spots: a complete quest that leaves the log is a turn-in, unless the client says not done"] = function(t)
+tests["quest spots: a complete quest that leaves the log is a turn-in only on a plain yes"] = function(t)
     local before = { row(1, "Rats", { "Rats slain: 5/5" }, true), row(2, "Wolves", { "Wolves: 1/4" }) }
-    t.eq(QS().Changes(before, {}), { { quest = 1, objective = 0 } }, "abandoned unfinished quests are not")
+    -- Owner fault 24 (2026-12-01): "not known" no longer counts as handed
+    -- in — it wrote turn-in spots where the player happened to stand.
+    t.eq(QS().Changes(before, {}), {}, "no answer from the client: nothing recorded")
     t.eq(QS().Changes(before, {}, function() return false end), {}, "the client says it was not handed in")
+    t.eq(QS().Changes(before, {}, function() return true end), { { quest = 1, objective = 0 } },
+        "a plain yes records it; abandoned unfinished quests are not recorded either way")
     t.eq(QS().Changes(nil, before), {}, "no log before: nothing")
 end
 
@@ -83,9 +87,14 @@ tests["quest spots: merge keeps Questie's place and fills only what it lacks"] =
     local m = QS().Merge(questie, learned)
     t.eq(m[7].objectives[1].points[1].x, 0.1, "Questie's own place stays")
     t.eq(m[7].objectives[2].points[1].x, 0.4, "a learned spot on this map beats a place on another")
-    t.eq(m[7].turnIn.points[1].x, 0.6, "a turn-in Questie has no place for")
+    -- Owner fault 24 (2026-12-01): a learned spot never supplies the
+    -- turn-in — the data's spot stands as it is, here with no place.
+    t.eq(m[7].turnIn.points, {}, "a turn-in Questie has no place for stays placeless")
     t.eq(m[8].objectives[1].points[1].x, 0.2, "a quest Questie does not know")
-    t.eq(QS().Merge(nil, learned), learned, "no Questie: the learned places")
+    t.eq(m[8].turnIn, nil, "and gets no learned turn-in either")
+    local bare = QS().Merge(nil, learned)
+    t.eq(bare[7].objectives[1].points[1].x, 0.9, "no Questie: the learned objective places")
+    t.eq(bare[7].turnIn, nil, "no Questie: still no learned turn-in")
     t.eq(QS().Merge(questie, nil), questie, "nothing learned: Questie's")
 end
 

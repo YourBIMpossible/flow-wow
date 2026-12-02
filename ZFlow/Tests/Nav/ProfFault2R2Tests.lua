@@ -11,8 +11,12 @@ local _, ns = ...
 --   you're here
 -- That stack is the OLDER step (Nav/ProfStep.lua's station step: label
 -- "<prof> <kind>", detail the craft line) with F.Also's lines attached
--- by the profStep module's Step (N.ProfWithAlso), plus the same
--- attachment inside F.Placed for a pick in words with a known place.
+-- by the profStep module's Step (N.ProfWithAlso, since removed), plus
+-- the same attachment inside F.Placed for a pick in words with a known
+-- place. Second reopening (2026-12-01 21:42, batch 21): the stack was
+-- still on the owner's screen, drawn by UI/Arrow.lua from a step's
+-- `also` list — that draw path is closed too, in
+-- Tests/UI/ArrowProfWallFaultTests.lua.
 -- An arrow step shows its OWN lines only; the other professions' steps
 -- stay in the Professions window and in F.Lines ("/zflow prof plan").
 -- Made-up names and places only. Not tested in game.
@@ -64,8 +68,9 @@ T["fault 2 r2: a placed pick keeps its own look line and no other profession's"]
     t.ok(type(step) == "table", "a placed step")
     if type(step) ~= "table" then return end
     t.eq(step.detail, result.pick.text, "the pick's own words")
-    t.eq(step.also, { "Look for an anvil, by a blacksmith in a town." },
+    t.eq(step.look, "Look for an anvil, by a blacksmith in a town.",
         "only the pick's own look line rides under it: no Cooking, Fishing, Herbalism or Mining line")
+    t.eq(step.also, nil, "no also list at all (owner fault 2, second reopening)")
 end
 
 T["fault 2 r2: a placed pick with nothing of its own under it has no also lines"] = function(t)
