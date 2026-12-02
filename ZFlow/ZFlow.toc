@@ -222,6 +222,7 @@ UI\MinimapBezel.lua
 UI\RotationIcon.lua
 UI\InfoBar.lua
 Rotation\Pulse.lua
+Rotation\BarGlow.lua
 UI\PlateThreat.lua
 UI\PlateCombo.lua
 UI\PlateQuests.lua

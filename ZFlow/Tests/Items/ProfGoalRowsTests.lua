@@ -28,6 +28,7 @@ local function input(over)
         name = function(item) return NAMES[item] end,
     }
     for k, v in pairs(over or {}) do i[k] = v end
+    if i.noSkill then i.skill, i.noSkill = nil, nil end
     return i
 end
 
@@ -91,7 +92,7 @@ tests["prof goal rows: at the top and with no reading, only the say line"] = fun
     t.eq(top.goal, nil)
     t.eq(top.nextKind, nil)
     t.eq(top.next, string.format(P().SAY["at the top"], "Blacksmithing"))
-    local none = row({ skill = nil })
+    local none = row({ noSkill = true })
     t.eq(none.have, nil)
     t.eq(none.goal, nil)
     t.eq(none.next, string.format(P().SAY["no reading"], "Blacksmithing"))
