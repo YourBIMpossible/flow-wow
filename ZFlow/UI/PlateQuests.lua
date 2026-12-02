@@ -32,7 +32,11 @@ local _, ns = ...
 --   PQ.There(plates, index, step) -> name | nil   A1-17, below
 --   PQ.Label(list) -> text | nil   each count once, at most PQ.MAX_LABELS
 --   PQ.PlatesNote(on, mobs, setting, told) -> true: say PQ.PLATES_OFF now
---   PQ.TipLines(list, titles) -> { "<quest> <count>" ... } one per quest
+--   PQ.TipLines(list, titles, itemName) -> { "<quest> <count>" ... } one per
+--     quest; a profession entry: "<prof> needs <item> (<have>/<need>)"
+--   PQ.ProfShort(prof, steps, bags, out) -> { [itemKey] = { prof, have, need } }
+--   PQ.ProfIndex(short, db, book) -> { [npc id] = { { kind = "prof", what =
+--     "loot", prof, item, have, need, label, from } } }   C-20, below
 -- PQ.Declare(k, diag) -> api
 --   api.status() -> { on, source, inView, shown, mobs }
 --   api.lines()   what the word PQ.WORD prints
@@ -81,7 +85,11 @@ PQ.PLATES = "nameplateShowEnemies"
 PQ.PLATES_OFF = "your enemy nameplates are off, so quest mobs can't be marked (the count sits on the nameplate). Press V to turn them on."
 PQ.MAX_LABELS = 2
 PQ.COLOR = { 1, 0.82, 0 }
-PQ.EVENTS = { "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED", "PLAYER_ENTERING_WORLD" }
+-- C-20: a bag change reads the profession marks again (Flow
+-- Modules/QuestMarks.lua b657e6e5:435).
+PQ.EVENTS = { "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED" }
+PQ.PROF_LINE = "%s needs %s (%d/%d)"
+PQ.PROF_UNNAMED = "item %s"
 PQ.WORDS = {
     none = "not read yet",
     questie = "from Questie and your own loot",
@@ -399,6 +407,70 @@ function PQ.Index(rows, db, book)
     return out
 end
 
+-- Parity row C-20 (lead section 1158; Flow b657e6e5 Modules/QuestMarks.lua
+-- :54-85 ProfMobs, :435): the mobs that drop a material your profession
+-- plan is short of. Flow reads its guide's farm goals by mob name; ours
+-- reads Items/ProfPlan.lua's short-material steps (find_material, gather,
+-- buy_vendor, buy_auction: count is the shortfall) and each item's mobs
+-- from Questie's npcDrops and your own learned drops, by id. Pure.
+PQ.PROF_KINDS = { find_material = true, gather = true, buy_vendor = true, buy_auction = true }
+
+function PQ.ProfShort(prof, steps, bags, out)
+    if type(out) ~= "table" then out = {} end
+    if type(prof) ~= "string" or prof == "" or type(steps) ~= "table" then return out end
+    for _, s in ipairs(steps) do
+        if type(s) == "table" and PQ.PROF_KINDS[s.kind] and s.item ~= nil and out[s.item] == nil
+            and type(s.count) == "number" and s.count > 0 then
+            local have = 0
+            if type(bags) == "table" and type(bags[s.item]) == "number" then have = bags[s.item] end
+            out[s.item] = { prof = prof, have = have, need = have + s.count }
+        end
+    end
+    return out
+end
+
+function PQ.ProfIndex(short, db, book)
+    local out = {}
+    if type(short) ~= "table" then return out end
+    local function add(npc, item, e, from)
+        local list = out[npc]
+        if list == nil then
+            list = {}
+            out[npc] = list
+        end
+        list[#list + 1] = { kind = "prof", what = "loot", prof = e.prof, item = item, have = e.have,
+                            need = e.need, label = e.have .. "/" .. e.need, from = from }
+    end
+    local items = {}
+    for item in pairs(short) do items[#items + 1] = item end
+    table.sort(items, function(a, b) return tostring(a) < tostring(b) end)
+    for _, item in ipairs(items) do
+        local e = short[item]
+        if type(e) == "table" and type(e.have) == "number" and type(e.need) == "number" then
+            local seen = {}
+            local id = tonumber(item)
+            if type(db) == "table" and id ~= nil then
+                local got = dbCall(db, "GetItem", id)
+                local drops
+                if type(got) == "table" then drops = got.npcDrops end
+                for _, npc in ipairs(ids(drops)) do
+                    if not seen[npc] then
+                        seen[npc] = true
+                        add(npc, item, e, "questie")
+                    end
+                end
+            end
+            for _, npc in ipairs(learnedFrom(book, item)) do
+                if not seen[npc] then
+                    seen[npc] = true
+                    add(npc, item, e, "learned")
+                end
+            end
+        end
+    end
+    return out
+end
+
 -- FLOW-PARITY A1-17 (lead sections 1050 to 1052; Flow Modules/Nav/Nav.lua
 -- at d78839f7, N:VisibleTarget :2233-2256): the name of a creature of the arrow's quest
 -- step whose nameplate is on screen. Pure.
@@ -476,10 +548,18 @@ function PQ.PlatesNote(on, mobs, setting, told)
     return on == true and type(mobs) == "number" and mobs > 0 and not told and tostring(setting) == "0"
 end
 
-function PQ.TipLines(list, titles)
+function PQ.TipLines(list, titles, itemName)
     local out, at = {}, {}
     for _, e in ipairs(type(list) == "table" and list or {}) do
-        if type(e) == "table" and type(e.label) == "string" then
+        if type(e) == "table" and e.kind == "prof" then
+            local name
+            if type(itemName) == "function" then
+                local ok, got = pcall(itemName, e.item)
+                if ok and type(got) == "string" and got ~= "" then name = got end
+            end
+            if name == nil then name = PQ.PROF_UNNAMED:format(tostring(e.item)) end
+            out[#out + 1] = PQ.PROF_LINE:format(tostring(e.prof), name, e.have or 0, e.need or 0)
+        elseif type(e) == "table" and type(e.label) == "string" then
             local name
             if type(titles) == "table" then name = titles[e.quest] end
             name = type(name) == "string" and name ~= "" and name or ("quest " .. tostring(e.quest))
@@ -614,6 +694,7 @@ function PQ.Declare(k, diag)
 
     -- C-19: the log's own index, the starts pass and its answer.
     local logIndex, pass, passDb, passCtx, cancelPass, startsGot
+    local profGot   -- C-20: PQ.ProfIndex's, from the last read
     local passKey   -- the log and level the pass is for (lead section 727)
 
     local function merged()
@@ -623,13 +704,15 @@ function PQ.Declare(k, diag)
             for i, e in ipairs(list) do copy[i] = e end
             out[npc] = copy
         end
-        for npc, list in pairs(startsGot or {}) do
+        for _, got in ipairs({ startsGot or {}, profGot or {} }) do
+          for npc, list in pairs(got) do
             local into = out[npc]
             if into == nil then
                 into = {}
                 out[npc] = into
             end
             for _, e in ipairs(list) do into[#into + 1] = e end
+          end
         end
         return out
     end
@@ -710,7 +793,25 @@ function PQ.Declare(k, diag)
         for _, row in ipairs(rows) do
             if type(row) == "table" and row.id ~= nil then titles[row.id] = row.title end
         end
-        local ok, got = pcall(PQ.Index, rows, db, ctx.store:get("char", PQ.DROPS))
+        local book = ctx.store:get("char", PQ.DROPS)
+        local ok, got = pcall(PQ.Index, rows, db, book)
+        -- C-20: the mobs that drop what your profession plans are short of.
+        profGot = nil
+        local PP = ns.ProfPlan
+        if ok and type(PP) == "table" and type(PP.Held) == "function" then
+            local okP, short = pcall(function()
+                local s = {}
+                for _, prof in ipairs(PP.Held(client, ctx.store)) do
+                    local input = PP.Input(client, ctx.store, prof)
+                    PQ.ProfShort(prof, PP.Plan(input), input.bags, s)
+                end
+                return s
+            end)
+            if okP then
+                local okI, idx = pcall(PQ.ProfIndex, short, db, book)
+                if okI then profGot = idx end
+            end
+        end
         -- C-19: the mobs that drop an item starting a quest you can take,
         -- read by a sliced pass (stepPass, a slice a frame, out of a fight);
         -- not known, so not marked, until it is done.
@@ -765,7 +866,10 @@ function PQ.Declare(k, diag)
         local id = ask(client, "unitCreature", unit)
         if id == nil then id = ask(client, "plateCreature", unit) end
         if id == nil then return end
-        for _, line in ipairs(PQ.TipLines(index[id], titles)) do
+        local names
+        local IP = ns.ItemPresent
+        if type(IP) == "table" and type(IP.Names) == "function" then names = IP.Names(client.itemInfo) end
+        for _, line in ipairs(PQ.TipLines(index[id], titles, names)) do
             add(ns.id.title .. ": " .. line, PQ.COLOR[1], PQ.COLOR[2], PQ.COLOR[3])
         end
     end
@@ -843,7 +947,7 @@ function PQ.Declare(k, diag)
             if type(cancelLook) == "function" then pcall(cancelLook) end
             cancelLook = nil
             stopPass()
-            pass, startsGot, logIndex, passKey = nil, nil, nil, nil
+            pass, startsGot, logIndex, passKey, profGot = nil, nil, nil, nil, nil
             hideAll()
             inView, marks, shownOn, index, source, titles = {}, {}, {}, nil, "none", {}
         end,
