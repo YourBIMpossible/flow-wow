@@ -145,18 +145,53 @@ tests["cooldowns: a spell on its own cooldown gets a face, a sweep and its secon
     t.eq(face.labelDim, false, "lit while something cools")
 end
 
-tests["cooldowns: ready, global-only and unread spells get no face; the group still stands"] = function(t)
+tests["cooldowns: ready, global-only and unread spells get no face; the group shows nothing"] = function(t)
     if not has(t) then return end
     local c, k = boot()
     offer(c, k)
-    t.eq(#c.cooldownFaces, 1, "the group's own face only")
+    for i = 1, #c.cooldownFaces do
+        t.eq(c.cooldownFaces[i].shown, false,
+            "nothing on cooldown: no face stands, not even an empty one with the label (owner fault 21)")
+        t.eq(c.cooldownFaces[i].sweep, nil)
+    end
+end
+
+tests["cooldowns tracked: a known spell the plan does not offer is tracked too"] = function(t)
+    if not has(t) then return end
+    local v = view()
+    v.snapshot = { spells = {
+        ["Smite"] = { known = true },
+        ["Renew"] = { known = true },
+        ["Power Word: Fortitude"] = { known = true },
+    } }
+    local rows = CD.Tracked(stubClient(), v)
+    t.eq(#rows, 3, "the plan's two, plus the known spell the plan never offered")
+    t.eq(rows[1], { kind = "spell", id = SMITE, first = true }, "the plan's order stands first")
+    t.eq(rows[2], { kind = "spell", id = RENEW })
+    t.eq(rows[3], { kind = "spell", id = FORT }, "the widened spell follows, once")
+    v.snapshot.spells["Power Word: Fortitude"] = { known = false }
+    local notKnown = CD.Tracked(stubClient(), v)
+    t.eq(#notKnown, 2, "a spell the snapshot does not call known is not tracked: never guessed")
+    v.snapshot = nil
+    local noSnapshot = CD.Tracked(stubClient(), v)
+    t.eq(#noSnapshot, 2, "no snapshot rows: the plan's spells only, as before")
+end
+
+tests["cooldowns: a known spell outside the plan on a long cooldown gets a face"] = function(t)
+    if not has(t) then return end
+    local c, k = boot()
+    c.setSpellCooldown(FORT, true); c.setSpellCooldownLeft(FORT, 240)
+    local v = view()
+    v.snapshot = { spells = { ["Power Word: Fortitude"] = { known = true } } }
+    k.bus:emit(D.EVENT, v)
+    c.advance(2, 20)
+    t.eq(#c.cooldownFaces, 1, "one face made")
     local face = c.cooldownFaces[1]
-    t.eq(face.shown, true, "shown, so the group can be found and dragged")
-    t.eq(face.sweep, nil)
-    t.eq(face.seconds, nil)
-    t.eq(face.texture, nil)
-    t.eq(face.label, "Cooldowns", "the empty group still says what it is")
-    t.eq(face.labelDim, true, "dim while nothing cools")
+    t.eq(face.shown, true, "the face stands (owner fault 21: Divine Protection at 4 min showed nothing)")
+    t.eq(face.sweep, { kind = "spell", id = FORT })
+    t.eq(face.seconds, "4m")
+    t.eq(face.texture, "tex:Power Word: Fortitude")
+    t.eq(face.labelDim, false, "lit while something cools")
 end
 
 tests["cooldowns: faces stand soonest first, in a row from the group's place"] = function(t)
@@ -190,8 +225,10 @@ tests["cooldowns: the group stands where it was saved"] = function(t)
     if not has(t) then return end
     local saved = { layout = { cooldowns = { frame = { "TOPLEFT", "TOPLEFT", 40, -40 } } } }
     local c, k = boot({ account = saved })
+    c.setSpellCooldown(SMITE, true); c.setSpellCooldownLeft(SMITE, 30)
     offer(c, k)
-    t.eq(c.cooldownFaces[1].point, { "TOPLEFT", "TOPLEFT", 40, -40 })
+    t.eq(c.cooldownFaces[1].point, { "TOPLEFT", "TOPLEFT", 40, -40 },
+        "the saved point is honoured when the group stands (an idle group places nothing: fault 21)")
 end
 
 tests["cooldowns combined: one big face on the Flow button's right, the soonest spell"] = function(t)
@@ -213,6 +250,19 @@ tests["cooldowns combined: one big face on the Flow button's right, the soonest 
         t.eq(big.sweep, { kind = "spell", id = RENEW }, "the soonest spell only")
         t.eq(big.seconds, "5.0")
         t.ok(big.anchor ~= nil and big.anchor.to == flowName, "anchored to the Flow button")
+    end
+end
+
+tests["cooldowns combined: nothing on cooldown, no face stands"] = function(t)
+    if not has(t) then return end
+    local flowName = ns.id.framePrefix .. "FlowButton"
+    local c, k = boot({ mode = "combined", before = function(cc)
+        cc.setFrameRect(flowName, { left = 400, bottom = 200, width = 52, height = 52 })
+    end })
+    offer(c, k)
+    for i = 1, #c.cooldownFaces do
+        t.eq(c.cooldownFaces[i].shown, false,
+            "combined and idle: the big face does not stand empty either (owner fault 21)")
     end
 end
 
@@ -276,6 +326,7 @@ tests["cooldowns place: an unchanged group point is not placed again; a changed 
             return h
         end
     end })
+    c.setSpellCooldown(SMITE, true); c.setSpellCooldownLeft(SMITE, 30)
     offer(c, k)
     local afterFirst = places
     t.eq(afterFirst, 1, "the group is placed once when it first stands")

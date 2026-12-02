@@ -8,20 +8,29 @@ local _, ns = ...
 --
 -- The tracked set is the rotation's own plan (the Flow button's spell
 -- and the modifier slots) plus the self button's buff pick, read from
--- the driver's view; a spell shows only while c.spellCooldown reads
--- true (its own cooldown, the global cooldown told apart by that
--- read), an item while c.itemCooldown reads above zero. A cooldown
--- that cannot be read shows nothing: the display never guesses, and
--- in a fight, where the time is hidden, the reads answer nil and the
--- face stays away.
+-- the driver's view — and, past those, every spell the view's snapshot
+-- rows call known: the class pack's whole spell set as the driver read
+-- it. The plan alone cannot carry the display (owner fault 21): it
+-- holds one pick per slot, the first name the player knows, so a long
+-- cooldown behind other names in its slot list — Divine Protection
+-- third in the paladin's "more" list, and the "alt" list that names it
+-- first never filled — is never offered and was never asked about,
+-- however long it had left. A spell shows only while c.spellCooldown
+-- reads true (its own cooldown, the global cooldown told apart by
+-- that read), an item while c.itemCooldown reads above zero. A
+-- cooldown that cannot be read shows nothing: the display never
+-- guesses, and in a fight, where the time is hidden, the reads answer
+-- nil and the face stays away.
 --
 -- Two layouts, by the flowButton.layout choice (Step 1's row, another
 -- lane's file; until it lands the read answers nil and the display
 -- stands Separate, the default): Separate — the faces stand in a row
--- at their own saved place (cooldowns.place), first face always shown
--- so the group can be found and dragged by its grip when nothing is
--- cooling down. Combined — one face at the Flow button's size,
--- anchored to its right, showing the soonest spell only.
+-- at their own saved place (cooldowns.place), and the player drags
+-- the group by the grip on its first face. Combined — one face at the
+-- Flow button's size, anchored to its right, showing the soonest
+-- spell only. While nothing tracked is on cooldown, nothing stands in
+-- either layout: no empty face, no lone label (owner fault 21 — the
+-- idle group stood as a labelled empty bar over the world).
 --
 -- Seconds are bare numbers, the predecessor's way: whole seconds at
 -- ten and above, one decimal under ten, minutes rounded up at sixty;
@@ -132,7 +141,8 @@ end
 
 -- The tracked set for one driver view, in plan order (the Flow
 -- button's slot first, marked first), each spell or item once, the
--- self button's buff pick last. Not a plan view: nothing.
+-- self button's buff pick next, then every spell the view's snapshot
+-- rows call known, by name. Not a plan view: nothing.
 function CD.Tracked(client, view)
     local rows = {}
     if type(view) ~= "table" or type(view.attrs) ~= "table" or view.attrs.ok ~= true then return rows end
@@ -160,7 +170,37 @@ function CD.Tracked(client, view)
             local row = resolve(client, pick, false)
             if row ~= nil then
                 local mark = row.kind .. ":" .. tostring(row.id)
-                if seen[mark] ~= true then rows[#rows + 1] = row end
+                if seen[mark] ~= true then
+                    seen[mark] = true
+                    rows[#rows + 1] = row
+                end
+            end
+        end
+    end
+    -- Fault 21: the plan's picks are one name per slot, so the spells
+    -- a player most wants to watch — the long cooldowns — can sit
+    -- outside the plan for their whole wait. The view's snapshot rows
+    -- already name every spell in the pack and which ones the player
+    -- knows; those join the set, by name, each once. A row the
+    -- snapshot does not call known is left out: never guessed.
+    local spells = nil
+    if type(view.snapshot) == "table" then spells = view.snapshot.spells end
+    if type(spells) == "table" then
+        local names = {}
+        for name, row in pairs(spells) do
+            if type(name) == "string" and type(row) == "table" and row.known == true then
+                names[#names + 1] = name
+            end
+        end
+        table.sort(names)
+        for i = 1, #names do
+            local row = resolve(client, { spell = names[i] }, false)
+            if row ~= nil then
+                local mark = row.kind .. ":" .. tostring(row.id)
+                if seen[mark] ~= true then
+                    seen[mark] = true
+                    rows[#rows + 1] = row
+                end
             end
         end
     end
@@ -297,18 +337,17 @@ function CD.Declare(k)
     local function drawGroup(ordered)
         local p = groupPoint()
         if #ordered == 0 then
-            local h = faceAt(1)
-            if h ~= nil then
-                h.icon(nil)
-                h.clear()
-                placeFirst(h, p)
-                dim(h, true)
-                h.show(true)
-            end
-            hideFrom(2)
+            -- Nothing on cooldown: nothing stands (owner fault 21).
+            -- The first face is still made, so the grip has its frame
+            -- to hang on; hidden, it and its label stay off the screen,
+            -- and both stand again with the first cooldown.
+            faceAt(1)
+            hideFrom(1)
             return
         end
-        for i = 1, #ordered do
+        local n = #ordered
+        if n > CD.MAX_FACES then n = CD.MAX_FACES end
+        for i = 1, n do
             local h = faceAt(i)
             if h ~= nil then
                 if i == 1 then
@@ -320,7 +359,7 @@ function CD.Declare(k)
                 if not draw(h, ordered[i]) then h.show(false) end
             end
         end
-        hideFrom(#ordered + 1)
+        hideFrom(n + 1)
     end
 
     local function drawCombined(ordered)
@@ -334,10 +373,7 @@ function CD.Declare(k)
         end
         local row = ordered[1]
         if row == nil then
-            h.icon(nil)
-            h.clear()
-            dim(h, true)
-            h.show(true)
+            h.show(false)
             return
         end
         dim(h, false)
