@@ -644,7 +644,10 @@ function KA.Declare(k)
     end
 
     -- The recipe book, read fresh the same way (a recipe learned this
-    -- session stops being offered at once); nil when not read.
+    -- session stops being offered at once); nil when not read. Read
+    -- with store:get, never store:table: the book's nil is a meaning
+    -- of its own ("no profession window read yet", Items/RecipeBook.lua),
+    -- and store:table would write an empty book where none was read.
     local function bookOf()
         if storeRef then
             local ok, book = pcall(storeRef.get, storeRef, "char", KA.BOOK_PATH)

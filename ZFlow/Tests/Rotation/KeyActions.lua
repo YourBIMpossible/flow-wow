@@ -553,4 +553,21 @@ tests["key actions: read carries the travel action and counts the stones"] = fun
     t.eq(s2.stones, nil, "no hearth action: the stone is not counted")
 end
 
+tests["key actions: input reads the recipe book without writing one"] = function(t)
+    if not ready(t) then return end
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    local k = ns.Kernel({}, c)
+    ns.Diag.Start(k)
+    local api = KA().Declare(k)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
+    local settings = { get = function() return nil end }
+    local input = api.input(settings)
+    t.ok(type(input) == "table", "input given")
+    t.eq(input.book, nil, "no book read yet: nil")
+    t.eq(k.store:get("char", "learned.facts.recipeBook"), nil,
+        "and none was written by the asking (the book's nil means no window read yet)")
+end
+
 return tests
