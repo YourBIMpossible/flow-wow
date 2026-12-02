@@ -859,6 +859,159 @@ function P.Plan(input)
     return empty("no recipe", input)
 end
 
+-- E-new-3, E-new-4 (lead section 1158) ------------------------------------
+-- Compared with Flow b657e6e5 Modules/Crafting/SkillPlan.lua: the window's
+-- colour per recipe (:350-362), the recipes that still give skill with the
+-- cheapest materials first and unpriced last (CheapSkillUps :377-401), what
+-- the bags make now with sure points first (MakeNowSkillUps :403-432); and
+-- their rows, three a list (Modules/Crafting/CraftHint.lua :174-210). Flow
+-- ranks by cost per expected point, from chances per colour (0.6 yellow,
+-- 0.2 green) that have no recorded source; they are left out (section
+-- 1158, rule 1). Here everything is the game's own reads: the colour the
+-- recipe window showed at this skill (char learned.recipeColors) and the
+-- prices this account saw (observed only, never an estimate). Orange gives
+-- a point every craft (sure); yellow and green may (maybe). Nothing is
+-- made: these are lines of text (no Make button).
+--
+--   list = P.SkillUps(input)   { { recipe, colour, sure, cost, unpriced } }
+--     the recipes of input.prof seen orange, yellow or green at
+--     input.skill; by material cost (input.seenPrice), then sure first,
+--     then name; a recipe with a material whose price was never seen is
+--     unpriced (cost nil) and after every priced one.
+--   list = P.MakeNow(input)    { { recipe, colour, count, sure, maybe } }
+--     the same recipes the bags alone cover at least once: count crafts,
+--     sure = count for orange, maybe = count for yellow and green; most
+--     sure points first, then most maybe points, then name.
+--   lines = P.SkillUpLines(input)   the two lists, P.UPS_MAX rows each
+P.COLOUR = { optimal = "orange", medium = "yellow", easy = "green" }
+P.UPS_MAX = 3
+P.UPS_WORD = "skillups"
+P.UPS_HELP = "skillups [profession]: the recipes that still give skill, cheapest first, and what your bags make now"
+P.UPS_HEAD = "%s at %d, recipes that still give skill, cheapest first:"
+P.UPS_LINE = "  %d. %s (%s, %s): %s"
+P.UPS_SURE = "a sure point"
+P.UPS_MAYBE = "maybe a point"
+P.UPS_COST = "%s of materials a craft"
+P.UNPRICED = "a material's price not seen yet"
+P.NOW_HEAD = "From your bags now:"
+P.NOW_SURE = "  %d. %s (%s): make %d, %d sure point%s"
+P.NOW_MAYBE = "  %d. %s (%s): make %d, up to %d points, maybe fewer"
+P.NOW_MAYBE_ONE = "  %d. %s (%s): make 1, maybe 1 point"
+P.UPS_NONE = "%s at %d: no recipe seen giving skill yet; open its window once"
+P.UPS_NONE_READ = "%s: no skill read yet; open its window once"
+
+-- The colour a recipe was seen at this skill: orange, then yellow, then
+-- green; nil for grey or never seen at this skill.
+local function shownAt(spans, skill)
+    if type(spans) ~= "table" then return nil end
+    for _, d in ipairs({ "optimal", "medium", "easy" }) do
+        local s = spans[d]
+        if type(s) == "table" and type(s.lo) == "number" and type(s.hi) == "number"
+            and skill >= s.lo and skill <= s.hi then
+            return d
+        end
+    end
+    return nil
+end
+
+local function seenCost(input, mats)
+    local total = 0
+    for item, per in pairs(mats) do
+        local p = call(input.seenPrice, item)
+        if type(p) ~= "number" or p < 0 then return nil end
+        total = total + p * per
+    end
+    return total
+end
+
+-- The recipes seen giving skill now, before sorting.
+local function givers(input)
+    local out = {}
+    if type(input) ~= "table" or type(input.prof) ~= "string" or not whole(input.skill)
+        or type(input.book) ~= "table" or type(input.colours) ~= "table" then
+        return out
+    end
+    for name, r in pairs(input.book) do
+        if type(r) == "table" and r.profession == input.prof and r.partial ~= true
+            and type(r.mats) == "table" and next(r.mats) ~= nil then
+            local d = shownAt(input.colours[name], input.skill)
+            if d then out[#out + 1] = { recipe = name, colour = d, sure = d == "optimal", mats = r.mats } end
+        end
+    end
+    return out
+end
+
+function P.SkillUps(input)
+    local out = givers(input)
+    for _, g in ipairs(out) do
+        g.cost = seenCost(input, g.mats)
+        if g.cost == nil then g.unpriced = true end
+        g.mats = nil
+    end
+    table.sort(out, function(a, b)
+        if (a.cost == nil) ~= (b.cost == nil) then return a.cost ~= nil end
+        if a.cost ~= nil and a.cost ~= b.cost then return a.cost < b.cost end
+        if a.sure ~= b.sure then return a.sure end
+        return a.recipe < b.recipe
+    end)
+    return out
+end
+
+function P.MakeNow(input)
+    local out = {}
+    for _, g in ipairs(givers(input)) do
+        local n
+        for item, per in pairs(g.mats) do
+            local can = 0
+            if whole(per) and per > 0 then can = math.floor(count(input.bags, item) / per) end
+            if n == nil or can < n then n = can end
+        end
+        if n ~= nil and n > 0 then
+            local sure, maybe = 0, n
+            if g.sure then sure, maybe = n, 0 end
+            out[#out + 1] = { recipe = g.recipe, colour = g.colour, count = n, sure = sure, maybe = maybe }
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.sure ~= b.sure then return a.sure > b.sure end
+        if a.maybe ~= b.maybe then return a.maybe > b.maybe end
+        return a.recipe < b.recipe
+    end)
+    return out
+end
+
+function P.SkillUpLines(input)
+    local prof = tostring(get(input, "prof"))
+    if not whole(get(input, "skill")) then return { P.UPS_NONE_READ:format(prof) } end
+    local ups = P.SkillUps(input)
+    if #ups == 0 then return { P.UPS_NONE:format(prof, input.skill) } end
+    local lines = { P.UPS_HEAD:format(prof, input.skill) }
+    for i, r in ipairs(ups) do
+        if i > P.UPS_MAX then break end
+        local how = P.UPS_MAYBE
+        if r.sure then how = P.UPS_SURE end
+        local price = P.UNPRICED
+        if r.cost ~= nil and ns.Prices then price = P.UPS_COST:format(ns.Prices.Coin(r.cost)) end
+        lines[#lines + 1] = P.UPS_LINE:format(i, r.recipe, P.COLOUR[r.colour], how, price)
+    end
+    local now = P.MakeNow(input)
+    if #now > 0 then lines[#lines + 1] = P.NOW_HEAD end
+    for i, r in ipairs(now) do
+        if i > P.UPS_MAX then break end
+        local colour = P.COLOUR[r.colour]
+        if r.sure > 0 then
+            local s = "s"
+            if r.sure == 1 then s = "" end
+            lines[#lines + 1] = P.NOW_SURE:format(i, r.recipe, colour, r.count, r.sure, s)
+        elseif r.count == 1 then
+            lines[#lines + 1] = P.NOW_MAYBE_ONE:format(i, r.recipe, colour)
+        else
+            lines[#lines + 1] = P.NOW_MAYBE:format(i, r.recipe, colour, r.count, r.maybe)
+        end
+    end
+    return lines
+end
+
 -- Live reads -------------------------------------------------------------
 
 local function ask(client, name, ...)
@@ -1060,6 +1213,17 @@ function P.Input(client, store, prof, nodeSource)
             end
             return nil
         end,
+        -- E-new-3: a price this account saw (observed), never an estimate.
+        seenPrice = function(item)
+            if type(prices) ~= "table" or not ns.Prices then return nil end
+            for _, k in ipairs({ "auction", "vendor" }) do
+                local p = ns.Prices.Get(prices, item, k)
+                if type(p) == "table" and p.basis == ns.Prices.OBSERVED and type(p.value) == "number" then
+                    return p.value
+                end
+            end
+            return nil
+        end,
         vendorItems = function()
             local out = {}
             for key in pairs(type(get(prices, "vendor")) == "table" and prices.vendor or {}) do out[#out + 1] = key end
@@ -1199,7 +1363,7 @@ function P.Gathered(client, store, stacks, out)
     return out
 end
 
-function P.Declare(k)
+function P.Declare(k, diag)
     local api = {}
     local ctx
     function api.plan(prof)
@@ -1211,6 +1375,27 @@ function P.Declare(k)
         end
         return P.Plan(P.Input(ctx.client, ctx.store, prof, source))
     end
+
+    -- E-new-3, E-new-4: the skillups word. A profession named (any case)
+    -- among the ones held, or every one held.
+    function api.skillUps(rest)
+        if not ctx then return {} end
+        local held = profsHeld(ctx.client, ctx.store)
+        local want = tostring(rest or ""):match("^%s*(.-)%s*$")
+        local profs = held
+        if want ~= "" then
+            profs = {}
+            for _, p in ipairs(held) do
+                if p:lower() == want:lower() then profs[#profs + 1] = p end
+            end
+            if #profs == 0 then return { P.UPS_NONE_READ:format(want) } end
+        end
+        local lines = {}
+        for _, p in ipairs(profs) do
+            for _, line in ipairs(P.SkillUpLines(P.Input(ctx.client, ctx.store, p))) do lines[#lines + 1] = line end
+        end
+        return lines
+    end
     k:Module({
         name = P.NAME,
         needs = { "client", "store" },
@@ -1218,8 +1403,23 @@ function P.Declare(k)
         start = function(c) ctx = c end,
         stop = function() ctx = nil end,
     })
+    if type(diag) == "table" and type(diag.commands) == "table" then
+        diag.commands[P.UPS_WORD] = function(rest)
+            if not ctx then return end
+            local idt = k.id or ns.id
+            for _, line in ipairs(api.skillUps(rest)) do
+                -- The head lines carry the title; the rows under them are indented.
+                if line:sub(1, 2) == "  " then
+                    ctx.client.print(line)
+                else
+                    ctx.client.print(idt.title .. ": " .. line)
+                end
+            end
+        end
+        if type(diag.help) == "table" then diag.help[P.UPS_WORD] = P.UPS_HELP end
+    end
     return api
 end
 
 -- The addon's own: declared when this file loads, started at login.
-ns.profPlan = P.Declare(ns)
+ns.profPlan = P.Declare(ns, ns.diag)
