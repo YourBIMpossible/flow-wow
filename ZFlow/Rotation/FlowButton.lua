@@ -150,6 +150,34 @@ function FB.SelfPick(s, pack, skip)
     return nil
 end
 
+-- F3 (lead DISPATCH section 1163): with the self button on, the
+-- rotation's food and self buffs belong to it, never to the Flow button,
+-- as Flow's BuffButton.lua (BB.Strip :69-79, used at :256) and
+-- Engine.lua:624. Self-owned: Well Fed food (kind "food"); a buff rule of
+-- the class pack's lists that is not N15; a gathering tracking.
+function FB.SelfOwned(suggestion, pack)
+    if type(suggestion) ~= "table" then return false end
+    if suggestion.kind == "food" then return true end
+    if suggestion.kind ~= "buff" or type(suggestion.spell) ~= "string" then return false end
+    local spell = suggestion.spell
+    if FB.OnAction(spell) then return false end
+    local G = ns.Gather
+    if type(G) == "table" and type(G.LIST) == "table" then
+        for _, g in ipairs(G.LIST) do
+            if type(g) == "table" and g.spell == spell then return true end
+        end
+    end
+    if type(pack) ~= "table" or type(pack.lists) ~= "table" then return false end
+    for _, list in pairs(pack.lists) do
+        if type(list) == "table" then
+            for _, rule in ipairs(list) do
+                if type(rule) == "table" and rule.kind == "buff" and rule.spell == spell then return true end
+            end
+        end
+    end
+    return false
+end
+
 -- The Flow button's pick: the plain key part of the driver's attributes.
 function FB.FlowPick(view)
     if type(view) ~= "table" or type(view.attrs) ~= "table" or view.attrs.ok ~= true then return nil end
@@ -624,6 +652,12 @@ function FB.Declare(k)
     function api.made() return units.flow.made() end
     function api.selfMade() return units.self.made() end
     function api.status() return { flow = units.flow.status(), self = units.self.status() } end
+    local function packOf()
+        if not client or type(client.class) ~= "function" then return nil end
+        local ok, class = pcall(client.class)
+        if not ok or type(ns.Packs) ~= "table" then return nil end
+        return ns.Packs[class]
+    end
     -- Lead section 340: the spell or item the Flow button holds now (set on
     -- the button), or nil: off, not made, or holding nothing.
     -- Lead section 409 item 2: the spell or item whose picture the Flow
@@ -632,7 +666,12 @@ function FB.Declare(k)
     function api.picture(view)
         if setting(FB.SETTING) ~= true or not units.flow.made() then return nil end
         local h = units.flow.hold
-        if lockdown() == false then h = FB.FlowPick(view) end
+        if lockdown() == false then
+            h = FB.FlowPick(view)
+            if setting(FB.SELF_SETTING) == true and type(view) == "table" and FB.SelfOwned(view.suggestion, packOf()) then
+                h = nil
+            end
+        end
         if type(h) ~= "table" then return nil end
         return h.spell or h.item
     end
@@ -643,12 +682,6 @@ function FB.Declare(k)
         return h.spell or h.item
     end
 
-    local function pack()
-        if not client or type(client.class) ~= "function" then return nil end
-        local ok, class = pcall(client.class)
-        if not ok or type(ns.Packs) ~= "table" then return nil end
-        return ns.Packs[class]
-    end
 
     local function refresh()
         if not client then return end
@@ -666,10 +699,19 @@ function FB.Declare(k)
         if live then
             flowHold = FB.FlowPick(view)
             flowWhy = "Nothing to cast now: the rotation has no suggestion yet."
+            local p = packOf()
+            -- F3: food and self buffs go on the self button only.
+            if setting(FB.SELF_SETTING) == true and FB.SelfOwned(view.suggestion, p) then
+                selfHold = flowHold
+                flowHold = nil
+                flowWhy = "Nothing to cast now: your food and self buffs are on the Buffs button."
+            end
             local shown = nil
             if setting(FB.SETTING) == true then shown = flowHold end
-            local okPick, pick = pcall(FB.SelfPick, view.snapshot, pack(), shown)
-            if okPick then selfHold = pick end
+            if selfHold == nil then
+                local okPick, pick = pcall(FB.SelfPick, view.snapshot, p, shown)
+                if okPick then selfHold = pick end
+            end
             -- Recovery R2: no self buff to cast, so the gathering tracking
             -- that is off (Rotation/Gather.lua G.Self; its guards hold).
             if selfHold == nil and type(ns.Gather) == "table" then

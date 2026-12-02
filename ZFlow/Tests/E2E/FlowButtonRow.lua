@@ -52,9 +52,13 @@ local function spells(c, list)
     end
 end
 
-local function priest(buffs)
+-- selfOff: the self button off, so the Flow button takes the priest's
+-- buffs (F3: with it on they go on the self button only).
+local function priest(buffs, selfOff)
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    local account = {}
+    if selfOff then account = { settings = { buffButton = { enabled = false } } } end
+    c.setSaved(ns.id.accountDB, account); c.setSaved(ns.id.charDB, {})
     c.setClass("PRIEST"); c.setFaction("Alliance"); c.setLevel(20)
     c.setDead(false); c.setCombat(false); c.setScreen(1000, 768)
     c.setPlayerBuffs(buffs or {})
@@ -106,7 +110,7 @@ local function noMacros(t, c)
 end
 
 tests["flow row: one picture for the next spell, on the Flow button"] = function(t)
-    local c = priest()
+    local c = priest(nil, true)
     t.eq(held(c, FLOW), "Power Word: Fortitude", "the Flow button holds the next spell")
     t.eq(rowOf(c, FLOW).slots[1].icon, "tex:Power Word: Fortitude", "with its picture")
     t.eq(face(c, FLOW).dimmed, nil, "not dimmed")
@@ -124,15 +128,15 @@ tests["flow row: the buff button with nothing to cast shows no question mark"] =
     t.eq(face(c0, SELF).label, FB.SELF_WORD, "it keeps its word")
     t.eq(rowOf(c0, SELF).slots[1].attrs.type, nil, "a click casts nothing, as before")
     -- Held Inner Fire, then it went up: dimmed with its picture.
-    local c = priest()
+    local c = priest({ ["Power Word: Fortitude"] = 1800 })  -- F3: the rotation's Fortitude up, so the self button holds Inner Fire
     t.eq(held(c, SELF), "Inner Fire", "the buff button holds the missing buff")
     t.eq(face(c, SELF).dimmed, nil, "not dimmed while it holds one")
-    c.setPlayerBuffs({ ["Inner Fire"] = 600 }); c.advance(3, 5)
+    c.setPlayerBuffs({ ["Power Word: Fortitude"] = 1800, ["Inner Fire"] = 600 }); c.advance(3, 5)
     t.eq(held(c, SELF), nil, "nothing to cast now")
     t.eq(rowOf(c, SELF).slots[1].attrs.type, nil, "a click casts nothing")
     t.eq(face(c, SELF).dimmed, "picture", "dimmed, no question mark")
     t.eq(rowOf(c, SELF).slots[1].icon, "tex:Inner Fire", "with the last buff's own picture")
-    c.setPlayerBuffs({}); c.advance(3, 5)
+    c.setPlayerBuffs({ ["Power Word: Fortitude"] = 1800 }); c.advance(3, 5)
     t.eq(held(c, SELF), "Inner Fire", "missing again: held")
     t.eq(face(c, SELF).dimmed, nil, "and bright")
     noMacros(t, c)
@@ -190,7 +194,7 @@ local function question(c, name)
 end
 
 tests["flow row: rotation off, the Flow button shows no question mark"] = function(t)
-    local c, addon = priest()
+    local c, addon = priest(nil, true)
     t.eq(question(c, FLOW), false, "on: no question mark")
     addon.settings:set(D.SETTING, false); c.advance(3, 5)
     t.eq(held(c, FLOW), nil, "off: the Flow button holds nothing")
@@ -232,12 +236,12 @@ tests["flow row: the empty buff button takes the mouse and shows its tooltip"] =
     t.ok(line:find("^Buff button") ~= nil, "its tooltip names it: " .. line)
     t.ok(line:find("Nothing to cast now", 1, true) ~= nil, "and says why it is empty: " .. line)
     t.eq(rowOf(c, SELF).slots[1].attrs.type, nil, "a click on it casts nothing")
-    c.setPlayerBuffs({}); c.advance(3, 5)
+    c.setPlayerBuffs({ ["Power Word: Fortitude"] = 1800 }); c.advance(3, 5)
     t.eq(held(c, SELF), "Inner Fire", "holds a buff")
     t.eq(face(c, SELF).mouse, true, "holding one: takes the mouse")
     -- In a fight the lock keeps it as it was; nothing is changed.
     c.setCombat(true); c.setLockdown(true)
-    c.setPlayerBuffs({ ["Inner Fire"] = 600 }); c.advance(3, 5)
+    c.setPlayerBuffs({ ["Power Word: Fortitude"] = 1800, ["Inner Fire"] = 600 }); c.advance(3, 5)
     t.eq(face(c, SELF).mouse, true, "in a fight: unchanged")
     t.eq(face(c, SELF).mouseInLock or 0, 0, "no mouse change made under the lock")
     c.setLockdown(false); c.setCombat(false); c.advance(3, 5)

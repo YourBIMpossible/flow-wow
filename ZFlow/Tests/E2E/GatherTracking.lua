@@ -152,8 +152,15 @@ end
 tests["gather tracking R2: the two buttons never both hold the tracking; mounted, nothing"] = function(t)
     local c, _, icon = start()
     t.ok(offered(icon, MINERALS), "every buff up: the rotation offers it")
+    -- F3 (lead DISPATCH section 1163): with the self button on, the
+    -- tracking goes on it only, never on the Flow button too.
     local _, spell = selfHeld(c)
-    t.ok(spell ~= MINERALS, "so the self button does not, got " .. tostring(spell))
+    t.eq(spell, MINERALS, "the self button holds it")
+    local flowSpell = nil
+    for _, h in ipairs(c.clickRows or {}) do
+        if h.spec and h.spec.name == ns.id.framePrefix .. "FlowButton" then flowSpell = h.slots[1].attrs.spell end
+    end
+    t.ok(flowSpell ~= MINERALS, "so the Flow button does not, got " .. tostring(flowSpell))
     c.setPlayerBuffs({ ["Devotion Aura"] = true, ["Blessing of Might"] = 200 }); c.setMounted(true); c.advance(1, 5)
     _, spell = selfHeld(c)
     t.ok(spell ~= MINERALS, "mounted: not offered on the self button")
