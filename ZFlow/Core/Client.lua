@@ -4165,13 +4165,14 @@ function ns.make.client(env)
                 fast(shine, "SetAlpha", on * 0.55)
                 fast(shadow, "SetAlpha", on * 0.45)
             elseif current == "echo" then
-                -- The echo: the same arrow as a see-through shape with a
-                -- glow at its edge. Little shine, no shadow, no float, so it
-                -- reads as the arrow's echo and not as a second solid arrow.
+                -- The echo: the same finish as the pointer (MUSE CLIENT NEED
+                -- A, 2026-12-01: shine 0.9, shadow 0.75, the pointer's own
+                -- pool), no float. The holder's 0.7 alpha alone makes it
+                -- see-through.
                 fast(body, "SetAlpha", on)
-                fast(shine, "SetAlpha", on * 0.35)
-                fast(shadow, "SetAlpha", 0)
-                fast(pool, "SetAlpha", on * 0.6)
+                fast(shine, "SetAlpha", on * 0.9)
+                fast(shadow, "SetAlpha", on * 0.75)
+                fast(pool, "SetAlpha", on * (d.pool or 0.35))
                 fast(body, "SetPoint", "CENTER", holder, "CENTER", 0, 0)
             else
                 fast(body, "SetAlpha", on)
@@ -12963,11 +12964,18 @@ function ns.make.client(env)
                 pane.y = pane.y + h
                 return b
             end
+            -- MUSE CLIENT NEED B (2026-12-01): when the theme names a
+            -- surface colour, every row face is drawn solid in it; without
+            -- the field, the white wash on every second row stays.
             local function stripe(frame, pane)
                 pane.rows = pane.rows + 1
                 local t = texture(frame, "BACKGROUND", "stripe")
                 if t == nil then return end
-                if pane.rows % 2 == 0 then
+                if color.surface ~= nil then
+                    method(t, "SetAllPoints", frame)
+                    paint(t, color.surface)
+                    method(t, "Show")
+                elseif pane.rows % 2 == 0 then
                     method(t, "SetAllPoints", frame)
                     paint(t, color.stripe)
                 else
@@ -13773,7 +13781,9 @@ function ns.make.client(env)
                 local off = part.enabled == false
                 local tone = nil
                 if part.tone ~= nil and not off then tone = color[part.tone] end
-                backing(b, color.inset, "inset")
+                -- MUSE CLIENT NEED B: the card face is the theme's surface
+                -- colour when it names one.
+                backing(b, color.surface or color.inset, "inset")
                 local tint = texture(b, "BORDER", "tint")
                 if tint ~= nil then
                     if tone ~= nil then
