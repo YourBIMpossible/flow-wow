@@ -818,4 +818,23 @@ tests["plate quests prof (C-20): a bag change reads the marks again"] = function
     t.ok(has, "BAG_UPDATE_DELAYED is listened to")
 end
 
+tests["plate quests along (A1-10 feed): the short materials as Along the way rows, by profession then item"] = function(t)
+    local short = { [MEAT] = { prof = "Cooking", have = 2, need = 8 },
+                    [HIDE] = { prof = "Leatherworking", have = 0, need = 3 } }
+    local rows = PQ.Along(short, function(key) if key == MEAT then return "Boar Meat" end end)
+    t.eq(#rows, 2)
+    t.eq(fields(rows[1], "text", "prof", "item", "have", "need"),
+        { "Loot Boar Meat for Cooking as you go (2/8)", "Cooking", MEAT, 2, 8 })
+    t.eq(rows[2].text, "Loot item " .. HIDE .. " for Leatherworking as you go (0/3)", "a name not read yet: the id")
+    t.eq(PQ.Along(nil), {}, "nothing short, no rows")
+    t.eq(PQ.Along({ [MEAT] = { prof = "Cooking", have = 8, need = 8 } }), {}, "none still needed, no row")
+end
+
+tests["plate quests along (A1-10 feed): the module gives the rows as Along"] = function(t)
+    local k = start()
+    local along = k.use(PQ.NAME).Along
+    t.eq(type(along), "function", "Along is provided")
+    t.eq(type(along()), "table", "a list, empty with no plan")
+end
+
 return tests
