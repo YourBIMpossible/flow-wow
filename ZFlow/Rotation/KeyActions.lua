@@ -647,7 +647,7 @@ function KA.Declare(k)
     -- session stops being offered at once); nil when not read.
     local function bookOf()
         if storeRef then
-            local ok, book = pcall(storeRef.table, storeRef, "char", KA.BOOK_PATH)
+            local ok, book = pcall(storeRef.get, storeRef, "char", KA.BOOK_PATH)
             if ok and type(book) == "table" then return book end
         end
         return nil

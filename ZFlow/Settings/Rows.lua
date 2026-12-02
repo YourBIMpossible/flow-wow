@@ -63,12 +63,12 @@ R.ROWS = {
     { key = "sell.autoJunk", scope = "account", type = "bool", default = true, group = "bags",
       synonyms = { "sell", "vendor", "junk", "merchant", "grey", "auto" },
       label = "Sell junk automatically at a merchant",
-      help = "When you open a merchant, every grey item in your bags is sold by itself, as in Flow. "
+      help = "When you open a merchant, every grey item in your bags is sold by itself. "
         .. "Never sold: what you marked never to sell, what your goals and steps hold, quest items, "
         .. "profession materials, and gear kept for your roles. Turn this off to sell by hand." },
     { key = "sell.autoAll", scope = "account", type = "bool", default = false, group = "bags",
       synonyms = { "sell", "vendor", "merchant", "auto", "all" },
-      label = "Also sell what Z-Flow marks to sell, automatically",
+      label = "Also sell what the sell rules mark to sell, automatically",
       help = "At a merchant, also sell the other items the sell rules mark to sell (outgrown food and "
         .. "the like), up to 12 stacks a visit so they stay on the merchant's Buyback tab. The same "
         .. "things are never sold as with junk above." },
