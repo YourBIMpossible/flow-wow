@@ -873,15 +873,17 @@ end
 -- a point every craft (sure); yellow and green may (maybe). Nothing is
 -- made: these are lines of text (no Make button).
 --
---   list = P.SkillUps(input)   { { recipe, colour, sure, cost, unpriced } }
+--   list = P.SkillUps(input)   { { recipe, colour, sure, sureLeft, cost, unpriced } }
+--     sureLeft (orange only): the crafts still orange, to the end of the
+--     orange span (optimal.hi - skill + 1; lead section 1160 item 2)
 --     the recipes of input.prof seen orange, yellow or green at
 --     input.skill; by material cost (input.seenPrice), then sure first,
 --     then name; a recipe with a material whose price was never seen is
 --     unpriced (cost nil) and after every priced one.
 --   list = P.MakeNow(input)    { { recipe, colour, count, sure, maybe } }
 --     the same recipes the bags alone cover at least once: count crafts,
---     sure = count for orange, maybe = count for yellow and green; most
---     sure points first, then most maybe points, then name.
+--     sure = the crafts still orange (at most sureLeft), maybe = the rest;
+--     most sure points first, then most maybe points, then name.
 --   lines = P.SkillUpLines(input)   the two lists, P.UPS_MAX rows each
 P.COLOUR = { optimal = "orange", medium = "yellow", easy = "green" }
 P.UPS_MAX = 3
@@ -890,6 +892,7 @@ P.UPS_HELP = "skillups [profession]: the recipes that still give skill, cheapest
 P.UPS_HEAD = "%s at %d, recipes that still give skill, cheapest first:"
 P.UPS_LINE = "  %d. %s (%s, %s): %s"
 P.UPS_SURE = "a sure point"
+P.UPS_SURE_LAST = "a sure point, the last at orange"
 P.UPS_MAYBE = "maybe a point"
 P.UPS_COST = "%s of materials a craft"
 P.UNPRICED = "a material's price not seen yet"
@@ -897,18 +900,21 @@ P.NOW_HEAD = "From your bags now:"
 P.NOW_SURE = "  %d. %s (%s): make %d, %d sure point%s"
 P.NOW_MAYBE = "  %d. %s (%s): make %d, up to %d points, maybe fewer"
 P.NOW_MAYBE_ONE = "  %d. %s (%s): make 1, maybe 1 point"
+P.NOW_MIXED = "  %d. %s (%s): make %d, %d sure point%s, then up to %d maybe"
 P.UPS_NONE = "%s at %d: no recipe seen giving skill yet; open its window once"
 P.UPS_NONE_READ = "%s: no skill read yet; open its window once"
+P.UPS_NOT_HELD = "%s is not one of your professions; yours: %s"
+P.UPS_NONE_HELD = "%s is not one of your professions; none is read yet, open a profession window once"
 
 -- The colour a recipe was seen at this skill: orange, then yellow, then
--- green; nil for grey or never seen at this skill.
+-- green, and that colour's span; nil for grey or never seen at this skill.
 local function shownAt(spans, skill)
     if type(spans) ~= "table" then return nil end
     for _, d in ipairs({ "optimal", "medium", "easy" }) do
         local s = spans[d]
         if type(s) == "table" and type(s.lo) == "number" and type(s.hi) == "number"
             and skill >= s.lo and skill <= s.hi then
-            return d
+            return d, s
         end
     end
     return nil
@@ -934,8 +940,13 @@ local function givers(input)
     for name, r in pairs(input.book) do
         if type(r) == "table" and r.profession == input.prof and r.partial ~= true
             and type(r.mats) == "table" and next(r.mats) ~= nil then
-            local d = shownAt(input.colours[name], input.skill)
-            if d then out[#out + 1] = { recipe = name, colour = d, sure = d == "optimal", mats = r.mats } end
+            local d, span = shownAt(input.colours[name], input.skill)
+            if d then
+                local g = { recipe = name, colour = d, sure = d == "optimal", mats = r.mats }
+                -- Lead section 1160 item 2: orange only to the end of its span.
+                if g.sure then g.sureLeft = math.floor(span.hi) - input.skill + 1 end
+                out[#out + 1] = g
+            end
         end
     end
     return out
@@ -967,8 +978,9 @@ function P.MakeNow(input)
             if n == nil or can < n then n = can end
         end
         if n ~= nil and n > 0 then
-            local sure, maybe = 0, n
-            if g.sure then sure, maybe = n, 0 end
+            local sure = 0
+            if g.sure then sure = math.min(n, g.sureLeft) end
+            local maybe = n - sure
             out[#out + 1] = { recipe = g.recipe, colour = g.colour, count = n, sure = sure, maybe = maybe }
         end
     end
@@ -990,6 +1002,7 @@ function P.SkillUpLines(input)
         if i > P.UPS_MAX then break end
         local how = P.UPS_MAYBE
         if r.sure then how = P.UPS_SURE end
+        if r.sure and r.sureLeft == 1 then how = P.UPS_SURE_LAST end
         local price = P.UNPRICED
         if r.cost ~= nil and ns.Prices then price = P.UPS_COST:format(ns.Prices.Coin(r.cost)) end
         lines[#lines + 1] = P.UPS_LINE:format(i, r.recipe, P.COLOUR[r.colour], how, price)
@@ -999,9 +1012,11 @@ function P.SkillUpLines(input)
     for i, r in ipairs(now) do
         if i > P.UPS_MAX then break end
         local colour = P.COLOUR[r.colour]
-        if r.sure > 0 then
-            local s = "s"
-            if r.sure == 1 then s = "" end
+        local s = "s"
+        if r.sure == 1 then s = "" end
+        if r.sure > 0 and r.maybe > 0 then
+            lines[#lines + 1] = P.NOW_MIXED:format(i, r.recipe, colour, r.count, r.sure, s, r.maybe)
+        elseif r.sure > 0 then
             lines[#lines + 1] = P.NOW_SURE:format(i, r.recipe, colour, r.count, r.sure, s)
         elseif r.count == 1 then
             lines[#lines + 1] = P.NOW_MAYBE_ONE:format(i, r.recipe, colour)
@@ -1388,7 +1403,11 @@ function P.Declare(k, diag)
             for _, p in ipairs(held) do
                 if p:lower() == want:lower() then profs[#profs + 1] = p end
             end
-            if #profs == 0 then return { P.UPS_NONE_READ:format(want) } end
+            -- Lead section 1160 item 3: not one you have; name yours.
+            if #profs == 0 then
+                if #held == 0 then return { P.UPS_NONE_HELD:format(want) } end
+                return { P.UPS_NOT_HELD:format(want, table.concat(held, ", ")) }
+            end
         end
         local lines = {}
         for _, p in ipairs(profs) do

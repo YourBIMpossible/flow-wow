@@ -36,7 +36,9 @@ local COLOURS = {
     ["Test Half"] = { optimal = { lo = 50, hi = 52 } },
 }
 
-local function input(over)
+-- over: fields to set; drop: names of fields to take away ({ x = nil }
+-- in a table constructor sets nothing, so a nil goes through drop).
+local function input(over, drop)
     local i = {
         prof = "Blacksmithing", skill = 50, max = 75,
         book = BOOK, colours = COLOURS, bags = {}, bank = {},
@@ -45,6 +47,7 @@ local function input(over)
         name = function() return nil end,
     }
     for k, v in pairs(over or {}) do i[k] = v end
+    for _, k in ipairs(drop or {}) do i[k] = nil end
     return i
 end
 
@@ -98,8 +101,8 @@ tests["prof skill ups: only prices this account saw, never the estimate"] = func
 end
 
 tests["prof skill ups: no reading or no colours gives none"] = function(t)
-    t.eq(P().SkillUps(input({ skill = nil })), {})
-    t.eq(P().SkillUps(input({ colours = nil })), {})
+    t.eq(P().SkillUps(input(nil, { "skill" })), {})
+    t.eq(P().SkillUps(input(nil, { "colours" })), {})
     t.eq(P().SkillUps(nil), {})
 end
 
@@ -127,6 +130,32 @@ tests["prof make now: what the bags make, sure points before maybe"] = function(
     t.eq(list[2].maybe, 7, "green: up to 7, maybe fewer")
 end
 
+-- Lead section 1160 item 2: orange lasts to the end of its span; the
+-- crafts after it are maybe.
+local CAPPED_BOOK = { ["Test Spike"] = { profession = "Blacksmithing", mats = { [3] = 1 } } }
+local CAPPED = { ["Test Spike"] = { optimal = { lo = 45, hi = 50 }, medium = { lo = 51, hi = 60 } } }
+
+tests["prof make now: orange ending at 50, from 49, five crafts are 2 sure and 3 maybe"] = function(t)
+    local list = P().MakeNow(input({ skill = 49, book = CAPPED_BOOK, colours = CAPPED, bags = { [3] = 5 } }))
+    t.eq(#list, 1)
+    t.eq(list[1].count, 5)
+    t.eq(list[1].sure, 2)
+    t.eq(list[1].maybe, 3)
+    local lines = P().SkillUpLines(input({ skill = 49, book = CAPPED_BOOK, colours = CAPPED, bags = { [3] = 5 } }))
+    t.eq(lines[#lines], "  1. Test Spike (orange): make 5, 2 sure points, then up to 3 maybe")
+end
+
+tests["prof skill ups: an orange span ending at this skill says it is the last sure point"] = function(t)
+    local list = P().SkillUps(input({ skill = 50, book = CAPPED_BOOK, colours = CAPPED }))
+    t.eq(list[1].sure, true)
+    t.eq(list[1].sureLeft, 1)
+    local lines = P().SkillUpLines(input({ skill = 50, book = CAPPED_BOOK, colours = CAPPED }))
+    t.eq(lines[2], "  1. Test Spike (orange, " .. P().UPS_SURE_LAST .. "): " .. ns.Prices.Coin(10)
+        .. " of materials a craft")
+    local before = P().SkillUps(input({ skill = 48, book = CAPPED_BOOK, colours = CAPPED }))
+    t.eq(before[1].sureLeft, 3, "48, 49 and 50")
+end
+
 tests["prof make now: the bank does not count, nothing in bags gives none"] = function(t)
     t.eq(P().MakeNow(input({ bank = { [2] = 9, [3] = 9 } })), {})
 end
@@ -152,7 +181,7 @@ end
 
 tests["prof skill up lines: nothing seen giving skill says to open the window"] = function(t)
     t.eq(P().SkillUpLines(input({ colours = {} })), { P().UPS_NONE:format("Blacksmithing", 50) })
-    t.eq(P().SkillUpLines(input({ skill = nil })), { P().UPS_NONE_READ:format("Blacksmithing") })
+    t.eq(P().SkillUpLines(input(nil, { "skill" })), { P().UPS_NONE_READ:format("Blacksmithing") })
 end
 
 -- ------------------------------------------------------------ the word
@@ -192,10 +221,24 @@ tests["prof skill ups word: lists a named profession, the price seen only"] = fu
     t.eq(#got, 4, "the bags hold nothing: no make-now list")
 end
 
-tests["prof skill ups word: an unknown profession says how"] = function(t)
+tests["prof skill ups word: a profession you do not have says so and names yours"] = function(t)
     local _, c, diag = start()
     diag.commands[P().UPS_WORD]("Alchemy")
-    t.eq(c.printed[#c.printed], ns.id.title .. ": " .. P().UPS_NONE_READ:format("Alchemy"))
+    t.eq(c.printed[#c.printed], ns.id.title .. ": " .. P().UPS_NOT_HELD:format("Alchemy", "Blacksmithing"))
+end
+
+tests["prof skill ups word: with no profession read, it says to open one"] = function(t)
+    local c = ns.make.fakeClient()
+    c.setSaved(ns.id.accountDB, {})
+    c.setSaved(ns.id.charDB, {})
+    local k = ns.Kernel({}, c)
+    local diag = ns.Diag.Start(k)
+    P().Declare(k, diag)
+    k:Boot()
+    c.fire("ADDON_LOADED", ns.id.addon)
+    c.fire("PLAYER_LOGIN")
+    diag.commands[P().UPS_WORD]("Alchemy")
+    t.eq(c.printed[#c.printed], ns.id.title .. ": " .. P().UPS_NONE_HELD:format("Alchemy"))
 end
 
 return tests
