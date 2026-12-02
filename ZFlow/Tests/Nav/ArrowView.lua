@@ -61,9 +61,12 @@ T["stacked: the quest arrow at full size and strength, the profession arrow its 
     t.eq(v.prof.shown, true, "echo shown")
     t.eq(v.prof.look, "echo", "echo look")
     t.eq(v.prof.mode, "arrow", "echo points")
-    t.eq(v.prof.behind, false, "slid below: not behind, it takes the mouse itself")
+    -- Re-pinned (owner correction, 2026-12-01): with the bearings unknown
+    -- the echo used to stand slid below and take the mouse itself; it now
+    -- keeps the one tucked place, behind the quest arrow.
+    t.eq(v.prof.behind, true, "bearings unknown: behind the quest arrow, one unit")
     t.eq(v.prof.above, nil, "never over it")
-    t.eq(v.prof.slid, true, "bearings unknown: straight below")
+    t.eq(v.prof.slid, false, "bearings unknown: never slid out")
     t.eq(v.prof.anchor, "screen", "on its own place")
     t.eq(v.prof.scale, 1, "echo scale")
     t.eq(v.prof.alpha, N.ECHO_ALPHA, "echo alpha")
@@ -73,7 +76,7 @@ T["stacked: the quest arrow at full size and strength, the profession arrow its 
     local l, b = edge(v.quest.point)
     t.eq(l, STACK_LEFT, "left"); t.eq(b, STACK_BOTTOM, "bottom")
     local pl, pb = edge(v.prof.point)
-    t.eq(pl, STACK_LEFT, "echo: same column"); t.eq(pb, STACK_BOTTOM - SLID, "echo: one arrow and a gap down")
+    t.eq(pl, STACK_LEFT, "echo: same column"); t.eq(pb, STACK_BOTTOM - NEST, "echo: tucked under it")
     -- Both steps the same way: tucked under, the quest arrow where it was.
     local n = N.ArrowView(state({ spread = 0 }))
     t.eq(n.prof.slid, false, "same bearing: tucked under")
@@ -311,11 +314,11 @@ T["reset returns the default stacked view; restack returns the stacked view"] = 
     full(t, restacked.quest, "restacked quest in front of the echo")
     t.eq(restacked.prof.anchor, "screen", "the profession arrow on its own place")
     t.eq(restacked.prof.look, "echo", "the echo again")
-    t.eq(restacked.prof.behind, false, "slid below the quest arrow again (no spread): not behind")
+    t.eq(restacked.prof.behind, true, "tucked under the quest arrow again (no spread): behind it")
     local ql, qb = edge(restacked.quest.point)
     local pl, pb = edge(restacked.prof.point)
     t.eq(ql, 100, "quest left kept"); t.eq(qb, 100, "quest bottom kept")
-    t.eq(pl, ql, "same column"); t.eq(pb, qb - SLID, "one arrow and a gap under it")
+    t.eq(pl, ql, "same column"); t.eq(pb, qb - NEST, "tucked under it")
 end
 
 T["text anchors: one arrow below or above by screen half; with the echo, quest above and echo below"] = function(t)
@@ -410,13 +413,16 @@ end
 
 T["stack of two: quest text above the quest arrow, profession text below the echo, never between"] = function(t)
     local v = N.ArrowView(state(nil, { textHeight = 14 }, { textHeight = 28 }))
-    t.eq(v.prof.behind, false, "slid below (no spread): the echo is not behind")
+    -- Re-pinned (owner correction, 2026-12-01): no spread used to slide
+    -- the echo out clear of the quest arrow; tucked under, it stands
+    -- behind it and overlaps it, as an echo does.
+    t.eq(v.prof.behind, true, "tucked under (no spread): the echo is behind")
     t.eq(v.prof.above, nil, "never the upper one")
     local ql, qb = edge(v.quest.point)
     local pl, pb = edge(v.prof.point)
     t.eq(qb, STACK_BOTTOM, "the quest arrow where the single arrow stands")
-    t.eq(pl, ql, "one column"); t.eq(pb, qb - SLID, "one arrow and a gap under the quest arrow")
-    t.eq(pb + 56 + N.ARROW_GAP, qb, "slid out, the two never overlap")
+    t.eq(pl, ql, "one column"); t.eq(pb, qb - NEST, "tucked under the quest arrow")
+    t.eq(pb + NEST, qb, "tucked under: its top at the quest arrow's bottom edge")
     t.eq(v.quest.text.to, "quest"); t.eq(v.quest.text.side, "above", "quest text above the quest arrow")
     t.eq(v.prof.text.to, "prof"); t.eq(v.prof.text.side, "below", "profession text below the echo")
     t.eq(v.quest.text.point, { "BOTTOM", "TOP", 0, N.TEXT_GAP_ABOVE }, "stands over the quest arrow")
@@ -444,7 +450,9 @@ T["stack of two: lines of an echo that is not drawn stand right under the quest 
     local topEdge, bottomEdge = reach(drawn, 14, 28)
     t.eq(topEdge, H - 40 + N.TEXT_GAP_ABOVE + 14, "the quest line ends on the screen")
     t.ok(topEdge <= H, "under the top edge")
-    t.eq(bottomEdge, dqb - SLID - N.TEXT_GAP_BELOW - 28, "the profession lines end under the echo")
+    -- Re-pinned (owner correction, 2026-12-01): the echo is tucked under,
+    -- so its lines end the nest under the quest arrow, not a full drop.
+    t.eq(bottomEdge, dqb - NEST - N.TEXT_GAP_BELOW - 28, "the profession lines end under the echo")
     t.ok(bottomEdge >= 0, "on the screen")
     -- The echo cannot point (no bearing): it is not drawn, its lines still are.
     local off = N.ArrowView(state({ layout = top }, { textHeight = 14 }, { textHeight = 28, bearingKnown = false }))
@@ -490,22 +498,27 @@ T["stack of two: at a screen edge the stack is moved so no text is cut off"] = f
     t.ok(bottomEdge >= 0, "the profession lines are on the screen")
     local _, qb = edge(v.quest.point)
     t.eq(qb, H - 14 - N.TEXT_GAP_ABOVE - 56, "down by the quest line and its gap")
-    -- Saved at the very bottom: the stack goes up by what the echo and its
-    -- lines need.
+    -- Saved at the very bottom: the stack goes up by the room reserved
+    -- below and the echo's lines. Re-pinned (owner correction,
+    -- 2026-12-01): the room is still reserved in full, so the quest arrow
+    -- rises as it did -- but the echo is tucked under it now, so its
+    -- lines end above the bottom edge instead of on it, and nothing is
+    -- cut off either way.
     local low = { arrows = { points = { quest = { "BOTTOM", "BOTTOM", 0, 0 } } } }
     v = N.ArrowView(state({ layout = low }, { textHeight = 14 }, { textHeight = 28 }))
     topEdge, bottomEdge = reach(v, 14, 28)
-    t.eq(bottomEdge, 0, "the profession lines end at the bottom edge")
+    t.eq(bottomEdge, SLID - NEST, "the profession lines end above the bottom edge")
+    t.ok(bottomEdge >= 0, "the profession lines are on the screen")
     t.ok(topEdge <= H, "the quest line is on the screen")
     _, qb = edge(v.quest.point)
-    t.eq(qb, SLID + N.TEXT_GAP_BELOW + 28, "up by the echo's place and its lines")
-    -- Tucked under, the room of the place below is still kept: the quest
-    -- arrow stands where it stood, and nothing is cut off.
+    t.eq(qb, SLID + N.TEXT_GAP_BELOW + 28, "up by the reserved room and its lines")
+    -- At a narrow angle the same: the quest arrow does not move, and the
+    -- lines end at the same place.
     local n = N.ArrowView(state({ layout = low, spread = 0 }, { textHeight = 14 }, { textHeight = 28 }))
     local _, nqb = edge(n.quest.point)
-    t.eq(nqb, qb, "tucked: the quest arrow does not move")
+    t.eq(nqb, qb, "narrow angle: the quest arrow does not move")
     local _, nBottom = reach(n, 14, 28)
-    t.eq(nBottom, SLID - NEST, "tucked: the profession lines end higher")
+    t.eq(nBottom, bottomEdge, "narrow angle: the profession lines end at the same place")
     -- With one arrow only the saved place is kept as it is.
     local one = N.ArrowView(state({ layout = top }, { textHeight = 14 }, { hasStep = false }))
     local _, b = edge(one.quest.point)

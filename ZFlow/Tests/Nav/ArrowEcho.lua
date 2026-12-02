@@ -2,10 +2,12 @@ local _, ns = ...
 -- The profession arrow as an echo of the quest arrow (lead section 476,
 -- from-muse/SECONDARY-ARROW-ECHO.md sections 3 and 5). The same arrow, the
 -- same size, purple and see-through, behind the quest arrow: tucked 12 px
--- under it while both point within 30 degrees of each other, slid straight
--- down to a fixed place below it beyond that. The quest arrow keeps its
--- colours by distance; the echo goes dim far to bright near in its own
--- purples. Pure: layout, view and colour as plain data.
+-- under it at all times, whatever the angle between the two bearings
+-- (owner correction, 2026-12-01: the slide-out beyond 30 degrees was not
+-- the agreement; the one-place contract is pinned in ArrowNestTests.lua).
+-- The quest arrow keeps its colours by distance; the echo goes dim far to
+-- bright near in its own purples. Pure: layout, view and colour as plain
+-- data.
 local N = ns.Nav
 
 local W, H = 1000, 800
@@ -48,25 +50,26 @@ T["echo: within 30 degrees it is tucked 12 px under the quest arrow, behind it"]
         t.eq(q.alpha, 1, deg .. ": the quest arrow keeps its strength")
     end
     t.eq(N.ECHO_NEST, 12)
-    t.eq(N.ECHO_SPREAD, 30 * DEG)
 end
 
-T["echo: beyond 30 degrees it slides straight down to a fixed place below"] = function(t)
+T["echo: beyond 30 degrees it stays tucked under -- there is no second place"] = function(t)
+    -- Re-pinned (owner correction, 2026-12-01): this test pinned the
+    -- slide-out; the echo now keeps the tucked place at every angle.
     local first
     for _, deg in ipairs({ 31, 90, 180 }) do
         local v = N.ArrowView(state(deg * DEG))
         local q, p = v.quest, v.prof
         t.eq(p.look, "echo", deg .. ": still the echo")
-        t.eq(p.slid, true, deg .. ": slid out")
-        t.eq(p.behind, false, deg .. ": nothing covers it: not behind, it takes the mouse itself")
-        t.eq(p.point[3], q.point[3], deg .. ": straight down, same column")
-        t.eq(q.point[4] - p.point[4], SIZE + N.ARROW_GAP, deg .. ": one arrow and a gap down")
+        t.eq(p.slid, false, deg .. ": not slid out")
+        t.eq(p.behind, true, deg .. ": behind the quest arrow, one unit")
+        t.eq(p.point[3], q.point[3], deg .. ": same column")
+        t.eq(q.point[4] - p.point[4], N.ECHO_NEST, deg .. ": tucked 12 px under")
         first = first or p.point[4]
         t.eq(p.point[4], first, deg .. ": the place is fixed")
     end
 end
 
-T["echo: the quest arrow does not move when the echo slides out or back"] = function(t)
+T["echo: the quest arrow stands the same at a narrow angle and a wide one"] = function(t)
     local a, b = N.ArrowView(state(5 * DEG)), N.ArrowView(state(120 * DEG))
     t.eq(a.quest.point[3], b.quest.point[3])
     t.eq(a.quest.point[4], b.quest.point[4])
@@ -78,17 +81,26 @@ T["echo: the quest arrow does not move when the echo slides out or back"] = func
     t.ok(bottom - 12 - N.TEXT_GAP_BELOW >= 0, "low: the echo and its line stay on the screen")
 end
 
-T["echo: with the two bearings unknown it stands slid out, not on the quest arrow"] = function(t)
+T["echo: with the two bearings unknown it is still tucked under, not on the quest arrow"] = function(t)
+    -- Re-pinned (owner correction, 2026-12-01): an unknown angle read as
+    -- apart and slid the echo out; the one place does not depend on the
+    -- angle being known.
     local v = N.ArrowView(state(nil))
-    t.eq(v.prof.slid, true)
-    t.eq(v.quest.point[4] - v.prof.point[4], SIZE + N.ARROW_GAP)
+    t.eq(v.prof.slid, false)
+    t.eq(v.prof.behind, true)
+    t.eq(v.quest.point[4] - v.prof.point[4], N.ECHO_NEST)
 end
 
-T["echo: near 30 degrees it keeps the side it was on, so it does not flicker"] = function(t)
-    t.eq(N.ArrowView(state(33 * DEG, { echoSlid = false })).prof.slid, false, "was tucked: stays to 35")
-    t.eq(N.ArrowView(state(36 * DEG, { echoSlid = false })).prof.slid, true, "past 35: out")
-    t.eq(N.ArrowView(state(27 * DEG, { echoSlid = true })).prof.slid, true, "was out: stays to 25")
-    t.eq(N.ArrowView(state(24 * DEG, { echoSlid = true })).prof.slid, false, "under 25: back")
+T["echo: a remembered place handed in changes nothing -- there is no switch"] = function(t)
+    -- Re-pinned (owner correction, 2026-12-01): this test pinned the
+    -- 25/35 degree band that kept the last side. The view takes no
+    -- remembered answer now; an echoSlid in the state is ignored.
+    for _, was in ipairs({ true, false }) do
+        t.eq(N.ArrowView(state(33 * DEG, { echoSlid = was })).prof.slid, false, "33 degrees: tucked")
+        t.eq(N.ArrowView(state(24 * DEG, { echoSlid = was })).prof.slid, false, "24 degrees: tucked")
+        t.eq(N.ArrowView(state(90 * DEG, { echoSlid = was })).prof.slid, false, "90 degrees: tucked")
+    end
+    t.eq(N.EchoSlid, nil, "the switch itself is gone")
 end
 
 T["echo: the quest lines stand above the quest arrow, the echo's lines below the echo"] = function(t)

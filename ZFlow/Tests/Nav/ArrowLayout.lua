@@ -7,7 +7,7 @@ local W, H = 1000, 800
 -- The default point { "TOP", "TOP", 0, -120 } on this screen: left 472, bottom 624.
 local STACK_LEFT, STACK_BOTTOM = 472, 624
 -- How far the profession arrow (the echo) stands under the quest arrow in the
--- stack: tucked under it, or slid straight below (one arrow and a gap).
+-- stack: tucked under it (its only place, owner correction 2026-12-01).
 local NEST = N.ECHO_NEST
 local SLIDE = 56 + N.ARROW_GAP
 
@@ -90,10 +90,12 @@ return {
         t.eq(L.prof.slid, false, "no slid in the state: tucked under")
         at(t, L.quest.position, STACK_LEFT, STACK_BOTTOM, "quest at the default place")
         at(t, L.prof.position, STACK_LEFT, STACK_BOTTOM - NEST, "the echo tucked under it")
+        -- Re-pinned (owner correction, 2026-12-01): a slid ask in the state
+        -- is not a thing any more -- the echo has one place, tucked under.
         local S = N.ArrowLayout(state(nil, { slid = true }))
-        t.eq(S.prof.slid, true, "slid in the state")
-        at(t, S.quest.position, STACK_LEFT, STACK_BOTTOM, "slid: the quest arrow does not move")
-        at(t, S.prof.position, STACK_LEFT, STACK_BOTTOM - SLIDE, "slid: one arrow and a gap below")
+        t.eq(S.prof.slid, false, "slid in the state: ignored, the echo is tucked under")
+        at(t, S.quest.position, STACK_LEFT, STACK_BOTTOM, "the quest arrow does not move")
+        at(t, S.prof.position, STACK_LEFT, STACK_BOTTOM - NEST, "tucked under it, as always")
         t.eq(N.ECHO_NEST, 12, "constant nest"); t.eq(N.ECHO_ALPHA, 0.7, "constant echo alpha")
         t.eq(SLIDE, 64, "the slid drop"); t.eq(N.EchoDrop(56, true), SLIDE, "EchoDrop slid")
         t.eq(N.EchoDrop(56, false), NEST, "EchoDrop tucked")
@@ -111,22 +113,24 @@ return {
         local bare = N.ArrowLayout(state(nil, { prof = { hasStep = true, mode = "off" } }))
         at(t, bare.quest.position, STACK_LEFT, STACK_BOTTOM, "bare: quest stays")
         at(t, bare.prof.position, STACK_LEFT, STACK_BOTTOM, "bare: the text frame on the quest arrow's place")
-        -- N.ArrowStack on its own: two points, the second lower by the nest,
-        -- or by one arrow and a gap when slid. 20 is the quest text's room
-        -- (over the quest arrow), 30 the profession text's (under the echo).
+        -- N.ArrowStack on its own: two points, the second lower by the nest
+        -- -- the echo's only drop (owner correction, 2026-12-01: the slid
+        -- drop is no longer a place the echo takes; a further argument is
+        -- ignored). 20 is the quest text's room (over the quest arrow), 30
+        -- the profession text's (under the echo).
         local q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 300 }, 56, W, H, 20, 30, true)
         at(t, q, 300, 300, "room on both sides: not moved"); at(t, p, 300, 300 - NEST, "the echo tucked under it")
         q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 300 }, 56, W, H, 20, 30, true, true)
-        at(t, q, 300, 300, "slid: not moved"); at(t, p, 300, 300 - SLIDE, "slid: the echo straight below")
-        -- The slid place and the profession text would leave the bottom: the
-        -- stack goes up, as one. The room is kept tucked or slid, so the
-        -- quest arrow stands the same either way.
+        at(t, q, 300, 300, "a slid ask: not moved"); at(t, p, 300, 300 - NEST, "a slid ask: still tucked under")
+        -- The reserved room below and the profession text would leave the
+        -- bottom: the stack goes up, as one. The room is kept in full, so
+        -- the quest arrow stands the same as it did.
         q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 10 }, 56, W, H, 20, 30, true)
-        at(t, q, 300, SLIDE + 30, "up by the slid place and what the profession text needs")
+        at(t, q, 300, SLIDE + 30, "up by the reserved room and what the profession text needs")
         at(t, p, 300, SLIDE + 30 - NEST, "the echo with it")
         q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 10 }, 56, W, H, 20, 30, true, true)
-        at(t, q, 300, SLIDE + 30, "slid: the quest arrow at the same place")
-        at(t, p, 300, 30, "slid: its text ends at the bottom edge")
+        at(t, q, 300, SLIDE + 30, "a slid ask: the quest arrow at the same place")
+        at(t, p, 300, SLIDE + 30 - NEST, "a slid ask: the echo tucked under it")
         -- No echo drawn: only its text takes room, on the quest arrow's place.
         q, p = N.ArrowStack({ "BOTTOMLEFT", "BOTTOMLEFT", 300, 10 }, 56, W, H, 20, 30, false)
         at(t, q, 300, 30, "not drawn: up by the profession text alone"); at(t, p, 300, 30, "not drawn: the same place")
@@ -138,8 +142,8 @@ return {
         t.eq(q, { "CENTER", "CENTER", 0, 0 }, "unknown screen: quest as given")
         t.eq(p, { "CENTER", "CENTER", 0, -NEST }, "unknown screen: the echo under it")
         q, p = N.ArrowStack({ "CENTER", "CENTER", 0, 0 }, 56, nil, nil, 20, 30, true, true)
-        t.eq(q, { "CENTER", "CENTER", 0, 0 }, "unknown screen, slid: quest as given")
-        t.eq(p, { "CENTER", "CENTER", 0, -SLIDE }, "unknown screen, slid: straight below")
+        t.eq(q, { "CENTER", "CENTER", 0, 0 }, "unknown screen, a slid ask: quest as given")
+        t.eq(p, { "CENTER", "CENTER", 0, -NEST }, "unknown screen, a slid ask: tucked under")
     end,
 
     ["O1 quest arrow is full size when no echo is behind it"] = function(t)

@@ -90,12 +90,12 @@ return {
         q.choose("restack")
         t.eq(layout(c).mode, "stacked")
         t.eq(p.attached, nil, "the profession arrow has its own place, below the quest arrow")
-        t.eq(p.under, false, "slid below it (no spread known): not behind, it takes the mouse itself")
+        t.eq(p.under, true, "tucked under it: behind (owner correction, 2026-12-01: the demo case used to stand it slid below)")
         t.eq(q.under, false, "the quest arrow in front")
         t.eq(p.lookIs, "pointer", "drawn as the quest arrow's echo again, no needle")
         t.eq(p.faded, N.ECHO_ALPHA, "see-through")
-        t.eq(p.point, { STACK[1], STACK[2], STACK[3], STACK[4] - (N.ARROW_SIZE + N.ARROW_GAP) },
-            "the demo gives no spread: slid one arrow and a gap straight down")
+        t.eq(p.point, { STACK[1], STACK[2], STACK[3], STACK[4] - N.ECHO_NEST },
+            "the demo: tucked under the quest arrow")
         t.eq(layout(c).points.quest, STACK, "the quest arrow did not move")
         t.eq(q.point, STACK)
         t.eq(k.problems:count(), 0)
@@ -131,9 +131,9 @@ return {
         t.eq(layout(c2).mode, "stacked")
         t.eq(q2.point, STACK)
         t.eq(p2.attached, nil)
-        t.eq(p2.under, false, "slid below it (no spread known): not behind, it takes the mouse itself")
+        t.eq(p2.under, true, "tucked under it: behind")
         t.eq(p2.lookIs, "pointer", "no needle")
-        t.eq(p2.point, { STACK[1], STACK[2], STACK[3], STACK[4] - (N.ARROW_SIZE + N.ARROW_GAP) })
+        t.eq(p2.point, { STACK[1], STACK[2], STACK[3], STACK[4] - N.ECHO_NEST })
         t.eq(k2.problems:count(), 0)
     end,
 

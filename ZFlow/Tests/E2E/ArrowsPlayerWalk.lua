@@ -109,13 +109,15 @@ tests["player walk 1: a quest step and a craft at an anvil: two arrows, the echo
     t.ok(q.drawn.body ~= 0, "the quest arrow is drawn")
     t.ok(p.drawn.body ~= 0, "the profession arrow is drawn")
     t.eq(p.lookIs, "pointer", "the quest arrow's echo, no needle")
-    t.eq(p.under, false, "slid below it (no spread known): not behind, it takes the mouse itself")
+    -- Re-pinned (owner correction, 2026-12-01): the wolves are north and
+    -- the anvil east -- more than 30 degrees apart, which used to slide
+    -- the echo out below. It stays tucked under, behind the quest arrow.
+    t.eq(p.under, true, "tucked under it: behind, the quest arrow takes the mouse")
     t.eq(q.under, false, "the quest arrow in front")
     t.eq(p.faded, N.ECHO_ALPHA, "see-through")
     t.eq(p.point[3], q.point[3], "same column")
-    -- The wolves are north and the anvil east: more than 30 degrees apart.
-    t.eq(q.point[4] - p.point[4], 56 + N.ARROW_GAP,
-        "slid straight down, one arrow and a gap lower: they do not touch")
+    t.eq(q.point[4] - p.point[4], N.ECHO_NEST,
+        "tucked under it, the nest lower: one unit")
     t.eq(q.textPoint[1], "BOTTOM", "the quest text stands over its arrow")
     t.eq(p.textPoint[1], "TOP", "the profession text hangs under the echo")
     t.eq(addon.problems:count(), before)

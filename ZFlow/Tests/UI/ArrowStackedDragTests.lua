@@ -3,8 +3,9 @@
 -- stack it is on its own and the arrows are separate; let go on the stack
 -- it stays stacked; without Ctrl nothing moves. The quest arrow stays where
 -- it is throughout. Stacked, the profession arrow is the quest arrow's echo
--- (lead section 476): behind it, and in the demo (no spread known) slid one
--- arrow and a gap straight below it. These pin what UI/Arrow.lua and Nav/ArrowLayout.lua
+-- (lead section 476): behind it, tucked under it -- in the demo as
+-- everywhere (owner correction, 2026-12-01: the demo's no-spread case used
+-- to stand it slid below). These pin what UI/Arrow.lua and Nav/ArrowLayout.lua
 -- already do with the place a drag tells them; the mouse target that lets
 -- the drag start on the client is checked in Tests/Core. No game client.
 local _, ns = ...
@@ -53,7 +54,7 @@ return {
         local q, p = c.arrows[1], c.arrows[2]
         t.eq(saved(k).mode, "stacked", "stacked to begin with")
         t.eq(p.lookIs, "pointer", "the echo of the stack, no needle")
-        t.eq(p.under, false, "slid below it (no spread known): not behind, it takes the mouse itself")
+        t.eq(p.under, true, "tucked under it: behind, a Ctrl-drag is still heard (D3)")
         q.drag(STACK)
         c.advance(0.1, 2)
         t.eq(saved(k).mode, "stacked", "moving the stack keeps it stacked")
@@ -78,10 +79,10 @@ return {
         p.drag({ STACK[1], STACK[2], STACK[3] + 5, STACK[4] + 5 })
         c.advance(0.1, 2)
         t.eq(saved(k).mode, "stacked")
-        -- Nudged from where it stands in the stack (slid one arrow and a gap
-        -- below the quest arrow): stacked too.
-        local drop = N.ARROW_SIZE + N.ARROW_GAP
-        t.eq(p.point, { STACK[1], STACK[2], STACK[3], STACK[4] - drop }, "the echo stands in the slid place")
+        -- Nudged from where it stands in the stack (tucked under the quest
+        -- arrow): stacked too.
+        local drop = N.ECHO_NEST
+        t.eq(p.point, { STACK[1], STACK[2], STACK[3], STACK[4] - drop }, "the echo stands tucked under it")
         p.drag({ STACK[1], STACK[2], STACK[3] + 5, STACK[4] - drop + 5 })
         c.advance(0.1, 2)
         t.eq(saved(k).mode, "stacked", "let go near its own place in the stack")
@@ -92,11 +93,14 @@ return {
         p.drag({ STACK[1], STACK[2], STACK[3], STACK[4] + N.STACK_SNAP + 1 })
         c.advance(0.1, 2)
         t.eq(saved(k).mode, "separate", "let go over the quest arrow, past the snap")
-        p.drag({ STACK[1], STACK[2], STACK[3], STACK[4] - drop - N.STACK_SNAP + 1 })
+        -- The place one arrow and a gap below still belongs to the stack
+        -- when an arrow is let go near it (N.ArrowApply), though the echo
+        -- never stands there.
+        p.drag({ STACK[1], STACK[2], STACK[3], STACK[4] - (N.ARROW_SIZE + N.ARROW_GAP) - N.STACK_SNAP + 1 })
         c.advance(0.1, 2)
-        t.eq(saved(k).mode, "stacked", "back within the snap of the slid place")
+        t.eq(saved(k).mode, "stacked", "back within the snap of the place below")
         t.eq(p.lookIs, "pointer", "the echo of the stack, no needle")
-        t.eq(p.under, false, "slid below it (no spread known): not behind, it takes the mouse itself")
+        t.eq(p.under, true, "tucked under it: behind")
         t.eq(k.problems:count(), 0)
     end,
 
@@ -110,7 +114,7 @@ return {
         c.advance(0.1, 2)
         t.eq(saved(k), before)
         t.eq(p.lookIs, "pointer", "the echo of the stack, no needle")
-        t.eq(p.under, false, "slid below it (no spread known): not behind, it takes the mouse itself")
+        t.eq(p.under, true, "tucked under it: behind")
         t.eq(k.problems:count(), 0)
     end,
 
@@ -127,7 +131,7 @@ return {
         c.advance(0.1, 2)
         t.eq(saved(k).mode, "stacked")
         t.eq(p.lookIs, "pointer", "the echo of the stack, no needle")
-        t.eq(p.under, false, "slid below it (no spread known): not behind, it takes the mouse itself")
+        t.eq(p.under, true, "back behind the quest arrow, tucked under it")
         t.eq(k.problems:count(), 0)
     end,
 }

@@ -89,10 +89,10 @@ return {
         t.eq(q.point, N.ARROW_DEFAULT_POINT)
         t.eq(p.attached, nil, "stacked: the profession arrow has its own place")
         local at = N.ARROW_DEFAULT_POINT
-        t.eq(p.point, { at[1], at[2], at[3], at[4] - (N.ARROW_SIZE + N.ARROW_GAP) },
-            "no spread in the demo: slid one arrow and a gap below the quest arrow, not on it")
+        t.eq(p.point, { at[1], at[2], at[3], at[4] - N.ECHO_NEST },
+            "the demo: tucked under the quest arrow, not on it (owner correction, 2026-12-01: the no-spread case used to stand it slid below)")
         t.eq(p.lookIs, "pointer", "the echo, no needle")
-        t.eq(p.under, false, "slid below it (no spread known): not behind, it takes the mouse itself")
+        t.eq(p.under, true, "tucked under it: behind")
         t.eq(p.scaled, 1, "the same size as the quest arrow")
         t.eq(q.under, false)
         t.eq(q.scaled, 1, "the quest arrow is not shrunk")
@@ -220,12 +220,13 @@ return {
         t.eq(savedArrows(c2).mode, nil, "dropped on the quest arrow: stacked again")
         t.eq(c2.arrows[2].attached, nil)
         t.eq(c2.arrows[2].lookIs, "pointer", "the echo of the stack again, no needle")
-        t.eq(c2.arrows[2].under, false, "slid below it (no spread known): not behind, it takes the mouse itself")
-        -- The slid place under the quest arrow is part of the stack too.
+        t.eq(c2.arrows[2].under, true, "tucked under it: behind")
+        -- The place one arrow and a gap below the quest arrow is part of
+        -- the stack too, when an arrow is dropped there (N.ArrowApply).
         cmd(d2, "separate")
         t.eq(savedArrows(c2).mode, "separate")
         c2.arrows[2].drag({ "CENTER", "CENTER", 100, 50 - (N.ARROW_SIZE + N.ARROW_GAP) - 10 })
-        t.eq(savedArrows(c2).mode, nil, "dropped on the slid place: stacked again")
+        t.eq(savedArrows(c2).mode, nil, "dropped on the place below: stacked again")
     end,
 
     ["commands: stack, reset, hide and text"] = function(t)
@@ -237,7 +238,7 @@ return {
         t.eq(savedArrows(c).mode, nil, "stacked is the default mode")
         t.eq(c.arrows[2].attached, nil, "the profession arrow has its own place in the stack")
         t.eq(c.arrows[2].lookIs, "pointer", "the quest arrow's echo, no needle")
-        t.eq(c.arrows[2].under, false, "slid below it (no spread known): not behind, it takes the mouse itself")
+        t.eq(c.arrows[2].under, true, "tucked under it: behind")
         t.ok(savedArrows(c).points ~= nil, "the profession arrow's own place is kept for the next separation")
         cmd(d, "hide prof")
         t.eq(c.arrows[2].shown, false)

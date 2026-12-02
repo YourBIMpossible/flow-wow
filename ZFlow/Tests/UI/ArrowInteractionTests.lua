@@ -261,24 +261,25 @@ return {
         t.eq(k.problems:count(), 0)
     end,
 
-    -- Lead section 510 (CHANGES-2). The demo gives no spread, so the echo
-    -- stands slid below the quest arrow: nothing covers it.
-    ["hover: stacked and slid below, each arrow says its own step, and the echo has its menu"] = function(t)
+    -- Lead section 510 (CHANGES-2), as the owner's correction leaves it:
+    -- the echo is tucked under the quest arrow at every angle (the demo
+    -- case used to stand it slid below, with its own tooltip and menu), so
+    -- the quest arrow says both steps and the echo has neither of its own.
+    ["hover: stacked and tucked under, the quest arrow says both steps, and the echo has no menu of its own"] = function(t)
         local k, c = start()
         if not has(t, c) then return end
         local q, p = c.arrows[1], c.arrows[2]
-        t.eq(p.under, false, "slid below: the echo is not behind, it takes the mouse itself")
+        t.eq(p.under, true, "tucked under: the echo is behind")
         t.eq(q.under, false, "the quest arrow in front")
         q.hover(true)
         t.ok(hasLine(q.tipLines, "Demo: north"))
-        t.ok(not hasLine(q.tipLines, "Demo: east"), "the quest arrow does not say the echo's step: the echo says it")
+        t.ok(hasLine(q.tipLines, "Demo: east"), "the quest arrow says the echo's step too")
         q.hover(false)
         p.hover(true)
-        t.ok(hasLine(p.tipLines, "Profession arrow"))
-        t.ok(hasLine(p.tipLines, "Demo: east"))
+        t.eq(p.tipLines, nil, "the echo behind has no tooltip of its own")
         p.hover(false)
         p.click("right")
-        t.ok(type(p.menuItems) == "table" and #p.menuItems > 0, "a right-click on the slid echo opens its menu")
+        t.eq(p.menuItems, nil, "and no menu of its own")
         t.eq(k.problems:count(), 0)
     end,
 

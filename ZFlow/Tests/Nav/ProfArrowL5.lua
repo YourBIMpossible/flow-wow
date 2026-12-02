@@ -45,10 +45,12 @@ tests["prof arrow L5: the profession lane is fed and stands behind the quest arr
     local q, p = l.quest.position, l.prof.position
     t.eq(p[3], q[3], "same column")
     t.eq(p[4] - q[4], -N.ECHO_NEST, "tucked under the quest arrow by the nest")
+    -- Re-pinned (owner correction, 2026-12-01): a slid ask in the layout
+    -- state is ignored -- the echo's only place is the nest.
     local s = N.ArrowLayout({ layout = {}, gate = "open", quest = { hasStep = true }, slid = true,
         prof = { hasStep = fed() }, screenW = 1920, screenH = 1080, size = 56 })
-    t.eq(s.quest.position, q, "slid: the quest arrow does not move")
-    t.eq(s.prof.position[4] - q[4], -(56 + N.ARROW_GAP), "slid: one arrow and a gap lower")
+    t.eq(s.quest.position, q, "a slid ask: the quest arrow does not move")
+    t.eq(s.prof.position[4] - q[4], -N.ECHO_NEST, "a slid ask: tucked under by the nest")
 end
 
 tests["prof arrow L5: the first separation puts the profession arrow directly below"] = function(t)

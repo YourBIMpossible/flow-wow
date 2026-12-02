@@ -62,12 +62,13 @@ T["only the fields the arrow view names"] = function(t)
                  defaultPoint = { "CENTER", "CENTER", 0, 0 }, gate = "open", palette = N.ARROW_PALETTE.standard,
                  other = "dropped" },
     })
+    -- Re-pinned (owner correction, 2026-12-01): the state no longer
+    -- carries the angle between the bearings -- the guide still works it
+    -- out, but nothing places the echo by it, so it is not a field the
+    -- arrow view names.
     t.eq(keys(s), { layout = true, screenW = true, screenH = true, size = true, defaultPoint = true,
-                    gate = true, palette = true, player = true, facingKnown = true, quest = true, prof = true,
-                    spread = true })
-    -- The quest step lies due north, the profession step due east.
-    near(t, s.spread, math.pi / 2, "spread: the angle between the two bearings")
-    t.eq(N.ViewState(client(), { quest = share(1411, 0.5, 0.3) }).spread, nil, "one step only: no spread")
+                    gate = true, palette = true, player = true, facingKnown = true, quest = true, prof = true })
+    t.eq(s.spread, nil, "no spread in the view state")
     t.eq(keys(s.quest), { hasStep = true, overlay = true, target = true, here = true, distance = true,
                           travel = true, textHeight = true })
     t.eq(keys(s.prof), { on = true, hasStep = true, target = true, here = true, distance = true,
@@ -190,32 +191,37 @@ local function at(deg)
              view = { gate = "open", screenW = 1024, screenH = 768 } }
 end
 
-T["the echo's last place is kept per client: two reads in a row at 29 to 31 degrees do not flip it"] = function(t)
+-- Rewritten (owner correction, 2026-12-01): lead section 510 (CHANGES-1)
+-- kept the echo's last place per client so the 30 degree edge would not
+-- flip it; with the slide-out gone there is no place to remember and no
+-- edge. These two tests pin the absence: nothing is carried, and the
+-- echo is tucked under at every angle, read after read.
+T["nothing is remembered between reads: the echo is tucked at every angle"] = function(t)
     local c = client()
-    local function slid(deg)
+    local function tucked(deg)
         local s = N.ViewState(c, at(deg))
-        local first = N.ArrowView(s).prof.slid
-        t.eq(N.ArrowView(s).prof.slid, first, deg .. ": the same state gives the same answer twice")
+        local first = N.ArrowView(s).prof
+        t.eq(N.ArrowView(s).prof.slid, first.slid, deg .. ": the same state gives the same answer twice")
+        t.eq(s.echoSlid, nil, deg .. ": no remembered place is carried")
+        t.eq(s.spread, nil, deg .. ": the angle is not carried either")
         return first
     end
-    t.eq(slid(31), true, "31 first: slid")
-    t.eq(slid(29), true, "then 29: still slid, inside the band")
-    t.eq(slid(31), true, "then 31: slid")
-    t.eq(slid(24), false, "then 24: past the band, tucked under")
-    t.eq(slid(31), false, "then 31: still tucked under, inside the band")
-    t.eq(slid(29), false, "then 29: tucked under")
-    t.eq(slid(36), true, "then 36: past the band, slid")
-    -- Another client has its own answer.
-    t.eq(N.ArrowView(N.ViewState(client(), at(29))).prof.slid, false, "a fresh client at 29: the plain edge")
-    t.eq(N.ArrowView(N.ViewState(client(), at(31))).prof.slid, true, "a fresh client at 31: the plain edge")
+    for _, deg in ipairs({ 31, 29, 31, 24, 31, 29, 36, 90 }) do
+        local p = tucked(deg)
+        t.eq(p.slid, false, deg .. ": never slid out")
+        t.eq(p.behind, true, deg .. ": behind the quest arrow")
+    end
+    -- A fresh client answers the same: there is no per-client memory.
+    t.eq(N.ArrowView(N.ViewState(client(), at(29))).prof.slid, false, "a fresh client at 29: tucked")
+    t.eq(N.ArrowView(N.ViewState(client(), at(31))).prof.slid, false, "a fresh client at 31: tucked")
 end
 
-T["with no spread the echo's last place is dropped"] = function(t)
+T["with one step only, nothing is carried either"] = function(t)
     local c = client()
-    t.eq(N.ArrowView(N.ViewState(c, at(31))).prof.slid, true, "31: slid")
+    t.eq(N.ArrowView(N.ViewState(c, at(31))).prof.slid, false, "31: tucked")
     local s = N.ViewState(c, { quest = share(1411, 0.5, 0.3), view = { gate = "open" } })
     t.eq(s.echoSlid, nil, "one step only: nothing carried")
-    t.eq(N.ArrowView(N.ViewState(c, at(29))).prof.slid, false, "29 after that: the plain edge again")
+    t.eq(N.ArrowView(N.ViewState(c, at(29))).prof.slid, false, "29 after that: tucked, as always")
 end
 
 return T

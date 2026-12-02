@@ -71,18 +71,6 @@ local function textOps(shown, to, position, size, sw, sh, clear, need, travel)
     return { shown = shown and true or false, to = to, side = side, point = point, first = first }
 end
 
--- The echo stands straight below the quest arrow (true) or tucked under it
--- (false). spread: radians between the two bearings, nil = unknown, which
--- reads as apart. was: the answer of the update before (nil = none): the
--- edge moves by N.ECHO_BAND towards the other side, so an echo at the edge
--- does not flicker.
-function N.EchoSlid(spread, was)
-    if not finite(spread) then return true end
-    local edge = N.ECHO_SPREAD
-    if was == true then edge = edge - N.ECHO_BAND elseif was == false then edge = edge + N.ECHO_BAND end
-    return math.abs(spread) > edge
-end
-
 local function point4(p)
     return p and { p[1], p[2], p[3], p[4] } or nil
 end
@@ -93,8 +81,6 @@ end
 --   palette,                 -- N.ARROW_PALETTE row, nil = standard
 --   player = { cont, zone }, -- nil = unknown
 --   facingKnown,             -- the player's facing can be read
---   spread,                  -- radians between the two steps' bearings, nil = unknown
---   echoSlid,                -- prof.slid of the update before, nil = none
 --   quest = { hasStep, overlay, target = { cont, zone }, here, distance,
 --             travel, textHeight },
 --   prof  = { on, hasStep, target = { cont, zone }, here, distance,
@@ -107,8 +93,9 @@ end
 --   shown, anchor ("screen" or "quest"), point { a, r, x, y } on the screen,
 --   scale, alpha, colour { r, g, b }, look ("pointer" or "echo"),
 --   mode ("arrow", "ring", "off", "corpse", "intro"), behind, beside,
---   text { shown, to, side, point, first }; prof.slid: the echo stands
---   straight below the quest arrow.
+--   text { shown, to, side, point, first }; prof.slid: always false --
+--   the echo has one place, tucked under the quest arrow, at every angle
+--   between the bearings (owner correction, 2026-12-01).
 function N.ArrowView(state)
     state = type(state) == "table" and state or {}
     local q = type(state.quest) == "table" and state.quest or {}
@@ -141,7 +128,6 @@ function N.ArrowView(state)
     local L = N.ArrowLayout({
         layout = state.layout, gate = gate, screenW = sw, screenH = sh,
         size = state.size, defaultPoint = state.defaultPoint,
-        slid = N.EchoSlid(state.spread, state.echoSlid),
         quest = { hasStep = q.hasStep, overlay = q.overlay,
                   room = saved.text.quest ~= false and qNeed > 0 and qNeed + aboveFirst or 0 },
         prof = { hasStep = profStep, mode = slot and "arrow" or "off",
@@ -217,7 +203,7 @@ function N.ArrowView(state)
         anchor = lp.anchor, point = point4(lp.position),
         scale = 1, alpha = pa, colour = { pr, pg, pb },
         look = lp.look, mode = profMode, behind = lp.behind and true or false, beside = false,
-        slid = (lp.slid and lp.shown) and true or false,
+        slid = false,
         text = pText,
     }
     return { quest = quest, prof = prof, stacked = L.stacked }

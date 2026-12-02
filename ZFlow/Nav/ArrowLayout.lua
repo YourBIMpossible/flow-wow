@@ -14,12 +14,14 @@ N.COLOR_NEAR, N.COLOR_FAR = 40, 600             -- yards: green at, orange at
 N.STACK_SNAP = 40                               -- drop this close to restack
 N.ARROW_GAP = 8
 -- The profession arrow is an echo of the quest arrow (lead section 476): the
--- same arrow in purple, see-through, behind it. Tucked this far under it
--- while the two steps lie within the spread of each other; beyond that it
--- stands straight below, one arrow and a gap down. The band keeps it from
--- flickering between the two at the edge.
+-- same arrow in purple, see-through, behind it. It has ONE place: tucked
+-- this far under the quest arrow, at all times, whatever the angle between
+-- the two steps' bearings, turning to its own bearing from that spot -- a
+-- second hand under the first. The slide-out to a place one arrow and a
+-- gap below, which section 476 shipped, is removed (owner correction,
+-- 2026-12-01: that separation was not the agreement). Nothing switches,
+-- so nothing can flicker.
 N.ECHO_NEST = 12
-N.ECHO_SPREAD, N.ECHO_BAND = 30 * math.pi / 180, 5 * math.pi / 180
 N.ECHO_ALPHA = 0.7
 N.ARROW_DEFAULT_POINT = { "TOP", "TOP", 0, -120 }
 N.CORPSE_RED = { 1, 0.2, 0.2 }
@@ -295,7 +297,11 @@ end
 -- Two arrows on one place: the quest arrow, and behind it the profession
 -- arrow as its echo.
 
--- How far under the quest arrow the echo stands. slid: straight below it.
+-- How far under the quest arrow a place lies. The standing echo always
+-- takes the nest (slid false). The slid drop -- one arrow and a gap --
+-- survives only as reserved room (N.ArrowStack) and as the place a let-go
+-- profession arrow is stacked by (N.ArrowApply): the echo never stands
+-- there.
 function N.EchoDrop(size, slid)
     size = finite(size) and size or N.ARROW_SIZE
     return slid and (size + N.ARROW_GAP) or N.ECHO_NEST
@@ -305,17 +311,18 @@ end
 -- quest arrow's). above: the room the quest text takes over the quest
 -- arrow. below: the room the profession text takes under the echo. drawn:
 -- the echo is drawn (false: only its text, on the quest arrow's own place).
--- slid: the echo stands straight below instead of tucked under.
--- The room for the place below is kept whether the echo is there or not, so
--- the quest arrow does not move when the echo slides out or back. On a
--- known screen the two are moved up or down, as one, so neither text
--- leaves it. -> questPoint, profPoint
-function N.ArrowStack(point, size, sw, sh, above, below, drawn, slid)
+-- The echo's drop is always the nest. The room for the full drop below is
+-- still reserved, as it was while the echo could slide out, so the quest
+-- arrow stands exactly where it always stood; the echo simply never
+-- takes the lower place any more. On a known screen the two are moved up
+-- or down, as one, so neither text leaves it. -> questPoint, profPoint
+function N.ArrowStack(point, size, sw, sh, above, below, drawn)
     size = finite(size) and size or N.ARROW_SIZE
     above = finite(above) and above > 0 and above or 0
     below = finite(below) and below > 0 and below or 0
     local room = below + (drawn and N.EchoDrop(size, true) or 0)
-    local drop = drawn and N.EchoDrop(size, slid) or 0
+    local drop = 0
+    if drawn then drop = N.EchoDrop(size, false) end
     local shift = 0
     if knownScreen(sw, sh) then
         local _, bottom = corner(point, size, sw, sh)
@@ -335,14 +342,13 @@ end
 --   prof    = { hasStep, mode, room },      -- mode "off": only its text
 --   room: the height its text takes beyond the arrow, 0 or nil for none.
 --   screenW, screenH, size, defaultPoint,
---   slid = the echo stands straight below the quest arrow (N.ArrowView
---          decides it from the two bearings),
 -- }
 -- -> { quest = {...}, prof = {...}, stacked = bool }, each arrow:
 --   shown, anchor ("screen"), position { a, r, x, y } on the screen, look
 --   ("pointer" or "echo"), behind, small, scale, alpha, tint ("quest" or
 --   "echo"), faint, emphasis, text; prof.echo: it stands behind the quest
---   arrow as its echo, prof.slid: straight below it, not tucked under. Map
+--   arrow as its echo, prof.slid: always false -- the echo has one place,
+--   tucked under the quest arrow (owner correction, 2026-12-01). Map
 --   and path styling is not decided here: it does not change when the
 --   arrows are separated.
 function N.ArrowLayout(state)
@@ -389,14 +395,14 @@ function N.ArrowLayout(state)
         -- quest arrow. The quest arrow keeps its size, strength and place.
         prof.anchor, prof.look, prof.tint = "screen", "echo", "echo"
         prof.behind, prof.alpha, prof.echo = true, N.ECHO_ALPHA, true
-        prof.slid = state.slid and true or false
-        -- Lead section 510 (CHANGES-2): behind only while it is tucked under
-        -- the quest arrow. Slid below, nothing covers it: it takes the
-        -- mouse itself, with its own tooltip, click and menu.
-        prof.behind = not prof.slid
+        -- Always tucked under, so always behind (lead section 510 for the
+        -- tucked form): the quest arrow speaks for the echo -- its tooltip,
+        -- click and menu cover the echo's step too. The echo has a tooltip
+        -- and menu of its own only in the separated layout, at its own
+        -- place.
         if profShown then
             quest.position, prof.position = N.ArrowStack(stackPoint, size, sw, sh,
-                q.room, p.room, p.mode ~= "off", prof.slid)
+                q.room, p.room, p.mode ~= "off")
         end
     end
     return { quest = quest, prof = prof, stacked = not separate }

@@ -3,8 +3,9 @@ local _, ns = ...
 -- section 476): the whole add-on on a fake client, through the real entry.
 -- A waypoint to the north is the quest arrow's step; a saved Mining trainer
 -- is the profession step. The player sees one arrow and, behind it, the
--- same arrow in purple: tucked under it while both point about the same
--- way, slid straight down below it when they do not. Never a third arrow.
+-- same arrow in purple: tucked under it at all times, whatever the angle
+-- between the two steps (owner correction, 2026-12-01: the slide-out
+-- below was not the agreement). Never a third arrow.
 -- The quest arrow keeps its colours by distance; the echo goes from dim
 -- purple far away to bright purple near.
 -- Look only: nothing trains, buys or moves the player. Made-up rows.
@@ -78,22 +79,25 @@ tests["arrow echo: both steps within 30 degrees: the echo is tucked 12 px under 
     t.eq(problems(addon), 0, "no problem from the arrows")
 end
 
-tests["arrow echo: the steps more than 30 degrees apart: the echo slides straight down"] = function(t)
+tests["arrow echo: the steps 90 degrees apart: the echo stays tucked under"] = function(t)
+    -- Re-pinned (owner correction, 2026-12-01): this test pinned the
+    -- slide-out to one arrow and a gap down; the echo now keeps the
+    -- tucked place at a wide angle too.
     -- The trainer 300 yards east: 90 degrees off north.
     local c, addon = start(0.8, 0.5)
-    local q, p = two(t, c, "slid")
-    t.eq(q.point[4] - p.point[4], 56 + N.ARROW_GAP, "one arrow and a gap down")
+    local q, p = two(t, c, "wide")
+    t.eq(q.point[4] - p.point[4], 12, "tucked 12 px under, even at 90 degrees")
     local qy = q.point[4]
     -- The player turns: the two steps are still 90 degrees apart.
     c.setFacing(2); c.advance(2, 8)
     q, p = two(t, c, "turned")
     t.eq(q.point[4], qy, "the quest arrow stays")
-    t.eq(q.point[4] - p.point[4], 56 + N.ARROW_GAP, "the echo stays below")
+    t.eq(q.point[4] - p.point[4], 12, "the echo stays tucked under")
     t.eq(problems(addon), 0, "no problem from the arrows")
 end
 
-tests["arrow echo: never three arrows: nested, slid, separated or with no facing"] = function(t)
-    for name, at in pairs({ nested = { 0.53, 0.1 }, slid = { 0.8, 0.5 } }) do
+tests["arrow echo: never three arrows: nested, wide apart, separated or with no facing"] = function(t)
+    for name, at in pairs({ nested = { 0.53, 0.1 }, wide = { 0.8, 0.5 } }) do
         local c, addon = start(at[1], at[2])
         two(t, c, name)
         c.setFacing(nil); c.advance(2, 8)
@@ -149,9 +153,9 @@ tests["arrow echo: the quest arrow is coloured by distance as before, the echo d
     t.eq(q.faded, 1, "the quest arrow is not")
 end
 
--- Lead section 510 (CHANGES-1). The trainer stands 200 yards from the map's
--- middle, 31 degrees east of north; the waypoint is due north. Walking south
--- on that line the angle between the two closes, walking north it opens.
+-- The trainer stands 200 yards from the map's middle, 31 degrees east of
+-- north; the waypoint is due north. Walking south on that line the angle
+-- between the two closes, walking north it opens.
 -- -> the player's y share where the two are `deg` degrees apart.
 local EDGE_X = 0.5 + 200 * math.sin(31 * math.pi / 180) / 1000
 local EDGE_Y = 0.5 - 200 * math.cos(31 * math.pi / 180) / 500
@@ -160,28 +164,31 @@ local function apart(deg)
     return 0.5 + (east / math.tan(deg * math.pi / 180) - north) / 500
 end
 
-tests["arrow echo: walking along the 30 degree edge the echo does not jump (29 to 31 degrees)"] = function(t)
+-- Rewritten (owner correction, 2026-12-01): lead section 510 (CHANGES-1)
+-- walked this edge to pin the band that stopped the echo jumping between
+-- its two places. There is one place now, so the same walk pins that the
+-- echo never moves at all -- 24 to 36 degrees and back, it stays tucked.
+tests["arrow echo: walking across the old 30 degree edge the echo never moves (24 to 36 degrees)"] = function(t)
     local c, addon = start(EDGE_X, EDGE_Y)
     local q, p = two(t, c, "31 degrees")
-    local slid = 56 + N.ARROW_GAP
-    t.eq(q.point[4] - p.point[4], slid, "31 degrees first: slid below")
+    t.eq(q.point[4] - p.point[4], 12, "31 degrees first: tucked under")
     local qy = q.point[4]
-    local function walk(deg, want, msg)
+    local function walk(deg, msg)
         c.setPosition(HERE, 0.5, apart(deg)); c.advance(2, 8)
         q, p = two(t, c, msg)
         t.eq(q.point[4], qy, msg .. ": the quest arrow stays")
-        t.eq(q.point[4] - p.point[4], want, msg)
+        t.eq(q.point[4] - p.point[4], 12, msg)
     end
     for _ = 1, 3 do
-        walk(29, slid, "29 degrees after 31: still slid")
-        walk(31, slid, "31 degrees again: slid")
+        walk(29, "29 degrees after 31: tucked under")
+        walk(31, "31 degrees again: tucked under")
     end
-    walk(24, 12, "24 degrees: tucked under")
+    walk(24, "24 degrees: tucked under")
     for _ = 1, 3 do
-        walk(31, 12, "31 degrees after 24: still tucked under")
-        walk(29, 12, "29 degrees again: tucked under")
+        walk(31, "31 degrees after 24: tucked under")
+        walk(29, "29 degrees again: tucked under")
     end
-    walk(36, slid, "36 degrees: slid below")
+    walk(36, "36 degrees: tucked under")
     t.eq(problems(addon), 0, "no problem from the arrows")
 end
 
@@ -192,10 +199,13 @@ local function says(lines, text)
     return false
 end
 
--- Lead section 510 (CHANGES-2). The hover and the click are the fake
--- client's, which hears neither on an arrow that is under the other one, as
--- the client does (Core/Client.lua, OnMouseUp, OnEnter, OnLeave).
-tests["arrow echo: tucked under, the quest arrow speaks for the echo; slid below, the echo has its own tooltip and menu"] = function(t)
+-- Lead section 510 (CHANGES-2), as the owner's correction leaves it: the
+-- hover and the click are the fake client's, which hears neither on an
+-- arrow that is under the other one, as the client does (Core/Client.lua,
+-- OnMouseUp, OnEnter, OnLeave). Tucked under -- which is now every angle
+-- -- the quest arrow speaks for the echo; the echo has its own tooltip
+-- and menu only when separated, at its own place.
+tests["arrow echo: tucked under at any angle, the quest arrow speaks for the echo"] = function(t)
     -- Tucked under: the trainer about 9 degrees off north.
     local c, addon = start(0.53, 0.1)
     local q, p = two(t, c, "nested")
@@ -210,19 +220,20 @@ tests["arrow echo: tucked under, the quest arrow speaks for the echo; slid below
     q.hover(false)
     t.eq(problems(addon), 0, "no problem from the arrows")
 
-    -- Slid below: the trainer 90 degrees off north.
+    -- The trainer 90 degrees off north: still one unit (re-pinned, owner
+    -- correction 2026-12-01 -- this half pinned the slid form's own
+    -- tooltip and menu).
     c, addon = start(0.8, 0.5)
-    q, p = two(t, c, "slid")
-    t.eq(p.under, false, "slid: nothing covers the echo, it is not behind")
+    q, p = two(t, c, "wide")
+    t.eq(p.under, true, "wide: the echo is behind, even at 90 degrees")
     p.hover(true)
-    t.ok(says(p.tipLines, "Mining trainer"), "slid: the echo's own tooltip says its step")
+    t.eq(p.tipLines, nil, "wide: the echo behind has no tooltip of its own")
     p.hover(false)
-    q.hover(true)
-    t.ok(type(q.tipLines) == "table", "slid: the quest arrow has its tooltip")
-    t.ok(not says(q.tipLines, "Mining trainer"), "slid: and leaves the echo's step to the echo")
-    q.hover(false)
     p.click("right")
-    t.ok(type(p.menuItems) == "table" and #p.menuItems > 0, "slid: a right-click on the echo opens its menu")
+    t.eq(p.menuItems, nil, "wide: and no menu of its own")
+    q.hover(true)
+    t.ok(says(q.tipLines, "Mining trainer"), "wide: the quest arrow's tooltip says the echo's step too")
+    q.hover(false)
     t.eq(problems(addon), 0, "no problem from the arrows")
 end
 
