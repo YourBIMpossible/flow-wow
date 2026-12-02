@@ -6,7 +6,13 @@ local _, ns = ...
 -- "Unhide all steps (N)" in its menu). Saved per character at PATH as
 -- { [step key] = label }: Z-Flow's own data; nothing in the game changes.
 --   key  = HS.KeyOf(step)            "q:<quest>:<objective>" or
---                                    "q:<quest>:in"; nil when not a quest step
+--                                    "q:<quest>:in"; a step with no quest
+--                                    of HS.PLACE_KINDS (a dungeon
+--                                    entrance) by its place,
+--                                    "p:<kind>:<map>:<x>:<y>" (x, y to 3
+--                                    places; F8 (b1), lead section 1163),
+--                                    so a new plan does not bring it back;
+--                                    nil with neither
 --   ok   = HS.Hide(store, key, label) / HS.Unhide(store, key)
 --   n    = HS.UnhideAll(store)        how many came back
 --   list = HS.List(store)             { { key, label } } by label
@@ -32,8 +38,23 @@ HS.ALL_BACK = "%d step(s) back on your route."
 HS.NO_SUCH = "There is no hidden step %s."
 HS.NOT_BACK = "Could not save the change: %s is still hidden."
 
+-- The steps with no quest that a place keys: a dungeon's entrance (the
+-- route's "dungeon" step, a run's "entrance"). A town errand comes back
+-- when it is needed again, so it is never kept hidden.
+HS.PLACE_KINDS = { dungeon = true, entrance = true }
+
+local function share(v)
+    return type(v) == "number" and v == v and v >= 0 and v <= 1
+end
+
 function HS.KeyOf(step)
-    if type(step) ~= "table" or step.quest == nil then return nil end
+    if type(step) ~= "table" then return nil end
+    if step.quest == nil then
+        local p = step.place
+        if not HS.PLACE_KINDS[step.kind] then return nil end
+        if type(p) ~= "table" or p.map == nil or not share(p.x) or not share(p.y) then return nil end
+        return string.format("p:%s:%s:%.3f:%.3f", step.kind, tostring(p.map), p.x, p.y)
+    end
     if step.objective ~= nil and step.turnIn ~= true then
         return "q:" .. tostring(step.quest) .. ":" .. tostring(step.objective)
     end

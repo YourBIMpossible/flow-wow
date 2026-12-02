@@ -387,6 +387,8 @@ return {
     "Nav/PartyFollow.lua",
     -- A1-27: the zone filter, selected zones first (after PartyRoute: its route words chain to them).
     "Nav/ZoneFilter.lua",
+    -- Owner fault F8 (a) (lead section 1163): point the arrow at a quest of your log.
+    "Nav/QuestPick.lua",
     -- P-EVIDENCE+ (sections 252, 262): look-only capture fields saved under diag (after Diag).
     "Core/AutoEvidence.lua",
     -- P-TRIP slice 1: the trip list of stops for the route (after TripRoute, Errand, DungeonRead).
