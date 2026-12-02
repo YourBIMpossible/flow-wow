@@ -56,19 +56,20 @@ tests["bar advice: known rotation spells not on the bars, once each"] = function
 end
 
 tests["bar advice: the words are ours"] = function(t)
-    t.eq(ns.BarAdvice.Text("Frostbolt"), "Frostbolt is not on your bars yet; place it to have it suggested.")
+    t.eq(ns.BarAdvice.Text({ "Frostbolt" }), "Frostbolt is not on your bars yet; place it to have it suggested.")
+    t.eq(ns.BarAdvice.Text({ "Arcane Explosion", "Frostbolt" }),
+        "Not on your bars yet: Arcane Explosion, Frostbolt. Place them to have them suggested.")
 end
 
-tests["bar advice: one line per missing spell, gone once placed"] = function(t)
+-- F5 (lead section 1163): one card that lists every missing spell, not
+-- one card each.
+tests["bar advice: one card lists the missing spells, shrinks once placed"] = function(t)
     local c, texts = start({ ["Fire Blast"] = 3 })
     local BA = ns.BarAdvice
-    t.eq(texts(), {
-        [BA.PREFIX .. "Frostbolt"] = BA.Text("Frostbolt"),
-        [BA.PREFIX .. "Arcane Explosion"] = BA.Text("Arcane Explosion"),
-    })
+    t.eq(texts(), { [BA.ID] = BA.Text({ "Arcane Explosion", "Frostbolt" }) })
     c.setActionSpells({ ["Fire Blast"] = 3, Frostbolt = 1 })
     c.fire("ACTIONBAR_SLOT_CHANGED", 1)
-    t.eq(texts(), { [BA.PREFIX .. "Arcane Explosion"] = BA.Text("Arcane Explosion") })
+    t.eq(texts(), { [BA.ID] = BA.Text({ "Arcane Explosion" }) })
 end
 
 tests["bar advice: bars not known say nothing"] = function(t)
@@ -92,7 +93,7 @@ tests["bar advice: the line comes back once the spell leaves the bars"] = functi
     t.eq(texts(), {})
     c.setActionSpells({ ["Fire Blast"] = 3, ["Arcane Explosion"] = 2 })
     c.fire("ACTIONBAR_SLOT_CHANGED", 1)
-    t.eq(texts(), { [BA.PREFIX .. "Frostbolt"] = BA.Text("Frostbolt") })
+    t.eq(texts(), { [BA.ID] = BA.Text({ "Frostbolt" }) })
 end
 
 tests["bar advice: a spell learned shows on SPELLS_CHANGED"] = function(t)
@@ -100,7 +101,7 @@ tests["bar advice: a spell learned shows on SPELLS_CHANGED"] = function(t)
     local BA = ns.BarAdvice
     c.setSpell(4, { known = true })
     c.fire("SPELLS_CHANGED")
-    t.eq(texts(), { [BA.PREFIX .. "Unlearned"] = BA.Text("Unlearned") })
+    t.eq(texts(), { [BA.ID] = BA.Text({ "Unlearned" }) })
 end
 
 tests["bar advice: no class says nothing"] = function(t)
@@ -117,7 +118,7 @@ tests["bar advice: repeated events add no second line"] = function(t)
     local n = 0
     for _ in pairs(texts()) do n = n + 1 end
     t.eq(n, 1)
-    t.eq(texts(), { [BA.PREFIX .. "Frostbolt"] = BA.Text("Frostbolt") })
+    t.eq(texts(), { [BA.ID] = BA.Text({ "Frostbolt" }) })
 end
 
 return tests
