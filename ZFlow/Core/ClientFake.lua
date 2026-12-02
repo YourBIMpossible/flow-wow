@@ -3590,6 +3590,18 @@ function ns.make.fakeClient(opts)
     function c.setTargetCorpse(row)
         if type(row) == "table" then s.targetCorpse = row else s.targetCorpse = nil end
     end
+    -- E-new-7: the twin of the CLIENT NEED c.targetSkinNeed (not yet in
+    -- Core/Client.lua); nil until set.
+    --   c.setTargetSkinNeed(row)   { npc, name, level, needs, skinnable }
+    function c.setTargetSkinNeed(row)
+        if type(row) == "table" then s.targetSkinNeed = row else s.targetSkinNeed = nil end
+    end
+    function c.targetSkinNeed()
+        if type(s.targetSkinNeed) ~= "table" then return nil end
+        local out = {}
+        for k, v in pairs(s.targetSkinNeed) do out[k] = v end
+        return out
+    end
     function c.setTargetCorpseFails(on) s.targetCorpseFails = (on == true) end
     function c.targetCorpse()
         if s.targetCorpseFails then error("target corpse read failed (test)") end

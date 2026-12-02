@@ -447,6 +447,8 @@ return {
     "Nav/MountMilestone.lua",
     -- P-COACH C1 (section 382): the profession plan, steps toward the next point (after RecipeBook, HaveTip, Prices, ProfStep).
     "Items/ProfPlan.lua",
+    -- FLOW-PARITY E-new-7 (section 1158): the skinning levelling plan, the skin word (after ProfPlan, Drops, Diag).
+    "Items/SkinPlan.lua",
     "Items/Materials.lua",
     -- P-COACH C3 (section 382): where the plan's short materials come from (after ProfPlan, Prices).
     "Items/ProfSources.lua",
