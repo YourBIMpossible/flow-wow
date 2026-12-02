@@ -272,7 +272,10 @@ end
 -- is said, not guessed.
 
 Present.VENDOR_PRICE_UNKNOWN = "price unknown—check vendor"
-Present.SELL_HEADER = "Would sell (nothing is sold for you):"
+-- Fault 23 (owner, 2026-12-01): the header no longer says "would sell
+-- (nothing is sold for you)" — that was G2's say-only wording, and the
+-- sale is automatic now. These are the items to sell at this merchant.
+Present.SELL_HEADER = "To sell:"
 Present.KEPT_HEADER = "Kept, never sold:"
 Present.NOTHING_TO_SELL = "Nothing to sell"
 
@@ -303,7 +306,13 @@ end
 function Present.SellRowText(r, names)
     local name = shown(r, names)
     local head = isCount(r.count) and (r.count .. " x " .. name) or (name .. " (how many not known)")
-    return head .. ": " .. Present.SellPriceText(r)
+    local text = head .. ": " .. Present.SellPriceText(r)
+    -- A row the player's own tick put here says so (owner, 2026-12-01
+    -- 21:24 PST): without the reason, a green in this list reads as the
+    -- add-on's idea. Other rules' rows keep the plain form — the
+    -- section they stand in is their reason.
+    if r.rule == "yourChoice" then text = text .. " (you chose to sell it)" end
+    return text
 end
 
 -- The price lookup (L6-H): PriceLookup.Find's result as lines. One line for
@@ -353,7 +362,7 @@ function Present.SellTotal(list)
         parts[#parts + 1] = plural(unknown, "price", "prices") .. " unknown—check vendor"
     end
     if #parts == 0 then return nil end
-    return "Would sell for: " .. table.concat(parts, ", plus ")
+    return "To sell for: " .. table.concat(parts, ", plus ")
 end
 
 -- One row of SellView.Kept, as a text.

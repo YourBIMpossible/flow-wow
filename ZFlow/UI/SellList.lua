@@ -13,14 +13,26 @@
 --
 -- The "Sell these" button (lead section 337 item 1) is the footer's kit
 -- button: Items/SellThese.lua sells the rows the window shows, on the
--- player's click only; this file draws the button, says on it why it
--- can't be pressed, and shows the note after a run. Nothing is sold when
--- a merchant opens, and the text panel has no button.
+-- player's click; this file draws the button, says on it why it can't
+-- be pressed, and shows the note after a run. The text panel has no
+-- button.
 --
--- LOOK ONLY. This file makes no button and nothing here sells, buys,
--- deletes, moves or clicks anything; selling is a separate decision (G2)
--- that this file does not make. It reads the bags, the item facts, the
--- player's never-sell list and the saved price book, and draws them.
+-- FAULT 23 (owner, 2026-12-01, revised the same evening): the sale is
+-- AUTOMATIC as well. When a merchant opens, the visit's listing is
+-- worked out and — unless the player turned it off — its junk is sold
+-- by itself through the same runner, as upstream Flow did it; with
+-- "sell.autoAll" on, the rest of the sell rows too, up to 12 stacks.
+-- The window is the explanation, never a gate: it shows what will be
+-- sold and, below, what is kept and why; no click is ever needed for
+-- the sale, and the sale does not wait for the window (it runs with
+-- "vendor.list" off too, from a listing worked out without drawing).
+-- What G2 (lead section 402 item 9) made say-only is gone: the module
+-- no longer says "sells nothing by itself", because it does sell. The
+-- protections are absolute (SellList.ProtectedKeys): the player's
+-- never-sell and keep choices, what the reservations hold, quest
+-- items and kept gear are never sold by the automatic run, whatever
+-- their quality; when the reservations are not known, nothing is
+-- sold and the player is told why, once, in chat.
 --
 --   SellList.Lines(client, store, grants, r) -> lines   one listing as text;
 --                                     r missing: unavailable (SR-3)
@@ -34,9 +46,9 @@
 --   SellList.Listing(client, store, grants, r) -> one listing, worked out
 --                                     once; LinesOf(listing) and
 --                                     TreeOf(listing, client, id) word it
---   SellList.AutoLines(store, listing, title) -> what each vendor
---                                     automation that is on would do, said
---                                     only (G2); listing.auto holds them
+--   SellList.Switches(get)        -> junkOn, allOn   the auto-sell switches
+--   SellList.ProtectedKeys(bag, context, grants) -> { [key] = true }
+--                                     what a visit must never sell by itself
 --   SellList.Declare(k)           -> api       declares the module on kernel k
 --     api.last()   the lines of the last listing, nil before the first
 --     api.shows()  how many listings were made since the start
@@ -50,9 +62,10 @@
 --   the player asked, so it shows even with "vendor.list" off; that setting
 --   only governs showing by itself when a merchant opens.
 --
--- Setting: "vendor.list" (bool, on by default). The row is the lead's to add
--- to the settings model; until it is there, the list is on. Off: nothing is
--- read and the panel stays hidden.
+-- Settings: "vendor.list" (bool, on by default) governs the window
+-- showing by itself when a merchant opens; "sell.autoJunk" (on unless
+-- turned off) and "sell.autoAll" (only when turned on) govern the
+-- automatic sale, which does not depend on the window at all.
 --
 -- Reads (through the injected client):
 --   client.watchMerchant / MERCHANT_SHOW / MERCHANT_CLOSED   the window
@@ -102,23 +115,31 @@ SellList.LAYOUT = "layout.sellList"     -- account: { point, width, height }
 SellList.SLOT = "sellAction"
 SellList.DEFAULT_POINT = { "TOPLEFT", "TOPLEFT", 360, -120 }
 SellList.NEVER_PATH = "settings.sell.never"
+-- The player's per-item ticks (owner, 2026-12-01 21:24 PST): upstream
+-- Flow's own choice store, sell.mine = { [item] = "sell" | "keep" },
+-- per character; the import already lands it here. One system with the
+-- never-sell list above: Choices reads both into the disposition
+-- context, SaveChoice writes the ticks.
+SellList.MINE_PATH = "settings.sell.mine"
 SellList.PRICES_PATH = "learned.prices"
--- G2 (lead section 402 item 9): the vendor automations the import carries
--- (Import/FromFlow.lua), read from the account data and only said: nothing
--- here sells, repairs, deletes or moves anything by itself. In the order the
--- lines are shown; text gets the add-on's title, then the count where it has
--- one. Not kernel setting rows (Settings/Model.lua lists them). The repair
--- cost itself is Items/RepairCost.lua's line at a merchant that repairs.
-SellList.AUTO_PATH = "settings.sell."
-SellList.AUTO = {
-    { key = "autoJunk", count = "junk",
-      text = "Sell junk automatically is on, but %s sells nothing by itself. Grey items it would sell: %s." },
-    { key = "autoAll", count = "all",
-      text = "Sell all automatically is on, but %s sells nothing by itself. Items on this list: %s." },
-    { key = "autoRepair",
-      text = "Repair automatically is on, but %s repairs nothing by itself: use the merchant's Repair button." },
-    { key = "autoCleanup", text = "Clean up bags automatically is on, but %s deletes and moves nothing by itself." },
-}
+-- Fault 23 (owner, 2026-12-01): the auto-sell switches. The vendor
+-- automations G2 (lead section 402 item 9) had this module only SAY
+-- ("sells nothing by itself") are now done, for the two that are sales:
+-- on a merchant opening the listed junk — and, when the second switch
+-- is on, the rest of the sell rows — is sold by itself, as upstream
+-- Flow did it. The settings rows are sell.autoJunk / sell.autoAll
+-- (Settings/Rows.lua, the Bags, Vendors and Bank group); the kernel
+-- settings read them, so a value the Flow import stored counts too.
+SellList.AUTO_JUNK = "sell.autoJunk"
+SellList.AUTO_ALL = "sell.autoAll"
+-- How many non-junk stacks one visit sells by itself: the vendor's
+-- buyback tab holds 12, and the last sold are the first the player can
+-- buy back (upstream Modules/Items/Vendor.lua, BATCH = 12).
+SellList.AUTO_CAP = 12
+-- Said once, in chat, when a visit sells nothing because what the
+-- goals hold is not known: the player hears why, and the window's own
+-- first line says the same.
+SellList.AUTO_UNKNOWN = "Nothing was sold: what your goals and steps hold is not known, so nothing was risked. Open the merchant again to sell."
 SellList.NOT_COUNTED = "not counted yet"
 -- Why Show() showed nothing (for the caller; not player text).
 SellList.NOT_STARTED = "the sell list has not started"
@@ -179,9 +200,12 @@ SellList.INFO_EVENT = "GET_ITEM_INFO_RECEIVED"
 -- (diag.sellGrey, account): { item, rule, why, counts }, all text.
 SellList.DIAG_KEY = "sellGrey"
 
--- The player's never-sell list as Disposition takes it: { never = { [key] = true } }.
--- Takes a set ({ [item] = true }) or a list ({ item, ... }); anything that is
--- not an item is left out.
+-- The player's own choices as Disposition takes them:
+-- { never = { [key] = true }, keep = { [key] = true }, sell = { [key] = true } }.
+-- never is the never-sell list (settings.sell.never; a set
+-- { [item] = true } or a list { item, ... }; anything that is not an
+-- item is left out). keep and sell are the per-item ticks
+-- (settings.sell.mine, "keep" | "sell" per item).
 function SellList.Choices(store)
     local never = {}
     local raw = type(store) == "table" and type(store.get) == "function"
@@ -197,7 +221,55 @@ function SellList.Choices(store)
             if key ~= nil then never[key] = true end
         end
     end
-    return { never = never }
+    local keep, sell = {}, {}
+    local mine = nil
+    if type(store) == "table" and type(store.get) == "function" then
+        mine = store:get("char", SellList.MINE_PATH)
+    end
+    if type(mine) == "table" then
+        for k, v in pairs(mine) do
+            local key = ns.Items.Key(k)
+            if key ~= nil then
+                if v == "keep" then keep[key] = true end
+                if v == "sell" then sell[key] = true end
+            end
+        end
+    end
+    return { never = never, keep = keep, sell = sell }
+end
+
+-- One tick's write (upstream's D.SetChoice): what is "sell", "keep",
+-- or nil for no tick. Saved per character at settings.sell.mine under
+-- the item's key; clearing removes the entry rather than writing a
+-- word. -> true when the saved choice changed.
+function SellList.SaveChoice(store, key, what)
+    if type(store) ~= "table" or type(store.get) ~= "function" or type(store.set) ~= "function" then return false end
+    if what ~= nil and what ~= "sell" and what ~= "keep" then return false end
+    local itemKey = ns.Items.Key(key)
+    if itemKey == nil then return false end
+    local mine = {}
+    local ok, cur = pcall(store.get, store, "char", SellList.MINE_PATH)
+    if ok and type(cur) == "table" then
+        for k, v in pairs(cur) do
+            local kk = ns.Items.Key(k)
+            if kk ~= nil and (v == "sell" or v == "keep") then mine[kk] = v end
+        end
+    end
+    if mine[itemKey] == what then return false end
+    mine[itemKey] = what
+    pcall(store.set, store, "char", SellList.MINE_PATH, mine)
+    return true
+end
+
+-- The tick's cycle, as the window's tick control runs it: the rules
+-- decide -> always sell -> always keep -> the rules decide again.
+-- -> true when the saved choice changed.
+function SellList.CycleChoice(store, key)
+    local choices = SellList.Choices(store)
+    local what = "sell"
+    if choices.sell[key] then what = "keep" end
+    if choices.keep[key] then what = nil end
+    return SellList.SaveChoice(store, key, what)
 end
 
 -- One evaluation of the reservations, through use (ctx.use). The module not
@@ -331,46 +403,100 @@ function SellList.Listing(client, store, grants, r)
     else
         out.list = ns.ItemSell.List(bag, context)
     end
+    out.context = context
+    out.grants = grants
     out.others = SellList.Others(bag, out, context.book)
     out.grey = SellList.Grey(bag, out)
-    out.auto = SellList.AutoLines(store, out, ns.id.title)
     return out
 end
 
--- G2: the lines that say which vendor automations are on and that none of
--- them is done by itself, in SellList.AUTO's order. store: the add-on's
--- store (only true is on). listing: SellList.Listing's, for the counts.
--- title: the add-on's name in the text. -> { text, ... }, empty when none.
-function SellList.AutoLines(store, listing, title)
+-- The two auto-sell switches as a settings get reads them (fault 23):
+-- junk is on unless the player turned it off (a missing row is on, as
+-- the list's own switch read before); the rest is on only when the
+-- player turned it on. -> junkOn, allOn
+function SellList.Switches(get)
+    if type(get) ~= "function" then return true, false end
+    local junk = get(SellList.AUTO_JUNK)
+    local all = get(SellList.AUTO_ALL)
+    return junk ~= false, all == true
+end
+
+-- How much better gear is for a role (gear.diffs[role]); nil when not
+-- known. The same read Disposition's gear rules make.
+local function diffFor(g, role)
+    if role == nil or type(g.diffs) ~= "table" then return nil end
+    local d = g.diffs[role]
+    if type(d) ~= "number" or d ~= d or d == math.huge or d == -math.huge then return nil end
+    return d
+end
+
+-- What an automatic sale must never touch (fault 23), as a set of item
+-- keys: the player's never-sell and keep choices; what the reservations
+-- hold in the bags (grants, as Disposition's held rule reads them);
+-- quest items (by their class); and gear a keep would hold — an upgrade
+-- for your own role, one waiting on training, or one better for a role
+-- the keep ticks keep (the C-32 ticks, through GearOffSpec's facts in
+-- the listing's context). Disposition's gear keeps decide after the
+-- junk rule, so a grey piece of kept gear needs this guard of its own;
+-- the verdicts mirrored are needsTraining's and laterOrOtherRole's.
+-- bag: SellView.Bag's entries. context: the listing's context.
+function SellList.ProtectedKeys(bag, context, grants)
     local out = {}
-    if type(store) ~= "table" or type(store.get) ~= "function" then return out end
-    local list = type(listing) == "table" and not listing.unavailable and listing.list or nil
-    local rows = type(list) == "table" and list.ok and type(list.rows) == "table" and list.rows or nil
-    for _, a in ipairs(SellList.AUTO) do
-        if store:get("account", SellList.AUTO_PATH .. a.key) == true then
-            if a.count then
-                local said = SellList.NOT_COUNTED
-                if rows then
-                    local n = 0
-                    for _, r in ipairs(rows) do
-                        if a.count == "all" or r.rule == "junk" then n = n + 1 end
-                    end
-                    said = n == 1 and "1 item" or (n .. " items")
-                end
-                out[#out + 1] = string.format(a.text, tostring(title), said)
-            else
-                out[#out + 1] = string.format(a.text, tostring(title))
+    if type(bag) ~= "table" then return out end
+    local c = {}
+    if type(context) == "table" then c = context end
+    local choices = {}
+    if type(c.choices) == "table" then choices = c.choices end
+    local never = {}
+    if type(choices.never) == "table" then never = choices.never end
+    local keep = {}
+    if type(choices.keep) == "table" then keep = choices.keep end
+    local gear = {}
+    if type(c.gear) == "table" then gear = c.gear end
+    local keptRoles = {}
+    if type(c.keptRoles) == "table" then keptRoles = c.keptRoles end
+    local held = nil
+    if type(grants) == "table" and type(grants.Held) == "function" then held = grants end
+    local seen = {}
+    for _, e in ipairs(bag) do
+        local key = nil
+        if type(e) == "table" then key = e.key end
+        if key ~= nil and not seen[key] then
+            seen[key] = true
+            local protect = false
+            if never[key] or keep[key] then protect = true end
+            if e.classID == ns.Disposition.QUEST_CLASS then protect = true end
+            if held then
+                local ok, n = pcall(held.Held, held, key)
+                if ok and type(n) == "number" and n > 0 then protect = true end
             end
+            -- The per-item tick outranks the per-role one: an item the
+            -- player ticked "always sell" is not held back by the gear
+            -- guards below (its keep tick and the never-sell list still
+            -- protect it — those are checked above).
+            local tickedSell = false
+            if type(choices.sell) == "table" and choices.sell[key] == true then tickedSell = true end
+            local g = gear[key]
+            if type(g) == "table" and not tickedSell then
+                if g.needsTraining == true then
+                    local d = diffFor(g, c.role)
+                    if d ~= nil and d >= 0.5 then protect = true end
+                end
+                if g.canUse == true then
+                    local main = diffFor(g, c.role)
+                    if main ~= nil and main >= 0.5 then protect = true end
+                    for role, kept in pairs(keptRoles) do
+                        if kept == true and role ~= c.role then
+                            local d = diffFor(g, role)
+                            if d ~= nil and d >= 0.5 then protect = true end
+                        end
+                    end
+                end
+            end
+            if protect then out[key] = true end
         end
     end
     return out
-end
-
--- G2: listing.auto, first, before lines (in place).
-local function autoFirst(lines, listing)
-    local auto = type(listing.auto) == "table" and listing.auto or {}
-    for i = #auto, 1, -1 do table.insert(lines, 1, tostring(auto[i])) end
-    return lines
 end
 
 -- The bag items a listing neither offers for sale nor keeps by a rule,
@@ -381,9 +507,14 @@ function SellList.Others(bag, listing, book)
     local rows = {}
     if type(bag) ~= "table" then return rows end
     local shown = {}
-    local list = type(listing.list) == "table" and listing.list or nil
-    for _, r in ipairs(list and type(list.rows) == "table" and list.rows or {}) do shown[r.key] = true end
-    for _, k in ipairs(type(listing.kept) == "table" and listing.kept.rows or {}) do shown[k.key] = true end
+    local list = nil
+    if type(listing.list) == "table" then list = listing.list end
+    local listRows = {}
+    if list ~= nil and type(list.rows) == "table" then listRows = list.rows end
+    for _, r in ipairs(listRows) do shown[r.key] = true end
+    local keptRows = {}
+    if type(listing.kept) == "table" and type(listing.kept.rows) == "table" then keptRows = listing.kept.rows end
+    for _, k in ipairs(keptRows) do shown[k.key] = true end
     local items = ns.ItemSell.Gather(bag)
     for _, item in ipairs(items) do
         local unread = item.name == nil and item.quality == nil and item.sellPrice == nil
@@ -398,9 +529,11 @@ function SellList.Others(bag, listing, book)
             else
                 why = "WHY_NO_RULE"
             end
+            local itemName = nil
+            if type(item.name) == "string" and item.name ~= "" then itemName = item.name end
             rows[#rows + 1] = {
                 key = item.key,
-                name = type(item.name) == "string" and item.name ~= "" and item.name or nil,
+                name = itemName,
                 count = item.count, quality = item.quality, reason = SellList[why], why = why,
             }
         end
@@ -420,10 +553,14 @@ local GREY_RULE = {
 -- "not read", "reservations unknown", "not sold", "no grey item" or
 -- "bags not read". A grey item not read at all is not known to be grey.
 function SellList.Grey(bag, listing)
-    local list = type(listing.list) == "table" and listing.list or nil
-    local sell = list and type(list.rows) == "table" and list.rows or {}
-    local kept = type(listing.kept) == "table" and listing.kept.rows or {}
-    local others = type(listing.others) == "table" and listing.others or {}
+    local list = nil
+    if type(listing.list) == "table" then list = listing.list end
+    local sell = {}
+    if list ~= nil and type(list.rows) == "table" then sell = list.rows end
+    local kept = {}
+    if type(listing.kept) == "table" and type(listing.kept.rows) == "table" then kept = listing.kept.rows end
+    local others = {}
+    if type(listing.others) == "table" then others = listing.others end
     local out = { counts = string.format("to sell %d, kept %d, not sold %d, not read %d",
         #sell, #kept, #others, tonumber(listing.notRead) or 0) }
     if type(bag) ~= "table" then out.rule = "bags not read" return out end
@@ -432,7 +569,7 @@ function SellList.Grey(bag, listing)
         if type(e) == "table" and e.key ~= nil and e.quality == 0 then first = e break end
     end
     if not first then out.rule = "no grey item" return out end
-    out.item = type(first.name) == "string" and first.name or tostring(first.key)
+    if type(first.name) == "string" then out.item = first.name else out.item = tostring(first.key) end
     local function find(rows)
         for _, r in ipairs(rows) do if r.key == first.key then return r end end
         return nil
@@ -444,7 +581,7 @@ function SellList.Grey(bag, listing)
     end
     r = find(kept)
     if r then
-        out.rule = r.rule == "unsellable" and "unsellable" or "kept"
+        if r.rule == "unsellable" then out.rule = "unsellable" else out.rule = "kept" end
         out.why = r.reason
         return out
     end
@@ -457,6 +594,8 @@ function SellList.Grey(bag, listing)
     return out
 end
 
+-- A listing as lines of text (api.last's shape; the retired window's
+-- text panel read the same lines).
 -- A listing as lines for the text panel.
 function SellList.LinesOf(listing)
     local kept = listing.kept
@@ -466,9 +605,9 @@ function SellList.LinesOf(listing)
             lines[#lines + 1] = ns.ItemPresent.KEPT_HEADER
             for _, k in ipairs(kept.rows) do lines[#lines + 1] = ns.ItemPresent.KeptText(k) end
         end
-        return autoFirst(SellList.OtherLines(lines, listing), listing)
+        return SellList.OtherLines(lines, listing)
     end
-    return autoFirst(SellList.OtherLines(ns.ItemPresent.SellLines(listing.list, kept), listing), listing)
+    return SellList.OtherLines(ns.ItemPresent.SellLines(listing.list, kept), listing)
 end
 
 -- The "Not sold" rows added to text lines: "<name>: <why>".
@@ -542,6 +681,24 @@ function SellList.ItemLine(row, look)
     if type(item) ~= "number" and type(item) ~= "string" then item = row.key end
     if type(item) == "number" or type(item) == "string" then line.item = item end
     return line
+end
+
+-- The per-item tick on an item row (owner, 2026-12-01 21:24 PST): its
+-- state from the listing's choices, its cycle wired by the window's
+-- action (action.choice). No wired action, no tick: a tree drawn only
+-- for reading carries none.
+local function addTick(line, row, listing, action)
+    if type(action) ~= "table" or type(action.choice) ~= "function" then return end
+    local context = nil
+    if type(listing) == "table" then context = listing.context end
+    local choices = nil
+    if type(context) == "table" then choices = context.choices end
+    local state = nil
+    if type(choices) == "table" then
+        if type(choices.sell) == "table" and choices.sell[row.key] then state = "sell" end
+        if type(choices.keep) == "table" and choices.keep[row.key] then state = "keep" end
+    end
+    line.tick = { state = state, onCycle = function() action.choice(row.key) end }
 end
 
 local function plural(n, one, many)
@@ -631,6 +788,7 @@ function SellList.TreeOf(listing, client, id, action)
         body[#body + 1] = { kind = "section", text = SellList.SELL_SECTION }
         for _, r in ipairs(rows) do
             local line = SellList.ItemLine(r, look)
+            addTick(line, r, listing, action)
             -- Coins only for a total somebody saw the price of. Anything
             -- else is said in words, and is not in the footer's total.
             if r.basis == Prices.OBSERVED and isWhole(r.total) then
@@ -640,6 +798,12 @@ function SellList.TreeOf(listing, client, id, action)
             else
                 line.note = Present.SellPriceText(r)
                 if not isWhole(r.count) then line.note = line.note .. "; " .. SellList.COUNT_UNKNOWN end
+            end
+            -- A row the player's own tick put here says so, money or
+            -- not (owner, 2026-12-01 21:24 PST).
+            if r.rule == "yourChoice" then
+                if line.note then line.note = line.note .. "; you chose to sell it"
+                else line.note = "you chose to sell it" end
             end
             body[#body + 1] = line
         end
@@ -680,6 +844,7 @@ function SellList.TreeOf(listing, client, id, action)
         body[#body + 1] = { kind = "section", text = SellList.KEPT_SECTION }
         for _, k in ipairs(kept) do
             local line = SellList.ItemLine(k, look)
+            addTick(line, k, listing, action)
             line.note = tostring(k.reason or "kept")
             line.tone = "good"
             body[#body + 1] = line
@@ -689,17 +854,13 @@ function SellList.TreeOf(listing, client, id, action)
         body[#body + 1] = { kind = "section", text = SellList.OTHER_SECTION }
         for _, o in ipairs(others) do
             local line = SellList.ItemLine(o, look)
+            addTick(line, o, listing, action)
             line.note = tostring(o.reason)
             line.tone = "warn"
             body[#body + 1] = line
         end
     end
     local footer = { kind = "footer", text = SellList.TOTAL, money = total, slot = SellList.SLOT }
-    -- G2: what the vendor automations that are on would do, first.
-    local auto = type(listing.auto) == "table" and listing.auto or {}
-    for i = #auto, 1, -1 do
-        table.insert(body, 1, { kind = "line", text = tostring(auto[i]), tone = "warn" })
-    end
     if type(action) == "table" then
         if type(action.button) == "table" then footer.buttons = { action.button } end
         if type(action.note) == "table" then
@@ -826,20 +987,69 @@ function SellList.Declare(k)
             -- sells. note: what the last run or click did, this visit.
             local SellThese = ns.SellThese
             local shownListing, note = nil, nil
+            -- Fault 23: the visit's listing (relist's, or the automatic
+            -- sale's own when the window did not list), whether the
+            -- running sale is the automatic one, and the known unit
+            -- prices of what it sold (for the report's total).
+            local visitListing, autoRun, unitOf = nil, false, {}
             -- E-12: each stack a run sold this visit (result.items).
             local soldHere = {}
             local function bagSlots()
                 if type(client.bagSlots) ~= "function" then return nil end
                 return client.bagSlots()
             end
+            -- A relist asked for on the next frame, at most one per
+            -- frame however many callers ask (a finished run, a burst
+            -- of late item facts). A run that finishes inside the
+            -- merchant opening must not relist inside the same event:
+            -- the listing drawn at the opening — what it said would be
+            -- sold, and the diagnostics saved from it (diag.sellGrey) —
+            -- is the visit's record until the next frame, when the
+            -- post-sale relist replaces it.
+            local refreshPending = false
+            local function refreshSoon()
+                if refreshPending then return end
+                refreshPending = true
+                ctx.sched:nextFrame(SellList.NAME, function()
+                    if not refreshPending then return end
+                    refreshPending = false
+                    api.refresh()
+                end)
+            end
             local runner = SellThese.Runner(client, ctx.sched, function(result)
                 local tone = "warn"
                 if result.sold > 0 and result.stopped == nil and result.skipped == 0 then tone = "good" end
-                note = { text = SellThese.Note(result), tone = tone }
+                local text = SellThese.Note(result)
+                if autoRun then
+                    -- Fault 23: an automatic run reports the upstream
+                    -- way, with the total: the same words in the
+                    -- window's note and in chat.
+                    autoRun = false
+                    local total, known = 0, false
+                    if type(result.items) == "table" then
+                        for _, e in ipairs(result.items) do
+                            local unit = unitOf[e.key]
+                            if type(unit) == "number" and type(e.count) == "number" then
+                                total = total + unit * e.count
+                                known = true
+                            end
+                        end
+                    end
+                    local totalArg = nil
+                    if known then totalArg = total end
+                    local autoText = SellThese.AutoNote(result, totalArg)
+                    if autoText ~= nil then
+                        text = autoText
+                        if type(client.print) == "function" then
+                            client.print(tostring(id.title) .. ": " .. autoText)
+                        end
+                    end
+                end
+                note = { text = text, tone = tone }
                 if type(result.items) == "table" then
                     for _, e in ipairs(result.items) do soldHere[#soldHere + 1] = e end
                 end
-                api.refresh()
+                refreshSoon()
             end)
             sellRunner = runner
             local function sellClicked()
@@ -886,7 +1096,14 @@ function SellList.Declare(k)
                 end
                 local sold = SellThese.SoldLines(soldHere, returnable)
                 if #sold == 0 then sold = nil end
-                return { button = button, note = note, keep = keep, sold = sold }
+                -- The per-item ticks (owner, 2026-12-01 21:24 PST):
+                -- one click cycles an item's tick (SellList.CycleChoice),
+                -- saved at once, and the list is drawn again with what
+                -- it changed.
+                local choice = function(key)
+                    if SellList.CycleChoice(ctx.store, key) then api.refresh() end
+                end
+                return { button = button, note = note, keep = keep, sold = sold, choice = choice }
             end
             -- The kit window of a listing: true when it was drawn.
             local function draw(listing)
@@ -924,6 +1141,7 @@ function SellList.Declare(k)
                 if closed and not byAsk then return end
                 if not visit then visit = SellList.Current(ctx.use) end
                 local listing = SellList.Listing(client, ctx.store, SellList.Held(visit), visit)
+                visitListing = listing
                 local lines = SellList.LinesOf(listing)
                 saveGrey(listing)
                 shows = shows + 1
@@ -940,21 +1158,80 @@ function SellList.Declare(k)
                     p.show(true)
                 end
             end
+            -- Fault 23: the automatic sale of one visit, planned from
+            -- the visit's own listing — the same listing the window
+            -- shows, so what it says will be sold is what is sold. When
+            -- the window did not list (its setting is off), the listing
+            -- is worked out here without drawing anything.
+            local function autoSell()
+                -- The switches first: with both off, nothing is read
+                -- for a sale that will not happen.
+                local junkOn, allOn = SellList.Switches(function(key)
+                    if ctx.settings and type(ctx.settings.get) == "function" then
+                        local ok, v = pcall(ctx.settings.get, ctx.settings, key)
+                        if ok then return v end
+                    end
+                    return nil
+                end)
+                -- With both switches off, automatic selling is off:
+                -- nothing is read for a sale that will not happen, and
+                -- no "nothing was sold" line is said. (A per-item tick
+                -- still marks its item in the listing, and the Sell
+                -- these button sells it by hand.)
+                if not junkOn and not allOn then return end
+                local listing = visitListing
+                if not listing then
+                    if not visit then visit = SellList.Current(ctx.use) end
+                    listing = SellList.Listing(client, ctx.store, SellList.Held(visit), visit)
+                    saveGrey(listing)
+                    shows = shows + 1
+                    last = SellList.LinesOf(listing)
+                    visitListing = listing
+                end
+                if listing.unavailable then
+                    if type(client.print) == "function" then
+                        client.print(tostring(id.title) .. ": " .. SellList.AUTO_UNKNOWN)
+                    end
+                    return
+                end
+                unitOf = {}
+                local list = {}
+                if type(listing.list) == "table" then list = listing.list end
+                local listRows = {}
+                if type(list.rows) == "table" then listRows = list.rows end
+                for _, row in ipairs(listRows) do
+                    if row.basis == ns.Prices.OBSERVED and type(row.unit) == "number" then
+                        unitOf[row.key] = row.unit
+                    end
+                end
+                local bag = ns.SellView.Bag(listing.stacks, client.itemInfo)
+                local protect = SellList.ProtectedKeys(bag, listing.context, listing.grants)
+                local steps = SellThese.AutoPlan(listing, bagSlots(), {
+                    junk = junkOn, all = allOn, cap = SellList.AUTO_CAP, protect = protect })
+                if steps then
+                    autoRun = true
+                    runner.start(steps)
+                end
+            end
             ctx.bus:on(SellList.NAME, "MERCHANT_SHOW", function()
                 open = true
                 asked = false       -- a new window: nothing was asked for yet
                 closed = false
                 visit = nil         -- and no evaluation yet
+                visitListing = nil  -- nor a listing
                 note = nil          -- nor a sell note
                 soldHere = {}       -- nor anything sold here (E-12)
                 relist()
+                autoSell()
             end)
             ctx.bus:on(SellList.NAME, "MERCHANT_CLOSED", function()
                 open = false
                 asked = false
                 closed = false
                 visit = nil
+                visitListing = nil
                 runner.stop("closed")   -- a run stops with the window
+                refreshPending = false  -- and no relist is owed after it
                 hide()
             end)
             -- Something was sold, bought or moved by the player: the list
@@ -967,14 +1244,9 @@ function SellList.Declare(k)
             -- window is open.
             -- A cold visit fires a burst of these: at most one relist per
             -- frame (the scheduler's next frame).
-            local infoPending = false
             ctx.bus:on(SellList.NAME, SellList.INFO_EVENT, function()
-                if infoPending or not open then return end
-                infoPending = true
-                ctx.sched:nextFrame(SellList.NAME, function()
-                    infoPending = false
-                    api.refresh()
-                end)
+                if not open then return end
+                refreshSoon()
             end)
             -- The reservations changed (a goal added or removed): this
             -- visit's evaluation is old, so drop it and list once again.

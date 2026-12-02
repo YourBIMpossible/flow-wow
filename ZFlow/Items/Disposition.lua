@@ -17,7 +17,9 @@ local _, ns = ...
 --     classID, bound }
 -- context:
 --   { grants     = what Resources.Resolve returned, or nil
---     choices    = { keep = { [key] = true }, never = { [key] = true } }
+--     choices    = { keep = { [key] = true }, never = { [key] = true },
+--                  sell = { [key] = true } }   the player's own per-item
+--                  ticks (settings.sell.mine, upstream's sell choice)
 --     questItems = { [key] = { quest = "title", inLog = true, level = n } }
 --     tools      = { [key] = "Mining" }      a tool of a profession you have or plan
 --     classKeep  = { [key] = { why = "...", untilLevel = n } }
@@ -208,9 +210,27 @@ end
 -- modules that know those facts.)
 Disposition.RULES = {
     { key = "yourChoice", order = 0.5, check = function(i, c)
-        local keep = type(c.choices) == "table" and c.choices.keep
+        if type(c.choices) ~= "table" then return nil end
+        local keep = c.choices.keep
         if type(keep) == "table" and keep[i.key] then
             return { action = "keep", reason = "you chose to keep it", basis = "choice" }
+        end
+        local sell = c.choices.sell
+        if type(sell) == "table" and sell[i.key] then
+            -- Upstream's ChoiceVerdict (Modules/Items/Disposition.lua):
+            -- a sell choice speaks only when a merchant could buy the
+            -- item — a price above zero, or a grey (quality 0). Z-Flow's
+            -- guards on top: a quest item is never sold on a tick (the
+            -- quest rule below says why instead), and what the player's
+            -- goals hold is not sold on a tick either (the held rule
+            -- below says how much is held).
+            if i.classID == Disposition.QUEST_CLASS then return nil end
+            if i.sellPrice == 0 and i.quality ~= 0 then return nil end
+            if type(c.grants) == "table" and type(c.grants.Held) == "function" then
+                local ok, held = pcall(c.grants.Held, c.grants, i.key)
+                if ok and type(held) == "number" and held > 0 then return nil end
+            end
+            return { action = "sell", reason = "you chose to sell it", basis = "choice" }
         end
     end },
     { key = "neverSell", order = 1, check = function(i, c)
@@ -290,7 +310,14 @@ Disposition.RULES = {
         if #out == 0 then return nil end
         return { action = "keep", reason = "in your " .. table.concat(out, " / ") .. " set", basis = "fact" }
     end },
-    -- Grey items with a known price. A price that isn't known decides nothing.
+    -- Grey items: junk, on their quality alone, as Flow's rule decides
+    -- (Flow Modules/Items/Disposition.lua:633-636). A price is not needed
+    -- to decide: a price of exactly 0 is the unsellable rule's case
+    -- (order 2, above), and a price that has not been read yet no longer
+    -- keeps a grey off the sell list — requiring one was fault 23
+    -- (owner, 2026-12-01): the list said "nothing to sell" over bags of
+    -- vendor junk whose prices the game had not read. The sale itself
+    -- stays the game's to refuse.
     -- A material of any profession you have, or ever had, is never sold:
     -- it goes to the auction house (owner 11-20, DISPATCH 382).
     -- everMaterials = { [key] = "Tailoring" } covers professions past it.
@@ -298,7 +325,7 @@ Disposition.RULES = {
         if factOf(c, "materials", i.key) ~= nil or factOf(c, "everMaterials", i.key) ~= nil then
             return nil
         end
-        if i.quality == 0 and isCount(i.sellPrice) and i.sellPrice > 0 then
+        if i.quality == 0 then
             return { action = "sell", reason = "junk", basis = "recommendation" }
         end
     end },

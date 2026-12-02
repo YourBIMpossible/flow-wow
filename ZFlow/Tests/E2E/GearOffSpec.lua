@@ -33,6 +33,11 @@ local function boot(opts)
         account = {}
         if opts.keep ~= nil then account.settings = { gear = { keepOffspec = opts.keep } } end
     end
+    -- Fault 23: auto-sell off here — the listing is the subject, and a
+    -- sale at the merchant would take the grey cloak out of it.
+    account.settings = account.settings or {}
+    account.settings.sell = account.settings.sell or {}
+    if account.settings.sell.autoJunk == nil then account.settings.sell.autoJunk = false end
     local char = opts.char
     if char == nil then
         char = {}

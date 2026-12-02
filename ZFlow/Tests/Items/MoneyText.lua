@@ -67,7 +67,7 @@ tests["money text: the price texts, the sell list and the plan all use it"] = fu
         t.eq(list.rows[1].priceText, "<4>", "ItemSell's row text")
         t.eq(Present.SellRowText(list.rows[1]), "3 x Broken Fang: <4> each, <12> (the item's own sell price)",
             "the sell list's row")
-        t.eq(Present.SellTotal(list), "Would sell for: <12>", "the sell list's total")
+        t.eq(Present.SellTotal(list), "To sell for: <12>", "the sell list's total")
         t.eq(Present.Cost({ cost = { known = 500, estimated = 0, unknown = 0 } }), "To buy: <500>", "the plan's cost")
         t.eq(Present.SourceText({ from = "vendor", count = 2, basis = "observed", cost = 120, text = "60c" }),
             "buy 2 from a merchant at 60c each (<120>)", "a plan row's merchant part")

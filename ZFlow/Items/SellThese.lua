@@ -1,10 +1,16 @@
--- Sell these (lead section 337 item 1): the sell list's button (UI/SellList.lua)
--- sells the rows the list shows, by bag and slot, on the player's own click
--- only, with the merchant open and out of combat. One stack per frame; a
--- merchant closing, combat or a refused sale stops the run. Each slot is
--- read again just before it is sold, and skipped when it no longer holds
--- the same item and count. Never automatic and never on merchant open: only
--- runner.start sells, and only the button's click calls it.
+-- Sell these (lead section 337 item 1): the runner that sells the sell
+-- list's rows, by bag and slot, with the merchant open and out of combat.
+-- One stack per frame; a merchant closing, combat or a refused sale stops
+-- the run. Each slot is read again just before it is sold, and skipped
+-- when it no longer holds the same item and count.
+--
+-- Fault 23 (owner, 2026-12-01) changed who starts it: upstream Flow
+-- auto-sold at a merchant, and the owner ordered that restored. The
+-- "Sell these" button and the sell list window are retired; now
+-- UI/SellList.lua's driver starts the runner itself when a merchant
+-- opens, on the plan SellThese.AutoPlan makes (junk, and the rest only
+-- when the player turned "sell all" on, capped at the vendor's buyback
+-- tab). SellThese.Plan remains the whole-list plan the button used.
 --
 -- A row is sold only when the list sells every one of that item in the
 -- bags: a stack can't be split here, so a row the list sells only part of
@@ -17,6 +23,12 @@
 --     why: SellThese.NOTHING, NOT_KNOWN, NOT_READ or NOT_WHOLE (the
 --     button's words when it can't be pressed)
 --   SellThese.Tip(why) -> the button's tooltip for that why
+--   SellThese.AutoPlan(listing, slots, opts) -> steps, or nil and why
+--     the automatic run's plan (fault 23): junk when opts.junk, the rest
+--     when opts.all, capped at opts.cap non-junk stacks, opts.protect
+--     never sold; junk first, as upstream's SellOrder.
+--   SellThese.AutoNote(result, total) -> the chat line after an
+--     automatic run, or nil when nothing happened.
 --   SellThese.Note(result) -> the player's words after a run:
 --     result = { sold = items, skipped = stacks, stopped = why or nil,
 --       items = { { key, item, count } ... } each stack sold, in order }
@@ -118,6 +130,79 @@ function SellThese.Tip(why)
     return SellThese.TIPS[why] or SellThese.TIP
 end
 
+-- The automatic run's plan (fault 23): the stacks sold when a merchant
+-- opens, from the same listing the window used to show — so there is one
+-- sell rule, not two. opts:
+--   junk     sell the rows the junk rule decided (rule == "junk")
+--   all      also sell the other rows the rules decided to sell
+--   cap      at most this many of the non-junk stacks (upstream's 12:
+--            the vendor's buyback tab; junk is not capped)
+--   protect  { [key] = true }: never in the plan, whatever the rows say
+--            (UI/SellList.lua's SellList.ProtectedKeys)
+-- -> steps as Plan's, or nil and a why in Plan's words. A row a goal
+-- holds part of keeps Plan's whole-stack answer: the stack stays whole.
+function SellThese.AutoPlan(listing, slots, opts)
+    if type(opts) ~= "table" then opts = {} end
+    if type(listing) ~= "table" then return nil, SellThese.NOT_READ end
+    if listing.unavailable then return nil, SellThese.NOT_KNOWN end
+    local list = listing.list
+    if type(list) ~= "table" or not list.ok or type(list.rows) ~= "table" then
+        return nil, SellThese.NOT_READ
+    end
+    local protect = {}
+    if type(opts.protect) == "table" then protect = opts.protect end
+    local rows, junkKeys = {}, {}
+    for _, row in ipairs(list.rows) do
+        if type(row) == "table" and row.key ~= nil and not protect[row.key] then
+            if row.rule == "yourChoice" then
+                -- The player's own per-item tick (owner, 2026-12-01
+                -- 21:24 PST): in whenever the automatic pass runs at
+                -- all (either switch on — autoJunk off is the player
+                -- turning automatic selling off), and in the first
+                -- group, so the cap never cuts it and autoAll is not
+                -- needed for it.
+                if opts.junk or opts.all then
+                    rows[#rows + 1] = row
+                    junkKeys[row.key] = true
+                end
+            elseif row.rule == "junk" then
+                if opts.junk then
+                    rows[#rows + 1] = row
+                    junkKeys[row.key] = true
+                end
+            elseif opts.all then
+                rows[#rows + 1] = row
+            end
+        end
+    end
+    if #rows == 0 then
+        if (tonumber(listing.notRead) or 0) + (tonumber(list.unread) or 0) > 0 then
+            return nil, SellThese.NOT_READ
+        end
+        return nil, SellThese.NOTHING
+    end
+    local steps, why = SellThese.Plan(
+        { list = { ok = true, rows = rows }, notRead = listing.notRead }, slots)
+    if not steps then return nil, why end
+    -- Junk first, then the rest (upstream's SellOrder): the capped rest
+    -- is sold last, so it is what stays in the vendor's buyback tab.
+    local junkSteps, restSteps = {}, {}
+    for _, s in ipairs(steps) do
+        if junkKeys[s.key] then junkSteps[#junkSteps + 1] = s else restSteps[#restSteps + 1] = s end
+    end
+    local cap = tonumber(opts.cap) or 0
+    if cap > 0 and #restSteps > cap then
+        local cut = {}
+        for i = 1, cap do cut[i] = restSteps[i] end
+        restSteps = cut
+    end
+    local out = {}
+    for _, s in ipairs(junkSteps) do out[#out + 1] = s end
+    for _, s in ipairs(restSteps) do out[#out + 1] = s end
+    if #out == 0 then return nil, SellThese.NOTHING end
+    return out
+end
+
 local function plural(n, one, many)
     if n == 1 then return n .. " " .. one end
     return n .. " " .. many
@@ -174,6 +259,38 @@ function SellThese.SoldLines(items, returnable)
     if #lines == 0 then return {} end
     table.insert(lines, 1, SellThese.SOLD_HEADER)
     return lines
+end
+
+-- The automatic run's words after it ends (fault 23), in upstream Flow's
+-- shape (Modules/Items/Vendor.lua's finish): what was sold, and for how
+-- much when the prices were known, then the buyback sentence. total is
+-- the copper the run's sold items were known to be worth, or nil when
+-- none of their prices was known. nil when nothing happened at all:
+-- an ordinary visit with nothing to sell is silent.
+function SellThese.AutoNote(result, total)
+    if type(result) ~= "table" then result = {} end
+    local sold = tonumber(result.sold) or 0
+    local skipped = tonumber(result.skipped) or 0
+    if sold == 0 and result.stopped == nil and skipped == 0 then return nil end
+    local text = "Nothing sold"
+    if sold > 0 then
+        text = "Sold " .. plural(sold, "item", "items")
+        local coin = nil
+        if type(total) == "number" and total > 0 then coin = ns.Prices.Coin(total) end
+        if coin ~= nil then text = text .. " for " .. coin end
+    end
+    if result.stopped ~= nil then
+        local why = SellThese.WHY[result.stopped] or tostring(result.stopped)
+        if sold > 0 then text = text .. ", then stopped: " .. why else text = text .. ": " .. why end
+    end
+    if skipped > 0 then
+        local its = "their bag slots"
+        if skipped == 1 then its = "its bag slot" end
+        text = text .. "; " .. plural(skipped, "stack", "stacks") .. " skipped, as " .. its .. " changed"
+    end
+    text = text .. "."
+    if sold > 0 then text = text .. " " .. SellThese.BUYBACK end
+    return text
 end
 
 function SellThese.Runner(client, sched, done)

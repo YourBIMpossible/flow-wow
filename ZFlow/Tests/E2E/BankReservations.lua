@@ -46,7 +46,11 @@ end
 local function start(opts)
     opts = opts or {}
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, opts.account or {})
+    local account = opts.account or {}
+    account.settings = account.settings or {}
+    account.settings.sell = account.settings.sell or {}
+    if account.settings.sell.autoJunk == nil then account.settings.sell.autoJunk = false end
+    c.setSaved(ns.id.accountDB, account)
     c.setSaved(ns.id.charDB, opts.char or {})
     c.setClock(1000 + 3 * HOUR)
     c.setItemInfo(INFO)

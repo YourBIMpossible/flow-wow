@@ -59,7 +59,9 @@
 --   scroll     children, height. No scroll, header, tabs, topic list or
 --              footer stands in a scroll.
 --   itemLine   name, quality (0..5), count, money (whole copper), icon,
---              item, note, tone ("good" | "warn" | "bad")
+--              item, note, tone ("good" | "warn" | "bad"), tick (a
+--              per-item choice the player cycles: { state = "sell" |
+--              "keep" | nil, onCycle() }; nil state = the rules decide)
 --   card       text, sub, icon, tone, tooltip, enabled, onClick()  (K-0:
 --              one bordered block, in a list or a grid)
 --   grid       children (card parts only), columns (a whole number;
@@ -479,6 +481,15 @@ function PARTS.itemLine(p, out, _, ctx)
     if p.tone ~= nil then
         if not TONES[p.tone] then return nil, "an item line: tone must be good, warn or bad" end
         out.tone = p.tone
+    end
+    if p.tick ~= nil then
+        if type(p.tick) ~= "table" or type(p.tick.onCycle) ~= "function" then
+            return nil, "an item line: a tick must carry onCycle"
+        end
+        if p.tick.state ~= nil and p.tick.state ~= "sell" and p.tick.state ~= "keep" then
+            return nil, "an item line: a tick's state must be sell or keep"
+        end
+        out.tick = { state = p.tick.state, onCycle = p.tick.onCycle }
     end
     return true
 end

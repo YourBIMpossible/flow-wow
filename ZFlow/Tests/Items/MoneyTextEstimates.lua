@@ -30,7 +30,7 @@ tests["money text: the estimate texts use the one function too"] = function(t)
         t.eq(list.rows[1].priceText, "about <25> (estimate, an import)", "ItemSell's estimated row")
         t.eq(Present.SellRowText(list.rows[1]), "2 x Grey Mystery: about <25> each (estimate, an import), about <50>",
             "the sell list's estimated row")
-        t.eq(Present.SellTotal(list), "Would sell for: about <50> (estimate)", "its total")
+        t.eq(Present.SellTotal(list), "To sell for: about <50> (estimate)", "its total")
         t.eq(Present.Cost({ cost = { known = 0, estimated = 700, unknown = 0 } }), "To buy: about <700> (estimate)",
             "the plan's estimated cost")
         t.eq(Present.SourceText({ from = "vendor", count = 2, basis = "estimated", estimate = 120, text = "x" }),

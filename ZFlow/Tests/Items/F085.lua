@@ -71,8 +71,8 @@ tests["F-085: the sell list's row, its total and the price lookup"] = function(t
     local list = Sell.List({ { key = 3000, name = "Grey Mystery", count = 2 }, { key = 3001, count = 1 } }, { rules = rules })
     t.eq(list.rows[1].priceText, VENDOR)
     t.eq(Present.SellRowText(list.rows[1]), "2 x Grey Mystery: " .. VENDOR)
-    t.eq(Present.SellTotal(list), "Would sell for: 2 prices unknown—check vendor")
-    t.eq(Present.SellTotal({ total = { known = 0, estimated = 0, unknown = 1 } }), "Would sell for: 1 " .. VENDOR)
+    t.eq(Present.SellTotal(list), "To sell for: 2 prices unknown—check vendor")
+    t.eq(Present.SellTotal({ total = { known = 0, estimated = 0, unknown = 1 } }), "To sell for: 1 " .. VENDOR)
     t.eq(Present.PriceLines({ key = 4444, sell = { basis = P.UNKNOWN }, buy = { basis = P.UNKNOWN } }),
         { "item 4444: " .. VENDOR })
 end

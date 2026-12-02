@@ -54,6 +54,7 @@ local function start(opts)
         k:Setting({ key = L.SETTING, scope = "char", type = "bool", default = true, label = "Vendor sell list" })
     end
     if not opts.noReservations then ns.Reservations.Declare(k) end
+    k:Setting({ key = L.AUTO_JUNK, scope = "account", type = "bool", default = true, label = "Sell junk automatically" })
     local api = L.Declare(k)
     c.lists = { SellList = api }
     k:Boot()
@@ -61,6 +62,9 @@ local function start(opts)
     c.fire("PLAYER_LOGIN")
     c.fire("PLAYER_ENTERING_WORLD")
     if opts.setting == false then k.settings:set(L.SETTING, false) end
+    -- Fault 23: auto-sell off in this harness — the window/listing is
+    -- the subject, and a sale would take the junk out of the bags.
+    k.settings:set(L.AUTO_JUNK, false)
     return k, c, api
 end
 

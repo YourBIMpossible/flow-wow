@@ -1,87 +1,46 @@
 local _, ns = ...
--- G2 (lead section 402 item 9): the sell list reads the vendor automations
--- the import carries (settings.sell.autoJunk, autoAll, autoRepair,
--- autoCleanup in the account data) and only says what they would do. Each
--- line says Z-Flow does nothing by itself; the junk and all lines count
--- what is on the list. The repair cost is Items/RepairCost.lua's own line.
--- Carried forward from zflow-roll-mbb-merchant-acting 3749c836 (reconcile
--- sweep); the profession material guard is ProfPlan's on this line, not here.
--- Made-up items.
+-- Fault 23 (owner, 2026-12-01) supersedes G2 in this file too. G2's
+-- pins were about SellList.AutoLines: the sell list read the vendor
+-- automations the import carries (settings.sell.autoJunk, autoAll,
+-- autoRepair, autoCleanup in the account data) and only SAID what they
+-- would do — "sells nothing by itself". AutoLines is removed; the two
+-- switches that now act are read by SellList.Switches, pinned here:
+-- junk sells unless the player turned it off (a missing row is on, as
+-- upstream's auto-sell is on by default), the rest sells only when the
+-- player turned it on. Made-up values.
 --
--- Fails before: SellList.AutoLines is nil and a listing has no auto lines.
+-- Fails before: SellList.Switches is nil (and AutoLines still exists).
+
 local tests = {}
 local L = ns.SellList
 
-local BONE = 3300
-local INFO = {
-    [BONE] = { name = "Cracked Bone", quality = 0, sellPrice = 5 },
-}
-local NONE = { status = ns.Reservations.NONE }
-
--- A store with only get: account paths from `sell` (key -> value).
-local function store(sell)
-    local data = {}
-    for k, v in pairs(sell or {}) do data["account:settings.sell." .. k] = v end
-    return { get = function(_, scope, path) return data[tostring(scope) .. ":" .. tostring(path)] end }
+local function get(values)
+    return function(key) return values[key] end
 end
 
-local function client(bag)
-    local c = ns.make.fakeClient()
-    c.setBagItems(bag or { { item = BONE, count = 2 } })
-    c.setItemInfo(INFO)
-    return c
+tests["sell switches: junk on unless turned off, the rest only when turned on"] = function(t)
+    t.eq(type(L.Switches), "function", "the switch read is there")
+    if type(L.Switches) ~= "function" then return end
+    local junk, all = L.Switches(get({}))
+    t.eq(junk, true, "nothing chosen: junk sells (on by default)")
+    t.eq(all, false, "nothing chosen: the rest does not")
+    junk, all = L.Switches(get({ ["sell.autoJunk"] = false }))
+    t.eq(junk, false, "turned off: junk stays")
+    t.eq(all, false, "and the rest still does not")
+    junk, all = L.Switches(get({ ["sell.autoJunk"] = true, ["sell.autoAll"] = true }))
+    t.eq(junk, true, "both on: junk sells")
+    t.eq(all, true, "both on: the rest sells too")
+    junk, all = L.Switches(get({ ["sell.autoAll"] = true }))
+    t.eq(junk, true, "sell-all on alone: junk still sells (its own switch is untouched)")
+    t.eq(all, true, "and the rest sells")
+    junk, all = L.Switches(nil)
+    t.eq(junk, true, "no settings read at all: junk on, as the default")
+    t.eq(all, false, "no settings read at all: the rest off")
 end
 
-local function title() return tostring(ns.id.title) end
-
-tests["sell auto: all four off, or no store, says nothing"] = function(t)
-    t.eq(type(L.AutoLines), "function", "the reader is there")
-    if type(L.AutoLines) ~= "function" then return end
-    local listing = L.Listing(client(), store(), nil, NONE)
-    t.eq(L.AutoLines(store(), listing, "Z"), {}, "nothing turned on, nothing said")
-    t.eq(L.AutoLines(nil, listing, "Z"), {}, "no store, nothing said")
-    t.eq(L.AutoLines(store({ autoJunk = "yes" }), listing, "Z"), {}, "only a true value is on")
-end
-
-tests["sell auto: junk on counts the grey items and says nothing is sold by itself"] = function(t)
-    if type(L.AutoLines) ~= "function" then t.ok(false, "AutoLines") return end
-    local s = store({ autoJunk = true })
-    local listing = L.Listing(client({ { item = BONE, count = 2 } }), s, nil, NONE)
-    t.eq(L.AutoLines(s, listing, "Z"),
-        { "Sell junk automatically is on, but Z sells nothing by itself. Grey items it would sell: 1 item." })
-end
-
-tests["sell auto: all on counts every row; repair and cleanup say what is not done"] = function(t)
-    if type(L.AutoLines) ~= "function" then t.ok(false, "AutoLines") return end
-    local s = store({ autoAll = true, autoRepair = true, autoCleanup = true })
-    local listing = L.Listing(client({ { item = BONE, count = 2 } }), s, nil, NONE)
-    t.eq(L.AutoLines(s, listing, "Z"), {
-        "Sell all automatically is on, but Z sells nothing by itself. Items on this list: 1 item.",
-        "Repair automatically is on, but Z repairs nothing by itself: use the merchant's Repair button.",
-        "Clean up bags automatically is on, but Z deletes and moves nothing by itself.",
-    }, "in the order of the settings")
-end
-
-tests["sell auto: with the list not made, the counts say so"] = function(t)
-    if type(L.AutoLines) ~= "function" then t.ok(false, "AutoLines") return end
-    local s = store({ autoJunk = true })
-    local unavailable = L.Listing(client(), s, nil, { status = ns.Reservations.UNAVAILABLE })
-    t.eq(L.AutoLines(s, unavailable, "Z"),
-        { "Sell junk automatically is on, but Z sells nothing by itself. Grey items it would sell: not counted yet." })
-end
-
-tests["sell auto: the listing carries the lines, the text panel and the kit window show them first"] = function(t)
-    local s = store({ autoRepair = true })
-    local listing = L.Listing(client(), s, nil, NONE)
-    local want = "Repair automatically is on, but " .. title() .. " repairs nothing by itself: "
-        .. "use the merchant's Repair button."
-    t.eq(listing.auto, { want }, "on the listing")
-    t.eq(L.LinesOf(listing)[1], want, "the first text line")
-    local tree = L.TreeOf(listing)
-    local body = tree.children[2].children
-    t.eq(body[1] and body[1].text, want, "the first line in the window")
-    t.eq(body[1] and body[1].tone, "warn")
-    t.eq(L.Listing(client(), store(), nil, NONE).auto, {}, "all off: none")
+tests["sell switches: the G2 say-only lines are gone"] = function(t)
+    t.eq(L.AutoLines, nil, "AutoLines is removed: nothing only says any more")
+    t.eq(L.AUTO, nil, "and its table with it")
 end
 
 return tests

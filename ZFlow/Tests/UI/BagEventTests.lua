@@ -35,13 +35,20 @@ local function start(bag, declare)
     ns.Reservations.Declare(k)
     local api, extra = declare(k)
     k:Boot()
+    if k.settings:row(S.AUTO_JUNK) then k.settings:set(S.AUTO_JUNK, false) end
     c.fire("ADDON_LOADED", ns.id.addon)
     c.fire("PLAYER_LOGIN")
     c.fire("PLAYER_ENTERING_WORLD")
     return k, c, api, extra
 end
 
-local function sellList(k) return S.Declare(k) end
+local function sellList(k)
+    -- Fault 23: the auto-sell row, off — the relist is the subject, and
+    -- a sale at the merchant would take the fangs out of the bags.
+    k:Setting({ key = S.AUTO_JUNK, scope = "account", type = "bool", default = true, label = "Sell junk automatically" })
+    local api = S.Declare(k)
+    return api
+end
 
 local function bankWithAdvisor(k)
     local advisor = ns.Advisor.Declare(k)

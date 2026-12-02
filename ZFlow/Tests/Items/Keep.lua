@@ -35,10 +35,14 @@ local function start(opts)
     end
     local k = ns.Kernel({}, c)
     local diag = ns.Diag.Start(k)
+    -- Fault 23: the auto-sell row, off — the listing is the subject,
+    -- and a sale at the merchant would take the fangs out of the bags.
+    k:Setting({ key = "sell.autoJunk", scope = "account", type = "bool", default = true, label = "Sell junk automatically" })
     ns.Reservations.Declare(k)
     local sell = ns.SellList.Declare(k)
     local keep = K.Start(k, diag, sell)
     k:Boot()
+    k.settings:set("sell.autoJunk", false)
     if opts.beforeLoad then return k, c, keep, diag, sell end
     c.fire("ADDON_LOADED", ns.id.addon)
     c.fire("PLAYER_LOGIN")

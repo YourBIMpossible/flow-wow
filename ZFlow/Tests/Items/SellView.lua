@@ -165,7 +165,7 @@ tests["sell words: an observed price shows the money and where it is from"] = fu
     local list, kept = view({ { item = 97, count = 3 } })
     local lines = Present.SellLines(list, kept)
     t.ok(has(lines, "3 x Broken Fang: 4c each, 12c (the item's own sell price)"), "the row")
-    t.ok(has(lines, "Would sell for: 12c"), "the total")
+    t.ok(has(lines, "To sell for: 12c"), "the total")
 end
 
 tests["sell words: an unknown price says so and shows no figure"] = function(t)
@@ -174,9 +174,9 @@ tests["sell words: an unknown price says so and shows no figure"] = function(t)
     local lines = Present.SellLines(list, { ok = true, rows = {} })
     t.ok(has(lines, "2 x Grey Mystery: " .. Present.VENDOR_PRICE_UNKNOWN), "the row")
     t.eq(Present.VENDOR_PRICE_UNKNOWN, "price unknown—check vendor", "the F-085 words, with the em dash (L6-H)")
-    t.ok(has(lines, "Would sell for: 1 price unknown—check vendor"), "counted, not priced")
+    t.ok(has(lines, "To sell for: 1 price unknown—check vendor"), "counted, not priced")
     local two = { ok = true, rows = {}, total = { known = 0, estimated = 0, unknown = 2 } }
-    t.eq(Present.SellTotal(two), "Would sell for: 2 prices unknown—check vendor", "the plural keeps the same words")
+    t.eq(Present.SellTotal(two), "To sell for: 2 prices unknown—check vendor", "the plural keeps the same words")
     t.ok(not contains(lines, "0c"), "never a 0 for a price nobody saw")
 end
 
@@ -190,7 +190,7 @@ tests["sell words: an estimate is labelled and never added to the observed total
     local list, kept = view({ { item = 3000, count = 2 }, { item = 97, count = 1 } }, { book = book, rules = sellBoth })
     local lines = Present.SellLines(list, kept)
     t.ok(has(lines, "2 x Grey Mystery: about 25c each (estimate, Flow's import), about 50c"), "the row")
-    t.ok(has(lines, "Would sell for: 4c, plus about 50c (estimate)"), "two figures, not one sum")
+    t.ok(has(lines, "To sell for: 4c, plus about 50c (estimate)"), "two figures, not one sum")
 end
 
 tests["sell words: kept items are listed apart, each with its reason"] = function(t)

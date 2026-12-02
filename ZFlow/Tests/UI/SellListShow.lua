@@ -34,6 +34,7 @@ local function start(opts)
         k:Setting({ key = L.SETTING, scope = "char", type = "bool", default = true, label = "Vendor sell list" })
     end
     ns.Reservations.Declare(k)
+    k:Setting({ key = L.AUTO_JUNK, scope = "account", type = "bool", default = true, label = "Sell junk automatically" })
     local api = L.Declare(k)
     c.lists = { SellList = api }
     if not opts.noBoot then
@@ -43,6 +44,7 @@ local function start(opts)
         c.fire("PLAYER_ENTERING_WORLD")
     end
     if opts.setting == false then k.settings:set(L.SETTING, false) end
+    if not opts.noBoot then k.settings:set(L.AUTO_JUNK, false) end
     return k, c, api
 end
 

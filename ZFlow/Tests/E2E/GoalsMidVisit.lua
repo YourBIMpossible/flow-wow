@@ -19,7 +19,11 @@ local BAG = { { item = PELT, count = 15 }, { item = PELT, count = 5 } }   -- 20 
 
 local function start()
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, {})
+        -- Fault 23 (owner, 2026-12-01): selling at a merchant is automatic
+    -- now. This file's subject is the LISTING/window, so auto-sell is
+    -- turned off in the saved settings; the sale itself is pinned in
+    -- Tests/E2E/SellAutoSell.lua and SellThese.lua.
+    c.setSaved(ns.id.accountDB, { settings = { sell = { autoJunk = false } } })
     c.setSaved(ns.id.charDB, {})
     c.setItemInfo(INFO)
     c.setBagItems(BAG)

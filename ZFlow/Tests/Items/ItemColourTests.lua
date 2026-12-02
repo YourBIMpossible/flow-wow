@@ -83,7 +83,7 @@ local function start(t, bag)
         return nil
     end
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, { layout = { arrowIntroSeen = true } })
+    c.setSaved(ns.id.accountDB, { layout = { arrowIntroSeen = true }, settings = { sell = { autoJunk = false } } })
     c.setSaved(ns.id.charDB, {})
     c.setItemInfo(INFO)
     c.setBagItems(bag)

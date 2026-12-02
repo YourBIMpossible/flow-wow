@@ -39,7 +39,13 @@ end
 
 tests["loot note: what is not junk gets no note"] = function(t)
     t.eq(N.Note("item:2318", 2, info, {}), nil, "white goods")
-    t.eq(N.Note("item:3000", 1, info, {}), nil, "a grey with no known price decides nothing, as in the sell list")
+    -- Fault 23 (owner, 2026-12-01): a grey is junk on its quality alone,
+    -- as upstream Flow decides it — the price no longer has to be read
+    -- first. The note now matches the sell rule, as this file's other
+    -- test already pinned for a rule context ("the same rule as the
+    -- sell list").
+    t.eq(N.Note("item:3000", 1, info, {}), "Junk: 1 x Grey Mystery (price unknown—check vendor)",
+        "a grey with no known price is junk, as in the sell list")
     t.eq(N.Note("item:4444", 1, info, {}), nil, "no facts: no note")
     t.eq(N.Note("nonsense", 1, info, {}), nil, "not an item")
     t.eq(N.Note("item:97", 1, nil, {}), nil, "no item read: no note")

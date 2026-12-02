@@ -47,11 +47,15 @@ tests["disposition: every decision says its rule and its basis"] = function(t)
 end
 
 tests["disposition: an unknown price or quality sells nothing"] = function(t)
-    t.eq(D.Decide({ key = 1, count = 2, quality = 0 }, {}).action, "keep", "grey with no price known: kept")
+    -- Re-pinned at fault 23 (owner, 2026-12-01): upstream Flow's junk rule
+    -- decides on quality alone, so a grey item whose price has not been
+    -- read yet is junk after all; a price of exactly 0 is still the
+    -- unsellable rule's case. See Tests/Items/DispositionJunkTests.lua.
+    t.eq(D.Decide({ key = 1, count = 2, quality = 0 }, {}).action, "sell", "grey with no price known: junk (upstream's rule)")
     t.eq(D.Decide({ key = 1, count = 2, sellPrice = 4 }, {}).action, "keep", "a price but no quality known: kept")
     t.eq(D.Decide({ key = 1, count = 2, quality = 0, sellPrice = 0 }, {}).rule, "unsellable", "grey that can't be sold: kept as unsellable")
     t.eq(D.Decide({ key = 1, count = 2, quality = 1, sellPrice = 4 }, {}).action, "keep", "white with a price: not junk")
-    t.eq(D.Decide({ key = 1, count = 2, quality = 0, sellPrice = -1 }, {}).action, "keep", "a price that isn't a count: kept")
+    t.eq(D.Decide({ key = 1, count = 2, quality = 0, sellPrice = -1 }, {}).action, "sell", "grey with a price that isn't a count: junk (quality decides)")
 end
 
 tests["disposition: a keep lists every reason"] = function(t)

@@ -13,9 +13,14 @@ local _, ns = ...
 -- ui.intro and buttons.* are declared by their own modules (Intro,
 -- WindowButtons), later in the load.
 --
--- Not here on purpose: sell.*, auction.chartClick and buffButton.* are in
--- the model for the Flow import only; no Z-Flow feature reads them yet, so
--- no switch is shown that would do nothing.
+-- Not here on purpose: the rest of sell.*, auction.chartClick and
+-- buffButton.* are in the model for the Flow import only; no Z-Flow
+-- feature reads them yet, so no switch is shown that would do nothing.
+-- The two exceptions are sell.autoJunk and sell.autoAll (in the bags
+-- group below): since fault 23 (owner, 2026-12-01) the sell module
+-- reads them — auto-sell at a merchant — so their switches do
+-- something. Their defaults are the features' own (junk on, as in
+-- Flow; the rest off), not the model's vendor-automation defaults.
 
 local R = {}
 ns.Settings = ns.Settings or {}
@@ -53,7 +58,20 @@ R.ROWS = {
     { key = "vendor.list", scope = "account", type = "bool", default = true, group = "bags",
       synonyms = { "sell", "vendor", "junk", "merchant", "grey" },
       label = "Show the sell list at a merchant",
-      help = "A list of what you might sell, beside the merchant window. Look only: nothing is sold." },
+      help = "A list of what will be sold, and what is kept and why, beside the merchant window. "
+        .. "It is the explanation, not a gate: the selling below happens whether the list is shown or not." },
+    { key = "sell.autoJunk", scope = "account", type = "bool", default = true, group = "bags",
+      synonyms = { "sell", "vendor", "junk", "merchant", "grey", "auto" },
+      label = "Sell junk automatically at a merchant",
+      help = "When you open a merchant, every grey item in your bags is sold by itself, as in Flow. "
+        .. "Never sold: what you marked never to sell, what your goals and steps hold, quest items, "
+        .. "profession materials, and gear kept for your roles. Turn this off to sell by hand." },
+    { key = "sell.autoAll", scope = "account", type = "bool", default = false, group = "bags",
+      synonyms = { "sell", "vendor", "merchant", "auto", "all" },
+      label = "Also sell what Z-Flow marks to sell, automatically",
+      help = "At a merchant, also sell the other items the sell rules mark to sell (outgrown food and "
+        .. "the like), up to 12 stacks a visit so they stay on the merchant's Buyback tab. The same "
+        .. "things are never sold as with junk above." },
     { key = "repair.warnBelow", scope = "account", type = "number", default = 0.20, min = 0, max = 1, group = "bags",
       synonyms = { "repair", "durability", "broken", "armor" },
       label = "Warn when gear is below this share",

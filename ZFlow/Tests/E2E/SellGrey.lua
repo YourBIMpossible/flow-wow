@@ -6,8 +6,11 @@ local _, ns = ...
 -- not known, no rule sells it); item facts that arrive late redraw the list
 -- when the game says they arrived (GET_ITEM_INFO_RECEIVED); and the saved
 -- diagnostics name the first grey item in the bags and what was done with
--- it (diag.sellGrey). Look only: nothing here sells or moves anything.
--- Made-up items. Not tested in game.
+-- it (diag.sellGrey). Made-up items. Not tested in game.
+--
+-- Fault 23 (owner, 2026-12-01): the greys the list DOES offer are sold
+-- by themselves at the merchant opening now (auto-sell) — one test
+-- below pins exactly that for a grey whose price is not read yet.
 --
 -- Fails before the change: a grey item whose price is not read yet has no
 -- line at all (the window says "Nothing to sell."), the window is not drawn
@@ -75,22 +78,25 @@ tests["sell grey: a grey item with no vendor price is a row that says it can't b
     t.eq(newProblems(addon), 0)
 end
 
-tests["sell grey: price not read yet, then the sell line once the facts arrive"] = function(t)
+-- Re-pinned at fault 23 (owner, 2026-12-01): a grey whose price is not
+-- read yet is no longer a "price not read yet" row that sells nothing.
+-- On upstream Flow's rule the quality alone decides: the window lists
+-- it to sell, and the merchant opening sells it. This was the owner's
+-- case — greys in the bags, "nothing to sell" on the window.
+tests["sell grey: price not read yet - listed to sell, and sold at the opening"] = function(t)
     local c, addon = boot({ info = { [BONE] = { name = "Cracked Bone", quality = 0 } } })
     if type(c.kitWindows().SellList) ~= "table" then t.ok(false, "a kit window") return end
     c.setMerchantOpen(true)
     local win = c.kitWindows().SellList
     t.ok(shows(win, "itemLine", "Cracked Bone"), "the grey item does not vanish")
     t.ok(not shows(win, "empty", "Nothing to sell."), "a price not read is not nothing to sell")
-    t.eq(noteOf(c, addon, "Cracked Bone"), "price not read yet", "and why")
-    t.eq(grey(c), { item = "Cracked Bone", rule = "not read", why = "price not read yet" })
-    c.setItemInfo(FULL)
-    c.fire("GET_ITEM_INFO_RECEIVED", BONE, true)
-    c.advance(1, 4)
-    win = c.kitWindows().SellList
-    t.ok(shows(win, "header", "1 item to sell"), "drawn again when the facts arrive")
-    t.ok(shows(win, "itemLine", "Cracked Bone"), "now as an item to sell")
-    t.eq(grey(c), { item = "Cracked Bone", rule = "sold", why = "junk" })
+    t.ok(shows(win, "header", "1 item to sell"), "listed to sell on its quality alone")
+    t.eq(grey(c), { item = "Cracked Bone", rule = "sold", why = "junk" }, "the diagnostics: sold as junk")
+    c.advance(1, 6)
+    t.eq(#c.soldSlots, 1, "and sold by itself at the opening")
+    t.eq(c.soldSlots[1].item, BONE, "the bone")
+    t.eq(grey(c), { item = nil, rule = "no grey item", why = nil },
+        "after the sale the diagnostics follow the bags: no grey item left")
     t.eq(newProblems(addon), 0)
 end
 

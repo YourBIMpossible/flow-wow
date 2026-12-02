@@ -1,13 +1,13 @@
 local _, ns = ...
--- G2 end to end, on the whole add-on loaded on a fake client: with the
--- vendor automations from the import turned on in the account data, the
--- sell list at a merchant says first what each would do and that Z-Flow
--- does none of it by itself. Nothing is sold, also after the window has
--- been open a while and the bags changed. Carried forward from
--- zflow-roll-mbb-merchant-acting c3fdfdf4 (reconcile sweep). Made-up items.
--- Not tested in game.
---
--- Fails before: no such lines.
+-- Fault 23 (owner, 2026-12-01) supersedes G2. G2's contract was: with
+-- the vendor automations from the import turned on, the sell list at a
+-- merchant SAYS what each would do and Z-Flow does none of it by
+-- itself. The owner ordered the opposite — upstream Flow auto-sold, so
+-- Z-Flow auto-sells. This file pins the new contract end to end: the
+-- imported autoJunk flag is now a real switch (on unless turned off),
+-- the junk sells when the merchant opens, and no line anywhere claims
+-- Z-Flow "sells nothing by itself". Made-up items. Not tested in game.
+
 local tests = {}
 
 local BONE = 3300
@@ -35,63 +35,29 @@ local function boot(sell)
     return c, addon
 end
 
-local function parts(c)
-    local w = c.kitWindows().SellList
-    return type(w) == "table" and w.parts or {}
-end
-
-local function lineAt(c, text)
-    for i, p in ipairs(parts(c)) do
-        if p.kind == "line" and p.text == text then return i end
+local function said(c, text)
+    for _, line in ipairs(c.printed or {}) do
+        if type(line) == "string" and line:find(text, 1, true) then return true end
     end
-    return nil
+    return false
 end
 
--- The item lines of a listing made now, through the module's own Tree
--- (the drawn parts carry only kind, path, key and text): name -> { index,
--- part }, index in Kit.Each order with the lines too.
-local function treeParts(c, addon)
-    local tree = ns.Kit.Window(addon.SellList.Tree(c, addon.store, nil, { status = addon.Reservations.NONE }))
-    local items, lines, i = {}, {}, 0
-    ns.Kit.Each(tree, function(p)
-        i = i + 1
-        if p.kind == "itemLine" and p.name then items[p.name] = { index = i, part = p } end
-        if p.kind == "line" and p.text then lines[p.text] = i end
-    end)
-    return items, lines
-end
-
-local function title() return tostring(ns.id.title) end
-
-tests["sell auto e2e: junk and repair on - the merchant's sell list says what is not done, first"] = function(t)
-    local c, addon = boot({ autoJunk = true, autoRepair = true })
+tests["sell auto e2e: the imported autoJunk flag sells the junk at the merchant"] = function(t)
+    local c, addon = boot({ autoJunk = true })
     c.setMerchantOpen(true)
-    local junk = "Sell junk automatically is on, but " .. title()
-        .. " sells nothing by itself. Grey items it would sell: 1 item."
-    local repair = "Repair automatically is on, but " .. title() .. " repairs nothing by itself: "
-        .. "use the merchant's Repair button."
-    local j, r = lineAt(c, junk), lineAt(c, repair)
-    t.ok(j ~= nil, "the junk line is shown")
-    t.ok(r ~= nil, "the repair line is shown")
-    t.ok(j and r and j < r, "junk first, then repair")
-    local items, lines = treeParts(c, addon)
-    local bone = items["Cracked Bone"]
-    t.ok(bone ~= nil and lines[junk] ~= nil and lines[junk] < bone.index, "above the rows to sell")
-    t.eq(#c.soldSlots, 0, "nothing was sold")
-    c.advance(30, 60)
-    c.setBagItems({ { bag = 0, slot = 1, item = BONE, count = 2 } })
-    c.advance(5, 20)
-    t.eq(#c.soldSlots, 0, "still nothing sold after the window stayed open and the bags changed")
+    c.advance(2, 40)
+    t.eq(#c.soldSlots, 1, "the bone stack was sold")
+    t.ok(said(c, "Sold 2 items for 10c"), "chat says what was sold and for how much")
+    t.ok(not said(c, "sells nothing by itself"), "no line claims nothing is done by itself")
     t.eq(newProblems(addon), 0)
 end
 
-tests["sell auto e2e: all off - no such line"] = function(t)
-    local c, addon = boot()
+tests["sell auto e2e: autoJunk off in the account data sells nothing"] = function(t)
+    local c, addon = boot({ autoJunk = false })
     c.setMerchantOpen(true)
-    for _, p in ipairs(parts(c)) do
-        t.ok(not (p.kind == "line" and tostring(p.text):find("automatically is on", 1, true)),
-            "no automation line: " .. tostring(p.text))
-    end
+    c.advance(2, 40)
+    t.eq(#c.soldSlots, 0, "turned off: nothing sold")
+    t.ok(not said(c, "sells nothing by itself"), "no G2 line either")
     t.eq(newProblems(addon), 0)
 end
 

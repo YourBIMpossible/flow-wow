@@ -367,7 +367,7 @@ tests["settings workflow: open the page, pick a topic, search, change a result, 
     t.eq(c.optionsNav("topic", "bags"), true)
     local keys = drawn(c)
     table.sort(keys)
-    t.eq(keys, { "bank.list", "items.dispositionTip", "items.haveCount", "items.questBags", "nav.bankStraightAway", "repair.costLine", "repair.warnBelow", "vendor.list" })
+    t.eq(keys, { "bank.list", "items.dispositionTip", "items.haveCount", "items.questBags", "nav.bankStraightAway", "repair.costLine", "repair.warnBelow", "sell.autoAll", "sell.autoJunk", "vendor.list" })
     t.eq(ofKind(c, "group").text, T.Find("bags").name)
 
     -- Search every topic.
@@ -894,7 +894,7 @@ tests["settings text: the text page shows descriptions, and the setting word lis
     local p = panelOf(c, "Settings")
     t.ok(p ~= nil and p.shown == true, "the text page")
     if not p then return end
-    t.ok(lineWith(p.lines, "A list of what you might sell") ~= nil, "a row's description is on the page")
+    t.ok(lineWith(p.lines, "A list of what will be sold") ~= nil, "a row's description is on the page")
     local n = #c.printed
     slash(c, "setting")
     local heads, rows, lastHead = {}, 0, 0

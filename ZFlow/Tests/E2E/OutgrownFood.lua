@@ -33,9 +33,11 @@ local atBoot = setmetatable({}, { __mode = "k" })
 local function newProblems(addon) return addon.problems:count() - atBoot[addon] end
 
 -- level: the player's level, or false for a level the client does not give.
-local function boot(level)
+-- autoAll: the sell.autoAll switch in the saved settings (fault 23: the
+-- food is not junk, so that switch — not autoJunk — sells it by itself).
+local function boot(level, autoAll)
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, {})
+    c.setSaved(ns.id.accountDB, { settings = { sell = { autoAll = autoAll == true } } })
     c.setSaved(ns.id.charDB, {})
     c.setBagItems(BAG)
     c.setItemInfo(INFO)
@@ -76,6 +78,17 @@ tests["outgrown food e2e: the sell list offers the weak food, and the player's c
     t.eq(button.text, "Sell these", "there is a row to sell")
     t.eq(#(c.soldSlots or {}), 0, "nothing is sold before the click")
     t.eq(c.kitClick("SellList", "sellThese"), true, "the player presses it")
+    c.advance(1, 10)
+    t.eq(soldAt(c), { "0:1" }, "the weak food only: not the better one, not the buff food")
+    t.eq(newProblems(addon), 0)
+end
+
+-- Fault 23 (owner, 2026-12-01): with sell-all on, the weak food sells
+-- itself at the merchant opening — no click. The window still lists it
+-- first (the explanation); the sale does not wait for the click above.
+tests["outgrown food e2e: with sell-all on, the weak food sells itself at the merchant"] = function(t)
+    local c, addon = boot(20, true)
+    c.setMerchantOpen(true)
     c.advance(1, 10)
     t.eq(soldAt(c), { "0:1" }, "the weak food only: not the better one, not the buff food")
     t.eq(newProblems(addon), 0)
