@@ -232,6 +232,17 @@ function M.Declare(k, diag)
         return out
     end
 
+    -- A1-10 along: the profession plan's things to loot as you go, from
+    -- plateQuests' Along() (each { text, ... }); none when the module or
+    -- its Along is not there, raises, or gives no list.
+    local function alongOf()
+        local m = k.use and k.use("plateQuests")
+        if type(m) ~= "table" or type(m.Along) ~= "function" then return {} end
+        local ok, list = pcall(m.Along)
+        if not ok or type(list) ~= "table" then return {} end
+        return list
+    end
+
     local function drawerRows(step)
         local sd = SD()
         if not sd then return nil end
@@ -266,7 +277,7 @@ function M.Declare(k, diag)
             end
         end
         local out, sn = {}, 0
-        for _, r in ipairs(sd.Rows(view, { air = airOf(stops[at]), hints = hintsOf(stops[at]) })) do
+        for _, r in ipairs(sd.Rows(view, { air = airOf(stops[at]), hints = hintsOf(stops[at]), along = alongOf() })) do
             if r.kind == "stop" then
                 sn = sn + 1
                 local pair = paired[sn]
@@ -299,7 +310,7 @@ function M.Declare(k, diag)
             children[#children + 1] = { kind = "line", key = "line" .. i, text = s, wrap = true }
         end
         if drawer then
-            local sn, hn = 0, 0
+            local sn, hn, an = 0, 0, 0
             for _, r in ipairs(drawer) do
                 if r.kind == "blocked" then
                     children[#children + 1] = { kind = "line", key = "blocked", text = r.text, tone = "warn", wrap = true }
@@ -318,6 +329,10 @@ function M.Declare(k, diag)
                         end
                     end
                     children[#children + 1] = line
+                elseif r.kind == "alongItem" then
+                    -- A1-10 along: one key per row, as the hints.
+                    an = an + 1
+                    children[#children + 1] = { kind = "line", key = "dalong" .. an, text = r.text, wrap = true }
                 elseif r.kind == "hint" then
                     -- A1-10 (b): one key per hint line.
                     hn = hn + 1
