@@ -125,4 +125,26 @@ tests["map cont: unknown rather than guessed"] = function(t)
     t.eq(ns.make.client({}).mapCont(1420), nil)
 end
 
+-- F8a (lead section 1163): a dungeon map's world read gives the instance's
+-- own number (Shadowfang Keep, 33), not its continent's. Both maps walk up
+-- to the same continent by name, so the place is not far.
+tests["travel cont: same continent by name is never far"] = function(t)
+    local k, c, travel = start({ cont = 33 })
+    c.setMapContName(1411, "Kalimdor")
+    c.setMapContName(1420, "Kalimdor")
+    local s = { label = "Into the keep", place = { map = 1420, x = 0.6, y = 0.7 } }
+    local out, how = travel.via(s)
+    t.ok(how ~= "far", "not said to be on another continent")
+    t.ok(out.via ~= "far")
+    t.eq(k.problems:count(), 0)
+end
+
+tests["travel cont: different continent names are still far"] = function(t)
+    local _, c, travel = start({ cont = 33 })
+    c.setMapContName(1411, "Kalimdor")
+    c.setMapContName(1420, "Eastern Kingdoms")
+    local _, how = travel.via({ label = "Into the keep", place = { map = 1420, x = 0.6, y = 0.7 } })
+    t.ok(how == "far" or how == "crossing", "another continent still claimed")
+end
+
 return tests

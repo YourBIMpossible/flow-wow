@@ -185,7 +185,11 @@ function N.TravelVia(step, ways, skipped)
     -- give: a bearing over the sea would be wrong, and "direction unknown"
     -- reads as a fault. The step says so instead and is still. Both
     -- continents must be read numbers; either unknown and nothing is claimed.
-    if type(ways.cont) == "number" and type(ways.far) == "number" and ways.cont ~= ways.far then
+    -- F8a (lead section 1163): a dungeon map reads its instance's own number
+    -- (Shadowfang Keep 33), not its continent's. When both maps walk up to a
+    -- continent with the same name, the place is not far.
+    if type(ways.cont) == "number" and type(ways.far) == "number" and ways.cont ~= ways.far
+        and not ways.sameCont then
         local out = {}
         for key, v in pairs(step) do out[key] = v end
         local lines = {}
@@ -293,6 +297,12 @@ function Travel.Declare(k, diag)
         local mapSize = function(map) return ask(client, "mapSize", map) end
         local ways = { cont = type(zone) == "table" and zone.cont or nil }
         ways.far = type(target) == "table" and target.cont or nil
+        local hereMap = type(zone) == "table" and zone.zone or nil
+        if hereMap == nil and type(pos) == "table" then hereMap = pos.map end
+        if type(hereMap) == "number" and type(target) == "table" and type(target.map) == "number" then
+            local a, b = ask(client, "mapContName", hereMap), ask(client, "mapContName", target.map)
+            ways.sameCont = type(a) == "string" and a ~= "" and a == b
+        end
 
         local okSpell, spell = pcall(N.TravelSpellStepFrom, target, client, ctx.store)
         if okSpell then ways.spell = spell end
