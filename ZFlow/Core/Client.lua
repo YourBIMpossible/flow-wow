@@ -1377,7 +1377,8 @@ function ns.make.client(env)
         if not link then return end
         local function add(s, r, g, b)
             if type(s) ~= "string" or type(tip.AddLine) ~= "function" then return end
-            pcall(tip.AddLine, tip, s, r, g, b)
+            -- Muse fix-tooltip CLIENT NEED: long lines wrap (as line ~4536).
+            pcall(tip.AddLine, tip, s, r, g, b, true)
         end
         for _, fn in ipairs({ unpack(tooltipListeners) }) do pcall(fn, link, add) end
     end
@@ -10407,6 +10408,9 @@ function ns.make.client(env)
         end
         method(f, "SetFrameStrata", "MEDIUM")
         method(f, "EnableMouse", false)
+        -- Muse fix-cooldowns CLIENT NEED: the face is the group's move
+        -- target, so StartMoving needs it movable (as c.clickRow's holder).
+        method(f, "SetMovable", true)
 
         local okTex, tex = method(f, "CreateTexture", nil, "ARTWORK")
         if not okTex or type(tex) ~= "table" then tex = nil end
