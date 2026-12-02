@@ -95,6 +95,9 @@ KIND.show[#KIND.show + 1] = "cooldownFace"
 -- hover-to-bind mode's Save (UI/HoverBind.lua).
 KIND.act[#KIND.act + 1] = "setBinding"
 KIND.show[#KIND.show + 1] = "moveHandle"
+-- Section 449: shows a recipe in the profession window, as the
+-- window's own list click does; crafts nothing.
+KIND.show[#KIND.show + 1] = "selectRecipe"
 -- Lead sections 297, 303 and 308: asks whether each part of the window
 -- kit's list is there, on hidden frames; run once per login by
 -- UI/KitProbe.lua, never by the capture.

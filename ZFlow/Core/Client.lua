@@ -8541,6 +8541,30 @@ function ns.make.client(env)
         if not pcall(fn) then return nil, "raised" end
         return true
     end
+    -- Section 449 (Muse fix-profdock-clicks CLIENT NEED): shows recipe id
+    -- in the open profession window, as a click on the window's own list
+    -- does. Not a craft. -> true | nil, "bad" | "noCall" | "raised".
+    -- The window's page selects it (ProfessionsFrame.CraftingPage:
+    -- SelectRecipe with the recipe's info); else C_TradeSkillUI.OpenRecipe.
+    -- The list's selected event is never fired (taint). Needs game test:
+    -- which of the two the 16001 window has.
+    function c.selectRecipe(id)
+        if not wholeId(id) then return nil, "bad" end
+        local ui = env.C_TradeSkillUI
+        if type(ui) ~= "table" then return nil, "noCall" end
+        local frame = env.ProfessionsFrame
+        local page = type(frame) == "table" and frame.CraftingPage or nil
+        local pick = type(page) == "table" and page.SelectRecipe or nil
+        local infoOf = ui.GetRecipeInfo
+        if type(pick) == "function" and type(infoOf) == "function" then
+            local ok, info = pcall(infoOf, id)
+            if ok and type(info) == "table" and pcall(pick, page, info) then return true end
+        end
+        local open = ui.OpenRecipe
+        if type(open) ~= "function" then return nil, "noCall" end
+        if not pcall(open, id) then return nil, "raised" end
+        return true
+    end
     -- ------------------------------------------------------- end craft
 
     -- ------------------------------------------- spell name by id (CF-32)

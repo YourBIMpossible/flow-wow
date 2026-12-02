@@ -218,7 +218,7 @@ local function startRows(select)
             icon = "Interface\\Icons\\TestBuckle" },
         { id = 12, name = "Test Nail", learned = true, difficulty = "medium" },
     } })
-    local addon = ns.offline.addon(c)
+    ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     return c, selected
 end

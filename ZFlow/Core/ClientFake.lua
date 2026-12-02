@@ -2681,6 +2681,17 @@ function ns.make.fakeClient(opts)
         repeatRun = nil
         return true
     end
+    -- Section 449: every recipe the add-on asked the window to show, in
+    -- order. setSelectFails(why) makes every ask answer nil, why (nil
+    -- again lets them through); a refused ask is not logged.
+    c.selectedRecipes = {}
+    local selectFails
+    function c.setSelectFails(why) selectFails = why end
+    function c.selectRecipe(id)
+        if selectFails then return nil, selectFails end
+        c.selectedRecipes[#c.selectedRecipes + 1] = id
+        return true
+    end
 
     -- G59: the game settings by name. c.putGameSetting seeds a value (not a write);
     -- c.gameSettingLimit(name, most) makes the game keep its value on a write above
