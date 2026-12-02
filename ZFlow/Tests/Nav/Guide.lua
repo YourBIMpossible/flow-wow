@@ -214,13 +214,13 @@ T["profession arrow mode comes from N.ProfArrowMode"] = function(t)
     t.eq(N.Guide(i).prof.mode, "arrow", "separated: it keeps pointing")
     i = standing(0)
     i.prof = step(1411, 505, 250)           -- 5 yards: on its own point
-    t.eq(N.Guide(i).prof.mode, "ring")
+    t.eq(N.Guide(i).prof.mode, "arrow", "at its own point it stays the echo (owner, 2026-12-01)")
     i = standing(0)
     i.prof = step(1411, 500, 250)           -- the very spot: no bearing
     local s = N.Guide(i)
     t.eq(s.prof.bearingKnown, false)
     t.eq(s.prof.turn, nil)
-    t.eq(s.prof.mode, "ring")
+    t.eq(s.prof.mode, "off", "no bearing: off, its lines stand bare")
 end
 
 T["view settings are passed through, and the arrow view takes the state"] = function(t)

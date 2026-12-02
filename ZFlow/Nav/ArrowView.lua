@@ -10,7 +10,6 @@ local N = ns.Nav
 -- Exact values carried over from Flow.
 N.AT_POINT = 24                 -- yards: standing on a step's point
 N.AREA_YARDS = 45               -- yards: in an area step's area (A1-09, Flow AREA)
-N.PROF_RING_ALPHA = 0.35        -- the faint ring at the profession step
 N.TRAVEL_ICON = 38              -- the travel icon's size
 N.TRAVEL_ARROW_SCALE = 0.5      -- the quest arrow while it stands beside that icon
 N.TEXT_GAP_BELOW, N.TEXT_GAP_ABOVE = 2, 4
@@ -28,13 +27,19 @@ function N.AtPoint(d)
     return finite(d) and d < N.AT_POINT
 end
 
--- What the profession arrow draws: "ring" at its own step; "off" when it
--- cannot point, or when mainAtPoint is given; else "arrow". The arrow view
--- gives mainAtPoint false: the profession arrow has its own place behind
--- the quest arrow, so it stays at a quest stop.
+-- What the profession arrow draws: "off" when it cannot point, or when
+-- mainAtPoint is given; else "arrow" -- at its own step too. The echo has
+-- no ring form: the arrival ring is the quest arrow's, and a ring in the
+-- echo's place read as a detached hollow ring with no chevron anywhere
+-- (owner report 2026-12-01 19:45 PST, against the settled design of lead
+-- section 476). profHere is still asked, so a caller that hands it in
+-- keeps working; it no longer changes the answer. Its lines say "you're
+-- here" (UI/Arrow.lua's GuideSource). The arrow view gives mainAtPoint
+-- false: the profession arrow has its own place behind the quest arrow,
+-- so it stays at a quest stop.
 function N.ProfArrowMode(mainAtPoint, profHere, canPoint)
-    if profHere then return "ring" end
-    if mainAtPoint or not canPoint then return "off" end
+    if mainAtPoint then return "off" end
+    if not canPoint then return "off" end
     return "arrow"
 end
 
@@ -194,7 +199,6 @@ function N.ArrowView(state)
     -- ----------------------------------------------------- profession arrow
     local pState = N.ArrowState(state.player, p.target, profHere)
     local pr, pg, pb, pa = N.ArrowPaint(lp, pState, p.distance, state.palette, p.own)
-    if profMode == "ring" then pa = N.PROF_RING_ALPHA end
     local pText
     if echo then
         -- Its text under it, always: the other side from the quest text.

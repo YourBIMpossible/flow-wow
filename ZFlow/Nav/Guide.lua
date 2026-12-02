@@ -113,7 +113,7 @@ end
 --   plus the fields of `view`.
 --   turn: radians anticlockwise from straight up (N.ArrowTurn); nil = unknown.
 --   why: "place", "size", "zone" or "continent" when there is no distance.
---   prof.mode: N.ProfArrowMode's answer ("arrow", "ring" or "off").
+--   prof.mode: N.ProfArrowMode's answer ("arrow" or "off").
 function N.Guide(input)
     input = type(input) == "table" and input or {}
     local state = {}

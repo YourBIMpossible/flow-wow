@@ -166,7 +166,7 @@ T["echo colour: dim far to bright near in purple, never one flat colour"] = func
     end
 end
 
-T["echo colour: the view paints the echo by its own distance, the ring at its own step"] = function(t)
+T["echo colour: the view paints the echo by its own distance, and at its own step"] = function(t)
     local far = N.ArrowView(state(10 * DEG, nil, { distance = 600 })).prof
     local close = N.ArrowView(state(10 * DEG, nil, { distance = 40 })).prof
     local fr, fg, fb = N.EchoColor("zone", 600)
@@ -177,10 +177,11 @@ T["echo colour: the view paints the echo by its own distance, the ring at its ow
     -- A colour of the activity no longer replaces it.
     local own = N.ArrowView(state(10 * DEG, nil, { distance = 600, own = { 0.2, 0.9, 0.2 } })).prof
     near(t, own.colour[2], fg, "own colour not used")
-    local ring = N.ArrowView(state(10 * DEG, nil, { distance = 5 })).prof
+    local at = N.ArrowView(state(10 * DEG, nil, { distance = 5 })).prof
     local hr, hg, hb = N.EchoColor("here", 5)
-    t.eq(ring.mode, "ring"); t.eq(ring.alpha, N.PROF_RING_ALPHA)
-    near(t, ring.colour[1], hr, "ring r"); near(t, ring.colour[2], hg, "ring g"); near(t, ring.colour[3], hb, "ring b")
+    t.eq(at.mode, "arrow", "at its step: still the echo (owner, 2026-12-01)")
+    t.eq(at.alpha, N.ECHO_ALPHA, "at its step: the echo's strength")
+    near(t, at.colour[1], hr, "at-step r"); near(t, at.colour[2], hg, "at-step g"); near(t, at.colour[3], hb, "at-step b")
 end
 
 T["echo colour: the quest arrow's colours by distance are what they were"] = function(t)

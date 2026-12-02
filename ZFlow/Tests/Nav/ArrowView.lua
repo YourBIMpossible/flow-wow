@@ -91,8 +91,6 @@ T["stacked: quest arrow is full size and alpha with or without a pointing needle
         { "profession setting off", state(nil, nil, { on = false }) },
         { "bearing unknown", state(nil, nil, { bearingKnown = false }) },
         { "facing unknown", state({ facingKnown = false }) },
-        { "inside the profession step", state(nil, nil, { here = true }) },
-        { "within 24 yd of the profession step", state(nil, nil, { distance = 23.9 }) },
         { "profession arrow hidden by the player", state({ layout = { arrows = { hidden = { prof = true } } } }) },
     }
     for _, c in ipairs(cases) do
@@ -101,11 +99,18 @@ T["stacked: quest arrow is full size and alpha with or without a pointing needle
         full(t, v.quest, c[1])
         t.ok(not (v.prof.shown and v.prof.mode == "arrow"), c[1] .. ": no pointing needle")
     end
-    -- Exactly 24 yd is no longer "on the point": the needle points, and
-    -- the quest arrow is as it was.
-    local at24 = N.ArrowView(state(nil, nil, { distance = 24 }))
-    full(t, at24.quest, "24 yd from the profession step")
-    t.eq(at24.prof.mode, "arrow", "24 yd: the needle points")
+    -- At the profession step itself the echo points too (owner 2026-12-01:
+    -- no ring form for the echo), and the quest arrow is as it was.
+    for _, c in ipairs({
+        { "inside the profession step", state(nil, nil, { here = true }) },
+        { "within 24 yd of the profession step", state(nil, nil, { distance = 23.9 }) },
+        { "24 yd from the profession step", state(nil, nil, { distance = 24 }) },
+    }) do
+        local v = N.ArrowView(c[2])
+        full(t, v.quest, c[1])
+        t.eq(v.prof.mode, "arrow", c[1] .. ": the echo points")
+        t.eq(v.prof.look, "echo", c[1] .. ": the echo")
+    end
     -- On the main step's point the profession arrow stays.
     local stop = N.ArrowView(state(nil, { distance = 10 }))
     full(t, stop.quest, "on the main step's point")
@@ -232,9 +237,8 @@ T["separated: quest arrow always full, profession arrow the see-through echo in 
     t.eq(away.prof.alpha, N.ECHO_ALPHA, "greyed at lower opacity")
     local here = N.ArrowView(state({ layout = SEPARATE }, nil, { here = true }))
     colour(t, here.prof.colour, th.here[1], th.here[2], th.here[3], "in the area: the brightest purple")
-    t.eq(here.prof.mode, "ring", "ring at its step")
-    t.eq(here.prof.alpha, N.PROF_RING_ALPHA, "ring fainter still")
-    t.eq(N.PROF_RING_ALPHA, 0.35)
+    t.eq(here.prof.mode, "arrow", "at its step it stays the echo (owner, 2026-12-01)")
+    t.eq(here.prof.alpha, N.ECHO_ALPHA, "the echo's strength at its step")
     -- The main step's point does not switch a separated profession arrow off.
     local onMain = N.ArrowView(state({ layout = SEPARATE }, { distance = 5 }))
     t.eq(onMain.prof.shown, true, "still shown on the main point")
