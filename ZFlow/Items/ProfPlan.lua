@@ -889,7 +889,7 @@ function P.GoalRow(input, steps, _, say)
     local row = { prof = input.prof, mats = {}, sure = false }
     if whole(input.skill) then row.have = input.skill end
     if whole(input.max) then row.max = input.max end
-    steps = type(steps) == "table" and steps or {}
+    if type(steps) ~= "table" then steps = {} end
     local first = steps[1]
     if type(first) == "table" and type(first.text) == "string" then
         row.next, row.nextKind = first.text, first.kind
@@ -902,7 +902,9 @@ function P.GoalRow(input, steps, _, say)
     end
     if craft then
         row.recipe, row.count = craft.recipe, craft.count
-        for _, m in ipairs(type(craft.mats) == "table" and craft.mats or {}) do
+        local mats = craft.mats
+        if type(mats) ~= "table" then mats = {} end
+        for _, m in ipairs(mats) do
             local name = call(input.name, m.item)
             if type(name) ~= "string" or name == "" then name = nil end
             local bags, bank, smelt = m.bags or 0, m.bank or 0, m.smelt or 0
