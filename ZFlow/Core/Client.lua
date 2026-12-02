@@ -12677,7 +12677,12 @@ function ns.make.client(env)
             -- (lead section 297 item 4), else a plain one. Its portrait is
             -- hidden by the game's own call when the client has it.
             local f, stockFrame = nil, false
-            local frameTemplate = templateOf("frame")
+            -- MUSE-READY-fix-buffs-restyle CLIENT NEED: a tree that says
+            -- bare == true asks for no frame art at all: the plain frame,
+            -- no fill and no border. Read once, as the frame is made once.
+            local bare = tree.bare == true
+            local frameTemplate = nil
+            if not bare then frameTemplate = templateOf("frame") end
             if frameTemplate ~= nil then
                 local ok, made1 = call(env.CreateFrame, "Frame", frameName, parent, frameTemplate)
                 if ok and made1 ~= nil then
@@ -13994,6 +13999,9 @@ function ns.make.client(env)
                 end
                 if stockFrame then
                     note("frame", "first")
+                elseif bare then
+                    -- No fill and no border: only the body and its rows. Not
+                    -- noted: no first guess about the frame was tried.
                 else
                     note("frame", "fallback")
                     backing(f, color.fill, "fill")

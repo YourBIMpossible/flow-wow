@@ -4549,6 +4549,8 @@ function ns.make.fakeClient(opts)
             walk(tree.children)
             w.tree, w.parts, w.slots, w.rec.parts = tree, byName, slots, list
             w.rec.title = tree.title
+            -- As the real client: a bare tree asks for no frame, fill or border.
+            w.rec.bare = tree.bare == true
             -- As the real client's fit (lead section 408): the title bar,
             -- the padding and the parts. The fake knows the height of lines
             -- only; any other part counts as one row.
