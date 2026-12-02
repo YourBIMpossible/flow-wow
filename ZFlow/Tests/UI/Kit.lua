@@ -285,4 +285,39 @@ return {
         local ok, why = one("yes")
         refused(t, ok, why, "drop", "a word for drop")
     end,
+
+    ["kit theme: the window chrome is the modern sample's colours"] = function(t)
+        local T = ns.KitTheme
+        t.ok(type(T) == "table", "ns.KitTheme is there")
+        if type(T) ~= "table" then return end
+        -- The owner's approved modern sample (2026-12-01): flat navy fill
+        -- #101623, thin border #2b3648, Flow gold #f2c14e, as 0-1 values.
+        t.eq(T.color.fill, { 0.063, 0.086, 0.137, 0.92 }, "the fill is #101623, still translucent")
+        t.eq(T.color.edge, { 0.169, 0.212, 0.282, 1 }, "the edge is #2b3648")
+        t.eq(T.color.accent, { 0.949, 0.757, 0.306, 1 }, "the accent is #f2c14e")
+        -- F-23's pairs are not window chrome: untouched by this change.
+        t.eq(T.color.good, { 0.3, 1, 0.4, 1 }, "good is unchanged")
+        t.eq(T.color.bad, { 1, 0.25, 0.25, 1 }, "bad is unchanged")
+    end,
+
+    ["kit theme: the corner and the title mark are named for the client to wire"] = function(t)
+        local T = ns.KitTheme
+        t.ok(type(T) == "table", "ns.KitTheme is there")
+        if type(T) ~= "table" then return end
+        -- Data only today: the client still draws four flat edge lines and
+        -- ignores these fields until the lead wires them into c.kitWindow.
+        t.eq(T.size.corner, 10, "the window corner radius is 10")
+        t.ok(type(T.mark) == "table", "the mark is named")
+        if type(T.mark) ~= "table" then return end
+        t.eq(T.mark.size, 22, "the mark is 22 across")
+        t.eq(T.mark.corner, 6, "the mark's own corner radius is 6")
+        t.eq(T.mark.gap, 10, "10 between the mark and the title text")
+        t.eq(T.mark.anchor, "titleLeft", "the mark sits in the title bar, left of the title text")
+        t.eq(T.mark.angle, 135, "the gradient runs at 135 degrees")
+        t.eq(T.mark.stops, {
+            { 0, { 0.482, 0.361, 1, 1 } },
+            { 0.55, { 0.239, 0.545, 1, 1 } },
+            { 1, { 1, 0.604, 0.239, 1 } },
+        }, "the route gradient: #7b5cff, #3d8bff at 55%, #ff9a3d")
+    end,
 }

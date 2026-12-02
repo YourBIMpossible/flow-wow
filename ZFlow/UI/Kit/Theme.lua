@@ -44,18 +44,27 @@ ns.KitTheme = {
         footer = 36, grip = 16, numberValue = 60,
         wheelLines = 3,
         edge = 1, gripCorner = 12, choiceButtons = 3,
+        -- Modern chrome (the owner's approved sample, 2026-12-01): the kit
+        -- window's corner radius. Data only today: the client still draws
+        -- four flat 1px edge lines and ignores this. To wire: draw each
+        -- corner as one quarter of a round alpha texture (tex-coorded and
+        -- rotated per corner), with the fill and the edge lines stopping
+        -- this many pixels short of each end.
+        corner = 10,
     },
     color = {
-        accent = { 1, 0.82, 0, 1 },
+        -- The window chrome is the owner's approved modern sample
+        -- (2026-12-01): accent #f2c14e, fill #101623, edge #2b3648.
+        accent = { 0.949, 0.757, 0.306, 1 },
         text = { 1, 1, 1, 1 },
         textDim = { 0.75, 0.75, 0.75, 1 },
         textOff = { 0.5, 0.5, 0.5, 1 },
         good = { 0.3, 1, 0.4, 1 },
         warn = { 1, 0.62, 0, 1 },
         bad = { 1, 0.25, 0.25, 1 },
-        fill = { 0.05, 0.05, 0.05, 0.92 },
+        fill = { 0.063, 0.086, 0.137, 0.92 },
         inset = { 0, 0, 0, 0.35 },
-        edge = { 0.4, 0.4, 0.4, 1 },
+        edge = { 0.169, 0.212, 0.282, 1 },
         divider = { 1, 1, 1, 0.12 },
         stripe = { 1, 1, 1, 0.04 },
         hover = { 1, 1, 1, 0.08 },
@@ -70,6 +79,24 @@ ns.KitTheme = {
     coinLetter = { gold = "g", silver = "s", copper = "c" },
     -- The mark at the right of a section that folds.
     foldMark = { open = "-", closed = "+" },
+    -- The route-gradient mark in a kit window's title bar (the owner's
+    -- approved modern sample, 2026-12-01). Data only today: the client
+    -- ignores it until the lead wires it into c.kitWindow. The anchor word
+    -- "titleLeft": the mark sits in the title bar, immediately left of the
+    -- title text, with `gap` pixels between the mark and the text. The
+    -- gradient runs at `angle` degrees (135 in the sample: from the top
+    -- left to the bottom right) through `stops`, each stop a position
+    -- from 0 to 1 and a colour. The mark's own corners are rounded by
+    -- `corner`, drawn the same way as size.corner.
+    mark = {
+        size = 22, corner = 6, gap = 10,
+        anchor = "titleLeft", angle = 135,
+        stops = {
+            { 0, { 0.482, 0.361, 1, 1 } },
+            { 0.55, { 0.239, 0.545, 1, 1 } },
+            { 1, { 1, 0.604, 0.239, 1 } },
+        },
+    },
     unproven = {
         rowHighlight = true, topicHighlight = true, iconBorder = true,
         grip = true, gripOver = true, gripDown = true,
