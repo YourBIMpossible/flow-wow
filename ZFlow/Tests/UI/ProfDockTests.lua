@@ -74,10 +74,7 @@ tests["prof dock: the next step in plain words, for every kind of step"] = funct
         { { kind = "learn_recipe", recipe = "Test Nail" }, "Learn Test Nail from the trainer", nil },
         { { kind = "learn_recipe", recipe = "Test Nail", npc = "Test Smith" }, "Learn Test Nail from the trainer",
             "Trainer: Test Smith" },
-        -- F10: no trainer named: never "at the trainer".
-        { { kind = "train_tier" }, "Where the next Blacksmithing rank is taught is not known yet",
-            "No trainer has been seen teaching it; it may be a book or a quest." },
-        { { kind = "train_tier", npc = "Test Smith" }, "Train the next Blacksmithing rank at Test Smith",
+        { { kind = "train_tier" }, "Train the next Blacksmithing rank at the trainer",
             "Your skill is at its cap until you do." },
         { { kind = "craft", recipe = "Test Buckle", item = 50, count = 3 }, "Make 3 Test Buckle", nil },
         { { kind = "craft", recipe = "Test Buckle", item = 50, count = 3, station = "anvil" }, "Make 3 Test Buckle",

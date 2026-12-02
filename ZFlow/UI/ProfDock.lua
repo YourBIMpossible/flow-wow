@@ -87,10 +87,6 @@ D.FRAMES = { "TradeSkillFrame", "ProfessionsFrame" }
 D.DEFAULT_POINT = { "TOPLEFT", "TOPLEFT", 16, -560 }
 
 D.HEAD_NEXT = "Next step"
--- F10: the next rank's teacher, said only when known.
-D.RANK_AT = "Train the next %s rank at %s"
-D.RANK_UNKNOWN = "Where the next %s rank is taught is not known yet"
-D.RANK_UNKNOWN_SUB = "No trainer has been seen teaching it; it may be a book or a quest."
 -- E-53: the make-now line and the done lines, each D.LINE_HEIGHT tall.
 D.LINE_HEIGHT = 24
 D.MAKE_NOW = "Your bags make %d of these now"
@@ -238,14 +234,9 @@ function D.StepText(step, input)
         local what = text(step.recipe) and step.recipe or "a new recipe"
         return "Learn " .. what .. " from the trainer", text(step.npc) and ("Trainer: " .. step.npc) or nil
     elseif kind == "train_tier" then
-        -- F10 (lead section 1164): never "at the trainer" for a rank no
-        -- trainer is known to teach.
-        local prof = "your profession"
-        if type(input) == "table" and text(input.prof) then prof = input.prof end
-        if step.unknown == true or not text(step.npc) then
-            return string.format(D.RANK_UNKNOWN, prof), D.RANK_UNKNOWN_SUB
-        end
-        return string.format(D.RANK_AT, prof, step.npc), "Your skill is at its cap until you do."
+        local prof = type(input) == "table" and text(input.prof) and (input.prof .. " ") or ""
+        return "Train the next " .. prof .. "rank at the trainer",
+            text(step.npc) and ("Trainer: " .. step.npc) or "Your skill is at its cap until you do."
     elseif kind == "craft" then
         local smelts = type(input) == "table" and input.prof == D.SMELT_PROF
         local verb = smelts and "Smelt" or "Make"

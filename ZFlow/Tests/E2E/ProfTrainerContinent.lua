@@ -20,7 +20,8 @@ local function list(npc, rows)
     return { profession = "Blacksmithing", npc = npc, rows = rows or {} }
 end
 
--- opts: skill, max, trainers (names), rows (Aaron Away's rows), book
+-- opts: skill, max, trainers (names), rows (Aaron Away's rows), book,
+-- tierSeen (F10 r2: what a trainer's window showed for the next rank)
 local function start(opts)
     local lists = {}
     for i, npc in ipairs(opts.trainers) do
@@ -30,7 +31,7 @@ local function start(opts)
     c.setSaved(ns.id.accountDB, { learned = { places = { npcs = NPCS } } })
     c.setSaved(ns.id.charDB, { learned = {
         facts = { profSkill = { Blacksmithing = { skill = opts.skill, max = opts.max } },
-                  recipeBook = opts.book or {} },
+                  recipeBook = opts.book or {}, tierSeen = opts.tierSeen },
         recipeColors = {},
         trainerLists = lists,
     } })
@@ -61,7 +62,8 @@ tests["trainer continent e2e: next rank, only trainer on another continent: plai
 end
 
 tests["trainer continent e2e: next rank: the nearest trainer on this continent, not the first by name"] = function(t)
-    local _, addon = start({ skill = 75, max = 75, trainers = { "Aaron Away", "Bel Far", "Cor Close" } })
+    local _, addon = start({ skill = 75, max = 75, trainers = { "Aaron Away", "Bel Far", "Cor Close" },
+        tierSeen = { Blacksmithing = { cap = 75 } } })
     local s = first(addon)
     t.eq(s.npc, "Cor Close")
     t.eq(s.target, { map = HERE, x = 0.55, y = 0.5 })
