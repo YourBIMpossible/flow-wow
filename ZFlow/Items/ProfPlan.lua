@@ -1395,18 +1395,20 @@ function P.Declare(k, diag)
     -- among the ones held, or every one held.
     function api.skillUps(rest)
         if not ctx then return {} end
-        local held = profsHeld(ctx.client, ctx.store)
+        local mine = profsHeld(ctx.client, ctx.store)
         local want = tostring(rest or ""):match("^%s*(.-)%s*$")
-        local profs = held
-        if want ~= "" then
+        local profs
+        if want == "" then
+            profs = mine
+        else
             profs = {}
-            for _, p in ipairs(held) do
+            for _, p in ipairs(mine) do
                 if p:lower() == want:lower() then profs[#profs + 1] = p end
             end
             -- Lead section 1160 item 3: not one you have; name yours.
             if #profs == 0 then
-                if #held == 0 then return { P.UPS_NONE_HELD:format(want) } end
-                return { P.UPS_NOT_HELD:format(want, table.concat(held, ", ")) }
+                if #mine == 0 then return { P.UPS_NONE_HELD:format(want) } end
+                return { P.UPS_NOT_HELD:format(want, table.concat(mine, ", ")) }
             end
         end
         local lines = {}
