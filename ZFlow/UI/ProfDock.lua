@@ -43,6 +43,20 @@ local _, ns = ...
 --     rows, ready, problems } — see D.Goal. Goals.lua exposes no module
 --     write API, so the window never writes a goal: setting one stays
 --     with the goal word.
+--   ProfDock.BuyList(input, recipe) -> buy | nil   pure
+--     E-56 (lead section 1174 item 1): the fold-out under a "Needs
+--     materials" row — what to buy for one craft of that recipe, from
+--     ProfPlan.CheapestToBuy. buy = { recipe, cost (the read's total
+--     for the missing materials, or nil when any has no price seen),
+--     rows = { { item, name, count, cost (that material's line cost,
+--     or nil) } } }, priced rows first by line cost, unpriced last.
+--     The read counts what is missing against the bags only, so a
+--     recipe the bank covers still folds out in full; the bank
+--     counting is the lead's follow-up. In the view the fold-out
+--     stands only for the row the player opened (model.buy); the
+--     click that opens it stands on the row's needs line (row.onBuy,
+--     set by Declare), and the recipe row itself stays a line of
+--     text, not a button. Look only: nothing here buys or bids.
 --   ProfDock.View(model) -> a kit window spec          pure
 --     model = { prof, skill, max, next, rows, todo, pick, width, height }
 --     skill/max (when read) stand at the top as a line and a bar;
@@ -123,6 +137,13 @@ D.SURE_MIGHT = "%d sure, %d might"
 D.ORANGE_LATER = "Gives a skill point once you have the materials"
 D.NEED_LINE = "Need %s"
 D.BANK_LINE = "From your bank: %s"
+-- E-56: the fold-out under a "Needs materials" row. A material with
+-- no price seen says so; a total is given only when the read has
+-- one, and the heading words never claim a price.
+D.BUY_NO_PRICE = "No price known"
+D.BUY_TOTAL = "To buy all of it: %s"
+D.BUY_TOTAL_UNKNOWN = "Some of these have no price seen yet, so there is no total to give."
+D.BUY_HINT = "Click this row to see what to buy for one craft."
 -- The goal view (owner, 2026-12-01): a saved crafting goal for this
 -- profession, its count as a stepper, and its materials.
 D.HEAD_GOAL = "Your goal"
@@ -266,9 +287,19 @@ function D.StepText(step, input)
         local what = text(step.recipe) and step.recipe or "a new recipe"
         return "Learn " .. what .. " from the trainer", text(step.npc) and ("Trainer: " .. step.npc) or nil
     elseif kind == "train_tier" then
-        local prof = type(input) == "table" and text(input.prof) and (input.prof .. " ") or ""
-        return "Train the next " .. prof .. "rank at the trainer",
-            text(step.npc) and ("Trainer: " .. step.npc) or "Your skill is at its cap until you do."
+        -- The panel's own fallback for a train step, flagged by the
+        -- F10 wording pass: the old line claimed a trainer whether
+        -- or not the step named one. A trainer is claimed only when
+        -- the step names one, and then the rank is learned from
+        -- them, in the F10 pattern; with none named, where the next
+        -- rank is taught is not known yet, and the line says so.
+        local prof = ""
+        if type(input) == "table" and text(input.prof) then prof = input.prof .. " " end
+        if text(step.npc) then
+            return "Learn the next " .. prof .. "rank from " .. step.npc, nil
+        end
+        return "Where to learn the next " .. prof .. "rank is not known yet",
+            "Your skill is at its cap until you train it."
     elseif kind == "craft" then
         local smelts = type(input) == "table" and input.prof == D.SMELT_PROF
         local verb = smelts and "Smelt" or "Make"
@@ -428,6 +459,46 @@ end
 
 function D.BankLine(row)
     return string.format(D.BANK_LINE, missingList(row))
+end
+
+-- E-56: one recipe's fold-out, shaped from its CheapestToBuy row.
+-- The materials stand priced first, by what the count still needed
+-- costs; a material with no price seen stands last and its cost
+-- stays nil, so the window can say so instead of guessing.
+local function shapeBuy(input, readRow)
+    local buy = { recipe = readRow.recipe, cost = readRow.cost, rows = {} }
+    for _, item in ipairs(sortedKeys(readRow.missing)) do
+        local n = readRow.missing[item]
+        local line = { item = item, name = nameOf(input, item), count = n, cost = nil }
+        local each = call(input.price, item)
+        if type(each) == "number" then line.cost = each * n end
+        buy.rows[#buy.rows + 1] = line
+    end
+    table.sort(buy.rows, function(a, b)
+        if (a.cost == nil) ~= (b.cost == nil) then return a.cost ~= nil end
+        if a.cost ~= nil and a.cost ~= b.cost then return a.cost < b.cost end
+        local an, bn = a.name or "", b.name or ""
+        if an ~= bn then return an < bn end
+        return tostring(a.item) < tostring(b.item)
+    end)
+    return buy
+end
+
+-- What to buy for one craft of this recipe, or nil when the read
+-- does not list it (the bags already make it, or it is not a recipe
+-- this profession is short of). The read is ProfPlan.CheapestToBuy:
+-- missing counted against the bags only.
+function D.BuyList(input, recipe)
+    local P = ns.ProfPlan
+    if type(input) ~= "table" or type(P) ~= "table" or not text(recipe) then return nil end
+    local list = call(P.CheapestToBuy, input)
+    if type(list) ~= "table" then return nil end
+    for _, r in ipairs(list) do
+        if type(r) == "table" and r.recipe == recipe and type(r.missing) == "table" then
+            return shapeBuy(input, r)
+        end
+    end
+    return nil
 end
 
 -- The group a row stands in (section 1165): 1 when the bags alone
@@ -778,6 +849,13 @@ function D.Height(rows, pick, more)
             if row.group == 2 or row.group == 3 then needsLines = needsLines + 1 end
         end
         h = h + sections * D.LIST_HEAD + n * D.ROW_HEIGHT + needsLines * D.LINE_HEIGHT
+        -- E-56: the open fold-out's material lines and its total line.
+        if type(more) == "table" and type(more.buy) == "table" then
+            local items, lines = 0, 0
+            if whole(more.buy.rows) then items = more.buy.rows end
+            if whole(more.buy.lines) then lines = more.buy.lines end
+            h = h + items * D.ROW_HEIGHT + lines * D.LINE_HEIGHT
+        end
     end
     if type(more) == "table" and type(more.goal) == "table" then
         local mats, lines = 0, 0
@@ -814,6 +892,16 @@ local function rowSub(row)
     local cost = costText(row.cost)
     if cost then said = said .. " · " .. cost end
     return said
+end
+
+-- E-56: the fold-out's last line: the read's total in coins when it
+-- has one; the plain reason when a price is missing.
+local function buyTotalText(buy)
+    if buy.cost ~= nil then
+        local said = costText(buy.cost)
+        if said then return string.format(D.BUY_TOTAL, said) end
+    end
+    return D.BUY_TOTAL_UNKNOWN
 end
 
 local GROUP_HEAD = { [1] = "nowHead", [2] = "bankHead", [3] = "needsHead" }
@@ -866,8 +954,33 @@ function D.View(model)
                 children[#children + 1] = { kind = "line", key = "row" .. i .. "need", text = D.BankLine(row),
                     wrap = true }
             elseif row.group == 3 then
-                children[#children + 1] = { kind = "line", key = "row" .. i .. "need", text = D.NeedLine(row),
+                -- E-56: the click that opens the fold-out stands on
+                -- the needs line itself; the recipe row above it
+                -- stays a line of text, not a button (the panel's
+                -- pinned contract: no click on a recipe row).
+                local need = { kind = "line", key = "row" .. i .. "need", text = D.NeedLine(row),
                     wrap = true }
+                if type(row.onBuy) == "function" then
+                    need.onClick = row.onBuy
+                    need.tooltip = D.BUY_HINT
+                end
+                children[#children + 1] = need
+            end
+            -- E-56: the fold-out stands under the one row that is open.
+            local buy = nil
+            if type(model.buy) == "table" and model.buy.recipe == row.recipe then buy = model.buy end
+            if buy then
+                local buyRows = {}
+                if type(buy.rows) == "table" then buyRows = buy.rows end
+                for j, b in ipairs(buyRows) do
+                    local bRight, bSub = nil, nil
+                    if b.cost ~= nil then bRight = costText(b.cost) end
+                    if b.cost == nil then bSub = D.BUY_NO_PRICE end
+                    children[#children + 1] = { kind = "line", key = "row" .. i .. "buy" .. j,
+                        text = counted(b.count, b.name), right = bRight, sub = bSub }
+                end
+                children[#children + 1] = { kind = "line", key = "row" .. i .. "buyTotal",
+                    text = buyTotalText(buy), wrap = true }
             end
         end
     end
@@ -927,6 +1040,9 @@ function D.View(model)
         end
     end
     local more = { bar = hasSkill, todo = #todo, lines = #extra }
+    if type(model.buy) == "table" and type(model.buy.rows) == "table" then
+        more.buy = { rows = #model.buy.rows, lines = 1 }
+    end
     if goal then
         local goalLines = 0
         if type(goal.problems) == "table" then goalLines = #goal.problems end
@@ -965,6 +1081,24 @@ function D.Plain(model)
             said = D.NeedLine(row)
         end
         out[#out + 1] = { kind = "info", text = row.name .. ": " .. said }
+        -- E-56: the open row's fold-out, in the plain panel too.
+        local buy = nil
+        if type(model) == "table" and type(model.buy) == "table" and model.buy.recipe == row.recipe then
+            buy = model.buy
+        end
+        if buy then
+            local buyRows = {}
+            if type(buy.rows) == "table" then buyRows = buy.rows end
+            for _, b in ipairs(buyRows) do
+                local saidCost = D.BUY_NO_PRICE
+                if b.cost ~= nil then
+                    local inCoins = costText(b.cost)
+                    if inCoins then saidCost = inCoins end
+                end
+                out[#out + 1] = { kind = "info", text = counted(b.count, b.name) .. ": " .. saidCost }
+            end
+            out[#out + 1] = { kind = "info", text = buyTotalText(buy) }
+        end
     end
     if type(model) == "table" and type(model.goal) == "table" then
         local goal = model.goal
@@ -1041,6 +1175,10 @@ function D.Declare(k)
     -- control's onChange, read by build(). drawAgain is draw(), named
     -- before build() so the stepper can ask for a redraw.
     local goalState = { recipe = nil, count = nil }
+    -- E-56: the recipe whose buy fold-out stands open, or nil. A
+    -- click on that recipe's row closes it; a click on another
+    -- "Needs materials" row opens that one instead.
+    local buyState = { recipe = nil }
     local drawAgain = nil
 
     k:Module({
@@ -1195,6 +1333,39 @@ function D.Declare(k)
                         return picture(icons[recipe]) or picture(ask("itemTexture", entry.makes))
                     end,
                 })
+                -- E-56: a "Needs materials" row the read lists gets
+                -- its click, which opens its buy fold-out; the open
+                -- recipe's fold-out is shaped for the model. A recipe
+                -- the read no longer lists closes the fold-out.
+                local buy = nil
+                do
+                    local P2 = ns.ProfPlan
+                    local read = nil
+                    if type(P2) == "table" then read = call(P2.CheapestToBuy, input) end
+                    local buyable = {}
+                    if type(read) == "table" then
+                        for _, r in ipairs(read) do
+                            if type(r) == "table" and text(r.recipe) then buyable[r.recipe] = true end
+                        end
+                    end
+                    for _, row in ipairs(rows) do
+                        if row.group == 3 and buyable[row.recipe] then
+                            local recipe = row.recipe
+                            row.onBuy = function()
+                                if buyState.recipe == recipe then
+                                    buyState = { recipe = nil }
+                                else
+                                    buyState = { recipe = recipe }
+                                end
+                                if drawAgain then drawAgain() end
+                            end
+                        end
+                    end
+                    if buyState.recipe ~= nil then
+                        buy = D.BuyList(input, buyState.recipe)
+                        if buy == nil then buyState = { recipe = nil } end
+                    end
+                end
                 local nextStep = D.Next(steps, why, say, input, list)
                 if not nextStep.empty then
                     local icon
@@ -1240,12 +1411,14 @@ function D.Declare(k)
                     if type(goal.rows) == "table" then goalMats = #goal.rows end
                     goalMore = { mats = goalMats, lines = goalLines }
                 end
+                local buyMore = nil
+                if buy then buyMore = { rows = #buy.rows, lines = 1 } end
                 local height = D.Height(rows, pick, { bar = D.HasSkill(prof, skill, max), todo = #todo,
-                    lines = #extra, goal = goalMore })
+                    lines = #extra, goal = goalMore, buy = buyMore })
                 local point, width = slot(height)
                 return { prof = prof, skill = skill, max = max, next = nextStep, rows = rows, pick = pick,
                     todo = todo, height = height, width = width or D.WIDTH, point = point,
-                    makeNow = makeNow, done = done, goal = goal }
+                    makeNow = makeNow, done = done, goal = goal, buy = buy }
             end
 
             local function draw()
