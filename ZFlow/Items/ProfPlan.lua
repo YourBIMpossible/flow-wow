@@ -1147,6 +1147,9 @@ local function profsHeld(client, store)
     return profs
 end
 
+-- C-20 (UI/PlateQuests.lua): the professions held, sorted.
+P.Held = profsHeld
+
 function P.Materials(client, store)
     if type(store) ~= "table" or type(store.get) ~= "function" then return nil end
     local profs = profsHeld(client, store)
