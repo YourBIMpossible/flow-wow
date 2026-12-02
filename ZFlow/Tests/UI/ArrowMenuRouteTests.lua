@@ -99,6 +99,14 @@ return {
         t.eq(M.Action("pick.12", picks) and M.Action("pick.12", picks).pick, "pick.12")
         t.eq(M.Action("pick.99", picks), nil, "only a quest offered")
         t.eq(row(M.Items(quests), M.PICK).disabled, true, "nothing to point at, greyed")
+        local wheres = state({ step = { name = "x", from = "your quests" },
+            where = { { key = "zone.12", text = "A zone", checked = true }, { key = "line.7", text = "A line" } } })
+        t.eq(M.Action(M.TARGET, wheres) and M.Action(M.TARGET, wheres).open, M.TARGET)
+        t.eq(M.Action(M.WHERE, wheres) and M.Action(M.WHERE, wheres).open, M.WHERE)
+        t.eq(M.Action("zone.12", wheres) and M.Action("zone.12", wheres).where, "zone.12")
+        t.eq(M.Action("line.7", wheres) and M.Action("line.7", wheres).where, "line.7")
+        t.eq(M.Action("line.8", wheres), nil, "only a line offered")
+        t.eq(row(M.Items(quests), M.WHERE).disabled, true, "nothing to choose, greyed")
     end,
 
     ["route: Go to the nearest lists the kinds; only a kind already seen is offered"] = function(t)

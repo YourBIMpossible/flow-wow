@@ -54,9 +54,9 @@ tests["route ticks: the Route row and its level"] = function(t)
     local keys, texts = {}, {}
     for i, r in ipairs(route.children) do keys[i], texts[i] = r.key, r.text end
     t.eq(keys, { "route.zones", "route.steps", "route.dungeons", "route.suggest",
-        "route.include.training", "route.include.professions", "route.include.town" })
+        "route.include.training", "route.include.professions", "route.include.town", "target" })
     t.eq(texts, { "Zones 2 of 3", "Steps 2 of 4", "Dungeons 1 of 1", "Suggest dungeons",
-        "Trainers", "Professions", "Town stops" })
+        "Trainers", "Professions", "Town stops", "Change where the arrow points..." })
     t.eq(route.children[1].checked, true)
     t.eq(route.children[1].disabled, true, "a count row is shown, not chosen")
     t.eq(route.children[4].checked, false)

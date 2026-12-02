@@ -302,6 +302,7 @@ Nav\PartyPlaces.lua
 Nav\PartyFollow.lua
 Nav\ZoneFilter.lua
 Nav\QuestPick.lua
+Nav\QuestChoice.lua
 Core\AutoEvidence.lua
 Nav\Trip.lua
 UI\RouteTracker.lua

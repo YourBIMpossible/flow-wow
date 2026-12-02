@@ -37,6 +37,7 @@ local function read(s)
         travel = type(s.travel) == "table" and s.travel or {},
         focus = type(s.focus) == "table" and s.focus or {},
         pick = type(s.pick) == "table" and s.pick or {},
+        where = type(s.where) == "table" and s.where or {},
         mapToggles = type(s.mapToggles) == "table" and s.mapToggles or {},
         dungeons = dungeons,
     }
@@ -187,6 +188,13 @@ M.HIDE_BY = {
 -- log without dropping anything (Nav/QuestPick.lua api.Items / Choose).
 M.PICK = "pick"
 M.PICK_TEXT = "Point me at a quest..."
+-- Owner fault F8 (b2): which zones the route uses and which quest lines it
+-- follows (Nav/QuestChoice.lua api.Items / Do; keys "zone.*", "line.*").
+M.WHERE = "where"
+M.WHERE_TEXT = "Choose where to quest..."
+-- Both under one row of the route level (the levels above are full).
+M.TARGET = "target"
+M.TARGET_TEXT = "Change where the arrow points..."
 
 local function hideOf(step)
     if type(step.from) ~= "string" then return nil end
@@ -283,13 +291,12 @@ function M.StepRow(state)
     local rows = {
         { key = M.OPEN, text = "Open it", disabled = (not (has and s.step.open == true)) or nil },
         { key = M.HIDE, text = hideText, disabled = hideOff },
-        { key = M.PICK, text = M.PICK_TEXT, children = s.pick, disabled = (#s.pick == 0) or nil },
         { key = M.NEAREST, text = "Go to the nearest...", children = nearest },
         { key = M.WAYPOINT, text = "Your waypoint", disabled = (not s.waypoint) or nil },
         { key = M.WAY_SET, text = M.WAY_SET_TEXT },
         -- Lead section 387 R3: what the route includes, one level down so
         -- the top level stays short (M.RouteRow).
-        M.RouteRow(s.route),
+        M.RouteRow(s.route, s),
     }
     -- Parity B-30 (lead section 455): "Walk there instead" for a step with
     -- a shortcut (a travel spell, the hearthstone, a ride, a flight), and
@@ -558,8 +565,9 @@ function M.IncludeRows(kinds)
     return out
 end
 
-function M.RouteRow(route)
+function M.RouteRow(route, s)
     route = type(route) == "table" and route or {}
+    s = type(s) == "table" and s or {}
     local n = M.RouteCounts(route.all, route.on)
     local children = {}
     for _, r in ipairs(M.ROUTE_ROWS) do
@@ -572,6 +580,14 @@ function M.RouteRow(route)
     -- FLOW-PARITY B-50: the prepared dungeon run, one level down.
     local run = M.RunRow(route.run)
     if run then children[#children + 1] = run end
+    -- Owner fault F8: change what the arrow points at, here because the
+    -- step level and the top level are both at Topics.MENU_MAX.
+    local pick = type(s.pick) == "table" and s.pick or {}
+    local where = type(s.where) == "table" and s.where or {}
+    children[#children + 1] = { key = M.TARGET, text = M.TARGET_TEXT, children = {
+        { key = M.PICK, text = M.PICK_TEXT, children = pick, disabled = (#pick == 0) or nil },
+        { key = M.WHERE, text = M.WHERE_TEXT, children = where, disabled = (#where == 0) or nil },
+    } }
     return { key = M.ROUTE, text = M.ROUTE_TEXT:format(n.steps[1], n.steps[2]), children = children }
 end
 
@@ -747,6 +763,17 @@ function M.Action(key, state)
     end
     if key == M.PICK then
         if #s.pick > 0 then return { open = key } end
+        return nil
+    end
+    if key == M.TARGET then return { open = key } end
+    if key == M.WHERE then
+        if #s.where > 0 then return { open = key } end
+        return nil
+    end
+    if key:match("^zone%.") or key:match("^line%.") then
+        for i = 1, #s.where do
+            if type(s.where[i]) == "table" and s.where[i].key == key then return { where = key } end
+        end
         return nil
     end
     if key:sub(1, #M.PICK + 1) == M.PICK .. "." then

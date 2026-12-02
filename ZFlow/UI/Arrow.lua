@@ -1584,6 +1584,13 @@ function Arrow.Start(k, diag, own)
             local okPick, items = pcall(questPick.Items)
             if okPick and type(items) == "table" then pick = items end
         end
+        -- Owner fault F8 (b2): the zones and quest lines the route can use.
+        local where = {}
+        local questChoice = k.use and k.use("questChoice")
+        if type(questChoice) == "table" and type(questChoice.Items) == "function" then
+            local okWhere, items = pcall(questChoice.Items)
+            if okWhere and type(items) == "table" then where = items end
+        end
         local waypoint = false
         if W and W.Get(k.store:get(W.SCOPE, W.PATH)) then waypoint = true end
         if not waypoint and N.WaypointStep and N.WaypointStep(client) then waypoint = true end
@@ -1592,7 +1599,7 @@ function Arrow.Start(k, diag, own)
                  party = party, step = { name = stepName, from = from, open = drawer ~= nil,
                      quest = stepQuest },
                  focus = focus, nearest = nearest, waypoint = waypoint, professions = professions,
-                 travel = travel, mapToggles = mapRows(), pick = pick }
+                 travel = travel, mapToggles = mapRows(), pick = pick, where = where }
     end
     -- The tooltip's lines for one arrow, or nil when none is on the screen.
     -- The lines are the step's own, also for an arrow whose text is off.
@@ -1955,6 +1962,8 @@ function Arrow.Start(k, diag, own)
             if not ok then k.problems:add("arrow", "drawer", err) end
         elseif action.pick then
             run("pointing at a quest", using("questPick", "Choose"), action.pick)
+        elseif action.where then
+            run("choosing where to quest", using("questChoice", "Do"), action.where)
         elseif action.hide or action.nearest or action.waypoint then
             routeChoose(action)
         elseif action.style then
