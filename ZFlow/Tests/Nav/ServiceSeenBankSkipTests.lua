@@ -117,7 +117,7 @@ tests["bank skip: an npc who only mentions a bank is never picked"] = function(t
 end
 
 tests["bank skip: with no pick call on the client, nothing happens and nothing breaks"] = function(t)
-    local k, c, w, held = start({ npc = BANKER, options = { BANK_OPTION }, select = false })
+    local k, c, w = start({ npc = BANKER, options = { BANK_OPTION }, select = false })
     c.fire("GOSSIP_SHOW")
     t.eq(w.bankLast(), nil, "inert: no pick was even attempted")
     t.eq(places(c)[BANKER.guid].kinds, { banker = true }, "the sighting is still saved")
@@ -160,7 +160,7 @@ tests["bank skip: a refused pick leaves the talk window exactly as it was"] = fu
 end
 
 tests["bank skip: a pick that raises is caught and reported as not picked"] = function(t)
-    local k, c, w, held = start({ npc = BANKER, options = { BANK_OPTION }, selectMode = "raise" })
+    local k, c, w = start({ npc = BANKER, options = { BANK_OPTION }, selectMode = "raise" })
     c.fire("GOSSIP_SHOW")
     t.eq(w.bankLast().ok, false)
     t.eq(k.problems:count(), 0)
@@ -175,7 +175,7 @@ tests["bank skip: while the bank is already open, nothing is picked again"] = fu
 end
 
 tests["bank skip: a second talk with the bank closed picks again, once"] = function(t)
-    local k, c, w, held = start({ npc = BANKER, options = { BANK_OPTION }, bankOpen = false })
+    local k, c, _, held = start({ npc = BANKER, options = { BANK_OPTION }, bankOpen = false })
     c.fire("GOSSIP_SHOW")
     c.fire("GOSSIP_SHOW")
     t.eq(held.picks, { 12, 12 }, "one pick per talk; no state is carried between talks")
@@ -183,7 +183,7 @@ tests["bank skip: a second talk with the bank closed picks again, once"] = funct
 end
 
 tests["bank skip: a gossip read that raises picks nothing and breaks nothing"] = function(t)
-    local k, c, w, held = start({ npc = BANKER, options = { BANK_OPTION }, optionsRaise = true })
+    local k, c, _, held = start({ npc = BANKER, options = { BANK_OPTION }, optionsRaise = true })
     c.fire("GOSSIP_SHOW")
     t.eq(held.picks, {})
     t.eq(k.problems:count(), 0)
