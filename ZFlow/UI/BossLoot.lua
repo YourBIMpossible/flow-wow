@@ -2,8 +2,8 @@ local _, ns = ...
 
 -- The boss loot panel (N55; lead DISPATCH sections 237 item 5 and 238 item
 -- 4; RESEARCH-N55). While you fight a boss, a small see-through panel at
--- the left edge lists the drops this account has itself seen from that
--- boss: the pieces that are an upgrade for the role you chose on top at
+-- the left edge lists the drops the shipped research says that boss can
+-- drop: the pieces that are an upgrade for the role you chose on top at
 -- full strength, the rest of what your class can use below and faded.
 --
 -- LOOK ONLY. It reads and draws. It never rolls, passes, picks, loots,
@@ -15,13 +15,21 @@ local _, ns = ...
 -- (BossLoot.View). The kit has no faded line, so the order is said with
 -- two headings instead: your role's upgrades, then the rest. When the kit
 -- or the client refuses the window, the see-through text panel shows
--- BossLoot.Lines as before (UI/KitHost.lua). The player can close the kit
--- window; it stays closed for that fight and shows at the next pull.
+-- BossLoot.Lines as before (UI/KitHost.lua). The panel never shows
+-- itself: it is shown only when the player asks for it (api.Open;
+-- the menu row that calls it is a named need, in the handover: the
+-- arrow menu's Flow windows level is full at its ten-row cap), and
+-- closing it keeps it closed for that boss; when the fight ends it
+-- hides and the ask is spent, so the next fight starts unshown again.
 --
--- NO LOOT TABLE. Nothing here is copied from anywhere: the panel shows only
--- what this account's own loot rolls, loot lines and loot windows showed
--- after a kill of that boss. A boss never killed gets one plain line that
--- says so. The game's own journal is not read here (the capture decides
+-- THE TABLE. The list is the shipped research: Nav/BossLootData.lua
+-- (generated from a researched drop table; see its header) holds the
+-- item ids each boss can drop. A boss the research covers lists its
+-- whole table from the start, before any kill of it. What this account
+-- has itself seen (below) only annotates that list — the kill count
+-- and how often a listed drop was seen — and it is the list itself for
+-- the bosses the research does not cover. A boss with neither says so
+-- plainly. The game's own journal is not read here (the capture decides
 -- whether it can be; that read is Plexy's).
 --
 -- Which boss (in this order, RESEARCH-N55 (d)):
@@ -34,7 +42,10 @@ local _, ns = ...
 -- Shown from then until the encounter ends or the fight does; hidden after.
 --
 -- What is learned (account wide, "learned.bossLoot"; Drops' corpse rule,
--- widened to the account and to rolls and loot lines, for bosses only):
+-- widened to the account and to rolls and loot lines, for bosses only).
+-- Since the research became the list, learning is kept for what it still
+-- answers: the kill and seen counts on a researched boss's rows, and the
+-- whole list of a boss the research does not cover:
 --   { ["e:<encounter id>" or "n:<creature id>"] = {
 --       name  = the encounter's or the creature's name (game data),
 --       kills = how many kills this account saw,
@@ -72,11 +83,15 @@ local _, ns = ...
 --   rows, waiting = BossLoot.Rows(found, facts, who)      pure
 --   lines         = BossLoot.Lines(found, rows, who, id)  pure
 --   view          = BossLoot.View(found, rows, who, id)   pure: the kit window
---   found         = BossLoot.Lookup(book, drops, boss)    pure
+--   found         = BossLoot.Lookup(book, drops, boss, data)    pure
+--   set           = BossLoot.Research(data, boss)               pure
 --   api           = BossLoot.Declare(k[, packs])
---     api.view()    what is shown now: { key, via, lines, rows }, or nil
+--     api.view()    what is drawn now: { key, via, lines, rows }, or nil
 --     api.errors()  how many times something here failed (kept as problems)
---   ns.use(BossLoot.NAME) -> { View = api.view, Errors = api.errors }
+--     api.Open()    the ask: show the panel (the arrow menu's door)
+--     api.Close()   hide it, and withdraw the ask
+--     api.Shown()   whether it is shown now
+--   ns.use(BossLoot.NAME) -> { View, Errors, Open, Close, Shown }
 --
 -- Setting: "loot.bossPanel" (bool, account, on by default, topic Party and Dungeons).
 -- The panel can be dragged; where it was left is kept (account,
@@ -95,7 +110,7 @@ ns.BossLoot = B
 B.NAME = "bossLoot"
 B.SETTING = "loot.bossPanel"
 -- When the panel appears, in one line, for its settings row (lead section 294).
-B.APPEARS = "The panel appears only while you fight a boss, and hides when the fight ends."
+B.APPEARS = "It never opens on its own: it shows when you ask for it while you fight a boss, and hides when the fight ends."
 B.ROLE = "spec.role"            -- Rotation/Role.lua's setting
 B.RECORD = "loot.record"        -- Items/Drops.lua's setting: off, nothing is learned
 B.PATH = "learned.bossLoot"     -- account
@@ -124,7 +139,7 @@ B.WIDTH, B.HEIGHT = 320, 190
 B.DEFAULT_POINT = { "LEFT", "LEFT", 20, -120 }
 B.FULL, B.FADED, B.END = "|cffffffff", "|cff808080", "|r"
 B.CLOAK = "INVTYPE_CLOAK"
-B.EMPTY = "no loot seen from this boss yet. What drops is remembered from now on."
+B.EMPTY = "no drops known for this boss."
 B.NO_NAME = "This boss"
 -- The kit window. Its size is a first guess: not seen in game.
 B.KIT_ID = "BossLoot"
@@ -143,9 +158,9 @@ B.NAME_MOST = 44
 B.TOP_ROLE = "Upgrades for your role"
 B.TOP_ANY = "Upgrades"
 B.REST = "Other pieces your class can use"
-B.EMPTY_WHAT = "No loot seen from this boss yet."
-B.EMPTY_HOW = "What drops is remembered from now on."
-B.NONE_HOW = "Other drops are added as you see them."
+B.EMPTY_WHAT = "No drops known for this boss."
+B.EMPTY_HOW = "No drops in the researched tables for this boss."
+B.NONE_HOW = "Drops your class cannot use are left out."
 
 local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
@@ -239,13 +254,64 @@ function B.KeyOf(book, npc)
     return found
 end
 
--- Everything seen from a boss: { name, kills, items = { [item key] = times }, n }.
+-- The researched drops of a boss, as a set of item keys, or nil when the
+-- research holds no entry for it. data: ns.BossLootData, { instances =
+-- { { bosses = { { e = encounter id or nil, npcs = { creature ids },
+-- items = { item ids } } } } }. An entry matches by its encounter id
+-- (the boss's "e:" key) or by holding the boss's creature id; every
+-- matching entry's items are in the set. An entry with no items gives an
+-- empty set, which is not nil: the boss is covered, and covered with
+-- nothing. Pure.
+function B.Research(data, boss)
+    if type(data) ~= "table" or type(boss) ~= "table" then return nil end
+    local enc
+    if words(boss.key) and boss.key:sub(1, 2) == "e:" then
+        enc = tonumber(boss.key:sub(3))
+    end
+    local set
+    local instances = {}
+    if type(data.instances) == "table" then instances = data.instances end
+    for i = 1, #instances do
+        local bosses = {}
+        if type(instances[i]) == "table" and type(instances[i].bosses) == "table" then
+            bosses = instances[i].bosses
+        end
+        for j = 1, #bosses do
+            local entry = bosses[j]
+            if type(entry) == "table" then
+                local match = false
+                if enc ~= nil and entry.e == enc then match = true end
+                if not match and finite(boss.npc) and type(entry.npcs) == "table" then
+                    for k = 1, #entry.npcs do
+                        if entry.npcs[k] == boss.npc then match = true end
+                    end
+                end
+                if match then
+                    if set == nil then set = {} end
+                    local items = {}
+                    if type(entry.items) == "table" then items = entry.items end
+                    for k = 1, #items do
+                        local key = ns.Items.Key(items[k])
+                        if key ~= nil then set[key] = true end
+                    end
+                end
+            end
+        end
+    end
+    return set
+end
+
+-- Everything known of a boss: { name, kills, items = { [item key] = times }, n }.
 -- boss: { key, npc, name }. Each kill is saved under one key, so the
 -- entries that are this boss (its key, its creature's own entry, the
 -- encounters that saw the creature, and their creatures' entries) add up.
 -- drops: the character's Items/Drops.lua book; for the same creatures the
 -- larger of the two counts stands (the same kill may be in both).
-function B.Lookup(book, drops, boss)
+-- data: the shipped research (ns.BossLootData). For a boss it covers,
+-- the researched drops are the list and the learned counts only say how
+-- often each was seen; a drop seen but not in the research is not
+-- listed. For a boss it does not cover, the learned list stands.
+function B.Lookup(book, drops, boss, data)
     local out = { kills = 0, items = {}, n = 0 }
     if type(boss) ~= "table" then return out end
     book = type(book) == "table" and book or {}
@@ -321,6 +387,14 @@ function B.Lookup(book, drops, boss)
         end
     end
     out.npc = first
+    local covered = B.Research(data, boss)
+    if covered ~= nil then
+        local listed = {}
+        for key in pairs(covered) do
+            listed[key] = out.items[key] or 0
+        end
+        out.items = listed
+    end
     for _ in pairs(out.items) do out.n = out.n + 1 end
     return out
 end
@@ -466,32 +540,40 @@ end
 
 local function seenText(times, kills)
     times = isCount(times) and times or 0
+    if times == 0 then return nil end
     if isCount(kills) and kills > 0 and times <= kills then
         return "seen " .. times .. " of " .. kills .. (kills == 1 and " kill" or " kills")
     end
     return "seen " .. times .. (times == 1 and " time" or " times")
 end
 
--- A row's name as shown, and its verdict in words.
+-- A row's name as shown, and its verdict in words. A drop never seen
+-- carries no seen count: the research lists it, not a memory of it.
 local function rowText(row, pack, kills)
     local label = row.name or ("Item " .. tostring(ns.Items.Id(row.key) or row.key))
     local seen = seenText(row.times, kills)
+    local verdict
     if row.state == "top" then
-        return label, "upgrade " .. signed(row.delta) .. " for " .. roleName(pack, row.role) .. ", " .. seen
+        verdict = "upgrade " .. signed(row.delta) .. " for " .. roleName(pack, row.role)
     elseif row.state == "other" then
-        return label, signed(row.delta) .. " for " .. roleName(pack, row.role) .. ", " .. seen
+        verdict = signed(row.delta) .. " for " .. roleName(pack, row.role)
     elseif row.state == "plain" then
-        return label, "no upgrade, " .. seen
+        verdict = "no upgrade"
     elseif row.state == "none" then
-        return label, "no verdict, " .. seen
+        verdict = "no verdict"
     elseif row.state == "unsure" then
-        return label, "not known whether you can use it, " .. seen
+        verdict = "not known whether you can use it"
+    else
+        verdict = "not read yet"
     end
-    return label, "not read yet, " .. seen
+    if seen then verdict = verdict .. ", " .. seen end
+    return label, verdict
 end
 
 local function nothingFor(n)
-    return "othing for your class among the " .. n .. (n == 1 and " item" or " items") .. " seen from this boss."
+    local word = " known drops."
+    if n == 1 then word = " known drop." end
+    return "othing for your class among this boss's " .. n .. word
 end
 
 -- Is who.role one of the pack's roles, and has the pack more than one?
@@ -513,7 +595,7 @@ function B.Lines(found, rows, who, id)
     local n = isCount(found.n) and found.n or 0
     if n == 0 then return { boss .. ": " .. B.EMPTY } end
     if #rows == 0 then return { boss .. ": n" .. nothingFor(n) } end
-    local lines = { boss .. ": loot you have seen drop" }
+    local lines = { boss .. ": loot this boss can drop" }
     local chosen, several = roleChosen(pack, who.role)
     if not chosen and several and type(id) == "table" and words(id.slash) then
         lines[#lines + 1] = "Say " .. id.slash .. " role to put your own role's pieces first."
@@ -632,7 +714,9 @@ function B.Declare(k, packs)
     local api = {}
     -- host: the kit window with the plain panel behind it (UI/KitHost.lua).
     -- closedFor: the boss whose window the player closed, until the fight ends.
-    local ctx, host, closedFor
+    -- asked: the player asked for the panel in this fight (api.Open); the
+    -- panel is never shown without it, and hide() spends it.
+    local ctx, host, closedFor, asked
     local cancels = {}
     local enc              -- { id, name, npc, guid } while an encounter is on
     local last             -- the boss last recognised with no encounter event: { key, npc, guid, name }
@@ -648,6 +732,24 @@ function B.Declare(k, packs)
     function api.view()
         if not shown then return nil end
         return { key = shown.key, via = shown.via, lines = shown.lines, rows = shown.rows }
+    end
+
+    -- The ask, and its answers. An explicit ask wins over a close made
+    -- earlier in the same fight: the close was for then, the ask is now.
+    function api.Open()
+        asked = true
+        if shown then
+            if closedFor == shown.key then closedFor = nil end
+            if host then host.show(true) end
+        end
+    end
+    function api.Close()
+        asked = false
+        if host then host.show(false) end
+    end
+    function api.Shown()
+        if host then return host.shown() end
+        return false
     end
 
     local function fail(where, err)
@@ -793,13 +895,13 @@ function B.Declare(k, packs)
     end
 
     local function hide()
-        shown, closedFor = nil, nil
+        shown, closedFor, asked = nil, nil, nil
         if host then host.show(false) end
     end
 
     local function build(boss, t)
         local drops = ctx.store:get("char", B.DROPS)
-        local found = B.Lookup(bookNow(), drops, boss)
+        local found = B.Lookup(bookNow(), drops, boss, ns.BossLootData)
         -- The boss's face, asked by its creature; the window draws the
         -- kit's own boss picture when the client gives none.
         if found.npc ~= nil then
@@ -831,8 +933,11 @@ function B.Declare(k, packs)
         local rows, waiting = B.Rows(found, facts, who)
         local lines = B.Lines(found, rows, who, k.id or ns.id)
         host.draw(B.View(found, rows, who, k.id or ns.id), lines)
-        if closedFor ~= boss.key then
-            closedFor = nil
+        -- Drawn is not shown: the panel appears only when the player
+        -- asked for it in this fight, and a boss the player closed it
+        -- on stays closed. The list is worked out either way, so a
+        -- kill teaches and the next build is current.
+        if asked and closedFor ~= boss.key then
             host.show(true)
         end
         shown = { key = boss.key, npc = boss.npc, via = boss.via, lines = lines, rows = rows, waiting = waiting }
@@ -933,7 +1038,8 @@ function B.Declare(k, packs)
             key = B.SETTING, scope = "account", type = "bool", default = true,
             label = "Boss loot panel",
             help = B.APPEARS .. " "
-                .. "It lists the drops you have seen from it before, your role's upgrades first. "
+                .. "It lists the drops the shipped research says this boss can drop, your role's upgrades first; "
+                .. "a boss the research does not cover lists the drops you have seen from it. "
                 .. "It only shows them: it never rolls or picks for you. "
                 .. "What is rolled or looted in the 3 minutes after a kill counts as that boss's; "
                 .. "the 3 minutes are a first guess.",
@@ -941,7 +1047,8 @@ function B.Declare(k, packs)
             group = "party",
             synonyms = { "boss", "loot", "drops", "dungeon", "upgrade", "panel" },
         } },
-        provides = { View = api.view, Errors = api.errors },
+        provides = { View = api.view, Errors = api.errors,
+            Open = api.Open, Close = api.Close, Shown = api.Shown },
         ticks = { { every = B.TICK, when = "always", run = function() evaluate() end } },
         start = function(c)
             ctx = c
@@ -1042,7 +1149,7 @@ function B.Declare(k, packs)
             for i = 1, #cancels do pcall(cancels[i]) end
             cancels = {}
             if host then host.show(false) end
-            shown, ctx, closedFor = nil, nil, nil
+            shown, ctx, closedFor, asked = nil, nil, nil, nil
         end,
     })
     return api

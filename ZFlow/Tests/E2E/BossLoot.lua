@@ -64,6 +64,9 @@ local WORN = {
 -- the client draws the kit window. Without it the kit window is refused,
 -- so the cases below it are the plain panel's (lead section 298: the kit
 -- cases are at the end of this file).
+-- The addon of the latest start(), for pull()'s ask.
+local lastAddon
+
 local function start(opts)
     opts = opts or {}
     local c = ns.make.fakeClient()
@@ -82,6 +85,7 @@ local function start(opts)
         for id, item in pairs(DROPS) do c.setItem(plain(id), item) end
     end
     local addon = ns.offline.addon(c)
+    lastAddon = addon
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
     if opts.role ~= false and not opts.char then addon.settings:set("spec.role", opts.role or "tank") end
@@ -112,10 +116,22 @@ local function errorsOf(addon)
     return type(use) == "table" and use.Errors() or nil
 end
 
+-- The ask itself (the module's Open, as the arrow menu's door will
+-- call it): a no-op until the module offers it.
+local function ask()
+    local use
+    if lastAddon then use = lastAddon.use(NAME) end
+    if type(use) == "table" and type(use.Open) == "function" then use.Open() end
+end
+
 local function pull(c)
     c.setBossUnit({ exists = true, guid = GUID, name = BOSS })
     c.fire("ENCOUNTER_START", ENC, BOSS, 1, 5)
     c.setCombat(true)
+    -- The player asks for the panel: it never shows itself, so a pull
+    -- that means to look at it asks. The cases that pin the unasked
+    -- panel fire the encounter themselves, at the end of this file.
+    ask()
 end
 
 local function down(c)
@@ -144,7 +160,7 @@ end
 
 local EVERYTHING = { HELM, GRIPS, ROBE, CUFFS, DAGGER, BOOTS, TOOTH }
 local TANK_LIST = {
-    BOSS .. ": loot you have seen drop",
+    BOSS .. ": loot this boss can drop",
     FULL .. "Thornhelm: upgrade +25 for Protection, seen 1 of 1 kill" .. END,
     FADED .. "Dawnweave Cuffs: +63 for Holy, seen 1 of 1 kill" .. END,
     FADED .. "Sunward Grips: +29 for Holy, seen 1 of 1 kill" .. END,
@@ -184,7 +200,7 @@ end
 tests["boss loot: a boss never killed: one plain line, no made-up item; hidden when the fight ends"] = function(t)
     local c, addon = start()
     pull(c)
-    t.eq(shownLines(c), { BOSS .. ": no loot seen from this boss yet. What drops is remembered from now on." })
+    t.eq(shownLines(c), { BOSS .. ": no drops known for this boss." })
     c.fire("ENCOUNTER_END", ENC, BOSS, 1, 5, 0)      -- a wipe
     c.setCombat(false)
     t.eq(shownLines(c), nil, "hidden after the fight")
@@ -217,7 +233,7 @@ tests["boss loot: as a healer the same drops reorder: the healing pieces on top,
     killWith(c, EVERYTHING)
     pull(c)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         FULL .. "Dawnweave Cuffs: upgrade +63 for Holy, seen 1 of 1 kill" .. END,
         FULL .. "Sunward Grips: upgrade +29 for Holy, seen 1 of 1 kill" .. END,
         FADED .. "Thornhelm: +25 for Protection, seen 1 of 1 kill" .. END,
@@ -242,7 +258,7 @@ tests["boss loot: no role chosen: every role's upgrade is full strength, and a l
     killWith(c, { HELM, GRIPS })
     pull(c)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         "Say " .. ns.id.slash .. " role to put your own role's pieces first.",
         FULL .. "Sunward Grips: upgrade +29 for Holy, seen 1 of 1 kill" .. END,
         FULL .. "Thornhelm: upgrade +25 for Protection, seen 1 of 1 kill" .. END,
@@ -257,7 +273,7 @@ tests["boss loot: seen n of m kills: a piece rolled twice in one kill counts onc
     killWith(c, { HELM })
     pull(c)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         FULL .. "Thornhelm: upgrade +25 for Protection, seen 2 of 2 kills" .. END,
         FADED .. "Dull Sabatons: no upgrade, seen 1 of 2 kills" .. END,
     }, joined(shownLines(c)))
@@ -274,7 +290,7 @@ tests["boss loot: a loot line after the kill teaches the item; the looter's name
     c.fire("CHAT_MSG_LOOT", "some other line")
     pull(c)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         FADED .. "Sunward Grips: +29 for Holy, seen 1 of 1 kill" .. END,
     }, joined(shownLines(c)))
     t.ok(not holds(c.saved(ns.id.accountDB), LOOTER), "no player name in the account data")
@@ -296,7 +312,7 @@ tests["boss loot: a roll outside the time after a kill is nobody's: not learned"
     c.offerRoll(3, roll(CUFFS))
     pull(c)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         FADED .. "Dull Sabatons: no upgrade, seen 1 of 2 kills" .. END,
     }, joined(shownLines(c)))
 end
@@ -316,7 +332,8 @@ tests["boss loot: a world boss target in a fight is recognised; its corpse loot 
     c.fire("PLAYER_TARGET_CHANGED")
     t.eq(shownLines(c), nil, "not in a fight yet: nothing")
     c.setCombat(true)
-    t.eq(shownLines(c), { "This boss: no loot seen from this boss yet. What drops is remembered from now on." })
+    ask()
+    t.eq(shownLines(c), { "This boss: no drops known for this boss." })
     c.setTarget({ exists = true, hostile = true, dead = true })
     c.setCombat(false)
     c.advance(2, 4)
@@ -327,8 +344,9 @@ tests["boss loot: a world boss target in a fight is recognised; its corpse loot 
     -- The next one of its kind.
     c.setGuid("target", GUID2); c.setTarget({ exists = true, hostile = true, dead = false })
     c.fire("PLAYER_TARGET_CHANGED"); c.setCombat(true)
+    ask()
     t.eq(shownLines(c), {
-        "Old Mossback: loot you have seen drop",
+        "Old Mossback: loot this boss can drop",
         FULL .. "Thornhelm: upgrade +25 for Protection, seen 1 of 1 kill" .. END,
         FADED .. "Dull Sabatons: no upgrade, seen 1 of 1 kill" .. END,
     }, joined(shownLines(c)))
@@ -349,6 +367,7 @@ tests["boss loot: in an instance an elite already in the book is recognised; an 
     c.setTarget({ exists = true, hostile = true, dead = false }); c.setCombat(true)
     t.eq(shownLines(c), nil, "not known to be in an instance: not recognised")
     c.setInstance({ inside = true, kind = "party" }); c.advance(2, 4)
+    ask()
     t.ok(holds(shownLines(c), "Thornhelm"), "in an instance: recognised by the book: " .. joined(shownLines(c)))
     c.setGuid("target", STRAY); c.fire("PLAYER_TARGET_CHANGED")
     t.eq(shownLines(c), nil, "an elite that was never a boss: nothing")
@@ -370,7 +389,7 @@ tests["boss loot: the setting hides the panel at once and brings it back; drops 
     t.eq(shownLines(c), nil, "off: still hidden in the next fight")
     addon.settings:set(SETTING, true)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         FULL .. "Thornhelm: upgrade +25 for Protection, seen 1 of 2 kills" .. END,
         FADED .. "Dull Sabatons: no upgrade, seen 1 of 2 kills" .. END,
     }, joined(shownLines(c)))
@@ -421,7 +440,7 @@ tests["boss loot 236(a): item data late and in parts: the line waits, then says 
     killWith(c, { HELM })
     pull(c)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         FADED .. "Item 4001: not read yet, seen 1 of 1 kill" .. END,
     }, "nothing known of the item: it waits")
     -- Part one: the name and where it is worn; no stats, no level, no marks.
@@ -429,14 +448,14 @@ tests["boss loot 236(a): item data late and in parts: the line waits, then says 
     c.setItem(plain(HELM), { kind = "INVTYPE_HEAD", classID = 4, subclassID = 4 })
     c.fire("GET_ITEM_INFO_RECEIVED", HELM, true)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         FADED .. "Thornhelm: not known whether you can use it, seen 1 of 1 kill" .. END,
     }, "half read: no verdict, never an upgrade")
     -- Part two: everything.
     c.setItem(plain(HELM), DROPS[HELM])
     c.fire("GET_ITEM_INFO_RECEIVED", HELM, true)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         FULL .. "Thornhelm: upgrade +25 for Protection, seen 1 of 1 kill" .. END,
     }, "all read: the verdict")
     t.eq(errorsOf(addon), 0)
@@ -474,6 +493,7 @@ tests["boss loot 236(b): a reload mid-fight: the second instance shows what the 
     t.eq(shownLines(c2), nil, "no fight known yet")
     c2.setBossUnit({ exists = true, guid = GUID, name = BOSS })
     c2.setCombat(true)
+    ask()
     t.eq(shownLines(c2), TANK_LIST, joined(shownLines(c2)))
     t.eq(errorsOf(addon2), 0)
     -- Another character of the account, never in the fight before.
@@ -494,7 +514,7 @@ tests["boss loot 236(c): the item read raises, then answers: the line waits, no 
     c.setReadFails("gear", true)
     pull(c)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         FADED .. "Thornhelm: not read yet, seen 1 of 1 kill" .. END,
     }, "the read raises: the line waits")
     t.eq(errorsOf(addon), 0, "no error escaped")
@@ -502,7 +522,7 @@ tests["boss loot 236(c): the item read raises, then answers: the line waits, no 
     c.setReadFails("gear", false)
     c.advance(3, 6)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         FULL .. "Thornhelm: upgrade +25 for Protection, seen 1 of 1 kill" .. END,
     }, "the read answers: the verdict")
 end
@@ -518,7 +538,8 @@ tests["boss loot 236(c): a recognition read raises, then answers: no boss claime
     t.eq((addon:ModuleState(NAME)), "started")
     c.setReadFails("bossUnit", false)
     c.advance(3, 6)
-    t.eq(shownLines(c), { BOSS .. ": no loot seen from this boss yet. What drops is remembered from now on." },
+    ask()
+    t.eq(shownLines(c), { BOSS .. ": no drops known for this boss." },
         "the read answers: the panel")
 end
 
@@ -549,7 +570,7 @@ tests["boss loot 245: an item the player cannot use is not listed, never as 'not
     c.setItem(plain(HELM), helm)
     c.fire("GET_ITEM_INFO_RECEIVED", HELM, true)
     t.eq(shownLines(c), {
-        BOSS .. ": loot you have seen drop",
+        BOSS .. ": loot this boss can drop",
         FADED .. "Thornhelm: not known whether you can use it, seen 1 of 1 kill" .. END,
     }, joined(shownLines(c)))
 end
@@ -803,6 +824,53 @@ tests["boss loot kit: the view: a worst-case name and verdict: the name on its o
     t.eq(got[2].item, 6002, "the whole long name stands in the item's hover")
     t.eq(got[3].sub, "not read yet, seen 2 of 3 kills", "a waiting row's verdict under its name too")
     t.eq(got[3].note, nil, "nothing beside the name")
+end
+
+-- The no-self-opening rule (owner, 2026-12-02; the dungeon window's
+-- rule, brought here by the fix-dungeon-popup survey): the list is
+-- worked out on a pull and a kill teaches as always, but the panel is
+-- shown only when the player asks for it (the module's Open; the
+-- menu row that calls it is a named need in the handover). These
+-- cases fire the encounter themselves: the harness's pull() asks,
+-- they do not.
+tests["boss loot: a pull alone never shows the panel; the ask shows it; the fight's end spends the ask"] = function(t)
+    local c, addon = start()
+    c.setBossUnit({ exists = true, guid = GUID, name = BOSS })
+    c.fire("ENCOUNTER_START", ENC, BOSS, 1, 5)
+    c.setCombat(true)
+    c.advance(2, 4)
+    local p = panelOf(c)
+    t.ok(p ~= nil, "the panel is made")
+    t.eq(p and p.shown, false, "not shown: nobody asked")
+    local use = addon.use(NAME)
+    local offered = type(use) == "table"
+    if offered then offered = type(use.Open) == "function" end
+    t.ok(offered, "the ask is offered")
+    if not offered then return end
+    use.Open()
+    t.eq(p and p.shown, true, "shown once asked")
+    t.eq(shownLines(c), { BOSS .. ": no drops known for this boss." }, "the current boss's list")
+    down(c)
+    c.advance(2, 4)
+    t.eq(p and p.shown, false, "hidden when the fight ends")
+    c.setBossUnit({ exists = true, guid = GUID, name = BOSS })
+    c.fire("ENCOUNTER_START", ENC, BOSS, 1, 5)
+    c.setCombat(true)
+    c.advance(2, 4)
+    t.eq(p and p.shown, false, "the next pull does not reopen it: the ask was spent")
+end
+
+tests["boss loot: a kill teaches while the panel is unasked; the next asked pull shows what was learned"] = function(t)
+    local c, addon = start()
+    c.setBossUnit({ exists = true, guid = GUID, name = BOSS })
+    c.fire("ENCOUNTER_START", ENC, BOSS, 1, 5)
+    c.setCombat(true)
+    down(c)
+    for i, id in ipairs(EVERYTHING) do c.offerRoll(i, roll(id)) end
+    local p = panelOf(c)
+    t.eq(p and p.shown, false, "the kill did not show the panel")
+    pull(c)
+    t.eq(shownLines(c), TANK_LIST, joined(shownLines(c)))
 end
 
 return tests
