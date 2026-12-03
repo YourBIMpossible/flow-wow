@@ -155,13 +155,40 @@ local function paladin()
         c.setSpellTexture(id, "tex:" .. name)
     end
     local addon = ns.offline.addon(c)
+    local seen = {}
+    addon.bus:on("seenSnapE2E", D.EVENT, function(view) seen.view = view end)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
-    local icon
-    for _, h in ipairs(c.icons) do
-        if tostring(h.spec.name):find("RotationIcon", 1, true) then icon = h end
-    end
+    -- The readout the rotation icon used to give, off the driver's
+    -- view (the icon retired as a placed window in the fault 10
+    -- restoration; the snapshot's section below says so).
+    local icon = setmetatable({}, { __index = function(_, key)
+        local view = seen.view
+        local sug = nil
+        if type(view) == "table" and type(view.suggestion) == "table" then sug = view.suggestion end
+        local pic = nil
+        if sug ~= nil then pic = ns.RotationIcon.Texture(c, view) end
+        if key == "texture" then return pic end
+        if key == "shown" then
+            if addon.settings:get(D.SETTING) ~= true then return false end
+            if sug == nil then return false end
+            if pic == nil then return false end
+            return true
+        end
+        return nil
+    end })
     return c, addon, icon
+end
+
+-- The Flow button's face record exists once the button is made.
+local function faceMade(c)
+    if type(c.buttonFaces) ~= "table" then return false end
+    return type(c.buttonFaces[ns.id.framePrefix .. "FlowButton1"]) == "table"
+end
+
+local function faceWord(c)
+    if not faceMade(c) then return nil end
+    return c.buttonFaces[ns.id.framePrefix .. "FlowButton1"].word
 end
 
 -- Switched on, the seal up, an enemy targeted and in range, swinging.
@@ -231,16 +258,17 @@ tests["seen: a hidden arrow says hidden and none of its old lines"] = function(t
     t.eq(got, arrowsWanted(c))
 end
 
-tests["seen: the paladin's icon with its picture and the reason, then hidden when switched off"] = function(t)
+tests["seen: the paladin's rotation: the icon not made, its picture on the face, the reasons, then switched off"] = function(t)
     local c, addon, icon = paladin()
-    t.ok(icon ~= nil, "the icon was made at login")
+    t.ok(faceMade(c), "the Flow button was made at login (the icon itself is not made any more)")
     fighting(c, addon)
     t.eq(icon.shown, true)
     t.eq(icon.texture, "tex:Judgement")
+    t.eq(faceWord(c), "Judgement", "the suggestion stands on the button's face")
     local got = section(seen(c, addon, MADE_UP), "rotation icon")
     local lines = rotationSaid(c)
     t.ok(#lines > 0, "the diag word has rotation lines")
-    local want = { "icon (" .. said(icon.spec.name) .. "): shown", "  texture: " .. said(icon.texture), "  mark: none" }
+    local want = { "icon: not made" }
     for _, line in ipairs(lines) do want[#want + 1] = "  reason: " .. said(line) end
     t.eq(got, want)
     t.ok(anyFinds(got, "suggesting Judgement"), "the reason names the spell: both are the add-on's own words")
@@ -248,9 +276,9 @@ tests["seen: the paladin's icon with its picture and the reason, then hidden whe
     addon.settings:set(D.SETTING, false); c.advance(1, 5)
     t.eq(icon.shown, false)
     got = section(seen(c, addon, MADE_UP), "rotation icon")
-    t.eq(got, { "icon (" .. said(icon.spec.name) .. "): hidden",
+    t.eq(got, { "icon: not made",
         "  reason: rotation: switched off; nothing suggested." })
-    t.ok(not anyFinds(got, "texture:"), "a hidden icon says no stale picture")
+    t.ok(not anyFinds(got, "texture:"), "no stale picture")
 end
 
 tests["seen: the flight map's ring, shown then hidden"] = function(t)
@@ -362,7 +390,7 @@ tests["seen: the diag word's lines are in the block, and asking changes nothing 
     local printed = {}
     for i, line in ipairs(c.printed) do printed[i] = line end
     local arrowsBefore = arrowsWanted(c)
-    local shown, texture, places = icon.shown, icon.texture, icon.places
+    local shown, texture, word = icon.shown, icon.texture, faceWord(c)
 
     local text = seen(c, addon, MADE_UP)
     local diag = section(text, "diag")
@@ -375,7 +403,7 @@ tests["seen: the diag word's lines are in the block, and asking changes nothing 
     t.eq(account.diag.count, count, "the diag word's own count is as it was")
     t.eq(#account.diag.snaps, snaps, "and no snapshot was kept")
     t.eq(arrowsWanted(c), arrowsBefore, "the arrows are as they were")
-    t.eq(icon.shown, shown); t.eq(icon.texture, texture); t.eq(icon.places, places)
+    t.eq(icon.shown, shown); t.eq(icon.texture, texture); t.eq(faceWord(c), word)
     c.print("after")
     t.eq(c.printed[#c.printed], "after", "the client's print is its own again")
     t.eq(#c.printed, #printed + 1)

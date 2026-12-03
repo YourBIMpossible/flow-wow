@@ -10757,16 +10757,38 @@ function ns.make.client(env)
     -- First guess: GameTooltip SetOwner(frame, "ANCHOR_RIGHT"), SetText,
     -- Show and Hide, hooked with HookScript OnEnter / OnLeave so the
     -- template scripts stay.
+    -- Muse fix-button-tooltips: spec.lines, a function giving an array of
+    -- strings, is the many-line form (first line SetText, the rest AddLine);
+    -- it wins over spec.text when both are given and it answers.
     function c.hoverTip(spec)
-        if type(spec) ~= "table" or type(spec.text) ~= "function" then return nil end
+        if type(spec) ~= "table" then return nil end
+        if type(spec.text) ~= "function" and type(spec.lines) ~= "function" then return nil end
         local f = guideFrame(spec.frame)
         local tip = guideFrame("GameTooltip")
         if f == nil or tip == nil then return nil end
+        local function lines()
+            if type(spec.lines) == "function" then
+                local okL, list = pcall(spec.lines)
+                if okL and type(list) == "table" then
+                    local out = {}
+                    for _, line in ipairs(list) do
+                        if type(line) == "string" and line ~= "" then out[#out + 1] = line end
+                    end
+                    if #out > 0 then return out end
+                end
+            end
+            if type(spec.text) == "function" then
+                local okT, text = pcall(spec.text)
+                if okT and type(text) == "string" and text ~= "" then return { text } end
+            end
+            return nil
+        end
         local hooked = method(f, "HookScript", "OnEnter", function()
-            local okT, text = pcall(spec.text)
-            if not okT or type(text) ~= "string" or text == "" then return end
+            local list = lines()
+            if list == nil then return end
             placeTip(tip, f, "ANCHOR_RIGHT")
-            method(tip, "SetText", text)
+            method(tip, "SetText", list[1])
+            for i = 2, #list do method(tip, "AddLine", list[i], 1, 1, 1, true) end
             method(tip, "Show")
         end)
         if not hooked then return nil end

@@ -1,15 +1,24 @@
 local _, ns = ...
 
--- The modifier queue display (S13): beside the rotation icon, one small
--- icon for each modifier + the key (Shift, Ctrl, Alt, Ctrl + Shift) with
--- the spell that press casts in the form you are in. The one whose
--- modifier is down is edged green; the one that casts what is suggested is
--- edged gold: hold that modifier.
+-- The modifier deck (S13): chained off the Flow button, one small
+-- icon for each modifier + the key (Shift, Ctrl, Alt, Ctrl + Shift)
+-- with the spell that press casts in the form you are in. The one whose
+-- modifier is down is edged green; the one that casts what is suggested
+-- is edged gold: hold that modifier. Each icon carries its spell's
+-- cooldown sweep and seconds, like the button's face (slice 1).
 --
--- It shows; it presses nothing. No secure action, no binding, no click. It
--- is on screen in a fight, with an enemy targeted, or while a modifier is
--- held, and only while "Suggest the next spell" and its own setting are on.
--- A slot whose spell the client gives no texture for is not drawn.
+-- The icons are pictures; the clicking is done by secure overlays the
+-- client puts on them (named in slice 4's client needs), fed by the
+-- same plan the Flow button's key frame holds. The deck itself
+-- presses nothing and binds nothing. It is on screen in a fight, with
+-- an enemy targeted, or while a modifier is held, and only while
+-- "Suggest the next spell" and its own setting are on. A slot whose
+-- spell the client gives no texture for is not drawn.
+--
+-- The deck stands where the Flow button stands, at the button's size:
+-- it chained off the rotation icon until the fault 10 restoration
+-- retired the icon as a placed window (slice 1); the icon module is
+-- still read for what a view suggests (I.Spell).
 --
 -- The key plan comes from the view the driver emits. In a fight the keys
 -- in that view are a refusal with no plan, so the last plan seen is kept.
@@ -21,6 +30,8 @@ ns.RotationQueue = U
 local Q = ns.Queue
 local D = ns.RotationDriver
 local I = ns.RotationIcon
+-- ns.FlowButton and ns.Cooldowns load after this file (manifest
+-- order), so they are read where they are used, never upvalued here.
 
 U.NAME = "rotationQueue"
 U.SETTING = "rotationQueue.enabled"
@@ -59,6 +70,45 @@ local function texture(client, spell)
     return nil
 end
 
+-- A deck icon's cooldown sweep and seconds, after the face's own
+-- contract (slice 1): the sweep while the spell is on its own
+-- cooldown, the bare seconds in the middle, both cleared when it is
+-- ready; an unreadable cooldown leaves the icon as it was. The
+-- handle grows the two calls with the client piece (slice 4's client
+-- needs); a handle without them is left alone.
+local function slotFace(client, h, name)
+    if type(h.spell) ~= "function" then return end
+    local CD = ns.Cooldowns
+    if type(CD) ~= "table" or type(CD.Text) ~= "function" then return end
+    local id = nil
+    if type(name) == "string" and name ~= "" and type(client.spellId) == "function" then
+        local ok, got = pcall(client.spellId, name)
+        if ok and type(got) == "number" then id = got end
+    end
+    if id == nil then
+        pcall(h.spell, nil)
+        if type(h.seconds) == "function" then pcall(h.seconds, nil) end
+        return
+    end
+    if type(client.spellCooldown) ~= "function" then return end
+    local ok, on = pcall(client.spellCooldown, id)
+    if not ok then return end
+    if on == true then
+        pcall(h.spell, id)
+        if type(h.seconds) == "function" then
+            local left = nil
+            if type(client.spellCooldownLeft) == "function" then
+                local okL, got = pcall(client.spellCooldownLeft, id)
+                if okL then left = got end
+            end
+            pcall(h.seconds, CD.Text(left))
+        end
+    elseif on == false then
+        pcall(h.spell, nil)
+        if type(h.seconds) == "function" then pcall(h.seconds, nil) end
+    end
+end
+
 function U.Declare(k)
     local slots
     local api = {}
@@ -78,12 +128,13 @@ function U.Declare(k)
         needs = { "client", "store", "bus", D.NAME, I.NAME },
         settings = { {
             key = U.SETTING, scope = "account", type = "bool", default = true,
-            label = "Show what each modifier casts",
-            help = "Small icons beside the suggested spell: what Shift, Ctrl, Alt and Ctrl + Shift with your key cast. It presses nothing.",
-            group = "combat.rotation", synonyms = { "rotation", "modifier", "shift", "ctrl", "alt", "icons" },
+            label = "Click the icons beside the Flow button to cast",
+            help = "Small icons chained off the Flow button: what Shift, Ctrl, Alt and Ctrl + Shift with your Flow key cast, each with its cooldown sweep and seconds. Click an icon to cast its spell, or hold its modifier with the Flow key. The advised one is edged gold, the held one green. Off, the icons go away.",
+            group = "combat.rotation", synonyms = { "rotation", "modifier", "shift", "ctrl", "alt", "icons", "click", "deck", "cast" },
         } },
         start = function(ctx)
             local client = ctx.client
+            local FB = ns.FlowButton
             local plan, stealthForm, lastView, placed, side
 
             if type(client.slotIcon) ~= "function" then
@@ -120,33 +171,57 @@ function U.Declare(k)
                 local ok, n = pcall(client.form)
                 return ok and type(n) == "number" and n or nil
             end
-            -- Where the big icon stands: where the player left it, else its
-            -- default. Also the screen width, or nil when not known.
-            local function mainPoint()
+            -- The Flow button's own size: its saved scale, else the
+            -- one-time import's, else 1 — the same reading the button
+            -- itself makes (Rotation/FlowButton.lua's flowScale).
+            local function buttonSize()
+                local St = nil
+                if type(ns.Import) == "table" then St = ns.Import.Stored end
+                local scale = nil
+                if type(St) == "table" then
+                    scale = St.Scale(k.settings:get(FB.SCALE))
+                    if scale == nil then
+                        local ok, layout = pcall(ctx.store.get, ctx.store, "account", "layout")
+                        if ok then scale = St.RotationScale(layout) end
+                    end
+                end
+                if scale == nil then scale = 1 end
+                return math.floor(FB.SIZE * scale + 0.5)
+            end
+            -- Where the Flow button stands: where the player left it,
+            -- else its default. Also the screen size, or nils when not
+            -- known.
+            local function buttonPoint()
                 local w, h
                 if type(client.screen) == "function" then
                     local ok, sw, sh = pcall(client.screen)
                     if ok then w, h = sw, sh end
                 end
-                local saved = I.Row(k) and k.settings:get(I.SETTING) or nil
-                local point = ns.Nav.ClampPoint(type(saved) == "table" and saved.point or nil, I.SIZE, w, h)
-                    or ns.Nav.ClampPoint(I.DEFAULT_POINT, I.SIZE, w, h)
-                    or I.DEFAULT_POINT
+                local St = nil
+                if type(ns.Import) == "table" then St = ns.Import.Stored end
+                local saved = nil
+                if type(St) == "table" then saved = St.Point(k.settings:get(FB.LAYOUT)) end
+                local size = buttonSize()
+                local point = ns.Nav.ClampPoint(saved, size, w, h)
+                    or ns.Nav.ClampPoint(FB.DEFAULT_POINT, size, w, h)
+                    or FB.DEFAULT_POINT
                 return point, w, h
             end
-            -- Puts the slots beside the big icon; only when it has moved.
-            -- In a fight the side they run to stays the one they had (as
-            -- Flow froze it): they do not jump across the icon mid-fight.
-            -- A run that would leave the screen goes to the other side,
-            -- and each slot is kept on the screen.
+            -- Puts the slots beside the Flow button; only when the
+            -- button or its size has moved. In a fight the side they
+            -- run to stays the one they had (as Flow froze it): they
+            -- do not jump across the button mid-fight. A run that
+            -- would leave the screen goes to the other side, and each
+            -- slot is kept on the screen.
             local function place(inCombat)
-                local point, w, h = mainPoint()
-                if not (inCombat == true and side) then side = Q.Side(point, I.SIZE, w) end
-                side = Q.FitSide(point, I.SIZE, side, w)
+                local point, w, h = buttonPoint()
+                local size = buttonSize()
+                if not (inCombat == true and side) then side = Q.Side(point, size, w) end
+                side = Q.FitSide(point, size, side, w)
                 local mark = table.concat({ tostring(point[1]), tostring(point[2]),
-                    tostring(point[3]), tostring(point[4]), side, tostring(w), tostring(h) }, "|")
+                    tostring(point[3]), tostring(point[4]), tostring(size), side, tostring(w), tostring(h) }, "|")
                 if mark == placed then return true end
-                local points = Q.Clamp(Q.Place(point, I.SIZE, side), w, h)
+                local points = Q.Clamp(Q.Place(point, size, side), w, h)
                 if not points then return false end
                 for i, slot in ipairs(slots) do slot.place(points[i]) end
                 placed = mark
@@ -182,10 +257,12 @@ function U.Declare(k)
                         local r, g, b = nil, nil, nil
                         if e.state then r, g, b = U.Colour(e.state, ctx.store) end
                         if r then h.mark(r, g, b) else h.mark(nil) end
+                        slotFace(client, h, e.spell)
                         h.show(true)
                     else
                         h.setTexture(nil)
                         h.mark(nil)
+                        slotFace(client, h, nil)
                         h.show(false)
                     end
                 end

@@ -289,6 +289,7 @@ return {
     "Fight/Choices.lua",
     "Rotation/Queue.lua",
     "UI/RotationQueue.lua",
+    "UI/ButtonMarks.lua",
     "Items/Banker.lua",
     "Items/BankerRows.lua",
     "Items/TakeOutWhy.lua",

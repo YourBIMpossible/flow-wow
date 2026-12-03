@@ -14,6 +14,8 @@ local _, ns = ...
 --     extra.controls: the key controls (N41, Rotation/KeyControls.lua).
 --     extra.keyActions: the key actions' input (N1, N2, N20, N5,
 --     Rotation/KeyActions.lua).
+--     extra.recover: the recovery step the RecoverAdvice module
+--     offers (slice 7 of the fault 10 restoration).
 --     extra.counts: the driver's counts table (SE-4, SD-3), added to by a
 --     read or a step: targetNameUnread, keyActionsRaised.
 --     the reader ns.Snapshot takes. dead, inCombat, stealthed, hostile,
@@ -1041,6 +1043,20 @@ function D.Step(client, pack, prefs, bias, applied, role, extra)
             end
         end
     end
+    -- Fault 10 restoration, slice 7: the recovery step
+    -- (Rotation/RecoverAdvice.lua, extra.recover: the first bandage,
+    -- food or healing item carried, in the saved order) is offered as
+    -- the pick when nothing stronger stands — out of a fight, with an
+    -- empty pick or a look-only one. A suggestion the key would cast
+    -- is never replaced. What D-14 used to say as an Advisor line,
+    -- the button now holds as a press.
+    local recover = nil
+    if type(extra) == "table" then recover = extra.recover end
+    if type(recover) == "table" and type(recover.item) == "number"
+        and type(snapshot) == "table" and snapshot.inCombat == false
+        and (suggestion == nil or (type(suggestion) == "table" and suggestion.look == true)) then
+        suggestion = { itemId = recover.item, kind = "recover", step = recover.step, reason = recover.reason }
+    end
     -- D-24: the key frame holds the plan, so a group buff or cure for a
     -- party member (Rotation/Group.lua, on the key only out of a fight with
     -- the lock off and the setting on) goes on it as its action.
@@ -1299,6 +1315,13 @@ function D.Declare(k, packs)
         if type(ns.KeyControls) == "table" then controls = ns.KeyControls.Read(ctx.settings) end
         -- N1, N2, N20, N5: the key actions' rows and what they keep.
         local keyActions = keyActionsOf(k, ctx.settings)
+        -- Fault 10 restoration, slice 7: the recovery step the
+        -- RecoverAdvice module currently offers (nil: none).
+        local recover = nil
+        if type(ns.recoverAdvice) == "table" and type(ns.recoverAdvice.step) == "function" then
+            local ok, got = pcall(ns.recoverAdvice.step)
+            if ok and type(got) == "table" then recover = got end
+        end
         -- N39, N40, N27 (P-KEYS slice E): the spell keys' input, and whether
         -- the key frame is on (only the key can start the swing).
         local spellKeys = spellKeysOf(k, ctx.settings)
@@ -1306,7 +1329,7 @@ function D.Declare(k, packs)
         local before = api.counts()
         local ok, got = pcall(work, ctx.client, packs or ns.Packs, ctx.settings:get(D.ROLE),
             { food = food, heal = heal, chosen = chosenOf(k), combo = comboOf(k), controls = controls,
-              keyActions = keyActions, spellKeys = spellKeys, counts = counts,
+              keyActions = keyActions, recover = recover, spellKeys = spellKeys, counts = counts,
               hurt = math.floor(hurt), wellFed = wellFed,
               bias = D.BiasFor(k.use("profiler"), ctx.client, ctx.settings:get(D.ROLE)) })
         local Dg = ns.Diag

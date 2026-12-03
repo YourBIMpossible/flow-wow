@@ -1,39 +1,28 @@
 local _, ns = ...
 
--- The rotation icon (WOW-ROTATION-ICON, G27 core): one icon that shows the
--- spell the rotation driver suggests, with that spell's own texture.
+-- The rotation icon's readings (WOW-ROTATION-ICON, G27 core): what the
+-- spell the rotation driver suggests is called, how it is marked, and
+-- the words that stood under it.
 --
--- It shows; it presses nothing. No secure action, no key, no action-bar
--- glow. It is on screen only while "Suggest the next spell" is on and the
--- driver has a suggestion whose texture the client gave. A spell the
--- client gives no id or no texture for is not shown: no texture is made up.
+-- Fault 10 restoration, slice 1: RETIRED as a placed window. The icon
+-- used to stand at its own saved place (rotationIcon.layout) showing
+-- the next spell and casting nothing, while the Flow button stood
+-- apart from it — two of the "three separate whole buttons" the owner
+-- faulted. The suggestion's picture now stands on the Flow button
+-- itself as its face (Rotation/FlowButton.lua, FB.FaceSpec), so this
+-- module makes no window, reads no place and draws nothing. What
+-- stays is the pure readings other modules were already written
+-- against: I.Spell, I.Mark, I.Words, I.Caption, I.CooldownText,
+-- I.Texture, I.Item, I.NothingToSuggest, I.OnButton, I.Tip — the
+-- modifier queue (UI/RotationQueue.lua) reads the place through
+-- I.Row until its own slice re-points it at the button. api.handle()
+-- answers nil: the two modules that drew on the icon — the cast edge
+-- (Rotation/CastEdge.lua) and the pulse (Rotation/Pulse.lua) — draw
+-- nothing without it, which for the cast edge changes nothing today:
+-- its surface on the icon handle was a client need that never landed
+-- outside the test fake.
 --
--- The player moves it with Ctrl held, like the arrows. The place is kept
--- in the account's layout through a setting row; nothing is stored until
--- the icon is first dragged.
---
--- Pet battles and vehicles: the client boundary has no read for either
--- today. Where client.petBattle or client.vehicle exists and answers true,
--- the icon is hidden; where neither exists the case is not handled.
---
--- Out of range: when the driver's step is farOpener (the next spell, but
--- the target is out of its range) the icon is tinted red, as the action
--- bar does, so the player sees "move closer" and not "press this now". Any
--- other suggestion puts the plain colour back.
---
--- Lead section 340: the icon says what it is in its tooltip (I.Tip): it
--- shows the next spell and casts nothing; the Flow button casts
--- (Rotation/FlowButton.lua). The Flow button's default place stands well
--- below this icon (FB.DEFAULT_POINT), so the two never stand side by side.
---
--- Cooldown text (G27): while the suggested spell has seconds of cooldown
--- left (client.spellCooldownLeft), the line under the icon says how long,
--- "8s" or "2m" (I.CooldownText). Ready, the global cooldown only, or not
--- known: no text. A look-only suggestion's words keep the line (I.Caption).
--- The text follows the driver's ticks; nothing else is timed.
---
--- Not tested in game: client.icon, client.spellTexture, the tint, the
--- caption and the tooltip on the icon (client.hoverTip) are first guesses.
+-- Not tested in game.
 local I = {}
 ns.RotationIcon = I
 
@@ -141,16 +130,7 @@ function I.Caption(view, left)
     return I.CooldownText(left)
 end
 
--- The suggested spell's seconds of cooldown left, or nil when not known.
-local function cooldownLeft(client, spell)
-    if type(spell) ~= "string" or type(client.spellId) ~= "function"
-        or type(client.spellCooldownLeft) ~= "function" then return nil end
-    local okId, id = pcall(client.spellId, spell)
-    if not okId or type(id) ~= "number" then return nil end
-    local ok, left = pcall(client.spellCooldownLeft, id)
-    if not ok then return nil end
-    return left
-end
+-- The texture the client gives for a spell by name, or nil.
 
 local refused = setmetatable({}, { __mode = "k" })
 
@@ -190,15 +170,6 @@ function I.NothingToSuggest(client, view)
     return ok and type(tg) == "table" and tg.exists == true and tg.hostile == true and tg.dead == false
 end
 
--- true only when the client has this read and it answers true. No read,
--- a read that raises, false or nil: not a yes.
-local function says(client, name)
-    local fn = client[name]
-    if type(fn) ~= "function" then return false end
-    local ok, v = pcall(fn)
-    return ok and v == true
-end
-
 -- The texture the client gives for a spell by name, or nil.
 local function texture(client, spell)
     if type(client.spellId) ~= "function" or type(client.spellTexture) ~= "function" then return nil end
@@ -235,122 +206,40 @@ function I.Texture(client, view)
 end
 
 function I.Declare(k)
-    local icon
     local api = {}
-    function api.handle() return icon end
+    -- Retired (slice 1): there is no window to hand out. The cast edge
+    -- and the pulse read this and draw nothing, as they did whenever
+    -- the icon had not been made.
+    function api.handle() return nil end
 
+    -- The section 294 line, kept: the rotation switched on, in a fight,
+    -- an enemy targeted and nothing to suggest says so once a session
+    -- instead of staying silent. It was the icon's line; the icon is
+    -- gone, the case is not.
+    local saidEmpty = false
     k:Module({
         name = I.NAME,
         needs = { "client", "store", "bus", D.NAME },
+        -- No window is made and nothing is drawn. The layout row is
+        -- still declared: the modifier queue reads the place through
+        -- it (UI/RotationQueue.lua mainPoint) until the queue's own
+        -- slice re-points it at the Flow button, and a saved place
+        -- must keep reading until then.
         start = function(ctx)
-            local client = ctx.client
-            local row = I.Row(k)
-            local saveSaid = false
-            local emptySaid = false
-
-            local function screen()
-                if type(client.screen) ~= "function" then return nil end
-                local ok, w, h = pcall(client.screen)
-                if not ok then return nil end
-                return w, h
-            end
-            local function savedPoint()
-                if not row then return nil end
-                local saved = k.settings:get(I.SETTING)
-                return type(saved) == "table" and saved.point or nil
-            end
-
-            icon = type(client.icon) == "function"
-                and client.icon({ name = ns.id.framePrefix .. "RotationIcon", size = I.SIZE }) or nil
-            if not icon then
-                icon = nil
-                k.problems:add(I.NAME, "frame", "the client made no icon; the suggestion is not shown")
-                return
-            end
-
-            local function mark(look)
-                if type(icon.mark) == "function" then pcall(icon.mark, look) end
-            end
-            local function caption(words)
-                if type(icon.caption) == "function" then pcall(icon.caption, words) end
-            end
-            local function fade(on)
-                if type(icon.fade) == "function" then pcall(icon.fade, on) end
-            end
-            local function hide()
-                caption(nil)
-                mark(nil)
-                icon.setTexture(nil)
-                icon.show(false)
-            end
-
-            hide()
-            local shownSpell = nil
-            if type(client.hoverTip) == "function" then
-                pcall(client.hoverTip, { frame = ns.id.framePrefix .. "RotationIcon",
-                    text = function() return I.Tip(shownSpell) end })
-            end
-            local w, h = screen()
-            icon.place(ns.Nav.ClampPoint(savedPoint(), I.SIZE, w, h)
-                or ns.Nav.ClampPoint(I.DEFAULT_POINT, I.SIZE, w, h)
-                or I.DEFAULT_POINT)
-
-            icon.onMoved(function(point)
-                local sw, sh = screen()
-                local to = ns.Nav.ClampPoint(point, I.SIZE, sw, sh)
-                if not to then return end
-                icon.place(to)
-                if not row then return end
-                local ok, reason = k.settings:set(I.SETTING, { point = to })
-                if not ok and not saveSaid then
-                    saveSaid = true
-                    k.problems:add(I.NAME, "save",
-                        "the icon's place was not kept (" .. tostring(reason) .. ")")
-                end
-            end, function(err) k.fault(I.NAME, err) end)
-
+            I.Row(k)
             ctx.bus:on(I.NAME, D.EVENT, function(view)
-                if not icon then return end
-                local tex = k.settings:get(D.SETTING) == true and I.Texture(client, view) or nil
-                -- G55 (UI/Reveal.lua): a new player's icon waits for its
-                -- stage. No reveal module, or any doubt: shown.
-                local held = type(ns.Reveal) == "table" and type(ns.Reveal.Open) == "function"
-                    and ns.Reveal.Open(k, "icon") == false
-                shownSpell = nil
-                if not tex or held or says(client, "petBattle") or says(client, "vehicle") then
-                    hide()
-                    if not tex and not held and not emptySaid and k.settings:get(D.SETTING) == true
-                        and I.NothingToSuggest(client, view)
-                        and type(client.inCombat) == "function" and client.inCombat() == true
-                        and type(client.print) == "function" then
-                        emptySaid = true
-                        pcall(client.print, ns.id.title .. ": " .. I.EMPTY .. I.EMPTY_HOW)
-                    end
-                    return
-                end
-                if icon.setTexture(tex) then
-                    shownSpell = I.Spell(view)
-                    mark(I.Mark(view))
-                    caption(I.Caption(view, cooldownLeft(client, shownSpell)))
-                    icon.show(true)
-                    -- Lead section 409 item 2: one picture for the next
-                    -- spell. While the Flow button shows this same spell
-                    -- the icon stays on but draws nothing beside it; it is
-                    -- seen only for what the button does not show, such as
-                    -- the new suggestion in a fight while the locked button
-                    -- keeps what it had, out of range or another player's.
-                    fade(I.OnButton(view))
-                else
-                    hide()
-                end
+                local client = ctx.client
+                if saidEmpty then return end
+                if k.settings:get(D.SETTING) ~= true then return end
+                if not I.NothingToSuggest(client, view) then return end
+                if type(client.inCombat) ~= "function" then return end
+                if client.inCombat() ~= true then return end
+                if type(client.print) ~= "function" then return end
+                saidEmpty = true
+                pcall(client.print, ns.id.title .. ": " .. I.EMPTY .. I.EMPTY_HOW)
             end)
         end,
-        stop = function()
-            if icon then
-                icon.setTexture(nil)
-                icon.show(false)
-            end
-        end,
+        stop = function() end,
     })
     return api
 end

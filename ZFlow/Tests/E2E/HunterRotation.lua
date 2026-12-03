@@ -2,9 +2,14 @@ local _, ns = ...
 -- Lead section 197. The Hunter rotation end to end, the shape of
 -- PaladinRotation.lua: the whole add-on loaded on a fake client, the
 -- setting -> the client's reads (the pet's among them) -> the chooser ->
--- the icon the player sees and the line the diag word gives; then the gear
--- line on an item's tooltip. Each test changes what the client answers and
--- looks at the icon and the words. Offline: the reads are the fake
+-- what the rotation puts forward and the line the diag word gives; then
+-- the gear line on an item's tooltip. Each test changes what the client
+-- answers and looks at the suggestion and the words. The readout below
+-- stands where the rotation icon stood until the fault 10 restoration
+-- retired it as a placed window (2026-12-02): the icon only ever
+-- mirrored the driver's view, so the tests now read the view itself,
+-- with the icon module's surviving pure readings (Texture, Mark) for
+-- the picture and the range mark. Offline: the reads are the fake
 -- client's, not the game's. Spell ids are plausible, not read here.
 local tests = {}
 
@@ -39,12 +44,37 @@ local function start(opts)
         if not (opts.noTexture and opts.noTexture[name]) then c.setSpellTexture(id, "tex:" .. name) end
     end
     local addon = ns.offline.addon(c)
+    local seen = {}
+    addon.bus:on("hunterE2E", D.EVENT, function(view) seen.view = view end)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
-    local icon
-    for _, h in ipairs(c.icons) do
-        if tostring(h.spec.name):find("RotationIcon", 1, true) then icon = h end
-    end
+    -- The readout the icon used to give, read off the driver's view:
+    -- shown (a suggestion with a picture, the rotation switched on),
+    -- texture (its picture), marked (its range mark). A view the driver
+    -- has not given yet reads as nothing shown.
+    local icon = setmetatable({}, { __index = function(_, key)
+        local view = seen.view
+        local sug = nil
+        if type(view) == "table" and type(view.suggestion) == "table" then sug = view.suggestion end
+        if key == "live" then
+            if view ~= nil then return true end
+            return false
+        end
+        if key == "marked" then
+            if sug == nil then return nil end
+            return ns.RotationIcon.Mark(view, c)
+        end
+        local pic = nil
+        if sug ~= nil then pic = ns.RotationIcon.Texture(c, view) end
+        if key == "texture" then return pic end
+        if key == "shown" then
+            if addon.settings:get(D.SETTING) ~= true then return false end
+            if sug == nil then return false end
+            if pic == nil then return false end
+            return true
+        end
+        return nil
+    end })
     return c, addon, icon
 end
 
@@ -91,7 +121,7 @@ end
 
 tests["hunter: on by default (lead section 294); switched off nothing shows; on again, the icon shows the suggestion"] = function(t)
     local c, addon, icon = start()
-    t.ok(icon ~= nil, "the icon was made at login")
+    t.eq(icon.live, true, "the driver is giving views at login")
     c.setPlayerBuffs({}); c.setPet(WOLF); c.advance(1, 5)
     t.eq(addon.settings:get(D.SETTING), true, "on by default (lead section 294)")
     addon.settings:set(D.SETTING, false); c.advance(1, 5)

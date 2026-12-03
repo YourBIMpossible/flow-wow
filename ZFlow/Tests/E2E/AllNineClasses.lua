@@ -18,13 +18,29 @@ local function start(class)
     c.setSaved(ns.id.accountDB, {})
     c.setClass(class); c.setFaction("Alliance"); c.setLevel(10); c.setDead(false)
     local addon = ns.offline.addon(c)
+    local seen = {}
+    addon.bus:on("allNineE2E", D.EVENT, function(view) seen.view = view end)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
-    local icon
-    for _, h in ipairs(c.icons) do
-        if tostring(h.spec.name):find("RotationIcon", 1, true) then icon = h end
-    end
+    -- The readout the rotation icon used to give (it retired as a
+    -- placed window in the fault 10 restoration; the suggestion now
+    -- stands on the Flow button's face): shown, off the driver's
+    -- view. The button itself is pinned through its face record.
+    local icon = setmetatable({}, { __index = function(_, key)
+        if key ~= "shown" then return nil end
+        if addon.settings:get(D.SETTING) ~= true then return false end
+        local view = seen.view
+        if type(view) ~= "table" or type(view.suggestion) ~= "table" then return false end
+        if ns.RotationIcon.Texture(c, view) == nil then return false end
+        return true
+    end })
     return c, addon, icon
+end
+
+-- The Flow button's face record exists once the button is made.
+local function faceMade(c)
+    if type(c.buttonFaces) ~= "table" then return false end
+    return type(c.buttonFaces[ns.id.framePrefix .. "FlowButton1"]) == "table"
 end
 
 -- The rotation lines the diag word prints now.
@@ -57,10 +73,9 @@ for _, class in ipairs(CLASSES) do
         t.ok(ok, class .. ": PackCheck ok")
     end
 
-    tests["all nine: " .. class .. " on by default; switched off the icon is hidden; diag has a rotation line"] = function(t)
+    tests["all nine: " .. class .. " on by default; switched off nothing is shown; diag has a rotation line"] = function(t)
         local c, addon, icon = start(class)
-        t.ok(icon ~= nil, class .. ": the icon was made at login")
-        if icon == nil then return end
+        t.ok(faceMade(c), class .. ": the Flow button was made at login")
 
         -- On by default (lead section 294); switched off, with an enemy
         -- targeted in a fight: nothing shown.

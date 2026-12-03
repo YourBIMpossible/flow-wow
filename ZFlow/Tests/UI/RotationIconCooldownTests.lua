@@ -1,12 +1,17 @@
--- G27: the cooldown text on the rotation icon. When the suggested spell
--- still has seconds of cooldown left (client.spellCooldownLeft, lane A's
--- read), the line under the icon says how long, "8s" or "2m"; ready, the
--- global cooldown only, or not known: no text. A look-only suggestion's
--- words (for another player) keep the line. Shows only; nothing is cast.
--- Fake client in a kernel. Not tested in game.
+-- G27: the cooldown text that stood under the rotation icon. When the
+-- suggested spell still has seconds of cooldown left
+-- (client.spellCooldownLeft, lane A's read), the line said how long,
+-- "8s" or "2m"; ready, the global cooldown only, or not known: no text.
+-- A look-only suggestion's words (for another player) kept the line.
+-- Shows only; nothing is cast. Fake client in a kernel. Not tested in
+-- game.
 --
--- Red before the code: I.CooldownText and I.Caption do not exist and the
--- icon writes no cooldown in its caption.
+-- Since the fault 10 restoration (2026-12-02) the icon is retired as a
+-- placed window and the seconds ride the Flow button's face instead, in
+-- the original's bare format (Rotation/FlowButton.lua FB.FaceSeconds,
+-- Tests/Rotation/FlowButtonFaceTests.lua). I.Caption and I.CooldownText
+-- survive as readings; the module tests below pin that the window and
+-- its caption are gone and nothing here reads a cooldown anymore.
 local _, ns = ...
 
 local I = ns.RotationIcon
@@ -84,44 +89,22 @@ tests["rotation icon cooldown: the look-only words keep the line"] = function(t)
 end
 
 -- ----------------------------------------------------------------- module
-tests["rotation icon cooldown: seconds left on the suggested spell are under the icon"] = function(t)
+-- The window is retired: a suggestion makes no icon and no caption
+-- here. The seconds themselves are pinned on the face (see the header).
+tests["rotation icon cooldown: a suggestion on cooldown makes no icon and no caption here"] = function(t)
     local k, c = start(function(cl) cl.setSpellCooldownLeft(WRATH, 7.2) end)
     suggest(k, { spell = "Wrath" })
-    t.eq(c.icons[1].shown, true)
-    t.eq(caption(c), "8s")
+    t.eq(#c.icons, 0, "no icon: the face on the Flow button carries the seconds now")
+    t.eq(caption(c), nil)
+    t.eq(k:ModuleState(I.NAME), "started")
 end
 
-tests["rotation icon cooldown: the next view with the spell ready clears the text"] = function(t)
-    local k, c = start(function(cl) cl.setSpellCooldownLeft(WRATH, 12) end)
-    suggest(k, { spell = "Wrath" })
-    t.eq(caption(c), "12s")
-    c.setSpellCooldownLeft(WRATH, 0)
-    suggest(k, { spell = "Wrath" })
-    t.eq(caption(c), nil, "ready: no text")
-end
-
-tests["rotation icon cooldown: not known or no read, no text and no problem"] = function(t)
-    local k, c = start()
-    suggest(k, { spell = "Wrath" })
-    t.eq(caption(c), nil, "not known")
-    local k2, c2 = start(function(cl) cl.spellCooldownLeft = nil end)
-    suggest(k2, { spell = "Wrath" })
-    t.eq(c2.icons[1].shown, true, "the icon still shows")
-    t.eq(caption(c2), nil)
+tests["rotation icon cooldown: a read that raises costs the retired module nothing"] = function(t)
     local k3, c3 = start(function(cl) cl.spellCooldownLeft = function() error("boom", 0) end end)
     suggest(k3, { spell = "Wrath" })
-    t.eq(c3.icons[1].shown, true, "a read that raises costs nothing")
-    t.eq(caption(c3), nil)
+    t.eq(#c3.icons, 0)
     t.eq(k3:ModuleState(I.NAME), "started")
-end
-
-tests["rotation icon cooldown: the icon hidden clears the text"] = function(t)
-    local k, c = start(function(cl) cl.setSpellCooldownLeft(WRATH, 20) end)
-    suggest(k, { spell = "Wrath" })
-    t.eq(caption(c), "20s")
-    suggest(k, nil)
-    t.eq(c.icons[1].shown, false)
-    t.eq(caption(c), nil)
+    t.eq(k3.problems:count(), 0)
 end
 
 tests["rotation icon caption: the well fed countdown says its seconds"] = function(t)

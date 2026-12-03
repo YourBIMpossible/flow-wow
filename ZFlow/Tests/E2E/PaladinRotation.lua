@@ -49,12 +49,39 @@ local function start(opts)
         c.setSpellTexture(id, "tex:" .. name)
     end
     local addon = ns.offline.addon(c)
+    local seen = {}
+    addon.bus:on("paladinE2E", D.EVENT, function(view) seen.view = view end)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
-    local icon
-    for _, h in ipairs(c.icons) do
-        if tostring(h.spec.name):find("RotationIcon", 1, true) then icon = h end
-    end
+    -- The readout the rotation icon used to give, read off the
+    -- driver's view (the fault 10 restoration retired the icon as a
+    -- placed window; the icon only ever mirrored the view): shown
+    -- (the rotation on, a suggestion with a picture), texture (its
+    -- picture), marked (its range mark). A view the driver has not
+    -- given yet reads as nothing shown.
+    local icon = setmetatable({}, { __index = function(_, key)
+        local view = seen.view
+        local sug = nil
+        if type(view) == "table" and type(view.suggestion) == "table" then sug = view.suggestion end
+        if key == "live" then
+            if view ~= nil then return true end
+            return false
+        end
+        if key == "marked" then
+            if sug == nil then return nil end
+            return ns.RotationIcon.Mark(view, c)
+        end
+        local pic = nil
+        if sug ~= nil then pic = ns.RotationIcon.Texture(c, view) end
+        if key == "texture" then return pic end
+        if key == "shown" then
+            if addon.settings:get(D.SETTING) ~= true then return false end
+            if sug == nil then return false end
+            if pic == nil then return false end
+            return true
+        end
+        return nil
+    end })
     return c, addon, icon
 end
 

@@ -44,12 +44,36 @@ local function start(class, opts)
         buffs[name] = 1800
     end
     local addon = ns.offline.addon(c)
+    local seen = {}
+    addon.bus:on("classBE2E", D.EVENT, function(view) seen.view = view end)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
-    local icon
-    for _, h in ipairs(c.icons) do
-        if tostring(h.spec.name):find("RotationIcon", 1, true) then icon = h end
-    end
+    -- The readout the rotation icon used to give, read off the
+    -- driver's view and the icon module's surviving pure readings
+    -- (the fault 10 restoration retired the icon as a placed
+    -- window; the icon only ever mirrored the view): shown (the
+    -- rotation on, a suggestion with a picture), texture (its
+    -- picture), captionText (its words: the look suggestion's
+    -- "spell on name" line the face's name line now carries).
+    local icon = setmetatable({}, { __index = function(_, key)
+        local view = seen.view
+        local sug = nil
+        if type(view) == "table" and type(view.suggestion) == "table" then sug = view.suggestion end
+        if key == "captionText" then
+            if view == nil then return nil end
+            return ns.RotationIcon.Caption(view)
+        end
+        local pic = nil
+        if sug ~= nil then pic = ns.RotationIcon.Texture(c, view) end
+        if key == "texture" then return pic end
+        if key == "shown" then
+            if addon.settings:get(D.SETTING) ~= true then return false end
+            if sug == nil then return false end
+            if pic == nil then return false end
+            return true
+        end
+        return nil
+    end })
     addon.settings:set(D.SETTING, true)
     c.setPlayerBuffs(buffs); c.setTarget(ENEMY); c.setStealthed(false)
     if opts.form ~= nil then c.setFormName(opts.form or nil, true) end

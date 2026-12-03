@@ -1,7 +1,13 @@
--- Tests for ZFlow/UI/RotationIcon.lua (WOW-ROTATION-ICON, G27 core): the
--- one icon that shows the rotation driver's suggestion, over the fake
--- client in a kernel, and the two client reads it stands on (client.icon,
--- client.spellTexture) over a made-up environment. Not tested in game.
+-- Tests for ZFlow/UI/RotationIcon.lua: the module's pure readings (the
+-- spell of a view, its texture, its range mark, the caption and cooldown
+-- words other surfaces use), the section 294 line, and — since the
+-- fault 10 restoration (2026-12-02) — the retirement itself: the module
+-- makes no window and draws nothing; the suggestion shows on the Flow
+-- button's face (Tests/Rotation/FlowButtonFaceTests.lua). The window
+-- tests that stood here until the restoration are gone with the window;
+-- the client-read tests at the end stand, since client.icon is still
+-- the client's read other handles use. Over the fake client in a
+-- kernel. Not tested in game.
 local _, ns = ...
 
 local I = ns.RotationIcon
@@ -23,15 +29,14 @@ local function pack()
     }
 end
 
--- What must never be called: the icon shows, it presses nothing.
+-- What must never be called: the module shows, it presses nothing.
 local FORBIDDEN = { "SetAttribute", "SetBinding", "SetBindingClick", "SetOverrideBinding",
     "SetOverrideBindingClick", "CastSpell", "CastSpellByName", "CastSpellByID", "UseAction",
     "RunMacroText", "SecureCmdOptionParse", "RegisterStateDriver", "glow", "panel", "arrow" }
 
 -- opts: saved (account table), enabled (the setting on after login),
--- predecessor, noFrames, noMoveKey, noTextures, before(c) (last word on
--- the client before the kernel is made), rowTaken (another row holds the
--- icon's place).
+-- predecessor, noFrames, noTextures, before(c) (last word on the client
+-- before the kernel is made), rowTaken (another row holds the place).
 local function start(opts)
     opts = opts or {}
     local c = ns.make.fakeClient()
@@ -55,7 +60,6 @@ local function start(opts)
     c.setScreen(1024, 768)
     if opts.predecessor then c.setLoaded(ns.id.predecessor, true) end
     if opts.noFrames then c.setFrames(false) end
-    if opts.noMoveKey then c.setMoveKey(false) end
     local calls = {}
     for _, name in ipairs(FORBIDDEN) do
         c[name] = function() calls[name] = (calls[name] or 0) + 1 end
@@ -79,10 +83,6 @@ end
 local function tick(c) c.advance(D.EVERY + 0.05, 1) end
 local function suggest(k, spell)
     k.bus:emit(D.EVENT, { suggestion = spell and { spell = spell } or nil, trace = {} })
-end
-local function saved(c)
-    local layout = c.saved(ns.id.accountDB).layout
-    return type(layout) == "table" and layout.rotationIcon or nil
 end
 local function count(calls)
     local n = 0
@@ -110,154 +110,54 @@ tests["rotation icon: the spell of a view"] = function(t)
         "a kept view is still the driver's view")
 end
 
--- ------------------------------------------------------------------ shown
-tests["rotation icon: made hidden at the default point, nothing saved, while the setting is off"] = function(t)
-    local k, c, api = start()
-    t.eq(#c.icons, 1, "one icon")
-    t.eq(c.icons[1].spec, { name = ns.id.framePrefix .. "RotationIcon", size = I.SIZE })
-    t.ok(api.handle() == c.icons[1])
-    t.eq(c.icons[1].shown, false)
-    t.eq(c.icons[1].point, I.DEFAULT_POINT)
-    c.advance(2, 10)
-    t.eq(c.icons[1].shown, false, "the setting is off: nothing is suggested, nothing shown")
-    t.eq(saved(c), nil)
-    t.eq(k.problems:count(), 0)
-    t.eq(k:ModuleState(I.NAME), "started")
-end
-
-tests["rotation icon: the driver's suggestion is shown with that spell's texture"] = function(t)
-    local k, c = start({ enabled = true })
+-- ------------------------------------------------------- the retirement
+tests["rotation icon retired: no window is made at boot, and none on a suggestion"] = function(t)
+    local k, c, api = start({ enabled = true })
+    t.eq(#c.icons, 0, "no icon is made")
+    t.eq(api.handle(), nil, "no handle: there is no window to hand out")
     tick(c)
-    local h = c.icons[1]
-    t.eq(h.shown, true)
-    t.eq(h.texture, MOONFIRE_TEX, "Moonfire is first in the list")
-    c.setSpellCooldown(MOONFIRE, true)
-    tick(c)
-    t.eq(h.shown, true)
-    t.eq(h.texture, WRATH_TEX, "the next suggestion, the next texture")
-    t.eq(k.problems:count(), 0)
-end
-
-tests["rotation icon: switching the setting off hides it"] = function(t)
-    local k, c = start({ enabled = true })
-    tick(c)
-    t.eq(c.icons[1].shown, true)
-    t.eq(k.settings:set(D.SETTING, false), true)
-    tick(c)
-    t.eq(c.icons[1].shown, false)
-    c.advance(2, 10)
-    t.eq(c.icons[1].shown, false)
-end
-
-tests["rotation icon: a view that arrives while the setting is off shows nothing"] = function(t)
-    local k, c = start()
     suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, false)
-    t.eq(c.icons[1].texture, nil)
-end
-
-tests["rotation icon: nothing suggested hides it"] = function(t)
-    local k, c = start({ enabled = true })
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, true)
-    t.eq(c.icons[1].texture, WRATH_TEX)
     suggest(k, nil)
-    t.eq(c.icons[1].shown, false, "a view with no suggestion")
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, true)
-    k.bus:emit(D.EVENT, nil)
-    t.eq(c.icons[1].shown, false, "no view")
-end
-
--- ------------------------------------------------- unknown stays unknown
-tests["rotation icon: a spell the client gives no id for is not shown"] = function(t)
-    local k, c = start({ enabled = true })
-    suggest(k, "Starfire")
-    t.eq(c.icons[1].shown, false)
-    t.eq(c.icons[1].texture, nil, "no texture is made up")
-end
-
-tests["rotation icon: a spell the client gives no texture for is not shown"] = function(t)
-    local k, c = start({ enabled = true, noTextures = true })
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, false)
-    t.eq(c.icons[1].texture, nil, "no texture is made up")
-    c.setSpellTexture(WRATH, WRATH_TEX)
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, true, "shown once the client says")
-    c.setSpellTexture(WRATH, nil)
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, false, "and hidden again: an old texture is not a new answer")
-end
-
-tests["rotation icon: a client with no texture read shows nothing and raises nothing"] = function(t)
-    local k, c = start({ enabled = true, before = function(c) c.spellTexture = nil end })
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, false)
+    t.eq(#c.icons, 0, "a suggestion draws nothing here: it shows on the Flow button")
+    t.eq(k.problems:count(), 0)
     t.eq(k:ModuleState(I.NAME), "started")
 end
 
-tests["rotation icon: a texture read that raises shows nothing"] = function(t)
-    local k, c = start({ enabled = true,
-        before = function(c) c.spellTexture = function() error("no") end end })
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, false)
-    t.eq(k:ModuleState(I.NAME), "started", "the module is not switched off for it")
-end
-
--- ----------------------------------------------------------------- frames
-tests["rotation icon: a client that makes no icon is one problem and nothing else"] = function(t)
+tests["rotation icon retired: a client that makes no frames is no problem now"] = function(t)
     local k, c, api = start({ enabled = true, noFrames = true })
-    t.eq(#c.icons, 0)
-    t.eq(api.handle(), nil)
-    t.eq(k.problems:count("rotationIcon"), 1)
     suggest(k, "Wrath")
     tick(c)
-    t.eq(k.problems:count("rotationIcon"), 1, "said once")
-    t.eq(k:ModuleState(I.NAME), "started")
-    t.eq(saved(c), nil)
-end
-
-tests["rotation icon: a client with no icon maker at all is handled the same"] = function(t)
-    local k, _, api = start({ enabled = true, before = function(c) c.icon = nil end })
     t.eq(api.handle(), nil)
-    suggest(k, "Wrath")
-    t.eq(k.problems:count("rotationIcon"), 1)
+    t.eq(k.problems:count(), 0, "no window is asked for, so none can be refused")
     t.eq(k:ModuleState(I.NAME), "started")
 end
 
-tests["rotation icon: nothing is made beside the predecessor"] = function(t)
+tests["rotation icon retired: beside the predecessor, still nothing made"] = function(t)
     local _, c, api = start({ predecessor = true })
     t.eq(#c.icons, 0)
     t.eq(api.handle(), nil)
 end
 
-tests["rotation icon: switched off, the icon is hidden and stays hidden"] = function(t)
-    local k, c = start({ enabled = true })
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, true)
-    k:SwitchOff(I.NAME, "test")
-    t.eq(c.icons[1].shown, false)
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, false)
-end
-
-tests["rotation icon: it presses nothing, glows nothing and makes no other frame"] = function(t)
+tests["rotation icon retired: it presses nothing and makes no frame of any kind"] = function(t)
     local k, c, _, calls = start({ enabled = true })
     tick(c)
     suggest(k, "Wrath")
-    c.icons[1].drag({ "CENTER", "CENTER", 10, 10 })
     k.settings:set(D.SETTING, false)
     tick(c)
     t.eq(count(calls), 0)
-    t.eq(#c.icons, 1)
+    t.eq(#c.icons, 0)
 end
 
--- ------------------------------------------------------------------- place
-tests["rotation icon: a reset of all keeps the icon's place; the row's own reset clears it (D6)"] = function(t)
+-- The layout row outlives the window for now: the modifier queue reads
+-- the place through it until its own restoration slice.
+tests["rotation icon retired: the layout row is still declared, with its reset keeping"] = function(t)
     local k, c = start()
-    t.eq(k.settings:row(I.SETTING).keepOnResetAll, true)
-    c.icons[1].drag({ "CENTER", "CENTER", 30, -40 })
+    local row = k.settings:row(I.SETTING)
+    t.ok(row ~= nil, "the row is declared")
+    t.eq(row.path, I.PATH)
+    t.eq(row.scope, "account")
+    t.eq(row.keepOnResetAll, true)
+    k.settings:set(I.SETTING, { point = { "CENTER", "CENTER", 30, -40 } })
     k.settings:reset("all")
     t.eq(k.settings:get(I.SETTING), { point = { "CENTER", "CENTER", 30, -40 } }, "kept by a reset of all")
     k.settings:reset(I.SETTING)
@@ -265,100 +165,12 @@ tests["rotation icon: a reset of all keeps the icon's place; the row's own reset
     t.eq(k.problems:count(), 0)
 end
 
-tests["rotation icon: a Ctrl drag saves the point in the layout and the next start restores it"] = function(t)
-    local k, c = start()
-    c.icons[1].drag({ "CENTER", "CENTER", 30, -40 })
-    t.eq(saved(c), { point = { "CENTER", "CENTER", 30, -40 } })
-    t.eq(k.settings:get(I.SETTING), { point = { "CENTER", "CENTER", 30, -40 } }, "through the setting row")
-    t.eq(k.settings:row(I.SETTING).path, I.PATH)
-    t.eq(k.settings:row(I.SETTING).scope, "account")
-    t.eq(k.problems:count(), 0)
-    local _, c2 = start({ saved = c.saved(ns.id.accountDB) })
-    t.eq(c2.icons[1].point, { "CENTER", "CENTER", 30, -40 })
-end
-
-tests["rotation icon: without Ctrl nothing moves and nothing is saved"] = function(t)
-    local _, c = start({ noMoveKey = true })
-    c.icons[1].drag({ "CENTER", "CENTER", 30, -40 })
-    t.eq(c.icons[1].point, I.DEFAULT_POINT)
-    t.eq(saved(c), nil)
-end
-
-tests["rotation icon: a drag off the screen is brought back onto it"] = function(t)
-    local _, c = start()
-    local far = { "BOTTOMLEFT", "BOTTOMLEFT", 5000, 5000 }
-    local want = ns.Nav.ClampPoint(far, I.SIZE, 1024, 768)
-    c.icons[1].drag(far)
-    t.eq(saved(c), { point = want })
-    t.eq(c.icons[1].point, want)
-    t.ok(want[3] < 5000 and want[4] < 5000, "moved back")
-end
-
-tests["rotation icon: a saved point that is no point gives the default"] = function(t)
-    local _, c = start({ saved = { layout = { rotationIcon = { point = { "CENTER", 4 } } } } })
-    t.eq(c.icons[1].point, I.DEFAULT_POINT)
-    _, c = start({ saved = { layout = { rotationIcon = "there" } } })
-    t.eq(c.icons[1].point, I.DEFAULT_POINT)
-end
-
-tests["rotation icon: a refused row is one problem; the icon still shows, its place is not kept"] = function(t)
-    local k, c = start({ enabled = true, rowTaken = true })
+tests["rotation icon retired: a refused row is still one problem, said once"] = function(t)
+    local k = start({ enabled = true, rowTaken = true })
     t.eq(k.problems:count("rotationIcon"), 1)
     suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, true)
-    c.icons[1].drag({ "CENTER", "CENTER", 30, -40 })
-    t.eq(saved(c), nil)
     t.eq(k.problems:count("rotationIcon"), 1, "said once")
     t.eq(k:ModuleState(I.NAME), "started")
-end
-
--- ------------------------------------------------ pet battles and vehicles
--- The client has no read for either today. Where one exists it is used;
--- where none does, the case is not handled.
-tests["rotation icon: hidden in a pet battle or a vehicle where the client can say so"] = function(t)
-    for _, name in ipairs({ "petBattle", "vehicle" }) do
-        local answer = true
-        local k, c = start({ enabled = true,
-            before = function(c) c[name] = function() return answer end end })
-        suggest(k, "Wrath")
-        t.eq(c.icons[1].shown, false, name .. ": in one")
-        answer = false
-        suggest(k, "Wrath")
-        t.eq(c.icons[1].shown, true, name .. ": not in one")
-        answer = nil
-        suggest(k, "Wrath")
-        t.eq(c.icons[1].shown, true, name .. ": the client did not say, which is not a yes")
-    end
-end
-
-tests["rotation icon: a read that is not known shows the icon; a read that raises is no answer"] = function(t)
-    local k, c = start({ enabled = true })
-    t.eq(c.petBattle(), nil, "the pet battle read starts not known")
-    t.eq(c.vehicle(), nil, "so does the vehicle read")
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, true)
-    k, c = start({ enabled = true, before = function(c) c.vehicle = function() error("no") end end })
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, true)
-    t.eq(k:ModuleState(I.NAME), "started")
-end
-
-tests["rotation icon: it follows the fake's own pet battle and vehicle reads"] = function(t)
-    local k, c = start({ enabled = true })
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, true)
-    c.setPetBattle(true)
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, false, "in a pet battle")
-    c.setPetBattle(false)
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, true, "out of it")
-    c.setVehicle(true)
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, false, "in a vehicle")
-    c.setVehicle(nil)
-    suggest(k, "Wrath")
-    t.eq(c.icons[1].shown, true, "not known shows it")
 end
 
 -- ------------------------------------------------------- out of range (187)
@@ -368,52 +180,6 @@ tests["187 rotation icon: the mark of a view is far only for the out of range st
     t.eq(I.Mark({ suggestion = { spell = "Wrath", step = "list" } }), nil, "a ready spell")
     t.eq(I.Mark({ suggestion = { spell = "Wrath" } }), nil, "no step")
     t.eq(I.Mark({ suggestion = { spell = "Wrath", step = "farOpener", label = "Out of range" } }), "far")
-end
-
-tests["187 rotation icon: an out of range suggestion is shown marked, a ready one plain"] = function(t)
-    local k, c = start({ enabled = true })
-    local h = c.icons[1]
-    k.bus:emit(D.EVENT, { suggestion = { spell = "Wrath", step = "farOpener", label = "Out of range" }, trace = {} })
-    t.eq(h.shown, true, "still shown: it is the next spell")
-    t.eq(h.texture, WRATH_TEX)
-    t.eq(h.marked, "far", "but marked out of range")
-    k.bus:emit(D.EVENT, { suggestion = { spell = "Wrath", step = "list" }, trace = {} })
-    t.eq(h.shown, true)
-    t.eq(h.marked, nil, "in range again: the mark is gone")
-    k.bus:emit(D.EVENT, { suggestion = { spell = "Wrath", step = "farOpener" }, trace = {} })
-    suggest(k, nil)
-    t.eq(h.shown, false)
-    t.eq(h.marked, nil, "hidden: no mark is left behind")
-    t.eq(k.problems:count(), 0)
-end
-
-tests["187 rotation icon: the driver's own out of range step marks the icon"] = function(t)
-    local k, c = start({ enabled = true })
-    c.setInRange(WRATH, false)
-    c.setInRange(MOONFIRE, false)
-    tick(c)
-    local h = c.icons[1]
-    t.eq(h.shown, true)
-    t.eq(h.marked, "far", "nothing in range: the next spell is shown marked")
-    c.setInRange(WRATH, true)
-    c.setInRange(MOONFIRE, true)
-    tick(c)
-    t.eq(h.marked, nil, "in range: plain")
-    t.eq(k.problems:count(), 0)
-end
-
-tests["187 rotation icon: an icon with no mark call still shows the spell"] = function(t)
-    local k, c = start({ enabled = true, before = function(fc)
-        local make = fc.icon
-        fc.icon = function(spec)
-            local h = make(spec)
-            if h then h.mark = nil end
-            return h
-        end
-    end })
-    k.bus:emit(D.EVENT, { suggestion = { spell = "Wrath", step = "farOpener" }, trace = {} })
-    t.eq(c.icons[1].shown, true)
-    t.eq(k.problems:count(), 0)
 end
 
 -- ------------------------------------------------------ the client's reads
@@ -563,8 +329,9 @@ tests["fake icon: it stands in for the client's"] = function(t)
     t.eq(c.spellTexture(1), nil)
 end
 
--- Lead section 294: an icon that is on but has nothing to suggest in a
--- fight says so once, instead of staying away without a word.
+-- Lead section 294: the rotation on but with nothing to suggest in a
+-- fight says so once, instead of staying silent without a word. The
+-- line was the icon's; it stays with the module after the retirement.
 local function saidEmpty(c)
     local n = 0
     for _, line in ipairs(c.printed) do
@@ -585,7 +352,7 @@ tests["rotation icon 294: on, in a fight, an enemy targeted, nothing to suggest:
     c.setCombat(true)
     c.setTarget(ENEMY)
     nothing(k)
-    t.eq(c.icons[1].shown, false, "nothing to show")
+    t.eq(#c.icons, 0, "nothing to show: no window exists")
     t.eq(saidEmpty(c), 1, "one line")
     t.ok(tostring(c.printed[#c.printed]):find(ns.id.title, 1, true) == 1, "from the add-on, by its title")
     nothing(k)
@@ -616,7 +383,6 @@ tests["rotation icon 294 F1: no line when a texture read failed or no enemy is t
     c.target = function() return target end
     c.setCombat(true)
     k.bus:emit(D.EVENT, { pack = true, suggestion = { spell = "No Such Spell" }, trace = {} })
-    t.eq(c.icons[1].shown, false, "a suggestion whose picture was not read: hidden")
     t.eq(saidEmpty(c), 0, "a suggestion exists: not the empty line")
     target = { exists = false }
     nothing(k)

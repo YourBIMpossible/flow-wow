@@ -2,7 +2,9 @@ local _, ns = ...
 -- S15 click slots (P-KEYS slice C): the pure part of Rotation/ClickSlots.lua.
 -- The slot plan from the rotation key's attribute rows and the care key's
 -- plan, the rows each slot is given, and the button the key frame sets
--- them through. Hand-made rows; not tested in game.
+-- them through. Hand-made rows; not tested in game. The module's own row
+-- of buttons retired in slice 4 of the fault 10 restoration (2026-12-02);
+-- what is pinned here is the plan machinery that stayed.
 local tests = {}
 
 local S = ns.ClickSlots
@@ -55,8 +57,14 @@ end
 
 tests["click slots: the slots in order, key first and care second"] = function(t)
     t.eq(S.SLOTS, { "key", "care", "ctrl", "shift", "alt", "more" })
-    t.eq(S.SETTING, "rotation.clickSlots")
-    t.eq(S.Width(), #S.SLOTS * S.SIZE + (#S.SLOTS - 1) * S.GAP)
+end
+
+tests["click slots: the retired row's own pieces are gone"] = function(t)
+    t.eq(S.SETTING, nil, "no setting of its own: the deck's one setting is the queue's")
+    t.eq(S.LAYOUT, nil, "no place of its own")
+    t.eq(S.Width, nil, "no row to measure")
+    t.eq(S.Lines, nil, "the diag lines went with the diag word")
+    t.eq(S.FailLine, nil)
 end
 
 tests["click slots plan: the key, the care key and the plan's modifiers"] = function(t)
@@ -150,17 +158,6 @@ tests["click slots through the key frame: set out of a fight, frozen in one"] = 
     st = kf:want(nil)
     t.eq(st.state, "cleared")
     t.eq({ row.holder, row.slots[1].shown, row.slots[1].attrs.spell }, { false, false, nil })
-end
-
-tests["click slots lines: off, waiting, set and failed say so"] = function(t)
-    t.ok(S.Lines(nil)[1]:find("off", 1, true) ~= nil)
-    t.ok(S.Lines({ state = "waiting", reason = "lockdown" })[1]:find("fight", 1, true) ~= nil)
-    local set = table.concat(S.Lines({ state = "set", held = { ["1:spell"] = "Smite", ["2:spell"] = "Renew" } }), " ")
-    t.ok(set:find("key: Smite", 1, true) ~= nil, set)
-    t.ok(set:find("care: Renew", 1, true) ~= nil, set)
-    t.ok(set:find("click", 1, true) ~= nil, "says the slots act on your click: " .. set)
-    t.ok(S.Lines({ state = "failed", failed = { { attr = "1:spell", why = "refused" } }, parts = 3 })[1]
-        :find("could not be set", 1, true) ~= nil)
 end
 
 -- The auto-attack badge (the original Flow's ns.SwingBadge and

@@ -15,6 +15,8 @@ local IDS = {
     ["Claw"] = 1082, ["Rake"] = 1822, ["Wrath"] = 5176, ["Moonfire"] = 8921, ["Attack"] = 6603,
 }
 
+local seen = {}
+
 -- opts: account (the saved account table), char (the saved character table).
 -- The account table is there before login: not a new install, so the staged
 -- reveal holds nothing back and what is seen is the defaults alone.
@@ -32,16 +34,37 @@ local function boot(opts)
     end
     c.setWindow("WorldMapFrame", {})
     local addon = ns.offline.addon(c)
+    seen = {}
+    addon.bus:on("defaultOnE2E", D.EVENT, function(view) seen.view = view end)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
     return c, addon
 end
 
+-- The readout the next-spell icon used to give, off the driver's
+-- view (the icon retired as a placed window in the fault 10
+-- restoration; the suggestion now stands on the Flow button's
+-- face, whose record faceMade pins). boot() keeps the latest view.
 local function icon(c)
-    for _, h in ipairs(c.icons) do
-        if tostring(h.spec.name):find("RotationIcon", 1, true) then return h end
-    end
-    return nil
+    return setmetatable({}, { __index = function(_, key)
+        local view = seen.view
+        local sug = nil
+        if type(view) == "table" and type(view.suggestion) == "table" then sug = view.suggestion end
+        local pic = nil
+        if sug ~= nil then pic = ns.RotationIcon.Texture(c, view) end
+        if key == "texture" then return pic end
+        if key == "shown" then
+            if sug == nil then return false end
+            if pic == nil then return false end
+            return true
+        end
+        return nil
+    end })
+end
+
+local function faceMade(c)
+    if type(c.buttonFaces) ~= "table" then return false end
+    return type(c.buttonFaces[ns.id.framePrefix .. "FlowButton1"]) == "table"
 end
 
 local function mapButton(c)
@@ -62,8 +85,8 @@ tests["default on: the next-spell icon shows at a default profile, nothing switc
     t.eq(addon.settings:get(D.SETTING), true, "the setting's default")
     caster(c)
     local h = icon(c)
-    t.ok(h ~= nil, "the icon is made")
-    t.eq(h and h.shown, true, "and shown")
+    t.ok(faceMade(c), "the Flow button is made")
+    t.eq(h and h.shown, true, "and the suggestion is shown on it")
     t.eq(h and h.texture, "tex:Mark of the Wild", "with the suggested spell's picture")
 end
 

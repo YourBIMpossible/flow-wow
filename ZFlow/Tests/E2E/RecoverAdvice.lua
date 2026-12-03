@@ -1,12 +1,15 @@
 local _, ns = ...
--- D-14 end to end: after a fight, hurt (the low-health read), the advisor
--- has one look-only line for the first recovery step you carry, in the
--- saved order (bandage, food, heal, drink): "After the fight: <item>".
--- In combat, not hurt, or nothing carried: no line. Offline on the fake
--- client; not seen in game. Mana is not read yet, so drink never shows.
+-- D-14 end to end, as slice 7 of the fault 10 restoration left it:
+-- after a fight, hurt (the low-health read), the RecoverAdvice module
+-- publishes the first recovery step you carry, in the saved order
+-- (bandage, food, heal, drink), for the driver to offer on the Flow
+-- button (pinned in Tests/E2E/RecoverOnButton.lua). It used to post
+-- the step as an Advisor line; the line retired as the carrier, and
+-- these cases pin the published step instead. In combat, not hurt,
+-- or nothing carried: no step. Offline on the fake client; not seen
+-- in game. Mana is not read yet, so drink never shows.
 local tests = {}
 
-local PROMPT = "aps.recover.step"
 local BANDAGE, BREAD, WATER = 1251, 4540, 159
 
 local function start(opts)
@@ -31,9 +34,19 @@ local function start(opts)
     return c, addon
 end
 
+-- The published step's item id, or nil (the module's api, as the
+-- driver reads it each tick).
+local function offered(addon)
+    local api = addon.recoverAdvice
+    if type(api) ~= "table" or type(api.step) ~= "function" then return "no api" end
+    local step = api.step()
+    if type(step) ~= "table" then return nil end
+    return step.item
+end
+
 local function prompt(addon)
     for _, p in ipairs(addon.advisor.List()) do
-        if p.id == PROMPT then return p.text end
+        if p.id == "aps.recover.step" then return p.text end
     end
     return nil
 end
@@ -42,54 +55,55 @@ local function leaveFight(c)
     c.setCombat(false); c.fire("PLAYER_REGEN_ENABLED"); c.advance(1, 5)
 end
 
-tests["recover: hurt after the fight with a bandage says After the fight: Linen Bandage"] = function(t)
+tests["recover: hurt after the fight with a bandage offers the bandage"] = function(t)
     local c, addon = start({ low = true, combat = true })
-    t.eq(prompt(addon), nil, "in combat")
+    t.eq(offered(addon), nil, "in combat")
     leaveFight(c)
-    t.eq(prompt(addon), "Use Linen Bandage to recover before the next fight.")
+    t.eq(offered(addon), BANDAGE, "the bandage, by its id")
+    t.eq(prompt(addon), nil, "and no Advisor line is posted for it")
 end
 
-tests["recover: no bandage, food that heals is next"] = function(t)
+tests["recover: no bandage, food that heals is offered next"] = function(t)
     local c, addon = start({ low = true, bags = { { item = BREAD, count = 2 }, { item = WATER, count = 2 } } })
     leaveFight(c)
-    t.eq(prompt(addon), "Use Tough Hunk of Bread to recover before the next fight.")
+    t.eq(offered(addon), BREAD, "the bread, by its id")
 end
 
 tests["recover: the saved order puts food first"] = function(t)
     local c, addon = start({ low = true, char = { settings = { rotation = { recoverOrder = { "food", "bandage", "heal", "drink" } } } } })
     leaveFight(c)
-    t.eq(prompt(addon), "Use Tough Hunk of Bread to recover before the next fight.")
+    t.eq(offered(addon), BREAD, "the bread, by its id")
 end
 
-tests["recover: not hurt, or the read not known, says nothing"] = function(t)
+tests["recover: not hurt, or the read not known, offers nothing"] = function(t)
     local c, addon = start({ low = false })
     leaveFight(c)
-    t.eq(prompt(addon), nil, "not hurt")
+    t.eq(offered(addon), nil, "not hurt")
     c.setLowHealth(nil); leaveFight(c)
-    t.eq(prompt(addon), nil, "not known")
+    t.eq(offered(addon), nil, "not known")
 end
 
-tests["recover: healed, or back in combat, the line is gone"] = function(t)
+tests["recover: healed, or back in combat, the offer is gone"] = function(t)
     local c, addon = start({ low = true })
     leaveFight(c)
-    t.eq(prompt(addon), "Use Linen Bandage to recover before the next fight.")
+    t.eq(offered(addon), BANDAGE)
     c.setLowHealth(false); c.fire("UNIT_HEALTH", "player"); c.advance(1, 5)
-    t.eq(prompt(addon), nil, "healed")
+    t.eq(offered(addon), nil, "healed")
     c.setLowHealth(true); leaveFight(c)
     c.setCombat(true); c.fire("PLAYER_REGEN_DISABLED"); c.advance(1, 5)
-    t.eq(prompt(addon), nil, "in combat")
+    t.eq(offered(addon), nil, "in combat")
 end
 
-tests["recover: only water carried shows nothing (mana is not read)"] = function(t)
+tests["recover: only water carried offers nothing (mana is not read)"] = function(t)
     local c, addon = start({ low = true, bags = { { item = WATER, count = 4 } } })
     leaveFight(c)
-    t.eq(prompt(addon), nil)
+    t.eq(offered(addon), nil)
 end
 
-tests["recover: the setting off says nothing"] = function(t)
+tests["recover: the setting off offers nothing"] = function(t)
     local c, addon = start({ low = true, char = { settings = { rotation = { recoverAdvice = false } } } })
     leaveFight(c)
-    t.eq(prompt(addon), nil)
+    t.eq(offered(addon), nil)
 end
 
 return tests

@@ -7,6 +7,7 @@ local _, ns = ...
 local U = ns.RotationQueue
 local Q = ns.Queue
 local I = ns.RotationIcon
+local FB = ns.FlowButton
 local D = ns.RotationDriver
 local R = ns.Rotation
 local tests = {}
@@ -63,6 +64,12 @@ local function start(opts)
     ns.Diag.Start(k)
     D.Declare(k, { [CLASS] = pack() })
     I.Declare(k)
+    -- The Flow button's rows, stood in for (the deck stands on the
+    -- button since slice 4 of the fault 10 restoration).
+    k:Module({ name = FB.NAME, settings = {
+        { key = FB.LAYOUT, scope = "account", type = "table", path = FB.PATH, label = "Flow button position" },
+        { key = FB.SCALE, scope = "account", type = "number", default = 1, label = "Flow button size" },
+    } })
     local api = U.Declare(k)
     k:Boot()
     c.fire("ADDON_LOADED", ns.id.addon)
@@ -263,49 +270,49 @@ tests["rotation queue: hidden in a pet battle and in a vehicle"] = function(t)
 end
 
 -- ------------------------------------------------------------ where it stands
-tests["rotation queue: beside the default place of the big icon, running left"] = function(t)
+tests["rotation queue: beside the Flow button at its default place, running left"] = function(t)
     local k, c = start()
     give(k, view(nil))
-    local want = Q.Place(I.DEFAULT_POINT, I.SIZE, "left")
+    local want = Q.Place(FB.DEFAULT_POINT, FB.SIZE, "left")
     for i = 1, 4 do t.eq(c.slotIcons[i].point, want[i]) end
 end
 
-tests["rotation queue: placed once, and again only when the big icon has moved"] = function(t)
+tests["rotation queue: placed once, and again only when the button has moved"] = function(t)
     local k, c = start()
     give(k, view(nil))
     give(k, view("Starfire"))
     give(k, view(nil))
     t.eq(c.slotIcons[1].places, 1)
     local point = { "CENTER", "CENTER", 200, 0 }
-    k.settings:set(I.SETTING, { point = point })
+    k.settings:set(FB.LAYOUT, point)
     give(k, view(nil))
     t.eq(c.slotIcons[1].places, 2)
-    local want = Q.Place(point, I.SIZE, "right")
+    local want = Q.Place(point, FB.SIZE, "right")
     for i = 1, 4 do t.eq(c.slotIcons[i].point, want[i], "right of centre runs right") end
 end
 
-tests["rotation queue: in a fight the side is frozen; after it the slots follow the big icon"] = function(t)
+tests["rotation queue: in a fight the side is frozen; after it the slots follow the button"] = function(t)
     local k, c = start()
     local fight = { form = 0, inCombat = true, hostile = true }
     give(k, view(nil))
-    local left = Q.Place(I.DEFAULT_POINT, I.SIZE, "left")
+    local left = Q.Place(FB.DEFAULT_POINT, FB.SIZE, "left")
     t.eq(c.slotIcons[1].point, left[1])
     local point = { "CENTER", "CENTER", 200, 0 }
-    k.settings:set(I.SETTING, { point = point })
+    k.settings:set(FB.LAYOUT, point)
     give(k, view(nil, fight))
-    local kept = Q.Place(point, I.SIZE, "left")
-    for i = 1, 4 do t.eq(c.slotIcons[i].point, kept[i], "moved with the icon, still to its left") end
+    local kept = Q.Place(point, FB.SIZE, "left")
+    for i = 1, 4 do t.eq(c.slotIcons[i].point, kept[i], "moved with the button, still to its left") end
     give(k, view(nil))
-    local right = Q.Place(point, I.SIZE, "right")
+    local right = Q.Place(point, FB.SIZE, "right")
     for i = 1, 4 do t.eq(c.slotIcons[i].point, right[i], "the fight is over: right of centre runs right") end
 end
 
 tests["rotation queue: a first view in a fight still picks a side"] = function(t)
     local k, c = start()
     local point = { "CENTER", "CENTER", 200, 0 }
-    k.settings:set(I.SETTING, { point = point })
+    k.settings:set(FB.LAYOUT, point)
     give(k, view(nil, { form = 0, inCombat = true, hostile = true }))
-    local want = Q.Place(point, I.SIZE, "right")
+    local want = Q.Place(point, FB.SIZE, "right")
     for i = 1, 4 do t.eq(c.slotIcons[i].point, want[i]) end
 end
 
@@ -313,15 +320,15 @@ tests["rotation queue: a run that would leave the screen goes to the other side"
     local k, c = start()
     -- Left half, hard against the left edge: the run to the left does not fit.
     local point = { "BOTTOMLEFT", "BOTTOMLEFT", 20, 300 }
-    k.settings:set(I.SETTING, { point = point })
+    k.settings:set(FB.LAYOUT, point)
     give(k, view(nil))
-    local want = Q.Place(point, I.SIZE, "right")
+    local want = Q.Place(point, FB.SIZE, "right")
     for i = 1, 4 do t.eq(c.slotIcons[i].point, want[i]) end
 end
 
 tests["rotation queue: every slot stands on the screen"] = function(t)
     local k, c = start({ before = function(client) client.setScreen(200, 150) end })
-    k.settings:set(I.SETTING, { point = { "BOTTOMLEFT", "BOTTOMLEFT", 20, 50 } })
+    k.settings:set(FB.LAYOUT, { "BOTTOMLEFT", "BOTTOMLEFT", 20, 50 })
     give(k, view(nil))
     for i, w in ipairs(Q.SIZES) do
         local p = c.slotIcons[i].point

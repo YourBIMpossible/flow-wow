@@ -1,7 +1,7 @@
 local _, ns = ...
 -- Lead sections 226/227, P-GATHER (upstream #31): a player who knows a
 -- gathering tracking spell and has its profession, with that tracking off,
--- is offered it out of a fight on the rotation icon and the existing key,
+-- is offered it out of a fight on the Flow button's face and the existing key,
 -- as Flow did (Modules/Rotation/Actions.lua "gather:find"). The whole
 -- add-on on a fake client (the section 187 harness), a Paladin as the
 -- class. Spell ids made up. Look only: nothing is cast for the player; the
@@ -43,13 +43,32 @@ local function start(opts)
     if opts.mounted ~= "unread" then c.setMounted(opts.mounted == true) end
     if opts.onTaxi ~= "unread" then c.setOnTaxi(opts.onTaxi == true) end
     local addon = ns.offline.addon(c)
+    local seen = {}
+    addon.bus:on("gatherE2E", D.EVENT, function(view) seen.view = view end)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
-    local icon
-    for _, h in ipairs(c.icons) do
-        if tostring(h.spec.name):find("RotationIcon", 1, true) then icon = h end
-    end
+    -- The readout the rotation icon used to give, off the driver's
+    -- view (the icon retired as a placed window in the fault 10
+    -- restoration; the offer now stands on the Flow button's face).
+    local icon = setmetatable({}, { __index = function(_, key)
+        local view = seen.view
+        local sug = nil
+        if type(view) == "table" and type(view.suggestion) == "table" then sug = view.suggestion end
+        local pic = nil
+        if sug ~= nil then pic = ns.RotationIcon.Texture(c, view) end
+        if key == "texture" then return pic end
+        if key == "shown" then
+            if addon.settings:get(D.SETTING) ~= true then return false end
+            if sug == nil then return false end
+            if pic == nil then return false end
+            return true
+        end
+        return nil
+    end })
     addon.settings:set(D.SETTING, true)
+    -- The R2 cases below are about the separate layout: the Buffs
+    -- button on (it is off by default since the restoration).
+    addon.settings:set(ns.FlowButton.SELF_SETTING, true)
     c.setPlayerBuffs(SEALED); c.setTarget({ exists = false }); c.setCombat(false)
     c.advance(1, 5)
     return c, addon, icon

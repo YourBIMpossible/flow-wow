@@ -1861,6 +1861,25 @@ function ns.make.fakeClient(opts)
         end
     end
 
+    -- The Flow button's marks (fault 10 restoration, slice 5): the
+    -- test stand-ins for the slice's client needs. Each call is
+    -- recorded as a { value = ... } entry on c.markCalls.<kind>, so
+    -- a call with nil is still a call. combatMark takes a boolean;
+    -- queuedMark and adviceMark take a spec table or nil.
+    c.markCalls = { combat = {}, queued = {}, advice = {} }
+    function c.combatMark(on)
+        c.markCalls.combat[#c.markCalls.combat + 1] = { value = on }
+        return true
+    end
+    function c.queuedMark(spec)
+        c.markCalls.queued[#c.markCalls.queued + 1] = { value = spec }
+        return true
+    end
+    function c.adviceMark(spec)
+        c.markCalls.advice[#c.markCalls.advice + 1] = { value = spec }
+        return true
+    end
+
     -- Every slot icon made (S13) is in c.slotIcons, in order: .spec, .shown,
     -- .texture, .point, .places, .marked ({ r, g, b } or nil).
     c.slotIcons = {}
@@ -1884,6 +1903,25 @@ function ns.make.fakeClient(opts)
             end
             h.marked = nil
             return false
+        end
+        -- The deck's sweep and seconds (fault 10 restoration, slice 4):
+        -- the same contract as the cooldown face's — spell(id) answers
+        -- "sweep" while the spell is on its own cooldown, "none" while
+        -- it is not, nil when the read cannot say; seconds(text) keeps
+        -- the text on the handle as secondsText.
+        function h.spell(id)
+            local on = c.spellCooldown(id)
+            h.sweep = nil
+            if on == true then
+                h.sweep = { kind = "spell", id = id }
+                return "sweep"
+            end
+            if on == false then return "none" end
+            return nil
+        end
+        function h.seconds(text)
+            if type(text) == "string" and text ~= "" then h.secondsText = text else h.secondsText = nil end
+            return true
         end
         c.slotIcons[#c.slotIcons + 1] = h
         return h
@@ -3826,17 +3864,28 @@ function ns.make.fakeClient(opts)
         if type(spec.onMoved) == "function" then pcall(spec.onMoved, point) end
         return true
     end
+    local function tipSpec(spec)
+        return type(spec) == "table" and (type(spec.text) == "function" or type(spec.lines) == "function")
+    end
     function c.hoverTip(spec)
-        if type(spec) ~= "table" or type(spec.text) ~= "function" or not rowButton(spec.frame) then return nil end
+        if not tipSpec(spec) or not rowButton(spec.frame) then return nil end
         c.hoverTips[spec.frame] = spec
         return true
     end
     function c.hoverTipText(frame)
         local spec = c.hoverTips[frame]
-        if spec == nil then return nil end
+        if spec == nil or type(spec.text) ~= "function" then return nil end
         local ok, text = pcall(spec.text)
         if not ok or type(text) ~= "string" then return nil end
         return text
+    end
+    -- Muse fix-button-tooltips: the lines form, as the real client reads it.
+    function c.hoverTipLines(frame)
+        local spec = c.hoverTips[frame]
+        if spec == nil or type(spec.lines) ~= "function" then return nil end
+        local ok, list = pcall(spec.lines)
+        if not ok or type(list) ~= "table" then return nil end
+        return list
     end
     -- Lead section 340: hoverTip also takes a named icon (c.icon with
     -- spec.name), as the real client takes any named frame: the rotation
@@ -3852,7 +3901,7 @@ function ns.make.fakeClient(opts)
     end
     local rowTip = c.hoverTip
     function c.hoverTip(spec)
-        if type(spec) == "table" and type(spec.text) == "function" and iconNames[spec.frame] then
+        if tipSpec(spec) and iconNames[spec.frame] then
             c.hoverTips[spec.frame] = spec
             return true
         end

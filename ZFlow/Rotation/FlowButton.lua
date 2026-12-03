@@ -18,8 +18,10 @@ local _, ns = ...
 --                carve-out (seals, shouts, shields, marks and forms stay
 --                on the Flow button) is superseded; Hunter's Mark is no
 --                exception but a target debuff, never the player's buff.
---                On with buffButton.enabled, on by default (section 294);
---                with nothing to cast it still shows, holding nothing.
+--                On with buffButton.enabled, OFF by default since the
+--                fault 10 restoration (slice 2), as the original has it
+--                (SettingsDefaults.lua:40); while it is off, the Flow
+--                button's pick includes this button's pick as well.
 --
 -- Each button casts only on the player's own click, or a key the player
 -- binds to it on the settings page (UI/SettingsKeys.lua). Nothing here
@@ -33,13 +35,14 @@ local _, ns = ...
 -- (client.buttonFace), so a missing part never stops the button showing.
 --
 -- Size and place come from the Flow import (Import/Stored.lua): the Flow
--- button at layout.rotation.frame and scale, the self button at
--- layout.buffButton.frame and scale, else beside the Flow button at
--- FB.SELF_DEFAULT_POINT, or docked under it (buffButton.dock) at the dock
--- scale. Recovery R1 (lead section 564): docked by default, as legacy Flow
--- (BB.DockWanted: docked unless taken off) and as Settings/Model.lua and
--- Import/Stored.lua already read it. A saved choice wins; with none saved,
--- a self button the player has given a place of its own stays there.
+-- button at layout.rotation.frame and scale, the self button at the dock
+-- scale. Since slice 6 of the fault 10 restoration the block has ONE
+-- place — the Flow button's (flowButton.place): the self button stands
+-- docked under it, derived from its place, and its own saved place
+-- (layout.buffButton.frame, the old selfButton.place) is no longer read.
+-- Before slice 6 a saved choice of buffButton.dock won, and with none
+-- saved, a self button the player had given a place of its own stayed
+-- there (Recovery R1, lead section 564); both readings are retired.
 --
 -- Lead section 340: three things on screen, each saying what it is in its
 -- tooltip. The rotation icon (UI/RotationIcon.lua) shows the next spell and
@@ -48,12 +51,28 @@ local _, ns = ...
 -- change: its tooltip says what the click casts and, when the rotation now
 -- suggests something else, that it changes after the fight. As the fight
 -- starts, a Flow button holding the swing takes the fight spell
--- (RotationDriver view.fight). The grip beside either one (the S29
--- move handle, UI/MoveHandle.lua) moves it, out of a fight; the place is
--- kept at those same paths. Moving a docked self button undocks it.
+-- (RotationDriver view.fight). The grip beside the Flow button (the S29
+-- move handle, UI/MoveHandle.lua) moves the block, out of a fight; since
+-- slice 6 the self button has no grip of its own and follows the Flow
+-- button (it once undocked when moved; slice 2 stopped the undock and
+-- slice 6 retired its place).
 -- Lead section 305 item 1: nothing drags the secure button itself. It acts
 -- on the press down (Core/Client.lua clickRow registers AnyUp and
 -- AnyDown), so a drag that starts on it would also cast.
+--
+-- Fault 10 restoration (owner 2026-12-01), slice 1: the section 340
+-- structure above is the thing the owner faulted ("three separate whole
+-- buttons"), and it is being dismantled slice by slice. In this slice the
+-- Flow button's refresh drives a face spec (FB.FaceSpec/FB.FaceSeconds):
+-- the held suggestion's name under the face and a kind-coloured edge,
+-- with the cooldown sweep and seconds read for the face — the original's
+-- form, where the suggestion's picture is the button's face. The word is
+-- set through the face handle's word() today; the edge, sweep and
+-- seconds wait on the client surface named in the slice's READY (a
+-- CLIENT NEED extending c.buttonFace) and are asked for only through
+-- guarded calls until it lands. The rotation icon is retired as a
+-- placed window in the same slice (UI/RotationIcon.lua keeps its pure
+-- readings only).
 --
 -- Client needs (Core/Client.lua): clickRow, buttonFace, moveHandle,
 -- hoverTip, screen.
@@ -80,12 +99,11 @@ FB.ITEMS = "buffButton.items"
 -- on that page. always is not mapped: section 294 keeps the self button
 -- shown even when it holds nothing, which is what always=true did, so
 -- always=false (hide when empty) is not offered. Pinned in
--- Tests/E2E/FlowButton.lua.
-FB.DOCK = "buffButton.dock"
+-- Tests/E2E/FlowButton.lua. (buffButton.dock is not mapped either
+-- since slice 6: the button always stands docked, so there is no
+-- dock choice to carry.)
 FB.LAYOUT = "flowButton.place"
 FB.PATH = "layout.rotation.frame"
-FB.SELF_LAYOUT = "selfButton.place"
-FB.SELF_PATH = "layout.buffButton.frame"
 -- F2 (lead section 447 item 3): the Flow button's size setting, as Flow
 -- itself had it (Modules/MoveHandle.lua at b657e6e5; Cast.lua:457-461).
 -- Fault 22 (owner 2026-12-01): the self button takes the same Ctrl +
@@ -98,9 +116,6 @@ FB.SELF_FRAME = "SelfButton"
 FB.SIZE = 52                         -- legacy BuffButton.lua BB.SIZE
 FB.DOCK_GAP = 17                     -- legacy DOCK_GAP
 FB.DEFAULT_POINT = { "CENTER", "CENTER", 0, -270 } -- authored: well under the rotation icon, not beside it
--- Lead section 340: the buff button apart from the Flow button by default,
--- to its right, one button and a gap clear of it (authored).
-FB.SELF_DEFAULT_POINT = { "CENTER", "CENTER", 100, -270 }
 FB.FLOW_NAME = "Flow button"
 FB.ITEM_PENDING = "Item not loaded yet."
 FB.SELF_NAME = "Buff button, for your self buffs"
@@ -109,7 +124,6 @@ FB.SELF_NAME = "Buff button, for your self buffs"
 FB.FLOW_WORD = "Flow"
 FB.SELF_WORD = "Buffs"
 FB.SELF_LABEL = "Show the self buff button"
-FB.DOCK_LABEL = "Keep the self button under the Flow button"
 FB.PARTS = { "type", "spell", "unit", "item" }
 
 -- The old N15 list (legacy BuffButton.lua:45-60) — seals, shouts,
@@ -269,6 +283,104 @@ function FB.Route(flowHold, kind, mode)
     if mode == "combined" then return flowHold, nil end
     if FB.IsSelfPick(flowHold, kind) then return nil, flowHold end
     return flowHold, nil
+end
+
+-- Fault 10 restoration, slice 1: the face goes on the button. The
+-- refresh drives a face spec for the Flow button — the suggestion's
+-- name under the face and a coloured edge by the suggestion's kind,
+-- the original's colours (Modules/Rotation/Display.lua COLORS: damage
+-- green, buff light blue, heal gold, emergency bright gold, held
+-- grey). Kinds the original names no colour for (food, control) get
+-- no edge. The sweep and the seconds are read from the held spell's
+-- own cooldown (FB.FaceSeconds) in the bare format the cooldown faces
+-- use (ns.Cooldowns.Text, kept from the agreed spec: bare numbers,
+-- items sweep only, nothing at the global cooldown).
+FB.EDGE = {
+    damage = { 0.2, 1.0, 0.2 },
+    buff = { 0.35, 0.75, 1.0 },
+    heal = { 1.0, 0.8, 0.2 },
+    emergency = { 1.0, 0.85, 0.1 },
+    held = { 0.55, 0.55, 0.55 },
+}
+
+-- FB.FaceSpec(suggestion, hold) -> { name, edge } | nil: the static
+-- part of the face for what the button holds. suggestion: the driver
+-- suggestion the hold came from, or nil when none was matched to it.
+-- name: the spell's name; for an item hold, the suggestion's item
+-- name; for a look suggestion (a spell for another player) the name
+-- with its target appended, as the original writes it ("Renew on
+-- Zeriah"). edge: FB.EDGE[suggestion.kind], or nil.
+function FB.FaceSpec(suggestion, hold)
+    if type(hold) ~= "table" then return nil end
+    local name = nil
+    if type(hold.spell) == "string" then name = hold.spell end
+    local edge = nil
+    if type(suggestion) == "table" then
+        if name == nil and type(hold.item) == "string" and type(suggestion.item) == "string" then
+            name = suggestion.item
+        end
+        if type(suggestion.kind) == "string" then
+            local c = FB.EDGE[suggestion.kind]
+            if type(c) == "table" then edge = c end
+        end
+        if name ~= nil and type(hold.spell) == "string" and suggestion.look == true then
+            local who = suggestion.member
+            if type(who) ~= "string" or who == "" then who = suggestion.unit end
+            if type(who) == "string" and who ~= "" then name = name .. " on " .. who end
+        end
+    end
+    if name == nil and edge == nil then return nil end
+    return { name = name, edge = edge }
+end
+
+-- FB.FaceSeconds(client, hold, suggestion) ->
+--   { text, sweepKind, sweepId, sweepOn }: the moving part of the
+-- face. For a spell hold: sweepKind "spell" and its id (so the client
+-- can draw or clear the sweep), sweepOn true when the spell's own
+-- cooldown is running (text: the bare seconds left), false when it
+-- was read and is ready; sweepOn stays nil when the cooldown could
+-- not be read (in a fight the time is hidden: no sweep, no guess).
+-- For an item hold: sweepKind "item", never a text (items sweep
+-- only). For the food step (the Well Fed countdown, suggestion.step
+-- "wellFed"): the countdown stands in the middle instead, in the
+-- same bare format, and there is no sweep of its own.
+function FB.FaceSeconds(client, hold, suggestion)
+    local out = {}
+    if type(hold) ~= "table" then return out end
+    local CD = ns.Cooldowns
+    if type(suggestion) == "table" and suggestion.step == "wellFed"
+        and type(suggestion.countdown) == "number" then
+        if type(CD) == "table" and type(CD.Text) == "function" then
+            out.text = CD.Text(suggestion.countdown)
+        end
+        return out
+    end
+    if type(client) ~= "table" then return out end
+    if type(hold.spell) == "string" then
+        if type(client.spellId) ~= "function" then return out end
+        local okId, id = pcall(client.spellId, hold.spell)
+        if not okId or type(id) ~= "number" then return out end
+        out.sweepKind, out.sweepId = "spell", id
+        if type(client.spellCooldown) == "function" and type(client.spellCooldownLeft) == "function" then
+            local okC, on = pcall(client.spellCooldown, id)
+            if okC and on == true then
+                out.sweepOn = true
+                local okL, left = pcall(client.spellCooldownLeft, id)
+                if okL and type(CD) == "table" and type(CD.Text) == "function" then
+                    out.text = CD.Text(left)
+                end
+            elseif okC and on == false then
+                out.sweepOn = false
+            end
+        end
+        return out
+    end
+    if type(hold.item) == "string" then
+        local id = tonumber(hold.item:match("^item:(%d+)$"))
+        if id ~= nil then out.sweepKind, out.sweepId = "item", id end
+        return out
+    end
+    return out
 end
 
 -- The rows for one button. e: { spell [, unit] } or { item [, targetSlot] }
@@ -471,28 +583,13 @@ function FB.Declare(k)
         return roundSize(flowScale())
     end
 
-    -- The saved choice when there is one. With none: docked (the
-    -- default), unless the self button has a saved place of its own: the
-    -- player put it there while "apart" was the default, and moving an
-    -- undocked button wrote no dock value. Nothing is written here.
-    local function docked()
-        local saved = nil
-        if store then
-            local ok, v = pcall(store.get, store, "account", "settings." .. FB.DOCK)
-            if ok and type(v) == "boolean" then saved = v end
-        end
-        if saved ~= nil then return saved end
-        if St.Point(setting(FB.SELF_LAYOUT)) then return false end
-        return setting(FB.DOCK) == true
-    end
-
-    -- The self button's own scale factor: the D-11 saved sizes (the
-    -- dock scale while docked, else its own scale), the same reads
-    -- selfSize rounds and api.resizeSelf steps.
+    -- The self button's own scale factor: the D-11 saved dock scale,
+    -- the same read selfSize rounds and api.resizeSelf steps. (The
+    -- button always stands docked since slice 6 of the fault 10
+    -- restoration, so the dock scale is the only one.)
     local function selfScale()
         local layout = raw("layout")
-        if docked() then return St.DockScale(layout, St.RotationScale(layout)) end
-        return St.BuffButtonLayout(layout).scale
+        return St.DockScale(layout, St.RotationScale(layout))
     end
 
     local function selfSize()
@@ -510,15 +607,11 @@ function FB.Declare(k)
         return ns.Nav.ClampPoint(point, size, w, h, size) or point
     end
 
-    -- Docked: under where the Flow button stands on the screen. Not
-    -- docked: its own place, else FB.SELF_DEFAULT_POINT.
+    -- The Buffs button's place: derived, always — under where the
+    -- Flow button stands on the screen. Its own saved place
+    -- (selfButton.place) stopped being read in slice 6 of the fault
+    -- 10 restoration: the block has one place, the Flow button's.
     local function selfPoint()
-        if not docked() then
-            local saved = St.Point(setting(FB.SELF_LAYOUT))
-            if saved then return saved end
-            local p = FB.SELF_DEFAULT_POINT
-            return { p[1], p[2], p[3], p[4] }
-        end
         local fs = flowSize()
         return FB.DockPoint(clamp(flowPoint(), fs), fs, selfSize())
     end
@@ -542,6 +635,7 @@ function FB.Declare(k)
     local function unit(which, frame, sizeOf, pointOf, layoutKey, scaleKey, scaleOf)
         local u = { which = which, why = "", hold = nil, wanted = nil, lastTex = nil }
         local row, kf, face, iconSig
+        local faceSpec, faceSug, faceSig = nil, nil, nil
         local name = ns.id.framePrefix .. frame
         local madeSaid = false
 
@@ -613,12 +707,83 @@ function FB.Declare(k)
             dim(mode)
         end
 
+        -- Slice 1: the face the refresh specced (FB.FaceSpec), applied
+        -- to the Flow button only — the self button's own face
+        -- treatment is not this slice's. The word under the button is
+        -- the held spell's name while it holds one and the button's
+        -- own word again when it holds nothing: h.word is in the
+        -- client today. The edge, the sweep and the seconds are a
+        -- client surface that is not (named in the slice's READY as a
+        -- CLIENT NEED, extending c.buttonFace after c.cooldownFace's
+        -- own contract); each is asked for only when the handle has
+        -- the method, so without it the button keeps today's look and
+        -- nothing errors. Applied on every set/clear and on the
+        -- refresh tick (u.faceTick), signed so an unchanged face asks
+        -- for nothing twice.
+        local function applyFace()
+            if which ~= "flow" or not face then return end
+            -- The staged reveal (UI/Reveal.lua): the suggestion's
+            -- face is what the reveal's "icon" stage holds back for
+            -- a new player, as it held the rotation icon back before
+            -- the face replaced it. While the stage is held, the
+            -- face keeps the plain word and nothing else; the key
+            -- itself is not gated. Asked the way the arrow asks
+            -- (R.Open: true unless the stage is held).
+            local spec = faceSpec
+            local heldBack = false
+            local R = ns.Reveal
+            if type(R) == "table" and type(R.Open) == "function" and R.Open(k, "icon") == false then
+                heldBack = true
+            end
+            if heldBack then spec = nil end
+            local name, edge = nil, nil
+            if type(spec) == "table" then
+                name, edge = spec.name, spec.edge
+            end
+            local secs = FB.FaceSeconds(client, u.hold, faceSug)
+            if heldBack then secs = {} end
+            local edgeText = nil
+            if edge ~= nil then edgeText = edge[1] .. "," .. edge[2] .. "," .. edge[3] end
+            local sig = table.concat({
+                tostring(name), tostring(edgeText),
+                tostring(secs.text), tostring(secs.sweepKind),
+                tostring(secs.sweepId), tostring(secs.sweepOn),
+            }, "|")
+            if sig == faceSig then return end
+            faceSig = sig
+            if type(face.word) == "function" then
+                local word = name
+                if word == nil then word = FB.FLOW_WORD end
+                pcall(face.word, word)
+            end
+            if type(face.edge) == "function" then
+                if edge ~= nil then
+                    pcall(face.edge, edge[1], edge[2], edge[3])
+                else
+                    pcall(face.edge, nil)
+                end
+            end
+            if type(face.seconds) == "function" then pcall(face.seconds, secs.text) end
+            if secs.sweepKind == "spell" and type(face.spell) == "function" then
+                pcall(face.spell, secs.sweepId)
+            elseif secs.sweepKind == "item" and type(face.item) == "function" then
+                pcall(face.item, secs.sweepId)
+            elseif type(face.spell) == "function" then
+                pcall(face.spell, nil)
+            end
+        end
+
+        function u.faceTick()
+            applyFace()
+        end
+
         local function after(st)
             if type(st) ~= "table" then return end
             if st.state == "set" then
                 u.hold = nil
                 if u.wanted then u.hold = u.wanted.hold end
                 icon(u.hold)
+                applyFace()
             elseif st.state == "cleared" then
                 u.hold = nil
                 -- The face follows the hold: a cleared button showed
@@ -627,6 +792,7 @@ function FB.Declare(k)
                 -- icon(nil) is the holds-nothing look: the last
                 -- picture dimmed, or the plain word.
                 icon(nil)
+                applyFace()
             elseif st.state == "failed" and not u.failSaid then
                 u.failSaid = true
                 k.problems:add(FB.NAME, which, "the " .. which .. " button could not be set")
@@ -643,7 +809,11 @@ function FB.Declare(k)
             local p = St.Point(point)
             if not p then return end
             local ok = k.settings:set(layoutKey, p)
-            if which == "self" and docked() then k.settings:set(FB.DOCK, false) end
+            -- Fault 10 restoration, slice 2: a drag saves the place
+            -- only. It used to also switch the self button's dock off;
+            -- the original's moved() never undocked (FlowButton.lua:
+            -- 1041-1048). Since slice 6 only the Flow button has a
+            -- grip at all: this runs for it alone.
             if ok then u.place() end
             if which == "flow" and units.self then units.self.place() end
         end
@@ -662,10 +832,9 @@ function FB.Declare(k)
                 -- Fault 22 (owner 2026-12-01): the self button takes
                 -- the same gesture. Its size is not a settings key:
                 -- api.resizeSelf steps it and saves it at the D-11
-                -- paths (layout.buffButton.dockScale while docked,
-                -- else layout.buffButton.scale); the row is then
-                -- resized to the rounded pixel size and placed, as
-                -- the Flow button's is.
+                -- dock path (layout.buffButton.dockScale); the row is
+                -- then resized to the rounded pixel size and placed,
+                -- as the Flow button's is.
                 if which ~= "self" then return end
                 local step = -1
                 if delta > 0 then step = 1 end
@@ -709,11 +878,14 @@ function FB.Declare(k)
             mouse(true)
             local size = sizeOf()
             -- Lead section 409 item 3: the grip's yellow bar is drawn only
-            -- while the mouse is over it or the button (quiet).
-            ns.MoveHandle.Attach(k, client, {
-                target = name, width = size, height = size, save = moved,
-                resized = resized, quiet = true,
-            })
+            -- while the mouse is over it or the button (quiet). Only a
+            -- unit with a place of its own gets the grip's save: since
+            -- slice 6 that is the Flow button alone — the Buffs button
+            -- keeps the wheel (resized) and moves with the block.
+            local attach = { target = name, width = size, height = size,
+                resized = resized, quiet = true }
+            if layoutKey ~= nil then attach.save = moved end
+            ns.MoveHandle.Attach(k, client, attach)
             if type(client.hoverTip) == "function" then
                 local function line()
                     local hold = tipHold(client, u.hold)
@@ -728,9 +900,11 @@ function FB.Declare(k)
         end
 
         -- on: the setting; hold: what to hold or nil; why: the line when
-        -- nothing is held.
-        function u.want(on, hold, why)
+        -- nothing is held. spec/sug (slice 1, the Flow button): the
+        -- face spec for the hold and the suggestion it came from.
+        function u.want(on, hold, why, spec, sug)
             u.why = why
+            faceSpec, faceSug = spec, sug
             if not on then
                 u.wanted = nil
                 if kf then after(kf:want(nil)) end
@@ -749,23 +923,17 @@ function FB.Declare(k)
     end
 
     units.flow = unit("flow", FB.FRAME, flowSize, flowPoint, FB.LAYOUT, FB.SCALE, flowScale)
-    units.self = unit("self", FB.SELF_FRAME, selfSize, selfPoint, FB.SELF_LAYOUT, nil, selfScale)
+    units.self = unit("self", FB.SELF_FRAME, selfSize, selfPoint, nil, nil, selfScale)
 
-    -- D-11: the self button's size, one step (delta 1 or -1), saved where
-    -- the Flow import keeps it: layout.buffButton.dockScale while docked,
-    -- else layout.buffButton.scale. Out of a fight only: true when saved.
+    -- D-11: the self button's size, one step (delta 1 or -1), saved
+    -- where the Flow import keeps the docked size:
+    -- layout.buffButton.dockScale. Out of a fight only: true when
+    -- saved.
     function api.resizeSelf(delta)
         if lockdown() ~= false or not store then return false end
         local layout = raw("layout")
-        local now
-        if docked() then
-            now = St.DockScale(layout, St.RotationScale(layout))
-        else
-            now = St.BuffButtonLayout(layout).scale
-        end
-        local field = "scale"
-        if docked() then field = "dockScale" end
-        local ok, done = pcall(store.set, store, "account", "layout.buffButton." .. field, FB.ScaleStep(now, delta))
+        local now = St.DockScale(layout, St.RotationScale(layout))
+        local ok, done = pcall(store.set, store, "account", "layout.buffButton.dockScale", FB.ScaleStep(now, delta))
         if not ok or done ~= true then return false end
         if units.self then units.self.place() end
         return true
@@ -808,11 +976,14 @@ function FB.Declare(k)
         if lockdown() ~= false then
             units.flow.try()
             units.self.try()
+            units.flow.faceTick()
             return
         end
         local flowWhy = "The rotation is off: switch it on in the settings (Combat) and this button holds what it suggests."
         local selfWhy = "The rotation is off: switch it on in the settings (Combat) and this button holds a buff you are missing."
         local flowHold, selfHold = nil, nil
+        local matched = nil
+        local faceSug = nil
         if live then
             flowHold = FB.FlowPick(view)
             flowWhy = "Nothing to cast now: the rotation has no suggestion yet."
@@ -828,15 +999,19 @@ function FB.Declare(k)
                 local sug = view.suggestion
                 if type(flowHold.spell) == "string" and sug.spell == flowHold.spell then
                     kind = sug.kind
+                    matched = sug
                 elseif type(flowHold.item) == "string" then
                     if sug.item == flowHold.item then
                         kind = sug.kind
+                        matched = sug
                     elseif type(sug.itemId) == "number"
                         and flowHold.item == "item:" .. sug.itemId then
                         kind = sug.kind
+                        matched = sug
                     end
                 end
             end
+            faceSug = matched
             -- The gathering tracking step is never routed (FB.TrackPick):
             -- read with no routing kind, it stays on the Flow button,
             -- and the self button's track offer still comes through
@@ -844,8 +1019,15 @@ function FB.Declare(k)
             -- already holds it.
             if kind == "buff" and FB.TrackPick(view.snapshot, flowHold) then kind = nil end
             local mode = FB.ModeOf(setting(FB.MODE_SETTING))
+            -- Fault 10 restoration, slice 2: while the buff button is
+            -- off there is no second button to route to, so the routing
+            -- reads as combined — a buff or food suggestion stays on
+            -- the Flow button, as on the original's one button.
+            local selfOn = setting(FB.SELF_SETTING) == true
+            local routeMode = mode
+            if not selfOn then routeMode = "combined" end
             local routed
-            flowHold, routed = FB.Route(flowHold, kind, mode)
+            flowHold, routed = FB.Route(flowHold, kind, routeMode)
             if flowHold == nil and type(routed) == "table" then
                 flowWhy = "Nothing to cast now: the buff the rotation suggests is on the Buff button."
             end
@@ -890,10 +1072,21 @@ function FB.Declare(k)
                     end
                 end
             end
+            -- Slice 2: the buff button off and the Flow button holding
+            -- nothing — the buff button's pick stands on the Flow
+            -- button instead, with the buff edge (the original's one
+            -- button took both picks).
+            if not selfOn and flowHold == nil and type(selfHold) == "table" then
+                flowHold = selfHold
+                faceSug = { spell = selfHold.spell, item = selfHold.item, kind = "buff" }
+            end
             selfWhy = "Nothing to cast now: every buff you know is up. Every buff you can put on yourself shows up here when one is missing: a buff spell, a seal, a shout, a form, food, an elixir or a potion, a stone or an oil."
         end
-        units.flow.want(setting(FB.SETTING) == true, flowHold, flowWhy)
+        local flowFace = nil
+        if live then flowFace = FB.FaceSpec(faceSug, flowHold) end
+        units.flow.want(setting(FB.SETTING) == true, flowHold, flowWhy, flowFace, faceSug)
         units.self.want(setting(FB.SELF_SETTING) == true, selfHold, selfWhy)
+        units.flow.faceTick()
     end
 
     local function onView(view)
@@ -911,27 +1104,22 @@ function FB.Declare(k)
         if type(h) ~= "table" or type(h.spell) ~= "string" or ns.cast.ATTACK[h.spell] ~= true then return end
         local pick = FB.FightPick(lastView)
         if pick == nil then return end
-        units.flow.want(true, pick, units.flow.why)
+        units.flow.want(true, pick, units.flow.why, FB.FaceSpec(nil, pick), nil)
     end
 
     k:Module({
         name = FB.NAME,
         needs = { "client", "store", "bus", D.NAME },
         settings = { {
-            key = FB.SELF_SETTING, scope = "account", type = "bool", default = true,
+            key = FB.SELF_SETTING, scope = "account", type = "bool", default = false,
             label = FB.SELF_LABEL, group = "combat",
             synonyms = { "buff", "self", "button", "buff button", "self buff" },
-            help = "A button that holds a buff you are missing, cast on you when you click it. Every buff you can put on yourself comes here: buff spells, seals, shouts and forms, and buff items from your bags. Set outside fights only. It binds no key and presses nothing for you.",
+            help = "A second button that holds a buff you are missing, cast on you when you click it. Off by default, as in the original Flow: while it is off, the Flow button holds the buffs itself. On, every buff you can put on yourself comes here instead: buff spells, seals, shouts and forms, and buff items from your bags. Set outside fights only. It binds no key and presses nothing for you.",
         }, {
             key = FB.ITEMS, scope = "account", type = "bool", default = true,
             label = "Buff items on the self button", group = "combat",
             synonyms = { "stone", "oil", "elixir", "scroll", "flask", "buff button", "self" },
             help = "When no buff spell is due, the self button holds a sharpening stone, weightstone or oil for your weapon, or an elixir, scroll or flask whose buff is not on you, from your bags. Out of fights only; you click it. Nothing is bought.",
-        }, {
-            key = FB.DOCK, scope = "account", type = "bool", default = true,
-            label = FB.DOCK_LABEL, group = "combat",
-            synonyms = { "dock", "buff button", "self", "under" },
-            help = "On (the default), the self button stands under the Flow button. Off, it stands apart, to the right of it. Moving the self button with its grip turns this off.",
         }, {
             key = FB.LAYOUT, scope = "account", type = "table", path = FB.PATH,
             label = "Flow button position", group = "combat", synonyms = { "flow", "button", "position", "move" },
@@ -943,11 +1131,6 @@ function FB.Declare(k)
             synonyms = { "flow", "button", "size", "scale", "resize", "bigger", "smaller" },
             keepOnResetAll = true,
             help = "How big the Flow button is, half to double size. Hold Ctrl and turn the mouse wheel over it to resize, outside fights. Resetting puts it back.",
-        }, {
-            key = FB.SELF_LAYOUT, scope = "account", type = "table", path = FB.SELF_PATH,
-            label = "Self button position", group = "combat", synonyms = { "self", "buff button", "position", "move" },
-            keepOnResetAll = true,
-            help = "Where the self button stands when it is not under the Flow button. Resetting puts it back.",
         } },
         start = function(ctx)
             client, store = ctx.client, ctx.store

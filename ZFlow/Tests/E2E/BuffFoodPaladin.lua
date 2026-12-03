@@ -2,7 +2,7 @@ local _, ns = ...
 -- Lead section 236 (on section 235 item 4): Well Fed food on the whole
 -- add-on, loaded on a fake client, entered the way the player gets there:
 -- a paladin out of a fight, buffs up, no target, the rotation switched on.
--- The icon and the diag word show the best Well Fed food for the role, the
+-- The suggestion and the diag word show the best Well Fed food for the role, the
 -- fishing food only with a fishing pole equipped. Cases: data arriving late
 -- and in parts, a reload (the food setting read back), and a read that fails
 -- then recovers. Made-up items and tooltip lines; not tested in game.
@@ -58,12 +58,33 @@ local function start(opts)
     -- the start: the rotation is on at login since lead section 294).
     if opts.before then opts.before(c) end
     local addon = ns.offline.addon(c)
+    local seen = {}
+    addon.bus:on("paladinFood", D.EVENT, function(view) seen.view = view end)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
-    local icon
-    for _, h in ipairs(c.icons) do
-        if tostring(h.spec.name):find("RotationIcon", 1, true) then icon = h end
-    end
+    -- The readout the rotation icon used to give, read off the
+    -- driver's view itself since the fault 10 restoration retired
+    -- the icon as a placed window: the icon only ever mirrored this
+    -- view, with the icon module's surviving Texture reading.
+    local icon = setmetatable({}, { __index = function(_, key)
+        local v = seen.view
+        local sug = nil
+        if type(v) == "table" and type(v.suggestion) == "table" then sug = v.suggestion end
+        if key == "live" then
+            if v ~= nil then return true end
+            return false
+        end
+        local pic = nil
+        if sug ~= nil then pic = ns.RotationIcon.Texture(c, v) end
+        if key == "texture" then return pic end
+        if key == "shown" then
+            if addon.settings:get(D.SETTING) ~= true then return false end
+            if sug == nil then return false end
+            if pic == nil then return false end
+            return true
+        end
+        return nil
+    end })
     return c, addon, icon
 end
 
@@ -93,7 +114,7 @@ end
 
 tests["paladin food: the best Well Fed food for a dps, the fishing food with a pole"] = function(t)
     local c, addon, icon = start()
-    t.ok(icon ~= nil, "the icon was made at login")
+    t.eq(icon.live, true, "the driver is giving views at login")
     on(c, addon)
     t.eq(icon.shown, true, "buffs up, no target, out of a fight: the food")
     t.eq(icon.texture, "tex:Strength Stew", "a dps paladin values Strength over Stamina")

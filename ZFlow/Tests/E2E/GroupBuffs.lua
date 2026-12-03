@@ -2,7 +2,7 @@ local _, ns = ...
 -- P-PARTY (lead section 233): the whole add-on on a fake client, a caster
 -- druid with her own buffs up and no enemy targeted, out of a fight, in a
 -- party. A member missing Mark of the Wild, or carrying a poison she can
--- remove, is named on the rotation icon's caption with the spell; the diag
+-- remove, is named in the suggestion's caption with the spell; the diag
 -- word names the party unit, never the member. Look only: the key's
 -- attributes are exactly what they are with no suggestion, so nothing is
 -- ever cast on the member. Made-up names and spell ids. Not tested in game.
@@ -17,6 +17,50 @@ local IDS = {
 local BUFFED = { [MOTW] = true, [THORNS] = true }
 local NAME = "Bramblewick"   -- made up
 local MEMBER = { unit = "party1", name = NAME, class = "WARRIOR", role = "NONE", power = 1, dead = false, connected = true }
+
+local function view(addon)
+    local use = addon.use(D.NAME)
+    if type(use) == "table" then return use.View() end
+    return nil
+end
+
+local function picked(addon)
+    local v = view(addon)
+    local s = nil
+    if type(v) == "table" then s = v.suggestion end
+    if type(s) == "table" then return s end
+    return nil
+end
+
+-- The readout the rotation icon used to give (its picture, its
+-- caption, its mark), read off the driver's view itself since the
+-- fault 10 restoration retired the icon as a placed window: the icon
+-- only ever mirrored this view, with the icon module's surviving pure
+-- readings (Texture, Caption, Mark).
+local function readout(c, addon)
+    return setmetatable({}, { __index = function(_, key)
+        local v = view(addon)
+        local sug = nil
+        if type(v) == "table" and type(v.suggestion) == "table" then sug = v.suggestion end
+        if key == "marked" then
+            if sug == nil then return nil end
+            return ns.RotationIcon.Mark(v)
+        end
+        if key == "captionText" then
+            if sug == nil then return nil end
+            return ns.RotationIcon.Caption(v, nil)
+        end
+        local pic = nil
+        if sug ~= nil then pic = ns.RotationIcon.Texture(c, v) end
+        if key == "texture" then return pic end
+        if key == "shown" then
+            if sug == nil then return false end
+            if pic == nil then return false end
+            return true
+        end
+        return nil
+    end })
+end
 
 -- opts.member: fields over MEMBER ("nil" leaves one out); opts.buffs: the
 -- member's buff rows (nil: not read); opts.reach: false or "unread" for
@@ -48,26 +92,12 @@ local function start(opts)
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
-    local icon
-    for _, h in ipairs(c.icons) do
-        if tostring(h.spec.name):find("RotationIcon", 1, true) then icon = h end
-    end
+    local icon = readout(c, addon)
     addon.settings:set(D.SETTING, true)
     if opts.groupKey ~= true then addon.settings:set(addon.PartyGroup.KEY_SETTING, false) end
     c.setFormName(nil, true); c.setPlayerBuffs(BUFFED); c.setTarget({ exists = false }); c.setCombat(false)
     c.advance(2, 10)
     return c, addon, icon
-end
-
-local function view(addon)
-    local use = addon.use(D.NAME)
-    return type(use) == "table" and use.View() or nil
-end
-
-local function picked(addon)
-    local v = view(addon)
-    local s = type(v) == "table" and v.suggestion or nil
-    return type(s) == "table" and s or nil
 end
 
 local function member(over)

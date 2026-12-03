@@ -72,13 +72,20 @@ local function arrowShown(c)
     return a ~= nil and a.shown == true
 end
 
--- The rotation icon given a suggestion now: shown or not.
+-- The suggestion's face on the Flow button: shown or not. The face
+-- is what the reveal's "icon" stage holds back (it held the
+-- rotation icon back before the fault 10 restoration put the
+-- suggestion on the button's face): while the stage is held, the
+-- face keeps the plain word; once it opens, the pack's standing
+-- pick (a level 1 warrior's Battle Stance) stands on it. A short
+-- advance lets the stage change and the face's own refresh land.
 local function iconShown(c, addon)
     local D = addon.RotationDriver
     addon.settings:set(D.SETTING, true)
-    addon.bus:emit(D.EVENT, { suggestion = { spell = "Rend" } })
-    local icon = named(c.icons, "RotationIcon")
-    return icon ~= nil and icon.shown == true
+    c.advance(1, 5)
+    local face = nil
+    if type(c.buttonFaces) == "table" then face = c.buttonFaces[ns.id.framePrefix .. "FlowButton1"] end
+    return type(face) == "table" and face.word == "Battle Stance"
 end
 
 -- The advice panel with one prompt in it: shown or not.

@@ -39,8 +39,25 @@ local SELF = ns.id.framePrefix .. "SelfButton"
 
 local function start(opts)
     opts = opts or {}
+    local account = opts.account or {}
+    -- opts.self: these cases study the buff button standing; since the
+    -- fault 10 restoration (slice 2) it is off by default, so the saved
+    -- settings switch it on, as a player who wants it would have it.
+    if opts.self then
+        local bb = {}
+        local oldBB = (account.settings or {}).buffButton or {}
+        for k2, v in pairs(oldBB) do bb[k2] = v end
+        bb.enabled = true
+        local settings = {}
+        for k2, v in pairs(account.settings or {}) do settings[k2] = v end
+        settings.buffButton = bb
+        local merged = {}
+        for k2, v in pairs(account) do merged[k2] = v end
+        merged.settings = settings
+        account = merged
+    end
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, opts.account or {})
+    c.setSaved(ns.id.accountDB, account)
     c.setSaved(ns.id.charDB, opts.char or {})
     if type(c.setBindings) == "function" then c.setBindings(opts.binds or {}) end
     local paladin = opts.class == "PALADIN"
@@ -169,19 +186,21 @@ tests["flow button: made and shown at a default boot, its setting on by default"
     if type(FB) ~= "table" then return end
     do
         -- Default boot: the rotation is on by default, so the button
-        -- already holds the planned spell and shows its icon.
+        -- already holds the planned spell and shows its icon. The
+        -- planned spell is a buff: since the fault 10 restoration
+        -- (slice 2) the buff button is off by default, as in the
+        -- original, so the buff stands on the Flow button itself and
+        -- no buff button is made.
         local c0, addon0 = start()
         t.eq(addon0.settings:get(D.SETTING), true, "the rotation is on by default")
         local h0 = rowOf(c0, FLOW)
         t.ok(h0 ~= nil, "default boot: the Flow button was made")
         if h0 then
             t.eq(h0.shown, true, "default boot: on screen")
-            t.eq(h0.slots[1].attrs.spell, nil, "default boot: the planned spell is a buff, not the Flow button's")
-            t.eq(empty(c0, FLOW), true, "default boot: its plain face, the buff stands on the Buffs button")
+            t.eq(h0.slots[1].attrs.spell, "Power Word: Fortitude", "default boot: the planned buff, on the Flow button")
+            t.eq(empty(c0, FLOW), false, "default boot: its face shows the buff's icon")
         end
-        local s0 = rowOf(c0, SELF)
-        t.eq(s0 and s0.slots[1].attrs.spell, "Power Word: Fortitude", "default boot: the buff button's click casts the planned buff")
-        t.eq(empty(c0, SELF), false, "default boot: its face shows the icon")
+        t.eq(rowOf(c0, SELF), nil, "default boot: no buff button is made (off by default)")
         noBindsNoMacros(t, c0)
     end
     local c, addon = startOff()
@@ -203,19 +222,14 @@ tests["flow button: made and shown at a default boot, its setting on by default"
     local line = tip(c, FLOW)
     t.ok(type(line) == "string" and line:find("rotation is off", 1, true) ~= nil, "the tooltip says what is missing: " .. tostring(line))
     t.eq(h.point, FB.DEFAULT_POINT, "the default place")
-    local s = rowOf(c, SELF)
-    t.ok(s ~= nil, "the self button was made at boot")
-    t.eq(s and s.shown, true, "and is on screen")
-    t.eq(empty(c, SELF), true, "the plain empty face")
-    local selfLine = tip(c, SELF)
-    t.ok(type(selfLine) == "string" and selfLine:find("rotation is off", 1, true) ~= nil, "its tooltip says what is missing: " .. tostring(selfLine))
+    t.eq(rowOf(c, SELF), nil, "the self button is not made: off by default (fault 10 restoration, slice 2)")
     t.eq(castGiven(c), 0, "no type, spell or item written while the rotation is off")
     noBindsNoMacros(t, c)
 end
 
 tests["flow button: the planned buff stands on the Buff button, its icon there"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c = start({ on = true })
+    local c = start({ on = true , self = true})
     local h = rowOf(c, FLOW)
     if not h then t.ok(false, "no Flow button"); return end
     t.eq(h.slots[1].attrs.spell, nil, "the planned spell is a buff: not the Flow button's to cast")
@@ -233,7 +247,7 @@ end
 
 tests["buff suggestion: a change in a fight waits, set after it ends"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c = start({ on = true })
+    local c = start({ on = true , self = true})
     local h = rowOf(c, SELF)
     if not h then t.ok(false, "no Buff button"); return end
     c.setCombat(true); c.advance(1, 5)
@@ -338,7 +352,7 @@ end
 -- written either: a Ctrl click is a plain click.
 tests["flow and self buttons: moved by a grip only, never a drag on the secure button"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c = start({ on = true })
+    local c = start({ on = true , self = true})
     for _, name in ipairs({ FLOW, SELF }) do
         local h = rowOf(c, name)
         t.ok(h ~= nil, name .. " made")
@@ -358,7 +372,7 @@ end
 
 tests["flow button: a reload keeps its place and the key the player bound"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c = start({ on = true })
+    local c = start({ on = true , self = true})
     if type(c.pressKey) ~= "function" then t.ok(false, "fake client"); return end
     local to = { "CENTER", "CENTER", 120, -80 }
     t.eq(c.dragHandle(FLOW, to), true)
@@ -402,12 +416,17 @@ end
 
 -- Self button ---------------------------------------------------------------
 
-tests["self button: shown by default holding a missing buff on you"] = function(t)
+-- Until the fault 10 restoration (slice 2) this case pinned the buff
+-- button ON by default (lead section 294). The original has it off by
+-- default, and the restoration follows: the row's default is false,
+-- no button is made until the player switches it on — and then it
+-- shows holding a missing buff, as here.
+tests["self button: off by default; switched on, it shows holding a missing buff on you"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c, addon = start({ on = true })
+    local c, addon = start({ on = true, self = true })
     local row = addon.settings:row(FB.SELF_SETTING)
     t.ok(row ~= nil, "a settings row")
-    if row then t.eq({ row.scope, row.type, row.default }, { "account", "bool", true }) end
+    if row then t.eq({ row.scope, row.type, row.default }, { "account", "bool", false }) end
     t.eq(FB.SELF_SETTING, "buffButton.enabled", "where the Flow import keeps it")
     local h = rowOf(c, SELF)
     t.ok(h ~= nil, "the self button was made")
@@ -423,7 +442,7 @@ end
 
 tests["self button: nothing to cast, it still shows, its tooltip says why"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c = start({ on = true, buffs = { ["Power Word: Fortitude"] = 1800, ["Inner Fire"] = 600 } })
+    local c = start({ on = true, buffs = { ["Power Word: Fortitude"] = 1800, ["Inner Fire"] = 600 } , self = true})
     local h = rowOf(c, SELF)
     t.ok(h ~= nil, "made")
     if not h then return end
@@ -449,7 +468,7 @@ end
 -- duplicates what either button shows.
 tests["self button: the suggested buff stands here alone, never on both"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c, addon = start({ on = true })
+    local c, addon = start({ on = true , self = true})
     t.eq(held(rowOf(c, FLOW)), nil, "the Flow button holds nothing for the buff")
     t.eq(held(rowOf(c, SELF)), "Power Word: Fortitude", "the Buff button holds the rotation's suggestion")
     c.setPlayerBuffs({ ["Inner Fire"] = 600 }); c.advance(3, 5)
@@ -462,7 +481,7 @@ end
 
 tests["self button: docked under the Flow button when set to dock"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c = start({ on = true, account = { settings = { buffButton = { dock = true } } } })
+    local c = start({ on = true, account = { settings = { buffButton = { dock = true } } } , self = true})
     local h = rowOf(c, SELF)
     if not h then t.ok(false, "no self button"); return end
     local p = FB.DEFAULT_POINT
@@ -470,16 +489,20 @@ tests["self button: docked under the Flow button when set to dock"] = function(t
     t.eq(h.spec.size, FB.SIZE)
 end
 
-tests["self button: undocked and sized from the imported layout"] = function(t)
+tests["self button: an imported apart place and size no longer apply (slice 6)"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
+    -- Before slice 6 this boot stood the button where Flow had it,
+    -- apart at 1.1 size. The place is not read any more and the size
+    -- is the dock scale's reading, so it stands docked at 52.
     local frame = { "CENTER", "BOTTOMLEFT", 640, 220 }
     local c = start({ on = true, account = {
         layout = { buffButton = { frame = frame, scale = 1.1 } },
-        settings = { buffButton = { dock = false } } } })
+        settings = { buffButton = { dock = false } } } , self = true})
     local h = rowOf(c, SELF)
     if not h then t.ok(false, "no self button"); return end
-    t.eq(h.point, frame, "where Flow had it")
-    t.eq(h.spec.size, 57, "52 at 1.1, rounded")
+    local p = FB.DEFAULT_POINT
+    t.eq(h.point, { p[1], p[2], p[3], p[4] - 26 - FB.DOCK_GAP - 26 }, "at the dock, not where Flow had it")
+    t.eq(h.spec.size, FB.SIZE, "the dock scale's size, not the apart one")
 end
 
 tests["self button: the seal stands on the Buff button (owner's total rule)"] = function(t)
@@ -492,7 +515,7 @@ tests["self button: the seal stands on the Buff button (owner's total rule)"] = 
     -- other buff. FB.OnAction, the name list that held seals, shouts,
     -- shields and forms back, is gone.
     t.eq(FB.OnAction, nil, "the carve-out list is gone")
-    local c = start({ on = true, class = "PALADIN", buffs = READY })
+    local c = start({ on = true, class = "PALADIN", buffs = READY , self = true})
     local flow, self = rowOf(c, FLOW), rowOf(c, SELF)
     t.eq(held(flow), nil, "the Flow button holds nothing for the seal")
     t.eq(held(self), "Seal of Righteousness", "the seal is on the Buff button")
@@ -509,7 +532,7 @@ end
 
 tests["self button: a change in a fight waits, set after it ends"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c = start({ on = true })
+    local c = start({ on = true , self = true})
     local h = rowOf(c, SELF)
     if not h then t.ok(false, "no self button"); return end
     c.setCombat(true); c.advance(1, 5)
@@ -525,10 +548,13 @@ end
 
 tests["self button: a reload keeps its place and the key the player bound"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c = start({ on = true })
+    local c = start({ on = true , self = true})
     if type(c.pressKey) ~= "function" then t.ok(false, "fake client"); return end
+    -- Since slice 6 the block's one place is the Flow button's: drag
+    -- it, and the self button's place after a reload is the dock
+    -- under where the Flow button was left.
     local to = { "CENTER", "CENTER", -200, -50 }
-    t.eq(c.dragHandle(SELF, to), true, "the grip moves it")
+    t.eq(c.dragHandle(FLOW, to), true, "the Flow button's grip moves the block")
     open(c)
     t.eq(press(c, "keys.self", "Set key"), true, "the player presses Set key")
     t.eq(c.pressKey("G"), true)
@@ -537,7 +563,7 @@ tests["self button: a reload keeps its place and the key the player bound"] = fu
     local c2 = reload(c, { on = true })
     local h = rowOf(c2, SELF)
     if not h then t.ok(false, "no self button after the reload"); return end
-    t.eq(h.point, to, "the place read back")
+    t.eq(h.point, { to[1], to[2], to[3], to[4] - 26 - FB.DOCK_GAP - 26 }, "at the dock under the Flow button's place, read back")
     t.eq(c2.bindingMap()["G"], action, "the key read back")
     t.eq(held(h), "Power Word: Fortitude")
     t.eq(c2.bindingCalls(), {}, "the reload bound nothing")
@@ -563,7 +589,7 @@ end
 tests["self button: imported legacy key, key2 and always are not applied"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
     for _, always in ipairs({ false, true }) do
-        local c = start({ account = { settings = { buffButton = { key = "F", key2 = "SHIFT-G", always = always } } } })
+        local c = start({ account = { settings = { buffButton = { enabled = true, key = "F", key2 = "SHIFT-G", always = always } } } })
         local tag = "always " .. tostring(always) .. ": "
         if type(c.bindingCalls) == "function" then t.eq(c.bindingCalls(), {}, tag .. "nothing bound at load") end
         if type(c.bindingMap) == "function" then
@@ -587,7 +613,7 @@ end
 
 tests["self button: switched off, it is cleared and hidden"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c, addon = start({ on = true })
+    local c, addon = start({ on = true , self = true})
     local h = rowOf(c, SELF)
     if not h then t.ok(false, "no self button"); return end
     addon.settings:set(FB.SELF_SETTING, false); c.advance(3, 5)
@@ -608,7 +634,7 @@ end
 
 tests["flow and self buttons: late spell data fills them once it comes"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c = start({ on = true, late = "Power Word: Fortitude" })
+    local c = start({ on = true, late = "Power Word: Fortitude" , self = true})
     t.ok(held(rowOf(c, FLOW)) ~= "Power Word: Fortitude", "no id yet: not planned")
     c.setSpellId("Power Word: Fortitude", PRIEST["Power Word: Fortitude"]); c.advance(3, 5)
     t.eq(held(rowOf(c, SELF)), "Power Word: Fortitude", "the Buff button once the id comes: the suggested buff stands here")
@@ -655,7 +681,7 @@ end
 -- buff's own picture, never the blank face, while it holds it.
 tests["self button: the rotation's buff suggestion stands here, its picture on the face"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c = start({ on = true })
+    local c = start({ on = true , self = true})
     t.eq(held(rowOf(c, FLOW)), nil, "the Flow button holds nothing for the buff")
     local flowTip = tip(c, FLOW) or ""
     t.ok(flowTip:find("Buff button", 1, true) ~= nil, "the Flow button's tip says where it went: " .. flowTip)
@@ -682,7 +708,7 @@ end
 -- in for the real OnMouseWheel + Ctrl check.
 tests["buff button: Ctrl + wheel resizes it, its own size saved, the Flow button's untouched"] = function(t)
     if type(FB) ~= "table" then t.ok(false, "no module"); return end
-    local c, addon = start({ on = true })
+    local c, addon = start({ on = true , self = true})
     local hs, hf = rowOf(c, SELF), rowOf(c, FLOW)
     if not hs or not hf then t.ok(false, "both buttons made"); return end
     t.eq(hs.size, FB.SIZE, "made at full size, docked")
@@ -734,14 +760,16 @@ tests["self button size: the resize is saved and refused in a fight"] = function
     t.eq(api.resizeSelf(1), true, "docked as made")
     local layout = addon.store:get("account", "layout")
     t.eq(layout and layout.buffButton and layout.buffButton.dockScale, 1.1, "the docked size")
-    addon.settings:set(ns.FlowButton.DOCK, false)
-    c.advance(1, 2)
-    t.eq(api.resizeSelf(-1), true, "apart")
+    -- Since slice 6 the button always stands docked, so its own size
+    -- (layout.buffButton.scale) is no longer written: every step
+    -- lands on the dock size.
+    t.eq(api.resizeSelf(-1), true, "a step back")
     layout = addon.store:get("account", "layout")
-    t.eq(layout.buffButton.scale, 0.9, "its own size")
+    t.eq(layout.buffButton.dockScale, 1, "the dock size again")
+    t.eq(layout.buffButton.scale, nil, "its own size is never written")
     c.setLockdown(true)
     t.eq(api.resizeSelf(1), false, "in a fight: refused")
-    t.eq(addon.store:get("account", "layout").buffButton.scale, 0.9, "unchanged")
+    t.eq(addon.store:get("account", "layout").buffButton.dockScale, 1, "unchanged")
 end
 
 return tests

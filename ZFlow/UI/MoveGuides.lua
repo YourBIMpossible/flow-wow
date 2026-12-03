@@ -140,10 +140,12 @@ function G.Lines(s, screen)
 end
 
 -------------------------------------------------------------------------------
--- The module: lines while the player Ctrl-drags the rotation icon or an
--- arrow, and the snap at the release. The frames are found by the names
--- their handles give them (UI/RotationIcon.lua, UI/Arrow.lua); an arrow
--- offers only its middle, as in legacy Flow (its box cannot be seen).
+-- The module: lines while the player Ctrl-drags an arrow, and the snap at
+-- the release. The frames are found by the names their handles give them
+-- (UI/Arrow.lua); an arrow offers only its middle, as in legacy Flow (its
+-- box cannot be seen). (The rotation icon and the click-slots row stood
+-- here until the fault 10 restoration retired both as placed windows;
+-- neither has a frame to guide any more.)
 -- Frames that do not exist yet are looked for again every RETRY seconds,
 -- up to TRIES times (an arrow is made when it is first needed).
 -------------------------------------------------------------------------------
@@ -151,11 +153,8 @@ G.NAME = "moveGuides"
 G.SETTING = "ui.moveGuides"
 G.RETRY, G.TRIES = 5, 24
 G.FRAMES = {
-    { key = "RotationIcon" },
     { key = "QuestArrow", middle = true },
     { key = "ProfArrow", middle = true },
-    -- S15 click slots (P-KEYS slice C): made only once switched on.
-    { key = "ClickSlots" },
 }
 
 function G.Declare(k)

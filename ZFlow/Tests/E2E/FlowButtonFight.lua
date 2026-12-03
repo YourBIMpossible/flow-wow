@@ -10,11 +10,11 @@ local _, ns = ...
 --      Flow button takes the spell for the fight then, never Attack, which a
 --      second click would toggle off. In the fight the button cannot change;
 --      its tooltip says what the click casts and that it changes after.
---   3. Three buttons, each saying what it is: the rotation icon shows the
---      next spell and casts nothing, the Flow button casts, the buff button
---      casts self buffs. The buff button stands apart by default. The
---      rotation icon and the Flow button do not stand side by side by
---      default.
+--   3. The buttons say what they are: the Flow button casts, the buff
+--      button casts self buffs. (Until the fault 10 restoration,
+--      2026-12-02, a third surface stood here: the rotation icon, which
+--      showed the next spell and cast nothing. It is retired; the next
+--      spell shows on the Flow button's own face.)
 --
 -- What the fake client cannot express: the click, the swing, the order of
 -- PLAYER_REGEN_DISABLED and the lock in game. Spell ids are made up.
@@ -55,6 +55,11 @@ local function start(opts)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
     addon.settings:set(D.SETTING, true)
+    -- These cases study the two buttons standing together; since the
+    -- fault 10 restoration (slice 2) the buff button is off by
+    -- default, so it is switched on here, as a player who wants it
+    -- would switch it.
+    addon.settings:set(FB.SELF_SETTING, true)
     c.advance(3, 5)
     return c, addon
 end
@@ -196,7 +201,7 @@ tests["flow fight: in a fight the Flow tooltip says what the click casts, not th
     t.ok((tip(c, FLOW .. "1") or ""):find("after the fight", 1, true) == nil, "out of the fight: the plain line")
 end
 
-tests["flow fight: each of the three buttons says what it is"] = function(t)
+tests["flow fight: each of the two buttons says what it is"] = function(t)
     local c = start()
     pull(c)
     local flow = tip(c, FLOW .. "1") or ""
@@ -205,28 +210,27 @@ tests["flow fight: each of the three buttons says what it is"] = function(t)
     local self = tip(c, SELF .. "1") or ""
     t.ok(self:find("^Buff button") ~= nil, "the buff button names itself: " .. self)
     t.ok(self:find("self buff", 1, true) ~= nil, "and says it is for self buffs: " .. self)
-    local shown = tip(c, ICON) or ""
-    t.ok(shown:find("^Rotation icon") ~= nil, "the rotation icon names itself: " .. shown)
-    t.ok(shown:find("casts nothing", 1, true) ~= nil, "and says it only shows: " .. shown)
+    t.eq(tip(c, ICON), nil, "no rotation icon stands here any more (fault 10 restoration)")
 end
 
--- Recovery R1 (lead section 564): one buffButton.dock default, docked, as
--- legacy Flow has it (BuffButton.lua BB.DockWanted: docked unless taken
--- off), the same in the three files that name it.
-tests["flow fight: one dock default, the same in the three files"] = function(t)
+-- Recovery R1 (lead section 564) named one buffButton.dock default in
+-- three files. Slice 6 of the fault 10 restoration retired the live
+-- setting (the button always stands docked); what remains is the
+-- stored default the import reads legacy saves by — data, not a
+-- choice the button consults.
+tests["flow fight: the dock setting is retired; its stored default stays as data"] = function(t)
     local _, addon = start()
-    t.eq(addon.settings:row(FB.DOCK).default, true, "the settings row (Rotation/FlowButton.lua)")
+    t.eq(addon.settings:row("buffButton.dock"), nil, "no settings row (Rotation/FlowButton.lua)")
     local model = nil
     for _, row in ipairs(ns.Settings.Model.ROWS) do
-        if row.key == FB.DOCK then model = row.default end
+        if row.key == "buffButton.dock" then model = row.default end
     end
-    t.eq(model, true, "the settings model (Settings/Model.lua)")
+    t.eq(model, true, "the settings model keeps the stored default (Settings/Model.lua)")
     t.eq(ns.Import.Stored.BuffButtonSettings({}).dock, true, "the import's reading (Import/Stored.lua)")
 end
 
 tests["flow fight: the buff button is docked under the Flow button by default"] = function(t)
-    local c, addon = start()
-    t.eq(addon.settings:get(FB.DOCK), true, "docked by default")
+    local c = start()
     local s = rowOf(c, SELF)
     if not s then t.ok(false, "the buff button made"); return end
     local p = FB.DEFAULT_POINT
@@ -238,47 +242,36 @@ tests["flow fight: the buff button is docked under the Flow button by default"] 
     t.eq(s.point, under, "docked saved on: the same place")
 end
 
--- A saved choice is never overwritten by the new default.
-tests["flow fight: a saved dock choice or a saved place keeps the buff button apart"] = function(t)
-    -- Saved off: apart, at its own default place.
-    local c, addon = start({ account = { settings = { buffButton = { dock = false } } } })
-    t.eq(addon.settings:get(FB.DOCK), false, "the saved choice is read")
-    local f, s = rowOf(c, FLOW), rowOf(c, SELF)
-    if not (f and s) then t.ok(false, "both buttons made"); return end
-    t.eq(s.point, FB.SELF_DEFAULT_POINT, "its own default place")
-    local dx = math.abs(s.point[3] - f.point[3])
-    local dy = math.abs(s.point[4] - f.point[4])
-    t.ok(dx >= FB.SIZE + FB.DOCK_GAP or dy >= FB.SIZE + FB.DOCK_GAP, "apart from the Flow button, not touching it")
-    -- A place saved while the default was "apart" (the player dragged it;
-    -- no dock value was written then): it stays at that place.
+-- Slice 6: a saved dock choice or a saved place is data the button
+-- no longer consults — it stands at the dock either way. (Before the
+-- slice, a saved choice was never overwritten by the new default and
+-- a saved place kept the button apart; that is what retired.)
+tests["flow fight: a saved dock choice or a saved place no longer moves the buff button"] = function(t)
+    local p = FB.DEFAULT_POINT
+    local under = { p[1], p[2], p[3], p[4] - 26 - FB.DOCK_GAP - 26 }
+    local c = start({ account = { settings = { buffButton = { dock = false } } } })
+    local s = rowOf(c, SELF)
+    if not s then t.ok(false, "the buff button made"); return end
+    t.eq(s.point, under, "saved off: still under the Flow button")
     local place = { "CENTER", "CENTER", 200, 100 }
     local account = { layout = { buffButton = { frame = { place[1], place[2], place[3], place[4] } } } }
     local c2 = start({ account = account })
     s = rowOf(c2, SELF)
     if not s then t.ok(false, "the buff button, with a saved place"); return end
-    t.eq(s.point, place, "where the player left it, not under the Flow button")
-    local saved = c2.saved(ns.id.accountDB)
-    t.eq(type(saved.settings) == "table" and type(saved.settings.buffButton) == "table"
-        and saved.settings.buffButton.dock or nil, nil, "and nothing was written for it")
-    -- Saved on wins over a saved place.
-    account = { layout = { buffButton = { frame = { place[1], place[2], place[3], place[4] } } },
-                settings = { buffButton = { dock = true } } }
-    local c3 = start({ account = account })
-    s = rowOf(c3, SELF)
-    if not s then t.ok(false, "the buff button, docked with a saved place"); return end
-    local p = FB.DEFAULT_POINT
-    t.eq(s.point, { p[1], p[2], p[3], p[4] - 26 - FB.DOCK_GAP - 26 }, "saved on: under the Flow button")
+    t.eq(s.point, under, "a saved place of its own: still under the Flow button")
 end
 
-tests["flow fight: the rotation icon and the Flow button do not stand side by side"] = function(t)
+-- The fault 10 restoration retired the icon: in a fight there is no
+-- second surface beside the button; the button holds the fight spell
+-- and its face is the only picture.
+tests["flow fight: no rotation icon stands beside the Flow button any more"] = function(t)
     local c = start()
     pull(c)
-    local h, f = icon(c), rowOf(c, FLOW)
-    if not (h and f) then t.ok(false, "the rotation icon and the Flow button"); return end
+    t.eq(icon(c), nil, "the rotation icon is not made")
     t.eq(held(c), "Stormstrike")
-    t.eq(h.shown, true, "the icon shows the next spell")
-    local gap = math.abs(h.point[4] - f.point[4]) - (ns.RotationIcon.SIZE + FB.SIZE) / 2
-    t.ok(gap >= FB.SIZE, "a full button apart, not touching: " .. gap)
+    local f = rowOf(c, FLOW)
+    if not f then t.ok(false, "the Flow button"); return end
+    t.eq(f.slots[1].icon, "tex:Stormstrike", "the spell's picture is on the button itself")
 end
 
 -- Parity row D-03 (lead section 712), as Flow's Modules/Rotation/Cast.lua

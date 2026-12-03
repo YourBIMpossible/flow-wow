@@ -55,7 +55,7 @@ end
 
 local function priest(buffs)
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    c.setSaved(ns.id.accountDB, { settings = { buffButton = { enabled = true } } }); c.setSaved(ns.id.charDB, {})
     c.setClass("PRIEST"); c.setFaction("Alliance"); c.setLevel(20)
     c.setDead(false); c.setCombat(false); c.setScreen(1000, 768)
     c.setPlayerBuffs(buffs or {})
@@ -65,7 +65,7 @@ end
 
 local function shaman()
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, {}); c.setSaved(ns.id.charDB, {})
+    c.setSaved(ns.id.accountDB, { settings = { buffButton = { enabled = true } } }); c.setSaved(ns.id.charDB, {})
     c.setClass("SHAMAN"); c.setFaction("Alliance"); c.setLevel(40)
     c.setDead(false); c.setMounted(false); c.setOnTaxi(false); c.setFishingPole(false)
     c.setCombat(false); c.setLowHealth(false); c.setStealthed(false)
@@ -115,8 +115,7 @@ tests["flow row: one picture for the next spell, on the button that holds it"] =
     t.eq(held(c, SELF), "Power Word: Fortitude", "the buff button holds the next spell")
     t.eq(rowOf(c, SELF).slots[1].icon, "tex:Power Word: Fortitude", "with its picture")
     t.eq(face(c, SELF).dimmed, nil, "not dimmed")
-    t.ok(icon(c).spec ~= nil, "the rotation icon is made")
-    t.eq(icon(c).faded, true, "the rotation icon draws nothing: it does not show the same picture beside it")
+    t.eq(icon(c).spec, nil, "no rotation icon is made any more (fault 10 restoration): the picture stands on the button alone")
     noMacros(t, c)
 end
 
@@ -160,28 +159,28 @@ tests["flow row: each button carries a word, told apart without hovering"] = fun
     t.eq(face(c, SELF).label, "Buffs", "the buff button's word")
 end
 
-tests["flow row: in a fight the rotation icon shows only what the locked button does not"] = function(t)
+-- Until the fault 10 restoration this case pinned the rotation icon
+-- carrying what the locked button could not take (lead section 409
+-- item 2). The icon is retired: in a fight the button keeps its spell,
+-- the new suggestion waits for the fight to end, and no second picture
+-- stands anywhere.
+tests["flow row: in a fight the button keeps its spell; no second picture stands beside it"] = function(t)
     local c = shaman()
     c.setTarget({ exists = true, hostile = true, dead = false }); c.setTargetName("Training Dummy")
     c.advance(3, 5)
     -- zflow-btn-pull-spell (lead section 430 item 1): the Flow button never
-    -- holds Attack; before the pull it already holds the fight spell, and the
-    -- rotation icon alone advises starting the attack.
+    -- holds Attack; before the pull it already holds the fight spell.
     t.eq(held(c, FLOW), "Stormstrike", "before the pull: the fight spell on the Flow button")
-    t.eq({ icon(c).shown, icon(c).faded }, { true, false }, "the icon shows Attack, which the button does not hold")
-    t.eq(icon(c).texture, "tex:Attack")
+    t.eq(icon(c).spec, nil, "no rotation icon is made")
     c.setLockdown(false); c.setCurrentSpell(6603, true); c.setCombat(true); c.setLockdown(true)
     c.advance(3, 5)
     t.eq(held(c, FLOW), "Stormstrike", "the fight spell, kept through the fight")
-    t.eq(icon(c).faded, true, "the rotation suggests the same: no second picture")
     -- The swing stops: the rotation now suggests Attack; the locked button cannot change.
     c.setCurrentSpell(6603, false); c.advance(3, 5)
     t.eq(held(c, FLOW), "Stormstrike", "the click still casts what it held")
-    t.eq({ icon(c).shown, icon(c).faded }, { true, false }, "the rotation icon shows the new suggestion the button cannot take")
-    t.eq(icon(c).texture, "tex:Attack")
+    t.eq(icon(c).spec, nil, "and nothing beside it shows the new suggestion")
     c.setLockdown(false); c.setCombat(false); c.advance(3, 5)
     t.eq(held(c, FLOW), "Stormstrike", "after the fight the button still never takes Attack")
-    t.eq({ icon(c).shown, icon(c).faded }, { true, false }, "the icon alone shows Attack")
     noMacros(t, c)
 end
 
