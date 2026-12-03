@@ -670,12 +670,34 @@ function SellList.Look(client, stacks)
     return look
 end
 
+-- Overflow audit: the item windows are 420 wide (SellList,
+-- BankerWindow, InventoryList, BankList all KIT_WIDTH 420) and their
+-- rows stand in a scroll: the pane is 420 - 24 (Theme pads) - 18
+-- (the scroll bar) = 378. The name stands beside its icon (28) and,
+-- at its right, the tick button (~101 measured) and a count (~29
+-- with its gaps): 378 - 28 - 130 = 220 px, 32 letters of the label
+-- font (~6.4 px a letter) with a little to spare. A longer name is
+-- cut at a word end; the whole name stands in the item's own hover,
+-- which the client already shows for the line's item.
+SellList.NAME_MOST = 32
+
+-- A name cut to its room, at the end of a word, with three dots (the
+-- SettingsOptions.Short shape); a name that fits stands whole.
+local function cutName(text, most)
+    if type(text) ~= "string" or #text <= most then return text end
+    local room = most - 3
+    local at = room
+    while at > 0 and text:sub(at + 1, at + 1) ~= " " do at = at - 1 end
+    if at < room / 2 then at = room end
+    return text:sub(1, at) .. "..."
+end
+
 -- One item line: the row's name and count, and what the bags say of it.
 function SellList.ItemLine(row, look)
     local seen = look[row.key] or {}
     local name = row.name
     if type(name) ~= "string" or name == "" then name = ns.ItemPresent.Name(row.key) end
-    local line = { kind = "itemLine", name = name, quality = seen.quality, icon = seen.icon }
+    local line = { kind = "itemLine", name = cutName(name, SellList.NAME_MOST), quality = seen.quality, icon = seen.icon }
     if isWhole(row.count) then line.count = row.count end
     local item = seen.item
     if type(item) ~= "number" and type(item) ~= "string" then item = row.key end

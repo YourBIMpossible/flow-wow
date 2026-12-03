@@ -100,12 +100,17 @@ end
 function DP.Parts(deals, coin, lastAt, now)
     if type(coin) ~= "function" then coin = ns.Prices.Coin end
     if type(deals) ~= "table" or #deals == 0 then
-        return { { kind = "line", key = "empty", text = DP.EmptyText(lastAt, now) } }
+        -- Overflow audit: the panel is DP.WIDTH (320) wide and these
+        -- prose lines run to 100+ letters; a line that does not wrap
+        -- paints them past the window's edge. Prose wraps; the row
+        -- grows. (The deal rows themselves carry a sub and cannot
+        -- wrap; their names fit the pane, see the audit.)
+        return { { kind = "line", key = "empty", text = DP.EmptyText(lastAt, now), wrap = true } }
     end
     local kids = {}
     local ago = DP.LastAgo(lastAt, now)
     if ago then
-        kids[#kids + 1] = { kind = "line", key = "lastread",
+        kids[#kids + 1] = { kind = "line", key = "lastread", wrap = true,
             text = "From your searches this session; the last was " .. ago .. " ago." }
     end
     for i, row in ipairs(deals) do
@@ -125,7 +130,7 @@ function DP.Parts(deals, coin, lastAt, now)
         local tips = trader().TipLines(row, coin)
         if type(tips) == "table" then
             for j, tip in ipairs(tips) do
-                kids[#kids + 1] = { kind = "line", key = "deal" .. i .. "tip" .. j, text = tip }
+                kids[#kids + 1] = { kind = "line", key = "deal" .. i .. "tip" .. j, text = tip, wrap = true }
             end
         end
     end

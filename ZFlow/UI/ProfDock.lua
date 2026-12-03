@@ -999,6 +999,37 @@ end
 local GROUP_HEAD = { [1] = "nowHead", [2] = "bankHead", [3] = "needsHead" }
 local GROUP_TEXT = { [1] = D.HEAD_NOW, [2] = D.HEAD_BANK, [3] = D.HEAD_NEEDS }
 
+-- A text cut to its room, at the end of a word, with three dots
+-- (the SettingsOptions.Short shape); a text that fits stands whole.
+local function cut(text, most)
+    if type(text) ~= "string" or #text <= most then return text end
+    local room = most - 3
+    local at = room
+    while at > 0 and text:sub(at + 1, at + 1) ~= " " do at = at - 1 end
+    if at < room / 2 then at = room end
+    return text:sub(1, at) .. "..."
+end
+
+-- Overflow audit: how much of the goal's "Make <recipe>" label
+-- fits, in letters of the label font (~6.4 px a letter), by the
+-- client's own drawing (Core/Client.lua's row and line draws) and
+-- the kit theme's sizes. As a row, the label stands in the pane
+-- (the dock's width less 2*12 of pad) beside a control that takes
+-- the lesser of 200 and half the pane, less a gap of 8: at the
+-- dock's own 384 that is 172 px, 26 letters, while the label runs
+-- to 41 with the longest recipe names -- it painted under the
+-- stepper. As a plain line it stands beside its "x N" count
+-- (~46 measured with its gap). The whole label stands on hover.
+local function goalRowMost(width)
+    local pane = width - 24
+    local control = math.min(200, math.floor(pane / 2))
+    return math.floor((pane - control - 8) / 6.4)
+end
+
+local function goalLineMost(width)
+    return math.floor((width - 24 - 4 - 46) / 6.4)
+end
+
 function D.View(model)
     if type(model) ~= "table" then model = {} end
     local nextStep = type(model.next) == "table" and model.next or D.Next(nil, nil, nil, nil)
@@ -1102,14 +1133,21 @@ function D.View(model)
         children[#children + 1] = { kind = "section", key = "goalHead", text = D.HEAD_GOAL }
         local goalName = goal.name
         if not text(goalName) then goalName = goal.recipe end
+        local width = model.width
+        if type(width) ~= "number" or width ~= width then width = D.WIDTH end
+        local goalLabel = string.format(D.GOAL_MAKE, goalName)
         if type(goal.onChange) == "function" then
-            children[#children + 1] = { kind = "row", key = "goalCount",
-                label = string.format(D.GOAL_MAKE, goalName),
+            local row = { kind = "row", key = "goalCount",
+                label = cut(goalLabel, goalRowMost(width)),
                 control = { kind = "number", key = "goalStep", value = goal.count, min = 1, max = 9999,
                     step = 1, onChange = goal.onChange } }
+            if row.label ~= goalLabel then row.tooltip = goalLabel end
+            children[#children + 1] = row
         else
-            children[#children + 1] = { kind = "line", key = "goalCount",
-                text = string.format(D.GOAL_MAKE, goalName), right = "x " .. tostring(goal.count) }
+            local line = { kind = "line", key = "goalCount",
+                text = cut(goalLabel, goalLineMost(width)), right = "x " .. tostring(goal.count) }
+            if line.text ~= goalLabel then line.tooltip = goalLabel end
+            children[#children + 1] = line
         end
         if type(goal.onRemove) == "function" then
             children[#children + 1] = { kind = "button", key = "goalRemove", text = D.GOAL_REMOVE,

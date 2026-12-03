@@ -106,6 +106,37 @@ local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
+-- A name cut to its room, at the end of a word, with three dots (the
+-- SettingsOptions.Short shape); a name that fits stands whole.
+local function cut(text, most)
+    if type(text) ~= "string" or #text <= most then return text end
+    local room = most - 3
+    local at = room
+    while at > 0 and text:sub(at + 1, at + 1) ~= " " do at = at - 1 end
+    if at < room / 2 then at = room end
+    return text:sub(1, at) .. "..."
+end
+
+-- Overflow audit: the strip is B.WIDTH wide and its saved place keeps
+-- only a point, so it is never wider. The kit pane is 220 - 2*12 =
+-- 196 (Theme pad); a name stands beside its icon (28) and what is at
+-- its right, which the client measures at the small font (~5.3 px a
+-- letter): a time ("59 min" at most) reserves ~44, "on" ~23, and
+-- "Cast it again." ~86. At the label font's ~6.4 px a letter the
+-- name's room is 19, 22 and 12 letters. A longer name is cut and the
+-- whole name stands on hover; wrapping is not the fix here, because
+-- B.Height counts one line a row and a wrapped name would push the
+-- strip's last row past its counted height.
+local NAME_TIMED, NAME_AURA, NAME_GONE = 19, 22, 12
+
+-- The name as the row shows it, and the whole name for its hover
+-- when it was cut (nil when it stands whole).
+local function shown(name, most)
+    local text = cut(name, most)
+    if text == name then return text, nil end
+    return text, name
+end
+
 function B.Time(seconds)
     if not finite(seconds) or seconds < 0 then return nil end
     if seconds >= 3600 then return string.format("%d h", math.floor(seconds / 3600 + 0.5)) end
@@ -180,11 +211,16 @@ function B.Children(rows, icons, direction)
     for i, r in ipairs(list) do
         local block = {}
         if r.gone then
-            block[#block + 1] = { kind = "line", key = "buff" .. i, text = tostring(r.name),
+            local text, tip = shown(tostring(r.name), NAME_GONE)
+            local line = { kind = "line", key = "buff" .. i, text = text,
                 icon = iconOf(r.name), right = B.GONE_TEXT, tone = "bad", enabled = false }
+            if tip then line.tooltip = tip end
+            block[#block + 1] = line
         elseif r.left ~= nil then
-            local line = { kind = "line", key = "buff" .. i, text = tostring(r.name),
+            local text, tip = shown(tostring(r.name), NAME_TIMED)
+            local line = { kind = "line", key = "buff" .. i, text = text,
                 icon = iconOf(r.name), right = B.Time(r.left) or B.ON }
+            if tip then line.tooltip = tip end
             if r.soon then line.tone, line.sub = "warn", B.SOON_TEXT end
             block[#block + 1] = line
             local full = r.full
@@ -194,8 +230,11 @@ function B.Children(rows, icons, direction)
             if r.soon then bar.tone = "warn" end
             block[#block + 1] = bar
         else
-            block[#block + 1] = { kind = "fadedLine", key = "buff" .. i, text = tostring(r.name),
+            local text, tip = shown(tostring(r.name), NAME_AURA)
+            local line = { kind = "fadedLine", key = "buff" .. i, text = text,
                 icon = iconOf(r.name), right = B.ON }
+            if tip then line.tooltip = tip end
+            block[#block + 1] = line
         end
         blocks[#blocks + 1] = block
     end

@@ -13836,12 +13836,34 @@ function ns.make.client(env)
             local TICK_WORDS = { none = "By the rules", sell = "Always sell", keep = "Never sell" }
 
             function DRAW.itemLine(part, pane)
-                local h = box(pane, size.lineHeight, "line")
+                -- Muse build-bossloot / fix-selllist NEED A: a part's sub
+                -- draws as a second, small line under the name; the row
+                -- grows by one small line (rowHeightDesc - rowHeight) and
+                -- everything else keeps to the top line.
+                local hasSub = type(part.sub) == "string" and part.sub ~= ""
+                local hgt = size.lineHeight
+                if hasSub then hgt = hgt + size.rowHeightDesc - size.rowHeight end
+                local h = box(pane, hgt, "line")
                 stripe(h, pane)
-                local holder = plain("Frame", h, "icon")
+                -- The top line's pieces stand in their own band only when a
+                -- sub is drawn; a one-line row keeps them on the row itself.
+                local top = h
+                if hasSub then
+                    local band = plain("Frame", h, "top")
+                    if band ~= nil then
+                        method(band, "ClearAllPoints")
+                        method(band, "SetPoint", "TOPLEFT", h, "TOPLEFT", 0, 0)
+                        method(band, "SetPoint", "TOPRIGHT", h, "TOPRIGHT", 0, 0)
+                        method(band, "SetHeight", size.lineHeight)
+                        method(band, "EnableMouse", false)
+                        method(band, "Show")
+                        top = band
+                    end
+                end
+                local holder = plain("Frame", top, "icon")
                 if holder ~= nil then
                     sized(holder, size.icon, size.icon)
-                    method(holder, "SetPoint", "LEFT", h, "LEFT", size.gapSmall, 0)
+                    method(holder, "SetPoint", "LEFT", top, "LEFT", size.gapSmall, 0)
                     local ring = texture(holder, "BACKGROUND", "ring")
                     if not unproven.iconBorder and ring ~= nil and pictured(ring, art.iconBorder) then
                         method(ring, "SetAllPoints", holder)
@@ -13870,39 +13892,70 @@ function ns.make.client(env)
                 local right = size.gapSmall
                 if type(part.tick) == "table" then
                     local said = TICK_WORDS[part.tick.state] or TICK_WORDS.none
-                    local tb, tw = button(h, said, nil, true, function() tell(part.tick.onCycle) end)
+                    -- Muse fix-selllist NEED B: the tick is quiet small
+                    -- words, clickable, sized by its text; the accent marks a
+                    -- choice the player set.
+                    local tb = plain("Button", top, "tick")
                     if tb ~= nil then
-                        method(tb, "SetPoint", "RIGHT", h, "RIGHT", -right, 0)
+                        local tw = size.buttonMin
+                        local tt = words(tb, font.small, "said")
+                        if tt ~= nil then
+                            method(tt, "ClearAllPoints")
+                            method(tt, "SetPoint", "RIGHT", tb, "RIGHT", 0, 0)
+                            if part.tick.state == "sell" or part.tick.state == "keep" then
+                                inked(tt, color.accent)
+                            else
+                                inked(tt, color.textDim)
+                            end
+                            method(tt, "SetText", said)
+                            tw = widthOf(tt, size.buttonMin)
+                        end
+                        method(tb, "ClearAllPoints")
+                        sized(tb, tw, size.lineHeight)
+                        method(tb, "SetPoint", "RIGHT", top, "RIGHT", -right, 0)
+                        method(tb, "EnableMouse", true)
+                        hook(tb, "OnClick", function() tell(part.tick.onCycle) end)
+                        method(tb, "Show")
                         right = right + tw + size.gap
                     end
                 end
                 if type(part.note) == "string" and part.note ~= "" then
-                    local n = words(h, font.small, "note")
+                    local n = words(top, font.small, "note")
                     if n ~= nil then
-                        method(n, "SetPoint", "RIGHT", h, "RIGHT", -right, 0)
+                        method(n, "SetPoint", "RIGHT", top, "RIGHT", -right, 0)
                         inked(n, color[part.tone or "textDim"] or color.textDim)
                         method(n, "SetText", part.note)
                         right = right + widthOf(n, size.buttonMin) + size.gap
                     end
                 elseif type(part.coins) == "table" and type(part.coins.coins) == "table" then
-                    right = coins(h, part.coins.coins, right, "RIGHT") + size.gapSmall
+                    right = coins(top, part.coins.coins, right, "RIGHT") + size.gapSmall
                 end
                 if type(part.count) == "number" and part.count ~= 1 then
-                    local n = words(h, font.small, "count")
+                    local n = words(top, font.small, "count")
                     if n ~= nil then
-                        method(n, "SetPoint", "RIGHT", h, "RIGHT", -right, 0)
+                        method(n, "SetPoint", "RIGHT", top, "RIGHT", -right, 0)
                         inked(n, color.textDim)
                         method(n, "SetText", "x" .. part.count)
                         right = right + widthOf(n, size.icon) + size.gap
                     end
                 end
-                local nm = words(h, font.label, "name")
+                local nm = words(top, font.label, "name")
                 if nm ~= nil then
-                    method(nm, "SetPoint", "LEFT", h, "LEFT", size.gapSmall * 2 + size.icon, 0)
-                    method(nm, "SetPoint", "RIGHT", h, "RIGHT", -right, 0)
+                    method(nm, "SetPoint", "LEFT", top, "LEFT", size.gapSmall * 2 + size.icon, 0)
+                    method(nm, "SetPoint", "RIGHT", top, "RIGHT", -right, 0)
                     local q = part.color or {}
                     method(nm, "SetTextColor", q.r or color.text[1], q.g or color.text[2], q.b or color.text[3], 1)
                     method(nm, "SetText", part.name)
+                end
+                if hasSub then
+                    local sb = words(h, font.small, "sub")
+                    if sb ~= nil then
+                        method(sb, "ClearAllPoints")
+                        method(sb, "SetPoint", "TOPLEFT", h, "TOPLEFT", size.gapSmall * 2 + size.icon, -size.lineHeight)
+                        method(sb, "SetPoint", "TOPRIGHT", h, "TOPRIGHT", -size.gapSmall, -size.lineHeight)
+                        inked(sb, color.textDim)
+                        method(sb, "SetText", part.sub)
+                    end
                 end
                 hover(h, nil, part.item)
             end

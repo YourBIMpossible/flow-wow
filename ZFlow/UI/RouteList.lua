@@ -79,6 +79,27 @@ RL.HEIGHT = 420
 RL.DOCK_GAP = 2
 RL.TONE_NOW = "good"
 RL.TONE_BLOCKED = "bad"
+-- Overflow audit: the window is RL.WIDTH wide and never resizes
+-- (resizable = false where it is opened). The pane is 300 - 24 =
+-- 276; a numbered stop's text stands beside its icon (28) and its
+-- distance at the right (~52 measured, with its gaps): 196 px, 30
+-- letters of the label font (~6.4 px a letter). A held or left-off
+-- step has no distance standing, so its room is 38 letters. The sub
+-- under the text keeps it from wrapping, so a longer step is cut at
+-- a word end and the whole step stands on hover, over the click
+-- hint when it has one (the ProfDock section-449 shape).
+RL.TEXT_MOST, RL.TEXT_WIDE = 30, 38
+
+-- A text cut to its room, at the end of a word, with three dots
+-- (the SettingsOptions.Short shape); a text that fits stands whole.
+local function cut(text, most)
+    if type(text) ~= "string" or #text <= most then return text end
+    local room = most - 3
+    local at = room
+    while at > 0 and text:sub(at + 1, at + 1) ~= " " do at = at - 1 end
+    if at < room / 2 then at = room end
+    return text:sub(1, at) .. "..."
+end
 
 -- A2-22: where the list docks beside the world map (Flow RouterDock's
 -- D.Spot, the panel named for Z-Flow's read). Pure: right edges and the
@@ -150,9 +171,23 @@ function RL.Children(rows, more, nLeft, counts, plan, how, onRow, onSkip, onHove
             line.key = "left" .. leftN
             line.tone = RL.TONE_BLOCKED
         end
+        -- Overflow audit: cut the step's text (numbered, as it
+        -- stands) to its room; the whole step goes on hover below.
+        local full = line.text
+        local most = RL.TEXT_WIDE
+        if r.n ~= nil then most = RL.TEXT_MOST end
+        line.text = cut(full, most)
+        local wasCut = line.text ~= full
         if type(onRow) == "function" and (type(r.place) == "table" or type(r.stop) == "table") then
             line.tooltip = RL.TIP
             line.onClick = function() onRow(r) end
+        end
+        if wasCut then
+            if line.tooltip then
+                line.tooltip = full .. "\n" .. line.tooltip
+            else
+                line.tooltip = full
+            end
         end
         if type(onHover) == "function" and type(r.place) == "table" then
             local place = r.place

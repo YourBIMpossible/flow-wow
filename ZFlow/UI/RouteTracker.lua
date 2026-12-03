@@ -36,7 +36,7 @@
 --   RT.Rows(view, current, here[, max[, tagOf]]) -> rows, more | nil   (pure)
 --     tagOf(quest) -> text after a quest row's name: C-13's level tag
 --     (Nav/QuestLevel.lua), or absent for none
---   RT.Children(rows[, item[, more]]) -> the window's parts (pure)
+--   RT.Children(rows[, item[, more[, ...[, width]]]]) -> the window's parts (pure)
 --     more  how many steps TL.Rows left out (the "more" line)
 --     item  the current stop's quest item, or nil:
 --           { id, name, count, quality, icon }; any may be absent, but not
@@ -142,9 +142,40 @@ RT.CUSTOM_TIP = {
 
 local function whole(v) return type(v) == "number" and v >= 0 and v == math.floor(v) and v < math.huge end
 
+-- Overflow audit: the window takes the kit's own width (Kit.WIDTH)
+-- unless a saved place carries another (Kit.Place's rule; Declare
+-- reads the saved place and hands the width in). How much text a
+-- row holds, in letters of the label font (~6.4 px a letter), from
+-- the client's own drawing (Core/Client.lua's line and row draws)
+-- and the kit theme's sizes: the pane is the window less its pads
+-- (2*12); a line's name stands beside its icon (28) and what is
+-- at its right. A longer text is cut at a word end (the
+-- end (the SettingsOptions.Short shape) and the whole text stands
+-- on hover, over the click hint when it has one (the ProfDock
+-- section-449 shape) -- the sub under a name keeps it from wrapping.
+RT.WIDTH = 420
+
+local function cut(text, most)
+    if type(text) ~= "string" or #text <= most then return text end
+    local room = most - 3
+    local at = room
+    while at > 0 and text:sub(at + 1, at + 1) ~= " " do at = at - 1 end
+    if at < room / 2 then at = room end
+    return text:sub(1, at) .. "..."
+end
+
+-- A main row (its distance at the right, ~52 measured with its
+-- gaps); a held row or a left row has nothing at the right but
+-- the gap.
+local function rowMost(width, main)
+    local room = width - 24 - 28 - 4
+    if main then room = room - 48 end
+    return math.floor(room / 6.4)
+end
+
 -- A value the kit would turn down is left out, so the line never costs
 -- the window.
-function RT.ItemLine(item, key)
+function RT.ItemLine(item, key, width)
     if type(item) ~= "table" then return nil end
     local name = item.name
     if type(name) ~= "string" or name == "" or name:find("[%c|]") then name = nil end
@@ -155,6 +186,15 @@ function RT.ItemLine(item, key)
     if whole(item.count) and item.count > 0 then line.count = item.count end
     if type(item.id) == "number" then line.item = item.id end
     if (type(item.icon) == "string" and item.icon ~= "") or type(item.icon) == "number" then line.icon = item.icon end
+    -- Overflow audit: the note is 42 letters at the small font
+    -- (~223 px, with its gaps 235) beside the icon (28) in the pane,
+    -- and a count takes ~29 more; cut the name to what is left. The
+    -- whole name stands in the item's own hover (line.item above).
+    local w = width
+    if type(w) ~= "number" or w ~= w or w < 240 then w = RT.WIDTH end
+    local reserve = 24 + 28 + 235
+    if line.count ~= nil then reserve = reserve + 29 end
+    line.name = cut(line.name, math.floor((w - reserve) / 6.4))
     return line
 end
 
@@ -205,12 +245,24 @@ end
 -- many stops the cap left out.
 -- A2-18: the count beside the label ("Boars 2/8"), when the row
 -- carries one; the label alone otherwise.
-local function labelOf(r)
+local function labelOf(r, most)
     local label = tostring(r.label)
     -- C-13 (Nav/QuestLevel.lua): the quest's level after its name.
-    if type(r.levelTag) == "string" then label = label .. r.levelTag end
-    if r.count then label = label .. " " .. tostring(r.count) end
-    return label
+    local suffix = ""
+    if type(r.levelTag) == "string" then suffix = suffix .. r.levelTag end
+    if r.count then suffix = suffix .. " " .. tostring(r.count) end
+    -- Overflow audit: the title is what is cut; the level and the
+    -- count after it are kept (they are the parts a player scans).
+    if most ~= nil then
+        local room = most - #suffix
+        if room >= 8 then
+            label = cut(label, room)
+        else
+            label = cut(label .. suffix, most)
+            suffix = ""
+        end
+    end
+    return label .. suffix
 end
 
 -- The gather line under the route rows (E-64): NN.Line's own text,
@@ -282,9 +334,14 @@ function RT.Title(name, nHere, total, on, nBlocked, busy)
     return title
 end
 
-function RT.Children(rows, item, more, plan, onRow, counts, focus)
+function RT.Children(rows, item, more, plan, onRow, counts, focus, width)
     local icons = {}
     if ns.Kit and ns.Kit.look and type(ns.Kit.look.icon) == "table" then icons = ns.Kit.look.icon end
+    -- Overflow audit: the width the window will stand at (RT.WIDTH
+    -- unless a saved place carries another), and each row's room.
+    if type(width) ~= "number" or width ~= width or width < 240 then width = RT.WIDTH end
+    local mostMain = rowMost(width, true)
+    local mostSide = rowMost(width, false)
     local kids = { { kind = "header", key = "header", title = RT.HEADER } }
     if type(rows) ~= "table" or #rows == 0 then
         kids[#kids + 1] = { kind = "empty", key = "empty", text = RT.EMPTY[1], how = RT.EMPTY[2] }
@@ -306,20 +363,24 @@ function RT.Children(rows, item, more, plan, onRow, counts, focus)
     local held, leftN = 0, 0
     for i, r in ipairs(rows) do
         local line
+        local fullLabel
         if r.held ~= nil then
             held = held + 1
             if held == 1 and TL then
                 kids[#kids + 1] = { kind = "line", key = "waitingHead", text = TL.WAITING_HEAD }
             end
-            line = { kind = "line", key = "held" .. held, text = labelOf(r), sub = r.held, icon = icons[r.icon or ""] }
+            fullLabel = labelOf(r)
+            line = { kind = "line", key = "held" .. held, text = labelOf(r, mostSide), sub = r.held, icon = icons[r.icon or ""] }
         elseif r.left ~= nil then
             leftN = leftN + 1
             if leftN == 1 and TL then
                 kids[#kids + 1] = { kind = "line", key = "leftHead", text = TL.LEFT_HEAD }
             end
-            line = { kind = "line", key = "left" .. leftN, text = tostring(r.label), sub = r.sub, icon = icons[r.icon or ""] }
+            fullLabel = tostring(r.label)
+            line = { kind = "line", key = "left" .. leftN, text = cut(fullLabel, mostSide), sub = r.sub, icon = icons[r.icon or ""] }
         else
-            line = { kind = "line", text = labelOf(r), sub = r.detail, right = r.dist, icon = icons[r.icon or ""] }
+            fullLabel = labelOf(r)
+            line = { kind = "line", text = labelOf(r, mostMain), sub = r.detail, right = r.dist, icon = icons[r.icon or ""] }
             if i == now then
                 line.key = "current"
                 line.tone = RT.TONE_NOW
@@ -331,11 +392,20 @@ function RT.Children(rows, item, more, plan, onRow, counts, focus)
             line.tooltip = RT.TIP
             line.onClick = function() onRow(r) end
         end
+        -- Overflow audit: a cut label's whole text on hover, over
+        -- the click hint when it has one.
+        if line.text ~= fullLabel then
+            if line.tooltip then
+                line.tooltip = fullLabel .. "\n" .. line.tooltip
+            else
+                line.tooltip = fullLabel
+            end
+        end
         kids[#kids + 1] = line
         if i == now then
-            kids[#kids + 1] = RT.ItemLine(item)
+            kids[#kids + 1] = RT.ItemLine(item, nil, width)
         elseif r.item ~= nil and not (r.quest ~= nil and shown[r.quest]) then
-            kids[#kids + 1] = RT.ItemLine(r.item, "questItem" .. i)
+            kids[#kids + 1] = RT.ItemLine(r.item, "questItem" .. i, width)
             if r.quest ~= nil then shown[r.quest] = true end
         end
     end
@@ -525,6 +595,14 @@ function RT.Declare(k, diag)
         return { titles = titles, waiting = waiting }
     end
 
+    -- The width the window will stand at: a saved place's, when it
+    -- carries one (Kit.Place's rule), else the kit's own width.
+    local function savedWidth()
+        local saved = k.store:get("account", RT.PATH)
+        if type(saved) == "table" then return saved.width end
+        return nil
+    end
+
     local function tree(cur)
         local TL = ns.Nav and ns.Nav.TrackerList
         local here = hereNow()
@@ -566,7 +644,8 @@ function RT.Declare(k, diag)
         end
         local plan
         if TL then plan = TL.Plan(setting("nav.routeMode"), setting("nav.routeSort")) end
-        local kids = RT.Children(rows, item, more, plan, openRow, gatherCounts(cur, here), focusFacts(v))
+        local kids = RT.Children(rows, item, more, plan, openRow, gatherCounts(cur, here), focusFacts(v),
+            savedWidth())
         -- The buttons' real calls, by key: the footer's Skip (the
         -- route's own Skip) and the bar's Clear (the focus module's
         -- own Clear). The bar stands under the footer, so neither is
