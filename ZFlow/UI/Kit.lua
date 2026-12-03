@@ -59,7 +59,8 @@
 --   scroll     children, height. No scroll, header, tabs, topic list or
 --              footer stands in a scroll.
 --   itemLine   name, quality (0..5), count, money (whole copper), icon,
---              item, note, tone ("good" | "warn" | "bad"), tick (a
+--              item, note, sub (a second line under the name), tone
+--              ("good" | "warn" | "bad"), tick (a
 --              per-item choice the player cycles: { state = "sell" |
 --              "keep" | nil, onCycle() }; nil state = the rules decide)
 --   card       text, sub, icon, tone, tooltip, enabled, onClick()  (K-0:
@@ -477,6 +478,8 @@ function PARTS.itemLine(p, out, _, ctx)
     ok, why = someIcon(p, out, "an item line")
     if not ok then return nil, why end
     ok, why = someText(p, out, "note", "an item line")
+    if not ok then return nil, why end
+    ok, why = someText(p, out, "sub", "an item line")
     if not ok then return nil, why end
     if p.tone ~= nil then
         if not TONES[p.tone] then return nil, "an item line: tone must be good, warn or bad" end

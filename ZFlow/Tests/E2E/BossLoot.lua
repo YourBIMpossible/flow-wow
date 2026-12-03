@@ -709,7 +709,7 @@ tests["boss loot kit: a refused kit window hands over to the plain panel, with o
 end
 
 -- BossLoot.View, pure: what each line carries.
-tests["boss loot kit: the view: each drop an item line with its verdict as the note; nothing to press"] = function(t)
+tests["boss loot kit: the view: each drop an item line with its verdict as a sub line under the name; nothing to press"] = function(t)
     t.ok(type(BL.View) == "function", "BossLoot.View")
     if type(BL.View) ~= "function" then return end
     local who = { role = "tank", pack = { weights = { tank = {}, heal = {} },
@@ -727,7 +727,8 @@ tests["boss loot kit: the view: each drop an item line with its verdict as the n
     ns.Kit.Each(tree, function(part)
         t.ok(part.kind ~= "button" and part.onClick == nil, "nothing to press: " .. tostring(part.kind))
         if part.kind == "itemLine" then
-            got[#got + 1] = { part.name, part.note, part.tone or "none", part.item }
+            got[#got + 1] = { part.name, part.sub, part.tone or "none", part.item }
+            t.eq(part.note, nil, "no note beside the name: " .. tostring(part.name))
         end
     end)
     t.eq(got, {
@@ -755,6 +756,51 @@ tests["boss loot kit: the view: each drop an item line with its verdict as the n
         local ok, whyOdd = ns.Kit.Window(BL.View(odd[1], odd[2], odd[3], odd[4]))
         t.ok(type(ok) == "table", "still a window: " .. tostring(whyOdd))
     end
+end
+
+-- The overflow audit's flag 3: the name and the verdict once shared the
+-- one fixed 340-wide row, and in the worst case ~15 px was left for the
+-- name. The verdict now stands on a sub line under the name, whole; the
+-- name has the row to itself (the 340 window less its pane pads and the
+-- icon: 284 px, ~44 letters of the label font) and is cut only past
+-- that, at a word end. The whole name stands in the item's own hover,
+-- which the client shows for the line's item.
+tests["boss loot kit: the view: a worst-case name and verdict: the name on its own line, the verdict whole under it"] = function(t)
+    t.ok(type(BL.View) == "function", "BossLoot.View")
+    if type(BL.View) ~= "function" then return end
+    local who = { role = "tank", pack = { weights = { tank = {}, heal = {} },
+        roles = { tank = { name = "Protection" }, heal = { name = "Holy" } } } }
+    local found = { name = BOSS, n = 3, kills = 3, items = {} }
+    local FITS = "Thunderfury, Blessed Blade of the Windseeker"
+    local LONG = "Grand Marshal's Sundered Blade of the Windseeker"
+    t.eq(#FITS, 44, "the name that fits is 44 letters")
+    t.eq(#LONG, 48, "the long name is 48 letters")
+    local rows = {
+        { key = plain(6001), times = 1, name = FITS, state = "top", role = "tank", delta = 25 },
+        { key = plain(6002), times = 1, name = LONG, state = "unsure" },
+        { key = plain(6003), times = 2, state = "wait" },
+    }
+    local tree, why = ns.Kit.Window(BL.View(found, rows, who, ns.id))
+    t.ok(type(tree) == "table", "the kit takes it: " .. tostring(why))
+    if type(tree) ~= "table" then return end
+    local got = {}
+    ns.Kit.Each(tree, function(part)
+        if part.kind == "itemLine" then got[#got + 1] = part end
+    end)
+    t.eq(#got, 3, "three drops")
+    if #got ~= 3 then return end
+    t.eq(got[1].name, FITS, "a 44-letter name stands whole")
+    t.eq(got[1].sub, "upgrade +25 for Protection, seen 1 of 3 kills", "the verdict whole under it")
+    t.eq(got[1].note, nil, "nothing beside the name")
+    t.eq(got[1].item, 6001, "the whole name stands in the item's hover")
+    local cut = got[2].name
+    t.eq(cut, "Grand Marshal's Sundered Blade of the...", "the long name cut at a word end")
+    t.ok(type(cut) == "string" and #cut <= 44, "the cut fits the row's width")
+    t.eq(got[2].sub, "not known whether you can use it, seen 1 of 3 kills", "the longest verdict stands whole")
+    t.eq(got[2].note, nil, "nothing beside the name")
+    t.eq(got[2].item, 6002, "the whole long name stands in the item's hover")
+    t.eq(got[3].sub, "not read yet, seen 2 of 3 kills", "a waiting row's verdict under its name too")
+    t.eq(got[3].note, nil, "nothing beside the name")
 end
 
 return tests

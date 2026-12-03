@@ -129,6 +129,17 @@ B.NO_NAME = "This boss"
 -- The kit window. Its size is a first guess: not seen in game.
 B.KIT_ID = "BossLoot"
 B.KIT_WIDTH, B.KIT_HEIGHT = 340, 360
+-- The most of an item name one row shows. The window is 340 wide; the
+-- pane is 340 - 2 * 12 (the theme's pads) = 316; the name stands 28 in
+-- (the icon and its gaps) and stops 4 short of the right edge: 284 px,
+-- ~44 letters of the label font (~6.4 px a letter). A longer name is
+-- cut at a word end; the whole name stands in the item's own hover,
+-- which the client shows for the line's item. The verdict stands whole
+-- on the sub line under the name (the overflow audit's flag 3: name and
+-- verdict in one row left ~15 px for the name in the worst case); at
+-- the small font (~5.3 px a letter) its worst ~50 letters take ~265 of
+-- the same 284 px.
+B.NAME_MOST = 44
 B.TOP_ROLE = "Upgrades for your role"
 B.TOP_ANY = "Upgrades"
 B.REST = "Other pieces your class can use"
@@ -505,12 +516,27 @@ function B.Lines(found, rows, who, id)
     return lines
 end
 
+-- A name cut to its room, at the end of a word, with three dots (the
+-- SettingsOptions.Short shape, as the sell list's item lines); a name
+-- that fits stands whole.
+local function cutName(text, most)
+    if type(text) ~= "string" or #text <= most then return text end
+    local room = most - 3
+    local at = room
+    while at > 0 and text:sub(at + 1, at + 1) ~= " " do at = at - 1 end
+    if at < room / 2 then at = room end
+    return text:sub(1, at) .. "..."
+end
+
 -- The same list as a kit window spec (UI/Kit.lua): the boss as the header,
--- then each drop an item line, its verdict as the note. The kit has no
--- faded line: the top rows stand under their own heading, in the good
--- tone, and the rest under another. Nothing in it can be pressed. Escape
--- does not close it (Escape is pressed often in a fight); its close
--- button does.
+-- then each drop an item line, its verdict as a sub line under the name.
+-- The kit has no faded line: the top rows stand under their own heading,
+-- in the good tone, and the rest under another. Nothing in it can be
+-- pressed. Escape does not close it (Escape is pressed often in a fight);
+-- its close button does. The client drawing the sub line is a CLIENT
+-- NEED (named in the handover): until the client draws it, the kit
+-- window shows the name alone; the plain panel shows name and verdict
+-- together, as before.
 function B.View(found, rows, who, id)
     found = type(found) == "table" and found or {}
     rows = type(rows) == "table" and rows or {}
@@ -550,7 +576,7 @@ function B.View(found, rows, who, id)
             kids[#kids + 1] = { kind = "section", text = want }
         end
         local label, verdict = rowText(row, pack, found.kills)
-        local line = { kind = "itemLine", name = label, note = verdict }
+        local line = { kind = "itemLine", name = cutName(label, B.NAME_MOST), sub = verdict }
         -- The name in the colour of the item's quality, as the game shows it.
         local q = row.quality
         if type(q) == "number" and q >= 0 and q <= 5 and q == math.floor(q) then line.quality = q end
