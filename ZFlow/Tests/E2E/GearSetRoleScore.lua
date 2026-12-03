@@ -1,8 +1,8 @@
 local _, ns = ...
 -- FLOW-PARITY C-42 (lead sections 1034, 1037; Flow Sets.lua S:Link :84 and
 -- Score.lua:276): "set for tank <your set>" ties the tank role to one of
--- your own saved sets, and the tank verdict and score on an item's tooltip
--- are then held up to that set's piece (here a helm in your bags), not
+-- your own saved sets, and the tank verdict on an item's tooltip
+-- is then held up to that set's piece (here a helm in your bags), not
 -- what you wear. A piece not found falls back to what you wear and the
 -- line says so. Roles with no set: as before. On the whole add-on loaded
 -- on a fake client with the real Warrior pack (tank: Stamina 1.0,
@@ -36,7 +36,6 @@ local function boot(opts)
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
-    addon.settings:set("gear.tooltipScore", true)
     return c, addon
 end
 
@@ -64,7 +63,7 @@ end
 tests["gear set role: tank tied to your set holds the tank verdict up to its helm"] = function(t)
     local Sets = ns.GearSets
     if type(Sets.ROLE_SET) ~= "string" then return t.ok(false, "no Sets.ROLE_SET") end
-    local c = boot()
+    local c, addon = boot()
     -- Before: the tank verdict is held up to the worn helm (6 against 3.2).
     t.eq(hover(c, STRONG)[1], "Upgrade for your head piece (+2.8, tank)", "before: against what you wear")
     local words = said(c, "set for tank Tank Gear")
@@ -72,8 +71,16 @@ tests["gear set role: tank tied to your set holds the tank verdict up to its hel
     local lines = hover(c, STRONG)
     local all = table.concat(lines, " | ")
     t.ok(not has(lines, "Upgrade for your head piece (+2.8, tank)"), "no longer an upgrade for tank: " .. all)
-    t.ok(has(lines, "-4 (tank)"), "held up to the set's helm (6 against 10): " .. all)
-    t.ok(has(lines, "+7.3 (dps)"), "dps has no set: against what you wear: " .. all)
+    -- fix-gearverdict: the one verdict folds to the kept role the item IS
+    -- better for (dps, against what you wear: it has no set).
+    t.eq(lines[1], "Keep: better for dps (+7.3)", "the fold: " .. all)
+    t.ok(has(lines, ns.GearTooltipModule.AGAINST_SET:format("tank", "Tank Gear")), "the line says the set: " .. all)
+    -- With off-spec keeping off, no fold: the tank verdict itself shows,
+    -- held up to the set's helm (6 against 10).
+    t.eq(addon.settings:set("gear.keepOffspec", false), true)
+    lines = hover(c, STRONG)
+    all = table.concat(lines, " | ")
+    t.eq(lines[1], "Not an upgrade for your head piece (-4, tank)", "held up to the set's helm: " .. all)
     t.ok(has(lines, ns.GearTooltipModule.AGAINST_SET:format("tank", "Tank Gear")), "the line says the set: " .. all)
 end
 
@@ -82,7 +89,7 @@ tests["gear set role: a set piece not with you falls back to what you wear, and 
     said(c, "set for tank Tank Gear")
     local lines = hover(c, STRONG)
     local all = table.concat(lines, " | ")
-    t.ok(has(lines, "+2.8 (tank)"), "held up to the worn helm: " .. all)
+    t.eq(lines[1], "Upgrade for your head piece (+2.8, tank)", "held up to the worn helm: " .. all)
     t.ok(has(lines, ns.GearTooltipModule.SET_MISSING_ONE:format("tank", "Tank Gear")), "says so: " .. all)
 end
 

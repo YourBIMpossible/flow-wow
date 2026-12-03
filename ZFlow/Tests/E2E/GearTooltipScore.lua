@@ -1,11 +1,12 @@
 local _, ns = ...
--- The gear tooltip's score lines and the gear why word (G11 remaining, lead
--- sections 230, 275 item 2), on the whole add-on loaded on a fake client
+-- The gear tooltip's one verdict and the gear why word (G11 remaining, lead
+-- sections 230, 275 item 2; the per-role score and vs lines retired by
+-- fix-gearverdict), on the whole add-on loaded on a fake client
 -- with the real class packs, through the real tooltip entry point
 -- (c.showItemTooltip) and the slash command. Per lead section 236: item
 -- data late, the worn read late, a read raising then recovering, the role
 -- changed. Regression (G15): the roll hint still says "No upgrade" for a
--- weapon that is none with the new lines on its tooltip. Every read the
+-- weapon that is none with the verdict on its tooltip. Every read the
 -- verdict needs is set (class, level, dual wield, the worn head, main and
 -- off hand, each item's kind, stats, class, subclass, level and the game's
 -- own marks). Made-up items. Not tested in game.
@@ -13,8 +14,7 @@ local _, ns = ...
 -- Warrior weights (ZFlow/Classes/Warrior.lua): dps Strength 1.0, Stamina
 -- 0.35; tank Stamina 1.0, Strength 0.6. So the worn helm (2 Stamina,
 -- 2 Strength) scores 2.7 for dps and 3.2 for a tank; the strength helm
--- (10 Strength) 10 and 6. C-26: the vs line is the gain or loss on what is
--- worn (+7.3 and +2.8), not the worn item's score.
+-- (10 Strength) 10 and 6: the gain on what is worn is +7.3 and +2.8.
 local tests = {}
 
 local STA, STR = "ITEM_MOD_STAMINA_SHORT", "ITEM_MOD_STRENGTH_SHORT"
@@ -42,12 +42,12 @@ local function sword(stats)
              speed = 2.6 }
 end
 
--- opts: role (spec.role saved for the character), score (gear.tooltipScore,
--- on unless false), prepare(c) before the add-on is built.
+-- opts: role (spec.role saved for the character), account (the saved
+-- account table), prepare(c) before the add-on is built.
 local function boot(opts)
     opts = opts or {}
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, {})
+    c.setSaved(ns.id.accountDB, opts.account or {})
     local char = {}
     if opts.role then char.settings = { spec = { role = opts.role } } end
     c.setSaved(ns.id.charDB, char)
@@ -66,7 +66,6 @@ local function boot(opts)
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     c.advance(5, 20)
-    addon.settings:set("gear.tooltipScore", opts.score ~= false)
     return c, addon
 end
 
@@ -94,100 +93,82 @@ end
 
 local function line(text) return ns.id.title .. ": " .. text end
 
-tests["gear tooltip score: a score per role, the chosen role first, then vs the worn slot"] = function(t)
+-- The first line that begins with `head`, or nil.
+local function begins(list, head)
+    for i = 1, #list do
+        if list[i]:sub(1, #head) == head then return list[i] end
+    end
+    return nil
+end
+
+tests["gear tooltip verdict: the chosen role's verdict alone"] = function(t)
     local c = boot({ role = "tank" })
-    local lines = hover(c, STRONG)
-    t.eq(lines[1], "Upgrade for your head piece (+2.8, tank)", "the chosen role's verdict is the first line")
-    t.eq(at(lines, "Upgrade for your head piece (+7.3, dps)"), nil, "G31: no verdict for a role not chosen")
-    local score = at(lines, "Score 6 (tank), 10 (dps)")
-    local vs = at(lines, "vs your head piece: +2.8 (tank), +7.3 (dps)")
-    t.ok(score ~= nil, "no score line: " .. table.concat(lines, " | "))
-    t.ok(vs ~= nil, "no vs line: " .. table.concat(lines, " | "))
-    local verdict = at(lines, "Upgrade for your head piece (+2.8, tank)")
-    t.ok(verdict ~= nil and score ~= nil and vs ~= nil and verdict < score and score < vs,
-         "verdicts, then the score, then vs")
-    t.eq(at(lines, "You're wearing this."), nil, "not worn")
+    t.eq(hover(c, STRONG), { "Upgrade for your head piece (+2.8, tank)" },
+        "one line, for the role he is in; no score line, no vs line, no other role's verdict")
 end
 
-tests["gear tooltip score: the worn item says you are wearing it, with no vs line"] = function(t)
+tests["gear tooltip verdict: the worn item says you are wearing it, and that is all"] = function(t)
     local c = boot({ role = "dps" })
-    local lines = hover(c, WORN)
-    t.eq(lines[1], "Same as your head piece (dps)")
-    t.ok(at(lines, "Score 2.7 (dps), 3.2 (tank)") ~= nil, "score: " .. table.concat(lines, " | "))
-    t.ok(at(lines, "You're wearing this.") ~= nil, "worn: " .. table.concat(lines, " | "))
-    t.eq(at(lines, "vs your head piece: 0 (dps), 0 (tank)"), nil, "no vs line for the worn item")
+    t.eq(hover(c, WORN), { "You're wearing this." })
 end
 
-tests["gear tooltip score: off, the tooltip has the verdict and no score lines"] = function(t)
-    local c, addon = boot({ role = "dps", score = false })
-    t.eq(addon.settings:get("gear.tooltipScore"), false, "switched off")
-    local lines = hover(c, STRONG)
-    t.eq(lines[1], "Upgrade for your head piece (+7.3, dps)")
-    t.eq(at(lines, "Score 10 (dps), 6 (tank)"), nil)
-    t.eq(at(lines, "vs your head piece: +7.3 (dps), +2.8 (tank)"), nil)
+tests["gear tooltip verdict: a gear.tooltipScore value saved by an earlier build changes nothing"] = function(t)
+    local c = boot({ role = "dps", account = { settings = { gear = { tooltipScore = false } } } })
+    t.eq(hover(c, STRONG), { "Upgrade for your head piece (+7.3, dps)" },
+        "the row is gone; the saved value is never read")
 end
 
-tests["gear tooltip score: item data late - the lines appear once it is read"] = function(t)
+tests["gear tooltip verdict: item data late - the verdict appears once it is read"] = function(t)
     local c = boot({ role = "dps" })
-    local lines = hover(c, LATE)
-    t.eq(at(lines, "Score 10 (dps), 6 (tank)"), nil, "nothing while the item is not loaded")
+    t.eq(hover(c, LATE), {}, "nothing while the item is not loaded")
     c.setItem(LATE, helm({ [STR] = 10 }))
-    lines = hover(c, LATE)
-    t.ok(at(lines, "Score 10 (dps), 6 (tank)") ~= nil, "score once loaded: " .. table.concat(lines, " | "))
-    t.ok(at(lines, "vs your head piece: +7.3 (dps), +2.8 (tank)") ~= nil, "vs once loaded")
+    t.eq(hover(c, LATE), { "Upgrade for your head piece (+7.3, dps)" }, "the verdict once loaded")
 end
 
-tests["gear tooltip score: the worn read late - wearing is said once it is read"] = function(t)
+tests["gear tooltip verdict: the worn read late - wearing is said once it is read"] = function(t)
     local c = boot({ role = "dps" })
     c.setWornUnread(true)
     local lines = hover(c, WORN)
-    t.ok(at(lines, "Score 2.7 (dps), 3.2 (tank)") ~= nil, "the score does not need the worn links")
     t.eq(at(lines, "You're wearing this."), nil, "not said while the worn links are not read")
     c.setWornUnread(false)
-    lines = hover(c, WORN)
-    t.ok(at(lines, "You're wearing this.") ~= nil, "said once read: " .. table.concat(lines, " | "))
+    t.eq(hover(c, WORN), { "You're wearing this." }, "said once read")
 end
 
-tests["gear tooltip score: the worn read raising, then recovering"] = function(t)
+tests["gear tooltip verdict: the worn read raising, then recovering"] = function(t)
     local c, addon = boot({ role = "dps" })
     local real = c.wornLinks
     c.wornLinks = function() error("worn read failed") end
     local lines = hover(c, WORN)
-    t.eq(lines[1], "Same as your head piece (dps)", "the verdict is kept")
-    t.ok(at(lines, "Score 2.7 (dps), 3.2 (tank)") ~= nil, "the score is kept")
-    t.eq(at(lines, "You're wearing this."), nil, "not said while the read raises")
+    t.eq(lines, { "Same as your head piece (dps)" }, "the verdict is kept")
     t.eq(addon.gearTooltip.errors(), 0, "a worn read that raises is not known, not a tooltip error")
     c.wornLinks = real
-    lines = hover(c, WORN)
-    t.ok(at(lines, "You're wearing this.") ~= nil, "said once the read works: " .. table.concat(lines, " | "))
+    t.eq(hover(c, WORN), { "You're wearing this." }, "said once the read works")
 end
 
-tests["gear tooltip score: the role changes - the score line follows it"] = function(t)
+tests["gear tooltip verdict: the role changes - the verdict follows it"] = function(t)
     local c, addon = boot({ role = "dps" })
-    t.ok(at(hover(c, STRONG), "Score 10 (dps), 6 (tank)") ~= nil, "dps first")
+    t.eq(hover(c, STRONG), { "Upgrade for your head piece (+7.3, dps)" })
     t.eq(addon.settings:set("spec.role", "tank"), true)
-    local lines = hover(c, STRONG)
-    t.eq(lines[1], "Upgrade for your head piece (+2.8, tank)", "G31: the verdict follows the role too")
-    t.ok(at(lines, "Score 6 (tank), 10 (dps)") ~= nil, "tank first: " .. table.concat(lines, " | "))
-    t.ok(at(lines, "vs your head piece: +2.8 (tank), +7.3 (dps)") ~= nil, "vs, tank first")
+    t.eq(hover(c, STRONG), { "Upgrade for your head piece (+2.8, tank)" }, "G31: the verdict follows the role")
 end
 
--- Regression (G15): any "none" line made the roll hint "Unknown". The new
--- lines are "info": the hint for a weapon that is no upgrade stays "No upgrade".
-tests["gear tooltip score: the roll hint still says No upgrade with the new lines on the tooltip"] = function(t)
+-- Regression (G15): any "none" line made the roll hint "Unknown". The
+-- verdict line's tones are unchanged: the hint for a weapon that is no
+-- upgrade stays "No upgrade".
+tests["gear tooltip verdict: the roll hint still says No upgrade"] = function(t)
     local c = boot({ role = "dps" })
     local lines = hover(c, SMALL)
     t.eq(lines[1], "Not an upgrade for your main hand (-15, dps)")
-    t.ok(at(lines, "Score 5 (dps), 3 (tank)") ~= nil, "score: " .. table.concat(lines, " | "))
-    t.ok(at(lines, "vs your main hand: -15 (dps), -9 (tank)") ~= nil, "vs: " .. table.concat(lines, " | "))
+    t.eq(begins(lines, "Score "), nil, "no score line: " .. table.concat(lines, " | "))
+    t.eq(begins(lines, "vs "), nil, "no vs line: " .. table.concat(lines, " | "))
     local shown = c.offerRoll(7, SMALL)
     t.eq(#shown, 1, "one hint")
     t.eq(shown[1] and shown[1].text, "No upgrade")
 end
 
--- MerchantMarks reads lines[1] and the "good" lines: the new lines change
--- neither, so an item that is no upgrade is not marked.
-tests["gear tooltip score: merchant marks unchanged by the new lines"] = function(t)
+-- MerchantMarks reads lines[1] and the "good" lines: the one-verdict form
+-- changes neither, so an item that is no upgrade is not marked.
+tests["gear tooltip verdict: merchant marks unchanged"] = function(t)
     local c, addon = boot({ role = "dps" })
     local M = addon.GearMerchantMarks
     c.setMerchant({ { index = 1, item = SMALL }, { index = 2, item = STRONG } })
@@ -239,18 +220,16 @@ tests["gear why: no gear, bags not read, another word"] = function(t)
     t.ok((usage[1] or ""):find(ns.id.slash .. " gear why", 1, true) ~= nil, "says how: " .. tostring(usage[1]))
 end
 
--- GT2-1: a slot known to be empty is "nothing worn", not a score of 0.
-tests["gear tooltip score: an empty slot says nothing worn"] = function(t)
+-- GT2-1: a slot known to be empty is held up to nothing: the verdict's
+-- gain is on the empty slot, and there is no vs line to say so.
+tests["gear tooltip verdict: an empty slot - the verdict alone"] = function(t)
     local c = boot({ role = "dps", prepare = function(c) c.setWorn(1, false) end })
-    local lines = hover(c, STRONG)
-    t.eq(lines[1], "Upgrade for your head piece (+10, dps)")
-    t.ok(at(lines, "vs your head piece: nothing worn") ~= nil, "empty: " .. table.concat(lines, " | "))
-    t.eq(at(lines, "vs your head piece: +10 (dps), +6 (tank)"), nil, "no gain on a worn score of 0")
+    t.eq(hover(c, STRONG), { "Upgrade for your head piece (+10, dps)" })
 end
 
 -- GT2-2: a ring is held up to both ring slots; the one it gains most on is
--- named (dps: 6 vs 4 and 2; tank: 3.6 vs 2.4 and 1.2), with the gain on it.
-tests["gear tooltip score: a ring, vs the ring it beats most"] = function(t)
+-- named (dps: 6 vs 4 and 2), with the gain on it.
+tests["gear tooltip verdict: a ring, vs the ring it beats most"] = function(t)
     local c = boot({ role = "dps", prepare = function(c)
         c.setItem(RING_A, ring({ [STR] = 4 }))
         c.setItem(RING_B, ring({ [STR] = 2 }))
@@ -258,24 +237,20 @@ tests["gear tooltip score: a ring, vs the ring it beats most"] = function(t)
         c.setWorn(11, RING_A)
         c.setWorn(12, RING_B)
     end })
-    local lines = hover(c, RING_NEW)
-    t.eq(lines[1], "Upgrade for your second ring (+4, dps)")
-    t.ok(at(lines, "Score 6 (dps), 3.6 (tank)") ~= nil, "score: " .. table.concat(lines, " | "))
-    t.ok(at(lines, "vs your second ring: +4 (dps), +2.4 (tank)") ~= nil, "vs: " .. table.concat(lines, " | "))
+    t.eq(hover(c, RING_NEW), { "Upgrade for your second ring (+4, dps)" })
 end
 
 -- GT2-2: a two-hander is held up to the main hand and the off hand together
--- (the main hand's 20 dps / 12 tank, the off hand empty: 0).
-tests["gear tooltip score: a two-hander, vs your main hand and off hand"] = function(t)
+-- (the main hand's 20 dps, the off hand empty: 0).
+tests["gear tooltip verdict: a two-hander, vs your main hand and off hand"] = function(t)
     local c = boot({ role = "dps", prepare = function(c)
         c.setWeaponSkills({ "Swords", "Two-Handed Swords", "Defense" })
         c.setItem(GREAT, greatsword({ [STR] = 30 }))
     end })
     local lines = hover(c, GREAT)
     t.eq(lines[1], "Upgrade for your main hand and off hand (+10, dps)")
-    t.ok(at(lines, "Score 30 (dps), 18 (tank)") ~= nil, "score: " .. table.concat(lines, " | "))
-    t.ok(at(lines, "vs your main hand and off hand: +10 (dps), +6 (tank)") ~= nil,
-         "vs: " .. table.concat(lines, " | "))
+    t.eq(begins(lines, "Score "), nil, "no score line: " .. table.concat(lines, " | "))
+    t.eq(begins(lines, "vs "), nil, "no vs line: " .. table.concat(lines, " | "))
 end
 
 -- GT2-3: one item's read raising is skipped and counted; the rest are listed.

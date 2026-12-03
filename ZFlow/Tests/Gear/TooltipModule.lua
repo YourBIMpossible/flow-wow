@@ -93,11 +93,6 @@ local function texts(added)
     return out
 end
 
--- C-26: the score lines HELM gets after its verdicts with nothing switched
--- (the head slot read as empty; the pack's weights a first guess, which
--- is never a line on the tooltip — owner fault 6, 2026-12-01).
-local HELM_SCORE = { "Score 4 (dps), 12 (tank)", "vs your head piece: nothing worn" }
-
 -- Lines: client reads to lines ---------------------------------------------
 
 tests["gear tooltip lines: one line for each role the pack has weights for, in name order"] = function(t)
@@ -134,16 +129,6 @@ tests["gear tooltip lines: a chosen role still gets can't use, once"] = function
     local c = client()
     t.eq(M.Lines(c, packs(), PLATE, { role = "tank" }),
         { { text = "Can't use: " .. ns.GearUsable.REASON.unmet .. ": Plate", tone = "bad" } })
-end
-
-tests["gear tooltip lines: a chosen role - the score line still has every role, the chosen first"] = function(t)
-    local c = client()
-    local lines = M.Lines(c, packs(), HELM, { role = "tank", score = true })
-    t.eq(lines[1], { text = "Upgrade for your head piece (+12, tank)", tone = "good" })
-    t.eq(lines[2], { text = "Score 12 (tank), 4 (dps)", tone = "info" })
-    for i = 1, #lines do
-        t.ok(lines[i].text ~= "Upgrade for your head piece (+4, dps)", "the other role's verdict is not shown")
-    end
 end
 
 tests["gear tooltip lines: can't use is said once, not once for each role"] = function(t)
@@ -214,16 +199,15 @@ end
 
 -- The module ------------------------------------------------------------------
 
-tests["gear tooltip: hovering gear adds its lines to the tooltip, coloured by tone"] = function(t)
+tests["gear tooltip: hovering gear adds its one verdict to the tooltip, coloured by tone"] = function(t)
     local c = client()
     local k = start(c)
     t.eq(k:ModuleState(M.NAME), "started")
     local added = c.hover(HELM)
-    t.eq(texts(added), { "Upgrade for your head piece (+4, dps)", "Upgrade for your head piece (+12, tank)",
-                         HELM_SCORE[1], HELM_SCORE[2], HELM_SCORE[3] })
+    -- fix-gearverdict: one line, for the role gear is judged for (dps,
+    -- none chosen) — the tank verdict and the score/vs lines are gone.
+    t.eq(texts(added), { "Upgrade for your head piece (+4, dps)" })
     t.eq({ added[1].r, added[1].g, added[1].b }, { M.Colour("good") })
-    t.eq({ added[2].r, added[2].g, added[2].b }, M.COLOUR.info,
-        "no role chosen: dps is judged, tank's line is dimmed (section 564 R3)")
     added = c.hover(PLATE)
     t.eq(texts(added), { "Can't use: " .. ns.GearUsable.REASON.unmet .. ": Plate" })
     t.eq({ added[1].r, added[1].g, added[1].b }, { M.Colour("bad") })
@@ -240,11 +224,11 @@ tests["gear tooltip: the setting is on by default, and off adds nothing"] = func
     local c = client()
     local k = start(c)
     t.eq(k.settings:get(M.SETTING), true, "on by default")
-    t.eq(#c.hover(HELM), 2 + #HELM_SCORE)
+    t.eq(#c.hover(HELM), 1)
     t.eq(k.settings:set(M.SETTING, false), true)
     t.eq(c.hover(HELM), {}, "switched off")
     t.eq(k.settings:set(M.SETTING, true), true)
-    t.eq(#c.hover(HELM), 2 + #HELM_SCORE, "and on again, with no reload")
+    t.eq(#c.hover(HELM), 1, "and on again, with no reload")
 end
 
 tests["gear tooltip: the row is a bool named gear.tooltip"] = function(t)
@@ -342,8 +326,7 @@ end
 tests["gear tooltip G15: a non-weapon, even one with a speed read, adds no speed line"] = function(t)
     local c = weaponClient()
     start(c)
-    t.eq(texts(c.hover(HELM)), { "Upgrade for your head piece (+4, dps)", "Upgrade for your head piece (+12, tank)",
-                                 HELM_SCORE[1], HELM_SCORE[2], HELM_SCORE[3] })
+    t.eq(texts(c.hover(HELM)), { "Upgrade for your head piece (+4, dps)" })
 end
 
 tests["gear tooltip G15: a weapon whose speed is not read adds no speed line"] = function(t)
@@ -393,11 +376,17 @@ tests["gear tooltip G15: a speed line that raises adds no speed line, keeps the 
     t.eq(api.errors(), 2)
 end
 
--- C-26: the score lines, on by default ----------------------------------------
+-- fix-gearverdict: the C-26 score lines are gone --------------------------------
+-- The per-role score line and the vs line no longer exist, and neither
+-- does the gear.tooltipScore row that switched them; the tooltip carries
+-- one verdict (Tests/Gear/TooltipVerdict.lua pins the contract). What is
+-- left of this section is what was never about the dump: a worn slot that
+-- was not read is never a number, and a broken weights shape raises
+-- nothing. (The "Scores use first-guess stat weights" line went from the
+-- tooltip entirely — owner fault 6, 2026-12-01; see
+-- Tests/Gear/TooltipGuessNote.lua.)
 
 local OLD_HELM = "item:3"
--- (The "Scores use first-guess stat weights" line is gone from the
--- tooltip entirely — owner fault 6, 2026-12-01; see Tests/Gear/TooltipGuessNote.lua.)
 
 -- A client wearing a 1 Stamina helm: 3 for a tank, 1 for dps (HELM: 12, 4).
 local function wearingClient()
@@ -407,57 +396,9 @@ local function wearingClient()
     return c
 end
 
-tests["gear tooltip C-26: the score row is on by default"] = function(t)
-    local c = client()
-    local k = start(c)
-    t.eq(M.SCORE_SETTING, "gear.tooltipScore")
-    local row = k.settings:row(M.SCORE_SETTING)
-    t.eq(type(row), "table")
-    t.eq(row and row.type, "bool")
-    t.eq(row and row.default, true)
-    t.eq(k.settings:get(M.SCORE_SETTING), true)
-end
-
-tests["gear tooltip C-26: score per role, then the gain on what is worn, and nothing after"] = function(t)
-    local c = wearingClient()
-    t.eq(M.Lines(c, packs(), HELM, { role = "tank", score = true }), {
-        { text = "Upgrade for your head piece (+9, tank)", tone = "good" },
-        { text = "Score 12 (tank), 4 (dps)", tone = "info" },
-        { text = "vs your head piece: +9 (tank), +3 (dps)", tone = "info" },
-    })
-end
-
-tests["gear tooltip C-26: a loss is a minus; no difference is 0, with no sign"] = function(t)
-    local c = wearingClient()
-    c.setItem(OLD_HELM, { kind = "INVTYPE_HEAD", stats = { [STA] = 4, [STR] = 3 } })
-    -- HELM: 12 tank, 4 dps. Worn: 12 tank, 10 dps.
-    local lines = M.Lines(c, packs(), HELM, { role = "dps", score = true })
-    t.eq(lines[1], { text = "Not an upgrade for your head piece (-6, dps)", tone = "bad" })
-    t.eq(lines[3], { text = "vs your head piece: -6 (dps), 0 (tank)", tone = "info" })
-end
-
-tests["gear tooltip C-26: no note names the roles, whatever the weights' evidence"] = function(t)
-    local c = wearingClient()
-    local mixed = packs()
-    mixed.DRUID.weights.tank.evidence = "authored"
-    local lines = M.Lines(c, mixed, HELM, { role = "tank", score = true })
-    t.eq(#lines, 3, "some weights a first guess: still no note")
-    t.eq(lines[#lines], { text = "vs your head piece: +9 (tank), +3 (dps)", tone = "info" })
-    mixed.DRUID.weights.dps.evidence = "authored"
-    lines = M.Lines(c, mixed, HELM, { role = "tank", score = true })
-    t.eq(#lines, 3, "no weights a first guess: the same lines")
-    t.eq(lines[3], { text = "vs your head piece: +9 (tank), +3 (dps)", tone = "info" })
-end
-
 tests["gear tooltip C-26: a worn slot that was not read is not known, never a number"] = function(t)
     local c = client()
     c.setWorn(1, nil)
-    t.eq(M.Lines(c, packs(), HELM, { role = "tank", score = true }), {
-        { text = "No verdict: " .. ns.GearScore.REASON.worn .. ": head", tone = "none" },
-        { text = "Score 12 (tank), 4 (dps)", tone = "info" },
-        { text = "vs your head piece: not read yet", tone = "info" },
-    })
-    -- Not asked for the score: the lines the other readers always got.
     t.eq(M.Lines(c, packs(), HELM, { role = "tank" }), {
         { text = "No verdict: " .. ns.GearScore.REASON.worn .. ": head", tone = "none" },
     })
@@ -475,7 +416,7 @@ tests["gear tooltip C-26: a role with no weights and an unread slot keeps the li
         else
             broken.DRUID.weights.dps = { evidence = "first guess" }
         end
-        local ok, lines = pcall(M.Lines, c, broken, HELM, { role = "tank", score = true })
+        local ok, lines = pcall(M.Lines, c, broken, HELM, { role = "tank" })
         t.eq(ok, true, shape .. ": no raise: " .. tostring(lines))
         t.ok(ok and type(lines) == "table" and #lines >= 1, shape .. ": the verdict line is still there")
         if ok and type(lines) == "table" then
@@ -484,34 +425,10 @@ tests["gear tooltip C-26: a role with no weights and an unread slot keeps the li
     end
 end
 
--- Same review, section 286: one role held up to a slot known to be empty and
--- another to a slot that was not read is not "nothing worn" for both.
-tests["gear tooltip C-26: empty for one role and not read for another says both, never nothing worn alone"] = function(t)
-    t.eq(type(M.ScoreLines), "function", "the score lines can be asked for")
-    if type(M.ScoreLines) ~= "function" then return end
-    local lines = M.ScoreLines({
-        { role = "tank", result = { score = 12, delta = 12, empty = true, slot = "head" } },
-        { role = "dps", result = { score = 4 }, unread = "head" },
-    }, false)
-    t.eq(lines[1], { text = "Score 12 (tank), 4 (dps)", tone = "info" })
-    t.eq(lines[2], { text = "vs your head piece: nothing worn (tank), not read yet (dps)", tone = "info" })
-    -- Empty for every role is still said once (GT2-1).
-    local empty = M.ScoreLines({
-        { role = "tank", result = { score = 12, delta = 12, empty = true, slot = "head" } },
-        { role = "dps", result = { score = 4, delta = 4, empty = true, slot = "head" } },
-    }, false)
-    t.eq(empty[2], { text = "vs your head piece: nothing worn", tone = "info" })
-end
-
-tests["gear tooltip C-26: hovering shows the score lines with no setting touched; saved off, none"] = function(t)
+tests["gear tooltip C-26: hovering shows the one verdict with no setting touched"] = function(t)
     local c = wearingClient()
-    local k = start(c)
-    t.eq(texts(c.hover(HELM)), {
-        "Upgrade for your head piece (+3, dps)", "Upgrade for your head piece (+9, tank)",
-        "Score 4 (dps), 12 (tank)", "vs your head piece: +3 (dps), +9 (tank)",
-    })
-    t.eq(k.settings:set(M.SCORE_SETTING, false), true)
-    t.eq(texts(c.hover(HELM)), { "Upgrade for your head piece (+3, dps)", "Upgrade for your head piece (+9, tank)" })
+    start(c)
+    t.eq(texts(c.hover(HELM)), { "Upgrade for your head piece (+3, dps)" })
 end
 
 tests["gear tooltip: it only reads; nothing is equipped or picked up"] = function(t)

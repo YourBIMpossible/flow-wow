@@ -3,9 +3,10 @@ local _, ns = ...
 -- Fix tests (owner fault 6, 2026-12-01): the gear tooltip must never carry
 -- the developer line "Scores use first-guess stat weights". The pack's
 -- evidence flag stays what it is; it just never reaches a tooltip.
--- Red before the fix: Gear/TooltipModule.lua's score lines append that
--- note whenever a role's weights are a first guess, and the packs used
--- here mark every role first guess, so these tests fail.
+-- fix-gearverdict: the score lines that once carried that note are gone
+-- from the module entirely; these tests now pin the guarantee on the
+-- composition that replaced them — the one-verdict form and the per-role
+-- lines other readers take — with every role's weights a first guess.
 
 local M = ns.GearTooltipModule
 local tests = {}
@@ -56,29 +57,19 @@ local function anyFirstGuess(lines)
     return false
 end
 
-tests["gear tooltip fix: a tooltip built with first-guess weights has no first-guess line"] = function(t)
+tests["gear tooltip fix: the one verdict, built with first-guess weights, has no first-guess line"] = function(t)
     local c = client()
-    local lines = M.Lines(c, packs(), HELM, { role = "tank", score = true })
-    t.ok(type(lines) == "table", "the tooltip lines were built")
-    if type(lines) ~= "table" then return end
-    local scored = false
-    for i = 1, #lines do
-        if lines[i].text == "Score 12 (tank), 4 (dps)" then scored = true end
-    end
-    t.ok(scored, "the score lines themselves are still there")
+    -- HELM: 12 for a tank against an empty head slot.
+    local lines = M.Lines(c, packs(), HELM, { role = "tank", single = true, keepRoles = { tank = true, dps = true } })
+    t.eq(lines, { { text = "Upgrade for your head piece (+12, tank)", tone = "good" } },
+        "one verdict line, and nothing else")
     t.eq(anyFirstGuess(lines), false, "no line on the tooltip mentions a first guess")
 end
 
-tests["gear tooltip fix: the score lines alone carry no first-guess note"] = function(t)
-    if type(M.ScoreLines) ~= "function" then
-        t.eq(type(M.ScoreLines), "function", "the score lines can be asked for")
-        return
-    end
-    local lines = M.ScoreLines({
-        { role = "tank", result = { score = 12, delta = 12, empty = true, slot = "head" }, weights = "first guess" },
-        { role = "dps", result = { score = 4, delta = 4, empty = true, slot = "head" }, weights = "first guess" },
-    }, false)
-    t.eq(#lines, 2, "score line and vs line only; no note after them")
+tests["gear tooltip fix: the per-role lines carry no first-guess note either"] = function(t)
+    local c = client()
+    local lines = M.Lines(c, packs(), HELM)
+    t.ok(type(lines) == "table" and #lines == 2, "a verdict per role")
     t.eq(anyFirstGuess(lines), false, "no first-guess line")
 end
 

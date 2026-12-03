@@ -1,8 +1,10 @@
 local _, ns = ...
 
 -- The gear verdict on the game's item tooltip: hover a piece of gear and
--- read whether it is an upgrade for what you wear, for each role your class
--- pack has weights for. It only reads and adds lines of text; nothing is
+-- read whether it is an upgrade for what you wear. The tooltip itself
+-- gets one verdict, for the role gear is judged for; the per-role lines
+-- below are for the readers that ask for them (RollHint, MerchantMarks,
+-- the gear why word). It only reads and adds lines of text; nothing is
 -- equipped, moved or picked up.
 --
 --   lines = GearTooltipModule.Lines(client, packs, link)
@@ -24,23 +26,21 @@ local _, ns = ...
 --     client.class()      which class pack (packs[class])
 --     client.level()      your level; no such read, or no answer: not known
 --   Not known is never an upgrade (Gear/Verdict.lua).
---   opts { score = true, role } (G11), when you can use the item: after the
---   verdict lines, all with tone "info" (RollHint and MerchantMarks read
---   only "good" and "none" lines and lines[1], and pass no opts):
---     "Score 10 (dps), 6 (tank)"   the item's score per role the pack has
---                                  weights for, `role` (spec.role) first
---     "vs your head piece: +7.3 (dps), +2.8 (tank)"   C-26: what it gains or
---                                  loses on what it was held up to, per
---                                  role; roles held up to different slots
---                                  get a line each
---     "vs your head piece: nothing worn"   a slot known to be empty (GT2-1)
---     "vs your head piece: not read yet"   what you wear there, or its stats,
---                                  was not read: never a number. The
---                                  item's own score is still said.
---     "You're wearing this."       in place of the vs lines, when
---                                  client.wornLinks() names the same item
---                                  (Items.Same); not read, or raising: not
---                                  known, so not said
+--   opts.single (fix-gearverdict; the item tooltip's own form): ONE
+--   verdict line for the item, from the one comparison made for the role
+--   it answers for -- opts.role when the pack scores it, else the pack's
+--   first role. When that answer is an upgrade, it is the line ("Upgrade
+--   for your hands (+2.9, heal)"); when it is not and the item is an
+--   upgrade for another role the player keeps gear for (opts.keepRoles,
+--   Gear/OffSpec.lua), the line folds to that answer instead, as the
+--   original Flow's tooltip folded it: "Keep: better for heal (+2.9)".
+--   When you are wearing the item (client.wornLinks() names it,
+--   Items.Same; not read, or raising: not known, so not said), the one
+--   line is "You're wearing this.". No score line and no vs line are
+--   composed in this form: the comparison is presented once, so it
+--   cannot contradict itself. (The per-role score and vs lines of G11 /
+--   C-26 are gone from the module entirely; RollHint and MerchantMarks
+--   read only "good" and "none" lines and lines[1], and pass no opts.)
 --   Then, for a weapon whose speed was read, one speed line (G15,
 --   Gear/WeaponSpeed.lua). An error working that line out leaves it off,
 --   keeps the others, and is the second value: lines, err.
@@ -51,11 +51,10 @@ local _, ns = ...
 --     its score; nothing for what is not gear; at most WHY_CAP items, then
 --     "and N more". Look only.
 --
--- The module: two setting rows, account wide:
+-- The module: one setting row, account wide:
 --   gear.tooltip        "Gear verdict on item tooltips", on by default
---   gear.tooltipScore   "Gear score on item tooltips", on by default (G11;
---                       C-26: the predecessor always showed its score). A
---                       saved off stays off.
+-- (The gear.tooltipScore row went with the score lines it switched; a
+-- value saved for it is simply never read again.)
 -- and the word `<slash> gear why` (with its help line) when diag is given.
 -- At start it asks the client to be told about item tooltips:
 --   client.onItemTooltip(fn) -> cancel;  fn(link, add);  add(text, r, g, b)
@@ -70,14 +69,14 @@ ns.GearTooltipModule = M
 
 M.NAME = "gearTooltip"
 M.SETTING = "gear.tooltip"
-M.SCORE_SETTING = "gear.tooltipScore"   -- G11: the score lines on the tooltip
 M.ROLE = "spec.role"                    -- Rotation/Role.lua's setting
 
--- G11 words. Authored here.
-M.SCORE_WORD = "Score"
+-- Words of the one-verdict form. Authored here.
 M.WEARING = "You're wearing this."
--- GT2-1: what a slot known to be empty is held up as.
-M.NOTHING_WORN = "nothing worn"
+-- fix-gearverdict: the fold, when the item is an upgrade only for a role
+-- you keep gear for (the original Flow's verdict line: "Keep: better for
+-- <role>"; Gear/OffSpec.lua's kept roles say which roles those are).
+M.KEEP_BETTER = "Keep: better for %s (%s)"
 -- C-42 (lead section 1037): a role held up to one of your own saved sets
 -- (opts.roleSets, Gear/Sets.lua RoleSets), said once per such role; a
 -- piece not with you or not read falls back to what you wear there.
@@ -87,13 +86,6 @@ M.SET_MISSING_ONE = "%s is held up to your %s set; one of its pieces is not with
     .. " so what you wear is used there."
 M.SET_MISSING = "%s is held up to your %s set; %d of its pieces are not with you or not read,"
     .. " so what you wear is used in their slots."
--- C-26: what a slot that was not read is held up as. FIRST_GUESS is the
--- pack's evidence label for its weights; it is read by callers and tests
--- but never written on a tooltip (owner fault 6, 2026-12-01: the
--- first-guess note is developer wording, not player advice).
-M.NOT_KNOWN = "not read yet"
-M.FIRST_GUESS = "first guess"
-M.GUESS_NOTE = "Scores use first-guess stat weights"
 M.WORD = "gear"
 M.WHY_CAP = 20
 M.HELP = "why: each piece of gear in your bags with its verdict and score for your role. It changes nothing."
@@ -153,30 +145,6 @@ local function signed(n)
     return "+" .. amount(n)
 end
 
--- C-26: the slot a "no verdict" could not read what you wear in ("head"),
--- or nil when that is not why there is no verdict.
-local function unreadSlot(result)
-    if result.verdict ~= "none" or type(result.reason) ~= "string" then return nil end
-    local heads = { ns.GearScore.REASON.worn .. ": ", ns.GearScore.REASON.wornStat .. ": " }
-    for i = 1, #heads do
-        if result.reason:sub(1, #heads[i]) == heads[i] then return result.reason:sub(#heads[i] + 1) end
-    end
-    return nil
-end
-
--- The roles with `first` ahead of the others when it is one of them.
-local function firstOf(roles, first)
-    local out = {}
-    for i = 1, #roles do
-        if roles[i] == first then out[1] = first end
-    end
-    if out[1] == nil then return roles end
-    for i = 1, #roles do
-        if roles[i] ~= first then out[#out + 1] = roles[i] end
-    end
-    return out
-end
-
 -- The class pack and what the verdict needs of you: pack, level, skills.
 local function whoOf(client, packs)
     local class = ask(client, "class")
@@ -201,78 +169,12 @@ local function wearing(client, link)
     return false
 end
 
--- G11: the score lines, all "info": the item's score per role, then what it
--- was held up to with the gain or loss on it (C-26; roles held up to the
--- same slot share a line), or "You're wearing this." in place of those.
--- The weights' evidence label is never a line: a first guess is a fact
--- about the pack, not about the item (owner fault 6, 2026-12-01).
---   scored  { { role, result, weights, unread } ... }: `weights` the
---           evidence label of the role's weights; `unread` the slot whose
---           worn item was not read (then result has the score alone)
-local scoreLines
-function M.ScoreLines(scored, worn) return scoreLines(scored, worn) end
-function scoreLines(scored, worn)
-    if #scored == 0 then return {} end
-    local parts = {}
-    for i = 1, #scored do
-        parts[i] = amount(scored[i].result.score) .. " (" .. scored[i].role .. ")"
-    end
-    local out = { { text = M.SCORE_WORD .. " " .. table.concat(parts, ", "), tone = "info" } }
-    if worn == true then
-        out[2] = { text = M.WEARING, tone = "info" }
-    else
-        local groups, order = {}, {}
-        for i = 1, #scored do
-            local result, unread = scored[i].result, scored[i].unread
-            local what = nil
-            if unread ~= nil then
-                what = ns.GearTooltip.What({ slot = unread })
-            elseif finite(result.delta) then
-                what = ns.GearTooltip.What(result)
-            end
-            if what ~= nil then
-                if groups[what] == nil then
-                    groups[what] = { unknown = 0 }
-                    order[#order + 1] = what
-                end
-                local group = groups[what]
-                if unread ~= nil then
-                    -- Not read is not known: no number, and not "nothing worn".
-                    group.unknown = group.unknown + 1
-                    group[#group + 1] = M.NOT_KNOWN .. " (" .. scored[i].role .. ")"
-                elseif result.empty == true then
-                    -- GT2-1: a slot known to be empty is "nothing worn", once, not a 0 per role.
-                    group.empty = true
-                    group[#group + 1] = M.NOTHING_WORN .. " (" .. scored[i].role .. ")"
-                else
-                    group[#group + 1] = signed(result.delta) .. " (" .. scored[i].role .. ")"
-                end
-            end
-        end
-        for i = 1, #order do
-            local group = groups[order[i]]
-            local against = table.concat(group, ", ")
-            if group.unknown > 0 and group.unknown == #group then
-                against = M.NOT_KNOWN   -- for every role: said once
-            elseif group.empty == true and group.unknown == 0 then
-                -- Section 286: with a slot not read for another role, each
-                -- role keeps its own words; "nothing worn" alone would
-                -- hide what is not known.
-                against = M.NOTHING_WORN
-            end
-            out[#out + 1] = { text = "vs " .. order[i] .. ": " .. against, tone = "info" }
-        end
-    end
-    return out
-end
-
 function M.Lines(client, packs, link, opts)
     local gear = ask(client, "gear", link)
     if type(gear) ~= "table" then return nil end
     local pack, level, skills = whoOf(client, packs)
     local roles = rolesOf(pack)
-    local withScore = type(opts) == "table" and opts.score == true
-    local scored = {}
+    local single = type(opts) == "table" and opts.single == true
 
     local out, said = {}, {}
     local function keep(lines)
@@ -285,13 +187,21 @@ function M.Lines(client, packs, link, opts)
     end
     -- G31: the role you chose (opts.role), when the pack scores it, is the
     -- only one whose verdict is said; none chosen, or one the pack does not
-    -- score: every role's. Every role is still scored for the score lines.
+    -- score: every role's.
     local only = nil
     if type(opts) == "table" then
         for i = 1, #roles do
             if roles[i] == opts.role then only = opts.role end
         end
     end
+    -- fix-gearverdict: the role the one-verdict form answers for: the
+    -- chosen one when the pack scores it, else the pack's first role
+    -- (the same fallback M.Why makes).
+    local active = only
+    if active == nil then active = roles[1] end
+    -- Every role's comparison, kept for the one-verdict form: it is
+    -- composed once, after the loop, from these.
+    local byRole, firstLines, usableItem = {}, nil, false
     -- C-42: a set's piece where it is now: still worn in its slot (what
     -- the worn read gave), else in the bags, read as client.gear reads it.
     local function pieceOf(key, slot)
@@ -317,7 +227,7 @@ function M.Lines(client, packs, link, opts)
     end
     local roleSets = nil
     if type(opts) == "table" and type(opts.roleSets) == "table" then roleSets = opts.roleSets end
-    local setNotes = {}
+    local setNotes, setNoteRoles = {}, {}
     -- With no role to score by, one pass still says why there is no verdict.
     for i = 1, math.max(#roles, 1) do
         local roleGear = gear
@@ -335,13 +245,25 @@ function M.Lines(client, packs, link, opts)
             else
                 setNotes[#setNotes + 1] = { text = M.AGAINST_SET:format(roles[i], set.name), tone = "info" }
             end
+            setNoteRoles[#setNoteRoles + 1] = roles[i]
         end
         local lines, detail = ns.GearVerdict.Lines(roleGear, { pack = pack, role = roles[i], level = level,
                                                                 skills = skills })
         if lines == nil then return nil end
         -- Whether you can use it does not depend on the role.
         local usable = type(detail.use) == "table" and detail.use.can == true
-        if not usable or only == nil or roles[i] == only then
+        if firstLines == nil then firstLines = lines end
+        if usable then usableItem = true end
+        if roles[i] ~= nil then
+            local result = nil
+            if type(detail) == "table" then result = detail.result end
+            byRole[roles[i]] = { lines = lines, result = result }
+        end
+        if not usable then
+            keep(lines)
+        elseif single then
+            -- Composed once, after the loop, from byRole.
+        elseif only == nil or roles[i] == only then
             keep(lines)
         elseif opts.dim == true then
             -- Section 564 R3: another role's verdict, dimmed ("info").
@@ -350,40 +272,64 @@ function M.Lines(client, packs, link, opts)
             keep(dimmed)
         end
         if not usable then break end
-        if roles[i] ~= nil and type(detail.result) == "table" then
-            if finite(detail.result.score) then
-                scored[#scored + 1] = { role = roles[i], result = detail.result, weights = detail.weights }
-            elseif withScore then
-                -- C-26: what you wear was not read, so the scorer gave no
-                -- number at all. The item's own score does not need it.
-                local unread = unreadSlot(detail.result)
-                -- A role with no weights has no score of its own either.
-                local w = type(pack) == "table" and type(pack.weights) == "table" and pack.weights[roles[i]]
-                if unread ~= nil and type(w) == "table" and type(w.values) == "table" then
-                    local own = ns.GearScore.Score((ns.GearRead.Stats(gear.stats)), w.values)
-                    if finite(own) then
-                        scored[#scored + 1] = { role = roles[i], result = { score = own }, weights = detail.weights,
-                                                unread = unread }
+    end
+    -- fix-gearverdict: the one-verdict form, composed once from the one
+    -- comparison made for the role it answers for (byRole): his own
+    -- verdict when it is an upgrade, a fold to a kept role the item is
+    -- better for when it is not, else his own verdict. A number is
+    -- presented once, so it cannot contradict itself.
+    if single and usableItem then
+        if wearing(client, link) == true then
+            out[#out + 1] = { text = M.WEARING, tone = "info" }
+        else
+            local mine = nil
+            if active ~= nil then mine = byRole[active] end
+            local kept = false
+            if mine ~= nil and mine.lines ~= nil and mine.lines[1] ~= nil then
+                local res = mine.result
+                local upgrade = false
+                if type(res) == "table" and res.verdict == "upgrade" and finite(res.delta)
+                    and res.delta >= ns.GearTooltip.SAME then
+                    upgrade = true
+                end
+                if upgrade then
+                    keep(mine.lines)
+                    kept = true
+                else
+                    local fold = nil
+                    if type(res) == "table" and (res.verdict == "same" or res.verdict == "worse")
+                        and type(opts.keepRoles) == "table" then
+                        for i = 1, #roles do
+                            local other = byRole[roles[i]]
+                            if fold == nil and roles[i] ~= active and other ~= nil
+                                and type(other.result) == "table" and other.result.verdict == "upgrade"
+                                and finite(other.result.delta) and other.result.delta >= ns.GearTooltip.SAME
+                                and opts.keepRoles[roles[i]] == true then
+                                fold = { role = roles[i], delta = other.result.delta }
+                            end
+                        end
+                    end
+                    if fold ~= nil then
+                        out[#out + 1] = { text = M.KEEP_BETTER:format(fold.role, signed(fold.delta)), tone = "info" }
+                        kept = true
                     end
                 end
             end
+            if not kept then
+                if mine ~= nil and mine.lines ~= nil then keep(mine.lines) end
+                if #out == 0 and firstLines ~= nil then keep(firstLines) end
+            end
         end
     end
-    -- G11: the score lines, after every verdict line (lines[1] stays the
-    -- verdict), only when asked for: the readers that ask nothing (RollHint,
-    -- MerchantMarks) get the lines they always got.
-    if withScore and #scored > 0 then
-        local byRole = {}
-        for i = 1, #scored do byRole[scored[i].role] = scored[i] end
-        local ordered = {}
-        local names = firstOf(roles, opts.role)
-        for i = 1, #names do
-            if byRole[names[i]] then ordered[#ordered + 1] = byRole[names[i]] end
+    -- C-42: which roles were held up to one of your sets. The one-verdict
+    -- form says only the role it answers for.
+    if single then
+        for i = 1, #setNotes do
+            if setNoteRoles[i] == active then keep({ setNotes[i] }) end
         end
-        keep(scoreLines(ordered, wearing(client, link)))
+    else
+        keep(setNotes)
     end
-    -- C-42: which roles were held up to one of your sets.
-    keep(setNotes)
     -- G15: a weapon's speed, last, with the pack's weaponSpeed preferences:
     -- the chosen role's alone (opts.role) when the pack has one for it, else
     -- every role's. An error here keeps the verdict lines and comes back as
@@ -510,33 +456,30 @@ function M.Declare(k, packs, diag)
             label = "Gear verdict on item tooltips",
             help = "Hover a piece of gear to read whether it is an upgrade for what you wear. It changes nothing.",
             group = "gear", synonyms = { "upgrade", "tooltip", "compare", "armor", "weapon" },
-        }, {
-            -- C-26: on unless you saved it off, as the predecessor showed it.
-            key = M.SCORE_SETTING, scope = "account", type = "bool", default = true,
-            label = "Gear score on item tooltips",
-            help = "With the gear verdict on, also show the item's score for each role and how much it "
-                .. "gains or loses on what you wear in that slot, or that you are wearing it. Says so "
-                .. "when the stat weights are a first guess or what you wear was not read. It changes nothing.",
-            group = "gear", synonyms = { "score", "worn", "stats", "points" },
         } },
         provides = { Hooked = api.hooked, Errors = api.errors },
         start = function(ctx)
             if type(ctx.client.onItemTooltip) ~= "function" then return end
             local got = ctx.client.onItemTooltip(function(link, add)
                 if ctx.settings:get(M.SETTING) ~= true or type(add) ~= "function" then return end
-                -- The role always (the speed line names its preference);
-                -- the score lines only with their setting on.
-                -- The verdict for the role gear is judged for (GearRole). A
-                -- role chosen: its line alone (G31). None chosen: dps, the
-                -- other roles' lines dimmed, as Flow's Score.lua greys them.
+                -- One verdict (fix-gearverdict), for the role gear is
+                -- judged for (GearRole: the role chosen, else dps), from
+                -- the one comparison made for it; the speed line names
+                -- the chosen role's preference.
                 local chosen = ctx.settings:get(M.ROLE)
-                local role, from = ns.GearRole.Active(chosen)
-                local opts = { role = role, dim = from ~= "chosen", speedRole = chosen or false }
+                local role = ns.GearRole.Active(chosen)
+                local opts = { role = role, single = true, speedRole = chosen or false }
+                -- The roles he keeps gear for (Gear/OffSpec.lua), for the
+                -- verdict's fold to a role the item is better for; a read
+                -- that fails leaves no fold, never a wrong one.
+                if ns.GearOffSpec and type(ns.GearOffSpec.KeptRoles) == "function" then
+                    local okKept, kept = pcall(ns.GearOffSpec.KeptRoles, ctx.client, ctx.store, packs or ns.Packs)
+                    if okKept and type(kept) == "table" then opts.keepRoles = kept end
+                end
                 -- C-42: roles tied to one of your own saved sets.
                 if ns.GearSets and type(ns.GearSets.RoleSets) == "function" then
                     opts.roleSets = ns.GearSets.RoleSets(ctx.store)
                 end
-                if ctx.settings:get(M.SCORE_SETTING) == true then opts.score = true end
                 -- Every line is worked out before the first is added, so an
                 -- error leaves the tooltip as the game made it.
                 local ok, lines, partErr = pcall(M.Lines, ctx.client, packs or ns.Packs, link, opts)
