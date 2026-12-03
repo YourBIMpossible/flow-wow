@@ -545,6 +545,27 @@ function ns.make.fakeClient(opts)
         c.bezelSets[#c.bezelSets + 1] = h
         return h
     end
+    -- MUSE-READY-build-minimap-frame: the minimap frame art handle,
+    -- recorded as the real one: h.spec what was asked; h.frame.shown
+    -- the last value applied; h.frame.shows how many applies changed it.
+    c.minimapFrames = {}
+    function c.minimapFrame(spec)
+        if s.noFrames then return nil end
+        if type(spec) ~= "table" or type(spec.texture) ~= "string" or spec.texture == "" then return nil end
+        local f = { shown = false, shows = 0 }
+        local h = { spec = spec, frame = f }
+        local applied
+        function h.show(on)
+            on = on == true
+            if applied == on then return true end
+            applied = on
+            f.shown = on
+            f.shows = f.shows + 1
+            return true
+        end
+        c.minimapFrames[#c.minimapFrames + 1] = h
+        return h
+    end
     -- The facts of one item: a copy of the row setItemInfo has for its ID,
     -- or nil. item: a link or an ID.
     function c.itemInfo(item)

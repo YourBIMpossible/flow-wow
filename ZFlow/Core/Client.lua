@@ -3253,6 +3253,75 @@ function ns.make.client(env)
         end
         return h
     end
+
+    -- MUSE-READY-build-minimap-frame CLIENT NEED: Z-Flow's own minimap
+    -- frame art (UI/MinimapFrame.lua).
+    --   c.minimapFrame(spec) -> h, or nil when there is no minimap, no
+    --       CreateFrame, or no art path.
+    --   spec = { name = global frame name | nil, texture = art path }
+    --   h.show(on) -> true: on hides the stock frame art (each piece
+    --       only when present, having first read which were shown) and
+    --       shows the art; off hides the art and puts back exactly
+    --       what was shown. A repeat of the same value does nothing.
+    -- A child of the minimap, centred on it, 28 wider and taller (the
+    -- 14-unit outset the module's geometry uses), taking no mouse; its
+    -- one texture fills it on BACKGROUND, so the minimap's own children
+    -- draw above it (the bezel is the precedent). First guess, not seen
+    -- in game on 16001: the stock piece names are the Forever client's.
+    function c.minimapFrame(spec)
+        if type(spec) ~= "table" or type(spec.texture) ~= "string" or spec.texture == "" then return nil end
+        local map = env.Minimap
+        if map == nil then return nil end
+        local frameName = nil
+        if type(spec.name) == "string" and spec.name ~= "" and env[spec.name] == nil then frameName = spec.name end
+        local ok, f = call(env.CreateFrame, "Frame", frameName, map)
+        if not ok or f == nil then return nil end
+        local OUT = 28
+        local okW, mw = method(map, "GetWidth")
+        local okH, mh = method(map, "GetHeight")
+        if not okW or hidden(mw) or type(mw) ~= "number" or mw <= 0 then mw = 140 end
+        if not okH or hidden(mh) or type(mh) ~= "number" or mh <= 0 then mh = mw end
+        method(f, "SetPoint", "CENTER", map, "CENTER", 0, 0)
+        method(f, "SetWidth", mw + OUT)
+        method(f, "SetHeight", mh + OUT)
+        method(f, "EnableMouse", false)
+        local okT, tex = method(f, "CreateTexture", nil, "BACKGROUND")
+        if okT and tex ~= nil then
+            method(tex, "SetAllPoints", f)
+            method(tex, "SetTexture", spec.texture)
+        end
+        local STOCK = { "MinimapBorder", "MinimapBorderTop", "MinimapNorthTag", "MinimapBackdrop",
+            "MinimapCompassTexture", "MinimapCompassTextureUnderlay" }
+        local wasShown = {}
+        method(f, "Hide")
+        local applied
+        local h = { frame = f }
+        function h.show(on)
+            on = on == true
+            if applied == on then return true end
+            applied = on
+            if on then
+                wasShown = {}
+                for _, n in ipairs(STOCK) do
+                    local piece = env[n]
+                    if piece ~= nil then
+                        local okS, shown = method(piece, "IsShown")
+                        if okS and shown == true then
+                            wasShown[#wasShown + 1] = piece
+                            method(piece, "Hide")
+                        end
+                    end
+                end
+                method(f, "Show")
+            else
+                method(f, "Hide")
+                for _, piece in ipairs(wasShown) do method(piece, "Show") end
+                wasShown = {}
+            end
+            return true
+        end
+        return h
+    end
     -- Bags and vendor helper (FEATURE-PLAN F5, owner Lazy): what an item
     -- is, how worn the gear is, whose loot a chat line is, and what the open
     -- loot window holds. Read only: nothing is sold, bought, repaired,
