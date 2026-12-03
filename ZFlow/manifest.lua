@@ -270,10 +270,10 @@ return {
         "Items/Goals.lua",
     "UI/Arrow.lua",
     "UI/MinimapPin.lua",
-    -- Slice 6 (§8.2): the thin-line border on the minimap (after MinimapPin).
-    "UI/MinimapBezel.lua",
-    -- The compass ring inside the minimap's rim (after MinimapPin and MinimapBezel).
-    "UI/MinimapRing.lua",
+    -- The minimap's own frame (after MinimapPin): the baked-art frame
+    -- with the compass in it. It replaces the thin-line bezel and the
+    -- compass ring, whose modules and settings retire with it.
+    "UI/MinimapFrame.lua",
     "UI/RotationIcon.lua",
     "UI/InfoBar.lua",
     "Rotation/Pulse.lua",

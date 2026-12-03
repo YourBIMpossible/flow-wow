@@ -6,6 +6,10 @@ local _, ns = ...
 -- a minimap that does not say how far it reaches. Look only: the pin
 -- never changes the waypoint and says nothing. Offline: the fake client's
 -- minimap, not the game's. Not tested in game.
+-- The minimap frame (UI/MinimapFrame.lua) is switched off in this world:
+-- it stands on by default and its own step dot is a minimap pin too, so
+-- the pin counts below would count the frame's dot as well as the
+-- waypoint's. The frame's dots have their own tests.
 local tests = {}
 
 local MAP = 1411
@@ -14,7 +18,8 @@ local MAP = 1411
 local function boot(opts)
     opts = opts or {}
     local c = ns.make.fakeClient()
-    c.setSaved(ns.id.accountDB, { layout = { arrowIntroSeen = true } })
+    c.setSaved(ns.id.accountDB, { layout = { arrowIntroSeen = true },
+        settings = { nav = { minimapFrame = false } } })
     c.setSaved(ns.id.charDB, {})
     c.setVersion("0.1.0")
     c.setScreen(1024, 768)

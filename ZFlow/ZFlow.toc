@@ -222,8 +222,7 @@ Items\ProfRecipes.lua
 Items\Goals.lua
 UI\Arrow.lua
 UI\MinimapPin.lua
-UI\MinimapBezel.lua
-UI\MinimapRing.lua
+UI\MinimapFrame.lua
 UI\RotationIcon.lua
 UI\InfoBar.lua
 Rotation\Pulse.lua
