@@ -151,7 +151,7 @@ end
 -- The layout row outlives the window for now: the modifier queue reads
 -- the place through it until its own restoration slice.
 tests["rotation icon retired: the layout row is still declared, with its reset keeping"] = function(t)
-    local k, c = start()
+    local k = start()
     local row = k.settings:row(I.SETTING)
     t.ok(row ~= nil, "the row is declared")
     t.eq(row.path, I.PATH)

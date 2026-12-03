@@ -861,7 +861,7 @@ tests["boss loot: a pull alone never shows the panel; the ask shows it; the figh
 end
 
 tests["boss loot: a kill teaches while the panel is unasked; the next asked pull shows what was learned"] = function(t)
-    local c, addon = start()
+    local c = start()
     c.setBossUnit({ exists = true, guid = GUID, name = BOSS })
     c.fire("ENCOUNTER_START", ENC, BOSS, 1, 5)
     c.setCombat(true)

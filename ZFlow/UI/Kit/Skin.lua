@@ -11,7 +11,7 @@
 --
 -- Pure: no client and no kernel.
 --
---   Skin.Path(name) -> "Interface\AddOns\<addon>\Art\<name>" | nil
+--   Skin.Path(name) -> "Interface\\AddOns\\<addon>\\Art\\<name>" | nil
 --     The game path of one of the add-on's art files (no extension, as
 --     the arrow's art is named in Core/Client.lua). nil for no name.
 --   Skin.Pieces(look, what, w, h) -> { piece ... } | nil

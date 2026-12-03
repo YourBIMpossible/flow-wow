@@ -48,8 +48,8 @@ local _, ns = ...
 --     call on the client today can put the frame art up or take
 --     the stock frame art down (the bezel's strips are colour
 --     fills, not the art file; the pin's texture is a fixed disc).
---     spec = { name, texture }: one art file ("Interface\AddOns\
---     <addon>\Art\MinimapFrame" or "...MinimapFrameSquare").
+--     spec = { name, texture }: one art file ("Interface\\AddOns\\
+--     <addon>\\Art\\MinimapFrame" or "...MinimapFrameSquare").
 --     The handle's frame is a child of the Minimap, centred on
 --     it, sized to the minimap's size + 28 (the 14-unit outset),
 --     takes no mouse; its one texture fills the frame, on a layer

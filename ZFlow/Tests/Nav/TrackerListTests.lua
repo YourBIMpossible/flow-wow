@@ -209,7 +209,7 @@ tests["tracker list: a step's visits are one line"] = function(t)
         { label = "Herbs", quest = 2, objective = 1, detail = "Herbs: 0/5", place = { map = 1, x = 0.6, y = 0.5 } },
         { label = "Boars", quest = 1, objective = 1, visit = 2, detail = "Boars: 0/8", place = { map = 1, x = 0.9, y = 0.9 } },
     })
-    local rows, more, nLeft, counts = TL().Rows(v, HERE)
+    local rows, _, _, counts = TL().Rows(v, HERE)
     t.eq(#rows, 2, "two steps, two lines, though the route has three stops")
     t.eq(rows[1].label, "Boars")
     t.eq(rows[1].visits, { { map = 1, x = 0.55, y = 0.5 }, { map = 1, x = 0.9, y = 0.9 } },
