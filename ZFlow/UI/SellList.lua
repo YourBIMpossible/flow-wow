@@ -7,15 +7,25 @@
 -- name in the item's quality colour, its count and its price as coins. A
 -- price shows as coins only when it was observed; an estimate or a price
 -- nobody has seen is a note in Items/Present.lua's own words (F-085). The
--- footer holds the observed total and an empty slot, SellList.SLOT, where
--- the lane that owns selling puts its button. A client that cannot draw
--- the kit gets the same listing as text on a plain panel.
+-- footer holds the observed total and an empty slot, SellList.SLOT. A
+-- client that cannot draw the kit gets the same listing as text on a
+-- plain panel.
 --
--- The "Sell these" button (lead section 337 item 1) is the footer's kit
--- button: Items/SellThese.lua sells the rows the window shows, on the
--- player's click; this file draws the button, says on it why it can't
--- be pressed, and shows the note after a run. The text panel has no
--- button.
+-- READABLE (owner, 2026-12-02 ~20:56 PST, two screenshots: item names
+-- cut to a few letters and some rows showing only an ellipsis; a header
+-- whose count the window below it contradicted; fifteen-plus rows whose
+-- only reason was "no rule says to sell it", each with a big red tick
+-- button; and a "Sell these" button at the foot): a row's name has the
+-- name line to itself — cut at a word end past SellList.NAME_MOST
+-- letters, the whole name on the item's hover — and its why stands
+-- UNDER it, on the item line's sub. The items no rule sells have no
+-- rows of their own: the "Not sold, and why" section counts them, one
+-- line per reason. And there is no button: the "Sell these" button the
+-- fault 23 design had already retired (Items/SellThese.lua's own
+-- header says so) is gone from the composition, so nothing in the
+-- window is a gate. The runner is started by the merchant opening (the
+-- automatic sale) and by nothing else; what a run did is the note at
+-- the head of the list.
 --
 -- FAULT 23 (owner, 2026-12-01, revised the same evening): the sale is
 -- AUTOMATIC as well. When a merchant opens, the visit's listing is
@@ -37,9 +47,11 @@
 --   SellList.Lines(client, store, grants, r) -> lines   one listing as text;
 --                                     r missing: unavailable (SR-3)
 --   SellList.TreeOf(listing, client, id, action): action (optional) =
---                                     { button = a kit button for the
---                                     footer, note = { text, tone } shown
---                                     first in the list }
+--                                     { note = { text, tone } shown first
+--                                     in the list, sold = lines of what a
+--                                     run sold this visit, keep = the
+--                                     C-32 keep writes, choice = the
+--                                     per-item tick's cycle }
 --   SellList.Tree(client, store, grants, r, id) -> a Kit.Window spec of the
 --                                     same listing. id: the identity for
 --                                     the title (default ns.id)
@@ -89,9 +101,12 @@
 -- claimed) changes nothing. "unavailable" (a producer failed, or the module
 -- is not there) offers nothing for sale and says the reservations are not
 -- known, as the bank list does (UI/BankList.lua).
--- Lead section 340: every bag item neither offered nor kept by a rule has a
--- row under "Not sold, and why" (no vendor price, price not read yet,
--- reservations not known, no rule sells it); the list is made again on
+-- Lead section 340: every bag item neither offered nor kept by a rule is
+-- counted under "Not sold, and why" (no vendor price, price not read yet,
+-- reservations not known, no rule sells it) — one line per reason since
+-- the owner's ruling of 2026-12-02 (a row per item was a justification
+-- wall for the whole bag); SellList.Others still names each item, for
+-- the text lines' count and the diagnostics. The list is made again on
 -- GET_ITEM_INFO_RECEIVED; the first grey item and what was done with it go
 -- to the saved diagnostics (diag.sellGrey, read by tools/zflow-read-diag.ps1).
 -- Not tested in game: MERCHANT_SHOW and the item read are first guesses.
@@ -109,9 +124,16 @@ SellList.WIDTH, SellList.HEIGHT = 340, 260              -- the text panel
 SellList.KIT_ID = "SellList"
 SellList.KIT_WIDTH, SellList.KIT_HEIGHT = 420, 480
 SellList.LIST_HEIGHT = 360
+-- The most letters of an item name a row shows (owner, 2026-12-02): the
+-- name has the name line to itself now (its why stands under it), so its
+-- room is the pane less the icon, the count and the tick's words — some
+-- 36 letters at the kit's label font, by the measure the overflow pass
+-- took (220 px at 34 letters). A longer name is cut at a word end; the
+-- whole name stands on the item's hover (the line's item).
+SellList.NAME_MOST = 36
 SellList.LAYOUT = "layout.sellList"     -- account: { point, width, height }
--- The footer's slot: left empty here. The lane that owns the player's sell
--- click puts its button in it (handle.slot(SellList.SLOT)).
+-- The footer's slot: named in the tree, and nothing is put in it since
+-- the gate button went (owner, 2026-12-02).
 SellList.SLOT = "sellAction"
 SellList.DEFAULT_POINT = { "TOPLEFT", "TOPLEFT", 360, -120 }
 SellList.NEVER_PATH = "settings.sell.never"
@@ -610,15 +632,15 @@ function SellList.LinesOf(listing)
     return SellList.OtherLines(ns.ItemPresent.SellLines(listing.list, kept), listing)
 end
 
--- The "Not sold" rows added to text lines: "<name>: <why>".
+-- The "Not sold" rows as text lines: the section's head, then one line
+-- per reason counting its items (SellList.OtherSummary) — the same
+-- story the window tells, since the owner's ruling of 2026-12-02.
 function SellList.OtherLines(lines, listing)
     local others = type(listing.others) == "table" and listing.others or {}
     if #others == 0 then return lines end
     lines[#lines + 1] = SellList.OTHER_SECTION .. ":"
-    for _, o in ipairs(others) do
-        local name = o.name
-        if type(name) ~= "string" or name == "" then name = ns.ItemPresent.Name(o.key) end
-        lines[#lines + 1] = tostring(ns.ItemPresent.Tint(name, o.quality)) .. ": " .. tostring(o.reason)
+    for _, text in ipairs(SellList.OtherSummary(others)) do
+        lines[#lines + 1] = text
     end
     return lines
 end
@@ -670,26 +692,22 @@ function SellList.Look(client, stacks)
     return look
 end
 
--- Overflow audit: the item windows are 420 wide (SellList,
--- BankerWindow, InventoryList, BankList all KIT_WIDTH 420) and their
--- rows stand in a scroll: the pane is 420 - 24 (Theme pads) - 18
--- (the scroll bar) = 378. The name stands beside its icon (28) and,
--- at its right, the tick button (~101 measured) and a count (~29
--- with its gaps): 378 - 28 - 130 = 220 px, 32 letters of the label
--- font (~6.4 px a letter) with a little to spare. A longer name is
--- cut at a word end; the whole name stands in the item's own hover,
--- which the client already shows for the line's item.
-SellList.NAME_MOST = 32
-
--- A name cut to its room, at the end of a word, with three dots (the
--- SettingsOptions.Short shape); a name that fits stands whole.
-local function cutName(text, most)
-    if type(text) ~= "string" or #text <= most then return text end
-    local room = most - 3
-    local at = room
-    while at > 0 and text:sub(at + 1, at + 1) ~= " " do at = at - 1 end
-    if at < room / 2 then at = room end
-    return text:sub(1, at) .. "..."
+-- A name as a row shows it: whole up to NAME_MOST letters; longer, cut
+-- at the last word end inside the cap, or at the cap itself when the
+-- first word runs past it. Never empty, never an ellipsis standing in
+-- for the name: a cut name is still the name's own start.
+function SellList.CutName(name)
+    if type(name) ~= "string" then return name end
+    if #name <= SellList.NAME_MOST then return name end
+    local cut = name:sub(1, SellList.NAME_MOST)
+    if name:sub(SellList.NAME_MOST + 1, SellList.NAME_MOST + 1) ~= " " then
+        local lastSpace = nil
+        for i = 1, #cut do
+            if cut:sub(i, i) == " " then lastSpace = i end
+        end
+        if lastSpace ~= nil and lastSpace > 1 then cut = cut:sub(1, lastSpace - 1) end
+    end
+    return cut
 end
 
 -- One item line: the row's name and count, and what the bags say of it.
@@ -697,7 +715,7 @@ function SellList.ItemLine(row, look)
     local seen = look[row.key] or {}
     local name = row.name
     if type(name) ~= "string" or name == "" then name = ns.ItemPresent.Name(row.key) end
-    local line = { kind = "itemLine", name = cutName(name, SellList.NAME_MOST), quality = seen.quality, icon = seen.icon }
+    local line = { kind = "itemLine", name = SellList.CutName(name), quality = seen.quality, icon = seen.icon }
     if isWhole(row.count) then line.count = row.count end
     local item = seen.item
     if type(item) ~= "number" and type(item) ~= "string" then item = row.key end
@@ -726,6 +744,34 @@ end
 local function plural(n, one, many)
     if n == 1 then return n .. " " .. one end
     return n .. " " .. many
+end
+
+-- The not-sold items as the window and the text lines say them
+-- (owner, 2026-12-02): counted, one line per reason, in the order the
+-- reasons first appear — "2 items: no rule says to sell it". No item
+-- has a row of its own here: a row per bag item was the justification
+-- wall he rejected. The per-item facts stay in listing.others, where
+-- the diagnostics read them.
+function SellList.OtherSummary(others)
+    local order, counts = {}, {}
+    if type(others) == "table" then
+        for _, o in ipairs(others) do
+            local reason = nil
+            if type(o) == "table" then reason = o.reason end
+            if type(reason) == "string" and reason ~= "" then
+                if counts[reason] == nil then
+                    counts[reason] = 0
+                    order[#order + 1] = reason
+                end
+                counts[reason] = counts[reason] + 1
+            end
+        end
+    end
+    local lines = {}
+    for _, reason in ipairs(order) do
+        lines[#lines + 1] = plural(counts[reason], "item", "items") .. ": " .. reason
+    end
+    return lines
 end
 
 -- A listing as a Kit.Window spec. client: for the icons and the quality
@@ -812,20 +858,21 @@ function SellList.TreeOf(listing, client, id, action)
             local line = SellList.ItemLine(r, look)
             addTick(line, r, listing, action)
             -- Coins only for a total somebody saw the price of. Anything
-            -- else is said in words, and is not in the footer's total.
+            -- else is said in words under the name (the item line's sub),
+            -- and is not in the footer's total.
             if r.basis == Prices.OBSERVED and isWhole(r.total) then
                 line.money = r.total
                 total = total + r.total
                 seen = seen + 1
             else
-                line.note = Present.SellPriceText(r)
-                if not isWhole(r.count) then line.note = line.note .. "; " .. SellList.COUNT_UNKNOWN end
+                line.sub = Present.SellPriceText(r)
+                if not isWhole(r.count) then line.sub = line.sub .. "; " .. SellList.COUNT_UNKNOWN end
             end
             -- A row the player's own tick put here says so, money or
             -- not (owner, 2026-12-01 21:24 PST).
             if r.rule == "yourChoice" then
-                if line.note then line.note = line.note .. "; you chose to sell it"
-                else line.note = "you chose to sell it" end
+                if line.sub then line.sub = line.sub .. "; you chose to sell it"
+                else line.sub = "you chose to sell it" end
             end
             body[#body + 1] = line
         end
@@ -867,24 +914,19 @@ function SellList.TreeOf(listing, client, id, action)
         for _, k in ipairs(kept) do
             local line = SellList.ItemLine(k, look)
             addTick(line, k, listing, action)
-            line.note = tostring(k.reason or "kept")
+            line.sub = tostring(k.reason or "kept")
             line.tone = "good"
             body[#body + 1] = line
         end
     end
     if #others > 0 then
         body[#body + 1] = { kind = "section", text = SellList.OTHER_SECTION }
-        for _, o in ipairs(others) do
-            local line = SellList.ItemLine(o, look)
-            addTick(line, o, listing, action)
-            line.note = tostring(o.reason)
-            line.tone = "warn"
-            body[#body + 1] = line
+        for _, text in ipairs(SellList.OtherSummary(others)) do
+            body[#body + 1] = { kind = "line", text = text }
         end
     end
     local footer = { kind = "footer", text = SellList.TOTAL, money = total, slot = SellList.SLOT }
     if type(action) == "table" then
-        if type(action.button) == "table" then footer.buttons = { action.button } end
         if type(action.note) == "table" then
             table.insert(body, 1, { kind = "line", text = action.note.text, tone = action.note.tone })
         end
@@ -1004,11 +1046,12 @@ function SellList.Declare(k)
                 end
                 return panel
             end
-            -- The "Sell these" button and its note (Items/SellThese.lua).
-            -- shownListing: the listing the window shows, which a click
-            -- sells. note: what the last run or click did, this visit.
+            -- The sale's runner and its note (Items/SellThese.lua): the
+            -- runner is started by the merchant opening alone (the
+            -- automatic sale below); note is what the last run did,
+            -- said at the head of the list, this visit.
             local SellThese = ns.SellThese
-            local shownListing, note = nil, nil
+            local note = nil
             -- Fault 23: the visit's listing (relist's, or the automatic
             -- sale's own when the window did not list), whether the
             -- running sale is the automatic one, and the known unit
@@ -1074,28 +1117,7 @@ function SellList.Declare(k)
                 refreshSoon()
             end)
             sellRunner = runner
-            local function sellClicked()
-                if not open or runner.running() then return end
-                local steps, why = SellThese.Plan(shownListing, bagSlots())
-                if steps then
-                    runner.start(steps)
-                else
-                    note = { text = SellThese.Tip(why), tone = "warn" }
-                end
-                api.refresh()
-            end
             local function action(listing)
-                local button = { kind = "button", key = SellThese.KEY, text = SellThese.TEXT,
-                    tooltip = SellThese.TIP, onClick = sellClicked }
-                if runner.running() then
-                    button.text, button.enabled = SellThese.SELLING, false
-                    button.tooltip = SellThese.Tip(SellThese.SELLING)
-                else
-                    local steps, why = SellThese.Plan(listing, bagSlots())
-                    if not steps then
-                        button.text, button.enabled, button.tooltip = why, false, SellThese.Tip(why)
-                    end
-                end
                 -- C-32: the keep-for ticks' writes, then the list is drawn
                 -- again with what they changed.
                 local keep = {
@@ -1125,12 +1147,11 @@ function SellList.Declare(k)
                 local choice = function(key)
                     if SellList.CycleChoice(ctx.store, key) then api.refresh() end
                 end
-                return { button = button, note = note, keep = keep, sold = sold, choice = choice }
+                return { note = note, keep = keep, sold = sold, choice = choice }
             end
             -- The kit window of a listing: true when it was drawn.
             local function draw(listing)
                 if not win then return false end
-                shownListing = listing
                 local tree = ns.Kit.Window(SellList.TreeOf(listing, client, id, action(listing)))
                 if not tree or win.update(tree) == false then return false end
                 win.show(true)
@@ -1198,8 +1219,7 @@ function SellList.Declare(k)
                 -- With both switches off, automatic selling is off:
                 -- nothing is read for a sale that will not happen, and
                 -- no "nothing was sold" line is said. (A per-item tick
-                -- still marks its item in the listing, and the Sell
-                -- these button sells it by hand.)
+                -- still marks its item in the listing.)
                 if not junkOn and not allOn then return end
                 local listing = visitListing
                 if not listing then

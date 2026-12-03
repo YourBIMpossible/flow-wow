@@ -3,10 +3,13 @@ local _, ns = ...
 -- fake client (owner, 2026-11-23: the window "looks good, but there's
 -- nothing populated in it even though I have things to sell"). The entry is
 -- the player's: the merchant window opening (MERCHANT_SHOW). What is held
--- here: with a mixed bag every item is on a line of the window, under "To
--- sell", "Kept, and why" or "Not sold, and why", or is counted as not read
--- yet; none is dropped without a word. Bags that read as holding nothing
--- say so, apart from bags that hold only things not to sell.
+-- here: with a mixed bag every item is accounted for in the window — the
+-- sold and the kept on their own lines under "To sell" and "Kept, and
+-- why", the not-sold counted on one line per reason under "Not sold, and
+-- why" (owner, 2026-12-02: no row per bag item there), the unread counted
+-- as not read yet; none is dropped without a word. Bags that read as
+-- holding nothing say so, apart from bags that hold only things not to
+-- sell.
 -- Look only: nothing here sells or moves anything. Made-up items. Not
 -- tested in game.
 local tests = {}
@@ -21,8 +24,6 @@ local FACTS = {
     [BLADE] = { name = "Notched Blade", quality = 2, sellPrice = 120, classID = 2 },
     -- FOG has no facts: the game has not read it yet.
 }
-local NAMED = { "Cracked Bone", "Dull Rock", "Sealed Letter", "Bent Spoon", "Frayed Cloth", "Notched Blade" }
-
 local function boot(bag)
     local c = ns.make.fakeClient()
     -- Fault 23 (owner, 2026-12-01): selling at a merchant is automatic
@@ -57,7 +58,7 @@ local function emptyHow(c, addon)
     return how
 end
 
-tests["merchant list: every item in a mixed bag is on a line of the window"] = function(t)
+tests["merchant list: every item in a mixed bag is accounted for in the window"] = function(t)
     local c, addon, before = boot({
         { item = BONE, count = 2 }, { item = ROCK, count = 1 }, { item = LETTER, count = 1 },
         { item = SPOON, count = 1 }, { item = CLOTH, count = 6 }, { item = BLADE, count = 1 },
@@ -67,10 +68,14 @@ tests["merchant list: every item in a mixed bag is on a line of the window"] = f
     c.setMerchantOpen(true)
     local win = c.kitWindows().SellList
     t.eq(win.shown, true, "the window opens with the merchant")
-    for _, name in ipairs(NAMED) do
+    for _, name in ipairs({ "Cracked Bone", "Dull Rock", "Sealed Letter" }) do
         t.eq(count(win, "itemLine", name), 1, name .. " is on one line")
     end
-    t.eq(count(win, "itemLine"), #NAMED, "and nothing else is")
+    for _, name in ipairs({ "Bent Spoon", "Frayed Cloth", "Notched Blade" }) do
+        t.eq(count(win, "itemLine", name), 0, name .. " has no row of its own")
+    end
+    t.eq(count(win, "itemLine"), 3, "the sold and the kept are the only item lines")
+    t.eq(count(win, "line", "3 items: no rule says to sell it"), 1, "the not-sold are counted, with their reason")
     t.eq(count(win, "header", "1 item to sell"), 1, "the header counts what would be sold")
     t.eq(count(win, "section", addon.SellList.SELL_SECTION), 1)
     t.eq(count(win, "section", addon.SellList.KEPT_SECTION), 1)
@@ -80,15 +85,16 @@ tests["merchant list: every item in a mixed bag is on a line of the window"] = f
     t.eq(addon.problems:count(), before)
 end
 
-tests["merchant list: only things not to sell - it says nothing to sell and still lists them"] = function(t)
+tests["merchant list: only things not to sell - it says nothing to sell and still accounts for them"] = function(t)
     local c, addon, before = boot({ { item = SPOON, count = 1 }, { item = LETTER, count = 1 } })
     if type(c.kitWindows().SellList) ~= "table" then t.ok(false, "a kit window") return end
     c.setMerchantOpen(true)
     local win = c.kitWindows().SellList
     t.eq(count(win, "empty", addon.SellList.NOTHING), 1)
     t.eq(emptyHow(c, addon), "Bags hold nothing " .. ns.id.title .. " would sell.")
-    t.eq(count(win, "itemLine", "Bent Spoon"), 1, "what is not sold is still listed")
-    t.eq(count(win, "itemLine", "Sealed Letter"), 1, "and what is kept")
+    t.eq(count(win, "itemLine", "Bent Spoon"), 0, "what is not sold has no row of its own")
+    t.eq(count(win, "line", "1 item: no rule says to sell it"), 1, "it is counted, with its reason")
+    t.eq(count(win, "itemLine", "Sealed Letter"), 1, "and what is kept is listed")
     t.eq(addon.problems:count(), before)
 end
 

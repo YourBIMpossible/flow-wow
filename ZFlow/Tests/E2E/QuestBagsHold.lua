@@ -47,10 +47,13 @@ local function boot()
     return c, addon
 end
 
+-- The why under the name of the item line named `name` (the reason stands
+-- on the line's second line since the owner's 2026-12-02 sell-list fix,
+-- not beside the name), or false when it has no such line.
 local function noteOf(c, addon, name)
     local tree = ns.Kit.Window(addon.SellList.Tree(c, addon.store, nil, { status = addon.Reservations.NONE }))
     local got = false
-    ns.Kit.Each(tree, function(p) if p.kind == "itemLine" and p.name == name then got = p.note end end)
+    ns.Kit.Each(tree, function(p) if p.kind == "itemLine" and p.name == name then got = p.sub end end)
     return got
 end
 

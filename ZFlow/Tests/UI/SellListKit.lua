@@ -144,7 +144,7 @@ tests["sell list kit: an item line carries the quality, the icon, the count and 
     t.eq(line.item, FANG, "the item, for the tooltip")
 end
 
-tests["sell list kit: an observed price shows as money, an estimate as a labelled note"] = function(t)
+tests["sell list kit: an observed price shows as money, an estimate as a labelled line under the name"] = function(t)
     local tree = treeOf(t, bags({ { item = FANG, count = 3 } }))
     if not tree then return end
     local line = part(tree, "itemLine", "Broken Fang")
@@ -169,10 +169,12 @@ tests["sell list kit: an observed price shows as money, an estimate as a labelle
     if not est then return end
     local guess = part(est, "itemLine", "Grey Mystery")
     t.eq(guess.money, nil, "an estimate is never shown as money")
-    t.ok(type(guess.note) == "string" and guess.note:find("estimate", 1, true) ~= nil, "labelled: " .. tostring(guess.note))
+    t.ok(type(guess.sub) == "string" and guess.sub:find("estimate", 1, true) ~= nil, "labelled under the name: " .. tostring(guess.sub))
+    t.eq(guess.note, nil, "nothing beside the name")
     local odd = part(est, "itemLine", "Odd Thing")
     t.eq(odd.money, nil)
-    t.eq(odd.note, ns.ItemPresent.VENDOR_PRICE_UNKNOWN, "an unknown price says so, with no figure")
+    t.eq(odd.sub, ns.ItemPresent.VENDOR_PRICE_UNKNOWN, "an unknown price says so, under the name, with no figure")
+    t.eq(odd.note, nil, "nothing beside the name")
     local foot = part(est, "footer")
     t.eq(foot.money, nil, "no price seen: no money in the footer, not 0")
     t.eq(foot.text, "Prices not known", "it says the prices are not known")
@@ -215,7 +217,8 @@ tests["sell list kit: the kept section says why"] = function(t)
     local kept = part(tree, "itemLine", "Hearthstone")
     t.ok(kept ~= nil, "the kept item")
     if not kept then return end
-    t.eq(kept.note, "can't be sold to a merchant", "its reason")
+    t.eq(kept.sub, "can't be sold to a merchant", "its reason, under its name")
+    t.eq(kept.note, nil, "nothing beside the name")
     t.eq(kept.tone, "good")
     t.eq(kept.money, nil, "no price on what is kept")
 end
@@ -242,25 +245,22 @@ tests["sell list kit: reservations not known offers nothing, says so, and still 
     if not empty then return end
     t.eq(empty.text, "Reservations not known.")
     t.ok(empty.how:find("Nothing is offered for sale", 1, true) == 1, empty.how)
-    -- Lead section 340: an item not offered still has its own row, with
-    -- its reason, under "Not sold, and why" (never under "To sell"): the
-    -- fang is listed there as "reservations not known", with no price.
-    local section, sectionOf = nil, {}
+    -- Owner, 2026-12-02: an item not offered has no row of its own any
+    -- more (a row per bag item was the wall he rejected); the "Not sold,
+    -- and why" section counts it, with its reason: the fang is counted
+    -- there as "reservations not known", never under "To sell".
+    local section, counted = nil, nil
     K.Each(tree, function(p)
         if p.kind == "section" then section = p.text end
-        if p.kind == "itemLine" then sectionOf[K.TextOf(p)] = section end
+        if p.kind == "line" and section == L.OTHER_SECTION then counted = p.text end
     end)
-    local fang = part(tree, "itemLine", "Broken Fang")
-    t.ok(fang ~= nil, "the fang has its own row")
-    t.eq(sectionOf["Broken Fang"], L.OTHER_SECTION, "nothing offered: it is under " .. L.OTHER_SECTION)
-    t.eq(fang and fang.note, "reservations not known", "with its reason")
-    t.eq(fang and fang.money, nil, "and no price claimed")
-    t.ok(sectionOf["Broken Fang"] ~= L.SELL_SECTION, "not under " .. L.SELL_SECTION)
+    t.eq(part(tree, "itemLine", "Broken Fang"), nil, "the fang has no row of its own")
+    t.eq(counted, "1 item: reservations not known", "counted under " .. L.OTHER_SECTION .. ", with its reason")
     t.ok(part(tree, "itemLine", "Hearthstone") ~= nil, "what is kept still shows")
     t.eq(part(tree, "footer").money, nil, "no total is claimed")
 end
 
-tests["sell list kit: the footer total is the observed sum, with the empty slot for the sell button"] = function(t)
+tests["sell list kit: the footer total is the observed sum, the slot stands empty and no button is drawn"] = function(t)
     local _, c, api = start({ bag = { { item = FANG, count = 3 }, { item = LEATHER, count = 2 }, { item = STONE, count = 1 } } })
     c.setMerchantOpen(true)
     local tree = treeOf(t, c)
@@ -278,8 +278,8 @@ tests["sell list kit: the footer total is the observed sum, with the empty slot 
     K.Each(tree, function(p)
         t.ok(p.kind ~= "button" and p.onClick == nil, "nothing to press: " .. p.kind .. " " .. p.path)
     end)
-    t.eq(count(drawn(c), "button"), 1, "one button drawn: Sell these (lead section 337 item 1)")
-    t.eq(type(api.window), "function", "the window is reachable for the lane that owns the button")
+    t.eq(count(drawn(c), "button"), 0, "no button drawn: the Sell these gate went (owner, 2026-12-02)")
+    t.eq(type(api.window), "function", "the window is reachable")
     if type(api.window) ~= "function" then return end
     local h = api.window()
     t.ok(type(h) == "table" and type(h.slot("sellAction")) == "table", "the slot is there")

@@ -76,7 +76,7 @@ local function merchantButton(c)
     return nil
 end
 
-tests["sell and bank look: at a default profile a merchant draws the kit sell list, and the button is there"] = function(t)
+tests["sell and bank look: at a default profile a merchant draws the kit sell list, and the merchant's button is there"] = function(t)
     local c, addon = boot()
     local win = c.kitWindows().SellList
     t.ok(type(win) == "table", "a kit window")
@@ -92,10 +92,10 @@ tests["sell and bank look: at a default profile a merchant draws the kit sell li
     t.ok(shows(win, "header", "1 item to sell"), "the header")
     t.ok(shows(win, "itemLine", "Broken Fang"), "the junk as an item line")
     t.ok(shows(win, "itemLine", "Hearthstone"), "what is kept")
-    t.eq(count(win, "button"), 1, "one thing to press: the Sell these button (lead section 337 item 1)")
+    t.eq(count(win, "button"), 0, "nothing to press: the Sell these gate went (owner, 2026-12-02)")
     t.eq(textPanel(c, "SellList"), nil, "no bare text panel")
     local h = addon.sellList.window()
-    t.eq(h.slot("sellAction"), { slot = "sellAction" }, "the slot for the sell button is there, and empty")
+    t.eq(h.slot("sellAction"), { slot = "sellAction" }, "the footer's slot is there, and empty")
     c.kitClose("SellList")
     t.eq(c.kitWindows().SellList.shown, false, "the player closed it")
     if button then button.click() end

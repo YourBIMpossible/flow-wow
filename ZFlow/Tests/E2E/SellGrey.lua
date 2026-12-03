@@ -1,21 +1,28 @@
 local _, ns = ...
 -- Grey items in the sell list, end to end, on the whole add-on loaded on a
 -- fake client (lead section 340): every bag item the list does not offer
--- for sale still has a row with its reason in the player's words (kept, a
--- grey item with no vendor price, a price not read yet, the reservations
--- not known, no rule sells it); item facts that arrive late redraw the list
--- when the game says they arrived (GET_ITEM_INFO_RECEIVED); and the saved
--- diagnostics name the first grey item in the bags and what was done with
--- it (diag.sellGrey). Made-up items. Not tested in game.
+-- for sale is accounted for (kept with its reason under its name, a grey
+-- item with no vendor price, a price not read yet, the reservations not
+-- known, or counted among the not-sold with its reason); item facts that
+-- arrive late redraw the list when the game says they arrived
+-- (GET_ITEM_INFO_RECEIVED); and the saved diagnostics name the first
+-- grey item in the bags and what was done with it (diag.sellGrey).
+-- Made-up items. Not tested in game.
+--
+-- Owner, 2026-12-02: an item no rule sells has no row of its own any
+-- more — the "Not sold, and why" section counts it on one line per
+-- reason (a row per bag item was the wall he rejected). Two tests below
+-- were re-pinned to the counted line; the kept rows keep theirs.
 --
 -- Fault 23 (owner, 2026-12-01): the greys the list DOES offer are sold
 -- by themselves at the merchant opening now (auto-sell) — one test
 -- below pins exactly that for a grey whose price is not read yet.
 --
--- Fails before the change: a grey item whose price is not read yet has no
--- line at all (the window says "Nothing to sell."), the window is not drawn
--- again on GET_ITEM_INFO_RECEIVED, an item no rule sells has no line, and
--- diag.sellGrey is nil.
+-- Fails before the section 340 change: a grey item whose price is not
+-- read yet has no line at all (the window says "Nothing to sell."), the
+-- window is not drawn again on GET_ITEM_INFO_RECEIVED, an item no rule
+-- sells is not accounted for, and diag.sellGrey is nil. (The accounting
+-- is a counted line since the owner's 2026-12-02 ruling, not a row.)
 local tests = {}
 
 local BONE, ROCK, LETTER, SPOON = 3300, 3301, 3302, 3303
@@ -52,11 +59,24 @@ local function shows(rec, kind, text)
     return false
 end
 
--- The note of the item line named `name` in a listing made now, or false.
+-- The reason under the name of the item line named `name` in a listing
+-- made now, or false when it has no such line.
 local function noteOf(c, addon, name, r)
     local tree = ns.Kit.Window(addon.SellList.Tree(c, addon.store, nil, r or { status = addon.Reservations.NONE }))
     local got = false
-    ns.Kit.Each(tree, function(p) if p.kind == "itemLine" and p.name == name then got = p.note end end)
+    ns.Kit.Each(tree, function(p) if p.kind == "itemLine" and p.name == name then got = p.sub end end)
+    return got
+end
+
+-- The "Not sold, and why" section's counted line in a listing made now,
+-- or false when the section is not there.
+local function countedOf(c, addon, r)
+    local tree = ns.Kit.Window(addon.SellList.Tree(c, addon.store, nil, r or { status = addon.Reservations.NONE }))
+    local section, got = nil, false
+    ns.Kit.Each(tree, function(p)
+        if p.kind == "section" then section = p.text end
+        if p.kind == "line" and section == addon.SellList.OTHER_SECTION then got = p.text end
+    end)
     return got
 end
 
@@ -112,22 +132,24 @@ tests["sell grey: nothing read at first, then the list once the game says the fa
     t.eq(newProblems(addon), 0)
 end
 
-tests["sell grey: a kept item shows its reason, and an item no rule sells says so"] = function(t)
+tests["sell grey: a kept item shows its reason, and an item no rule sells is counted, not rowed"] = function(t)
     local c, addon = boot({ bag = { { item = LETTER, count = 1 }, { item = SPOON, count = 1 } } })
     if type(c.kitWindows().SellList) ~= "table" then t.ok(false, "a kit window") return end
     c.setMerchantOpen(true)
     local win = c.kitWindows().SellList
     t.ok(shows(win, "itemLine", "Sealed Letter"), "the kept item")
     t.eq(noteOf(c, addon, "Sealed Letter"), "quest item", "with its reason")
-    t.ok(shows(win, "itemLine", "Bent Spoon"), "the item no rule sells")
-    t.eq(noteOf(c, addon, "Bent Spoon"), "no rule says to sell it")
+    t.ok(not shows(win, "itemLine", "Bent Spoon"), "the item no rule sells has no row of its own")
+    t.ok(shows(win, "line", "1 item: no rule says to sell it"), "it is counted under Not sold, and why")
     t.eq(grey(c), { item = nil, rule = "no grey item", why = nil }, "no grey item in the bags")
     t.eq(newProblems(addon), 0)
 end
 
-tests["sell grey: reservations not known - the grey item is a row that says so"] = function(t)
+tests["sell grey: reservations not known - the grey item is counted as not sold, with why"] = function(t)
     local c, addon = boot()
-    t.eq(noteOf(c, addon, "Cracked Bone", { status = addon.Reservations.UNAVAILABLE }), "reservations not known")
+    t.eq(noteOf(c, addon, "Cracked Bone", { status = addon.Reservations.UNAVAILABLE }), false,
+        "no row of its own while nothing is offered")
+    t.eq(countedOf(c, addon, { status = addon.Reservations.UNAVAILABLE }), "1 item: reservations not known")
 end
 
 -- A cold merchant visit fires many GET_ITEM_INFO_RECEIVED in one frame: at

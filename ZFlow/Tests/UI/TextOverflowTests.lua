@@ -122,8 +122,11 @@ end
 
 tests["overflow: a long item name is cut in the item line, the item's hover keeps it whole"] = function(t)
     local line = SL.ItemLine({ key = "item:1", name = "Formula: Enchant Bracer - Superior Strength", count = 3 }, {})
-    t.ok(line and #line.name <= 32, "the name fits beside the tick and count: " .. tostring(line and line.name))
-    t.ok(line and line.name:sub(-3) == "...", "cut, with the dots")
+    -- fix-selllist's rule (SellList.CutName): cut at a word end inside
+    -- SellList.NAME_MOST, no dots; the verdict moved to the sub line.
+    t.ok(line and #line.name <= SL.NAME_MOST, "the name fits its line: " .. tostring(line and line.name))
+    t.ok(line and line.name ~= "Formula: Enchant Bracer - Superior Strength", "cut")
+    t.ok(line and line.name:sub(-3) ~= "...", "cut at a word end, no dots")
     local plain = SL.ItemLine({ key = "item:2", name = "Linen Cloth", count = 1 }, {})
     t.eq(plain and plain.name, "Linen Cloth", "a name that fits stands whole")
 end

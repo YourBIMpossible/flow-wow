@@ -112,7 +112,7 @@ tests["item colour module: looting a grey item prints its name in grey"] = funct
     t.eq(#addon.problems:list(), before, "no problem recorded")
 end
 
-tests["item colour module: the merchant's list names each item in its own colour"] = function(t)
+tests["item colour module: the merchant's list names what it lists in its own colour"] = function(t)
     local c, addon = start(t, { { item = LINK.pelt, count = 3 }, { item = LINK.blade, count = 1 } })
     if not c then return end
     local before = #addon.problems:list()
@@ -120,7 +120,13 @@ tests["item colour module: the merchant's list names each item in its own colour
     c.advance(1, 4)
     local lines = addon.sellList.last() or {}
     t.ok(finds(lines, "3 x " .. tint(GREY, "Test Pelt") .. ": 5c each"), "the junk, grey: " .. table.concat(lines, " / "))
-    t.ok(finds(lines, tint(GREEN, "Test Blade")), "the green blade, green: " .. table.concat(lines, " / "))
+    -- Owner, 2026-12-02: an item no rule sells is counted in the list
+    -- ("1 item: no rule says to sell it"), not named on a row of its own,
+    -- so the blade's name no longer stands in the merchant's list; the
+    -- colour of a named green item is pinned by the unit checks above
+    -- (SellRowText) and the bank list below.
+    t.ok(not finds(lines, "Test Blade"), "the blade is counted, not named: " .. table.concat(lines, " / "))
+    t.ok(finds(lines, "1 item: no rule says to sell it"), "counted with its reason")
     for _, l in ipairs(lines) do
         local _, opened = tostring(l):gsub("|c%x%x%x%x%x%x%x%x", "")
         local _, closed = tostring(l):gsub("|r", "")
