@@ -138,4 +138,83 @@ tests["buff items: read from the bags, the worn weapon and the buffs"] = functio
     t.eq(BI.Read(c), nil, "bags not read")
 end
 
+-- Owner, 2026-12-02 ~20:09 PST: the self button's standing offer was a
+-- Swiftness Potion ("Casts Swiftness Potion on you when you click it").
+-- "Why would I want to use a speed buff all the time?" The pick let it
+-- stand because the kind telling is by the Use line alone, and a potion's
+-- line states a duration like any elixir's. Upstream Flow's own rule
+-- (Modules/Rotation/BuffItems.lua, the carried() scan and BUFF_SUB):
+-- buff items are told by the game's own filing — consumable (class 0)
+-- subclass 2 elixir, 3 flask, 4 scroll; 6 item enhancement on the
+-- weapon; 5 food only when it makes you Well Fed — and a potion
+-- (subclass 1) is never a buff item at all: potions live on upstream's
+-- healing/emergency path, not the buff pick. There is no duration rule
+-- upstream. Ported here: when the filing is read, the standing self
+-- pick stands only for an item filed as one of the buff subclasses;
+-- when the filing is not read, the tooltip telling stands alone (this
+-- module tells items by their tooltips because Forever's filing can
+-- differ — upstream rescues stones and oils by name for the same
+-- reason). The first cut of this fix gated on duration instead; the
+-- owner's standing rule (pull from the original, don't reinvent)
+-- replaced it with upstream's filing rule.
+local SWIFT = 9210
+local SWIFT_LINES = { "Swiftness Draught", "Use: Increases run speed by 50% for 15 sec." }
+
+tests["buff pick: a potion filed by the game never stands, an elixir does"] = function(t)
+    local ctx = { inCombat = false, buffs = {} }
+    local potion = { id = SWIFT, name = "Swiftness Draught", kind = "self", spell = "Swiftness",
+        classID = 0, subclassID = 1 }
+    local elixir = { id = ELIXIR, name = "Elixir of Lion's Strength", kind = "self", spell = "Lion's Strength",
+        classID = 0, subclassID = 2 }
+    t.eq(BI.Pick({ potion }, ctx), nil, "a potion alone: the button offers nothing")
+    local pick = BI.Pick({ potion, elixir }, ctx)
+    t.ok(pick ~= nil and pick.item == "item:" .. ELIXIR, "first in the bags, still passed by for the elixir")
+    local flask = { id = 9211, name = "Test Flask", kind = "self", spell = "Flask", classID = 0, subclassID = 3 }
+    local fpick = BI.Pick({ flask }, ctx)
+    t.ok(fpick ~= nil and fpick.item == "item:9211", "a flask stands")
+    local scroll = { id = 9212, name = "Test Scroll", kind = "self", spell = "Scroll", classID = 0, subclassID = 4 }
+    local spick = BI.Pick({ scroll }, ctx)
+    t.ok(spick ~= nil and spick.item == "item:9212", "a scroll stands")
+    local other = { id = 9213, name = "Test Other", kind = "self", spell = "Other", classID = 0, subclassID = 8 }
+    t.eq(BI.Pick({ other }, ctx), nil, "a consumable filed as another kind: not a buff item")
+    local goods = { id = 9214, name = "Test Goods", kind = "self", spell = "Goods", classID = 7, subclassID = 0 }
+    t.eq(BI.Pick({ goods }, ctx), nil, "not filed as a consumable at all: not a buff item")
+    local unfiled = { id = 9215, name = "Unfiled Draught", kind = "self", spell = "Unfiled" }
+    local upick = BI.Pick({ unfiled }, ctx)
+    t.ok(upick ~= nil and upick.item == "item:9215", "filing not read: the tooltip telling stands alone")
+end
+
+tests["buff pick: the filing, not the duration, is the line"] = function(t)
+    local ctx = { inCombat = false, buffs = {} }
+    -- A long potion is still a potion; a short elixir is still an elixir.
+    -- (The duration gate this build first shipped got both of these
+    -- wrong; upstream has no duration rule.)
+    local longPotion = { id = SWIFT, name = "Swiftness Draught", kind = "self", spell = "Swiftness",
+        classID = 0, subclassID = 1, secs = 3600 }
+    t.eq(BI.Pick({ longPotion }, ctx), nil, "filed as a potion: never stands, however long it lasts")
+    local shortElixir = { id = ELIXIR, name = "Elixir of Lion's Strength", kind = "self",
+        spell = "Lion's Strength", classID = 0, subclassID = 2, secs = 15 }
+    local pick = BI.Pick({ shortElixir }, ctx)
+    t.ok(pick ~= nil and pick.item == "item:" .. ELIXIR, "filed as an elixir: stands, however short it lasts")
+end
+
+tests["buff pick: a swiftness draught is read with its filing, and not picked"] = function(t)
+    t.eq(BI.Kind(SWIFT_LINES), "self", "the telling is unchanged: the filing, not the telling, gates the pick")
+    local c = ns.make.fakeClient()
+    c.setCombat(false)
+    c.setBagItems({ { item = SWIFT, count = 2 } })
+    c.setItemInfo({ [SWIFT] = { name = "Swiftness Draught", classID = 0, subclassID = 1 } })
+    c.setItemLines(SWIFT, SWIFT_LINES)
+    c.setItemSpellName(SWIFT, "Swiftness")
+    c.setPlayerBuffs({})
+    c.setWeaponEnchant({ main = { has = true } })
+    local list, ctx = BI.Read(c)
+    t.eq(#list, 1, "read from the bags")
+    if list and list[1] then
+        t.eq(list[1].classID, 0, "its class rides the record")
+        t.eq(list[1].subclassID, 1, "its subclass rides the record: a potion")
+    end
+    t.eq(BI.Pick(list, ctx), nil, "the only candidate, and a potion: the button offers nothing")
+end
+
 return tests

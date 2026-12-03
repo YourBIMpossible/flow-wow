@@ -191,6 +191,43 @@ function FB.SelfPick(s, pack, skip, mode)
     return nil
 end
 
+-- The Well Fed food offer, read by the button itself (owner,
+-- 2026-12-02 ~22:06 PST: food was on the button "just not
+-- consistent"). Until now the button saw food only when the rotation
+-- chooser surfaced it, and the food step is last in the chooser's
+-- order (Choose.lua R.STEPS): any target worked, heal or list step
+-- took the chooser's one suggestion and the food vanished until the
+-- state changed again. The snapshot already carries the driver's own
+-- food read (snapshot.buffFood: the best Well Fed food in your bags
+-- for your role, Driver.lua buffFoodOf), so the button asks it
+-- directly, under the food step's own guards (Choose.lua steps.food,
+-- the same readings): the setting on, out of a fight, your buffs read,
+-- not eating or drinking, mounted and flight path known and no, Well
+-- Fed not on you. The pick is the snapshot's food or nothing: the
+-- same food, every refresh, while those readings stand.
+-- FB.FoodPick(s, mode, skip) -> { item = "item:ID" } or nil. In
+-- combined mode nil: the Flow button keeps the chooser's food, as
+-- agreed (combined is unchanged). skip: what the Flow button holds —
+-- the food already there is never offered twice.
+function FB.FoodPick(s, mode, skip)
+    if mode == "combined" then return nil end
+    if type(s) ~= "table" then return nil end
+    if s.foodOn == false then return nil end
+    local R = ns.Rotation
+    if type(R) ~= "table" or not R.OutOfFight(s) then return nil end
+    if type(s.buffs) ~= "table" then return nil end
+    if type(ns.BuffFood) ~= "table" then return nil end
+    if ns.BuffFood.Eating(s.buffs) then return nil end
+    if s.onTaxi ~= false then return nil end
+    if s.mounted ~= false then return nil end
+    if s.buffs[ns.BuffFood.WELL_FED] then return nil end
+    local f = s.buffFood
+    if type(f) ~= "table" then return nil end
+    if type(f.name) ~= "string" or f.name == "" or type(f.item) ~= "number" then return nil end
+    if type(skip) == "table" and skip.item == "item:" .. f.item then return nil end
+    return { item = "item:" .. f.item }
+end
+
 -- The Flow button's pick: the plain key part of the driver's attributes.
 function FB.FlowPick(view)
     if type(view) ~= "table" or type(view.attrs) ~= "table" or view.attrs.ok ~= true then return nil end
@@ -1095,14 +1132,26 @@ function FB.Declare(k)
                 -- No self buff spell due: the routed pick takes the self
                 -- button (the fish is the case in hand).
                 if selfHold == nil then selfHold = routed end
-                -- Recovery R2: no self buff to cast, so the gathering tracking
-                -- that is off (Rotation/Gather.lua G.Self; its guards hold).
-                if selfHold == nil and type(ns.Gather) == "table" then
-                    local okTrack, track = pcall(ns.Gather.Self, view.snapshot, shown)
-                    if okTrack then selfHold = track end
+                -- Well Fed food, from the snapshot's own food read
+                -- (FB.FoodPick): the button no longer waits for the
+                -- chooser to surface its last step, so the food stands
+                -- whenever Well Fed is missing and a buff food is
+                -- carried — target or no target (owner, 2026-12-02
+                -- ~22:06 PST: food was there "just not consistent").
+                if selfHold == nil then
+                    local okFood, food = pcall(FB.FoodPick, view.snapshot, mode, shown)
+                    if okFood then selfHold = food end
                 end
-                -- D-12: no self buff spell and no tracking: a buff item from the
-                -- bags (Rotation/BuffItemPick.lua), with the setting not off.
+                -- D-12: no self buff spell and no food: a buff item from
+                -- the bags (Rotation/BuffItemPick.lua — a stone or oil
+                -- for the weapon first, then an elixir, flask or
+                -- scroll), with the setting not off. This stands ahead
+                -- of the tracking offer below: a weapon buff's only path
+                -- here was behind it, and the tracking offer fills
+                -- exactly the idle states where a weapon buff is due,
+                -- so the stone or oil effectively never stood (owner,
+                -- 2026-12-02 ~22:06 PST: "The weapon buffs aren't even
+                -- on the buff button").
                 if selfHold == nil and setting(FB.ITEMS) ~= false and type(ns.BuffItemPick) == "table" then
                     local okRead, items, ctx = pcall(ns.BuffItemPick.Read, client)
                     if okRead and type(items) == "table" then
@@ -1114,6 +1163,14 @@ function FB.Declare(k)
                         if okItem and type(item) == "table" then selfHold = item end
                     end
                 end
+                -- Recovery R2, last: the gathering tracking that is off
+                -- (Rotation/Gather.lua G.Self; its guards hold). Tracking
+                -- is not a buff (the owner's routing rule), so it stands
+                -- only when no buff of any kind is due.
+                if selfHold == nil and type(ns.Gather) == "table" then
+                    local okTrack, track = pcall(ns.Gather.Self, view.snapshot, shown)
+                    if okTrack then selfHold = track end
+                end
             end
             -- Slice 2: the buff button off and the Flow button holding
             -- nothing — the buff button's pick stands on the Flow
@@ -1123,7 +1180,7 @@ function FB.Declare(k)
                 flowHold = selfHold
                 faceSug = { spell = selfHold.spell, item = selfHold.item, kind = "buff" }
             end
-            selfWhy = { "Nothing to cast now.", "Every buff you know is up.", "Missing buffs show here: spells,", "seals, shouts, forms, food,", "elixirs, potions, stones, oils." }
+            selfWhy = { "Nothing to cast now.", "Every buff you know is up.", "Missing buffs show here: spells,", "seals, shouts, forms, food,", "elixirs, flasks, scrolls,", "stones, oils." }
         end
         local flowFace = nil
         if live then flowFace = FB.FaceSpec(faceSug, flowHold) end

@@ -782,4 +782,69 @@ tests["self button size: the resize is saved and refused in a fight"] = function
     t.eq(addon.store:get("account", "layout").buffButton.dockScale, 1, "unchanged")
 end
 
+-- Owner, 2026-12-02 ~22:06 PST: "The weapon buffs aren't even on the
+-- buff button. Food buffs aren't on the buff button" — corrected the
+-- same minute: food IS on it, "just not consistent". Survey
+-- (MUSE-READY-fix-buffpick): the chooser has no weapon step, so a
+-- stone or oil could only arrive through BuffItemPick at the end of
+-- the button's chain, behind the gathering-tracking offer; and food
+-- arrived only when the chooser's last step happened to win its one
+-- suggestion. Both now stand on the button's own reads.
+tests["self button: a weapon buff stands, ahead of the tracking offer"] = function(t)
+    if type(FB) ~= "table" then t.ok(false, "no module"); return end
+    local STONE, SWORD = 9301, 9401
+    local c = start({ on = true, self = true,
+        buffs = { ["Power Word: Fortitude"] = 1800, ["Inner Fire"] = 600, ["Well Fed"] = 900 },
+        before = function(c)
+            c.setMounted(false); c.setOnTaxi(false)
+            c.setProfessions({ "Mining" })
+            c.setSpellId("Find Minerals", 2580)
+            c.setSpell(2580, { known = true, usable = true })
+            c.setSpellTexture(2580, "tex:Find Minerals")
+            c.setTracking("Find Minerals", false)
+            c.setTrackingList({ { name = "Find Minerals", active = false } })
+            c.setBagItems({ { item = STONE, count = 3 } })
+            c.setItemInfo({
+                [STONE] = { name = "Coarse Sharpening Stone" },
+                [SWORD] = { name = "Sword", classID = 2, subclassID = 7 },
+            })
+            c.setItemLines(STONE, { "Coarse Sharpening Stone",
+                "Use: Increase sharp weapon damage by 4 for 30 min." })
+            c.setWorn(16, "item:" .. SWORD)
+            c.setWeaponEnchant({ main = { has = false } })
+            -- A hostile target: the chooser works the fight (Smite), so
+            -- its own gather step is not the suggestion — the state the
+            -- tracking offer used to fill ahead of the stone.
+            c.setTarget({ exists = true, hostile = true, dead = false })
+            c.setInRange(585, true)
+        end })
+    local h = rowOf(c, SELF)
+    t.ok(h ~= nil, "the self button was made")
+    if not h then return end
+    t.eq(held(h), "item:" .. STONE, "the stone stands: every buff is up, the weapon has no enchant")
+    t.eq(h.slots[1].attrs.type, "item", "held as an item (its target slot is FB.Rows' pinned contract)")
+    noBindsNoMacros(t, c)
+end
+
+tests["self button: food stands even while the rotation works a target"] = function(t)
+    if type(FB) ~= "table" then t.ok(false, "no module"); return end
+    local STEW = 9302
+    local c = start({ on = true, self = true,
+        buffs = { ["Power Word: Fortitude"] = 1800, ["Inner Fire"] = 600 },
+        before = function(c)
+            c.setMounted(false); c.setOnTaxi(false)
+            c.setBagItems({ { item = STEW, count = 2 } })
+            c.setItemInfo({ [STEW] = { name = "Stamina Stew", classID = 0, subclassID = 5 } })
+            c.setItemLines(STEW, { "Stamina Stew",
+                "Use: If you spend at least 10 seconds eating you will become well fed and gain 10 Stamina for 15 min." })
+            c.setTarget({ exists = true, hostile = true, dead = false })
+            c.setInRange(585, true)
+        end })
+    local h = rowOf(c, SELF)
+    t.ok(h ~= nil, "the self button was made")
+    if not h then return end
+    t.eq(held(h), "item:" .. STEW, "the food stands: Well Fed is missing and the food is carried, target or not")
+    noBindsNoMacros(t, c)
+end
+
 return tests

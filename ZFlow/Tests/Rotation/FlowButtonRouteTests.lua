@@ -219,4 +219,55 @@ tests["buff items: the pick skips the item the other button already holds"] = fu
     t.ok(unskipped ~= nil and unskipped.item == "item:" .. ELIXIR, "no skip given: the first item, as before")
 end
 
+-- Owner, 2026-12-02 ~22:06 PST: weapon buffs never reach the Buffs
+-- button at all, and food buffs are on it "just not consistent". The
+-- survey (MUSE-READY-fix-buffpick) found why. Food: the button only
+-- ever saw food when the rotation chooser happened to surface it — the
+-- food step is LAST in Choose.R.STEPS, so any target, heal or list step
+-- took the chooser's one suggestion and the food vanished until the
+-- state changed again. Weapon buffs: the chooser has no weapon step at
+-- all; the only path was BuffItemPick at the END of the button's chain,
+-- behind the gathering-tracking offer, which is offered in exactly the
+-- idle states where a weapon buff is due — so the stone or oil
+-- effectively never stood. The fix: the button takes food from the
+-- snapshot's own food read (FB.FoodPick, the food step's own guards,
+-- Choose.lua steps.food) instead of waiting for the chooser, and the
+-- buff items (weapon, elixir) are asked before the tracking offer,
+-- which is not a buff.
+local function foodSnap()
+    return { inCombat = false, dead = false, buffs = {}, mounted = false, onTaxi = false,
+        foodOn = true, buffFood = { name = "Strength Stew", item = 9302 } }
+end
+
+tests["buff pick: food from the snapshot, under the food step's own guards"] = function(t)
+    if type(FB.FoodPick) ~= "function" then return t.ok(false, "FB.FoodPick exists") end
+    t.eq(FB.FoodPick(foodSnap(), "separate"), { item = "item:9302" }, "Well Fed missing, food carried: the food stands")
+    local s = foodSnap()
+    s.buffs = { ["Well Fed"] = 600 }
+    t.eq(FB.FoodPick(s, "separate"), nil, "Well Fed on you: nothing")
+    s = foodSnap(); s.inCombat = true
+    t.eq(FB.FoodPick(s, "separate"), nil, "in a fight: nothing")
+    s = foodSnap(); s.mounted = nil
+    t.eq(FB.FoodPick(s, "separate"), nil, "mounted not known: nothing (the food step's own reading)")
+    s = foodSnap(); s.mounted = true
+    t.eq(FB.FoodPick(s, "separate"), nil, "mounted: nothing")
+    s = foodSnap(); s.onTaxi = nil
+    t.eq(FB.FoodPick(s, "separate"), nil, "flight path not known: nothing")
+    s = foodSnap(); s.foodOn = false
+    t.eq(FB.FoodPick(s, "separate"), nil, "the food setting off: nothing")
+    s = foodSnap(); s.buffs = { Food = 10 }
+    t.eq(FB.FoodPick(s, "separate"), nil, "already eating: nothing")
+    s = foodSnap(); s.buffFood = {}
+    t.eq(FB.FoodPick(s, "separate"), nil, "no Well Fed food in the bags: nothing")
+    s = foodSnap(); s.buffFood = nil
+    t.eq(FB.FoodPick(s, "separate"), nil, "the food not read: nothing")
+    s = foodSnap(); s.buffs = nil
+    t.eq(FB.FoodPick(s, "separate"), nil, "your buffs not read: nothing")
+    t.eq(FB.FoodPick(foodSnap(), "combined"), nil, "combined mode: the Flow button keeps the chooser's food, as agreed")
+    t.eq(FB.FoodPick(foodSnap(), "separate", { item = "item:9302" }), nil,
+        "already on the Flow button: never on both")
+    local other = FB.FoodPick(foodSnap(), "separate", { item = "item:9999" })
+    t.ok(other ~= nil and other.item == "item:9302", "a different item there: the food still stands")
+end
+
 return tests

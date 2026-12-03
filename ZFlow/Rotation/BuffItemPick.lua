@@ -18,6 +18,23 @@ local _, ns = ...
 --           for 1 hour" (Winterfall Firewater, the brilliant oils) — and
 --           is no heal or restore (a healing potion is not a buff item);
 --           its buff is the item's own use spell (client.itemSpellName)
+-- A self item stands as the button's offer only when it is a buff item
+-- by the game's own filing (owner, 2026-12-02 ~20:09 PST: the standing
+-- offer was a Swiftness Potion — "Why would I want to use a speed buff
+-- all the time?"). The rule is upstream Flow's (Modules/Rotation/
+-- BuffItems.lua, the carried() scan and its BUFF_SUB): buff items are
+-- consumables (class 0) filed as 2 elixir, 3 flask or 4 scroll — and a
+-- potion (subclass 1) is never a buff item; upstream keeps potions on
+-- its healing/emergency path, and has no duration rule anywhere. The
+-- kind above is still told by the tooltip (lead sections 611 and 619:
+-- Forever's filing can differ), but the filing rides the item record
+-- (client.itemInfo's classID/subclassID, already read here for the
+-- name), and when it is read it gates the standing pick: filed as
+-- anything but a buff subclass, the item does not stand. When the
+-- filing is not read, the tooltip telling stands alone — the pick does
+-- not guess. (An earlier cut of this fix gated on the tooltip's
+-- duration instead; the owner's standing rule — pull from the
+-- original, don't reinvent — replaced it with upstream's filing rule.)
 -- The weapon kinds are the game's item subclass numbers for weapons
 -- (warcraft.wiki.gg, ItemType: Weapon subclasses): edged 0 one-handed axe,
 -- 1 two-handed axe, 6 polearm, 7 one-handed sword, 8 two-handed sword, 13
@@ -30,11 +47,12 @@ local _, ns = ...
 --   BI.Fits(fit, sub) -> true when an item of that fit goes on a weapon of
 --     that subclass
 --   BI.Pick(items, ctx [, skip]) -> { item = "item:ID", targetSlot = 16 | nil, name }
---     or nil. items = { { id, name, kind, fit, spell } } in bag order;
---     ctx = { inCombat, mainSub, mainEnchanted, buffs }. A weapon item first
---     (Flow: do it while you can), only when the game says plainly that the
---     main hand has no enchant; then a self item whose buff is read as not
---     on you. Anything not read: nothing.
+--     or nil. items = { { id, name, kind, fit, spell, classID, subclassID } }
+--     in bag order; ctx = { inCombat, mainSub, mainEnchanted, buffs }.
+--     A weapon item first (Flow: do it while you can), only when the
+--     game says plainly that the main hand has no enchant; then a self
+--     item whose buff is read as not on you and whose filing, when read,
+--     is one of BI.BUFF_SUB. Anything not read: nothing.
 --     skip: { item = "item:ID" } the other button already holds, or nil:
 --     that item is never picked (the fish on both buttons, 2026-12-01:
 --     the Flow button held it and this pick, unguarded, picked it again).
@@ -51,6 +69,11 @@ BI.EDGED = { [0] = true, [1] = true, [6] = true, [7] = true, [8] = true, [13] = 
 BI.BLUNT = { [4] = true, [5] = true, [10] = true }
 BI.POLE = 20
 BI.MAIN = 16
+-- Upstream's filing rule (BuffItems.lua, BUFF_SUB): the consumable
+-- subclasses that are buffs — 2 elixir, 3 flask, 4 scroll — under item
+-- class 0. A potion (1) is not among them, and never stands here.
+BI.CONSUMABLE = 0
+BI.BUFF_SUB = { [2] = true, [3] = true, [4] = true }
 
 local function ask(client, name, ...)
     if type(client) ~= "table" or type(client[name]) ~= "function" then return nil end
@@ -99,6 +122,18 @@ function BI.Fits(fit, sub)
     return false
 end
 
+-- A self item stands as the button's offer when it is a buff item by
+-- the game's filing (upstream's BUFF_SUB rule): filed as a consumable
+-- of subclass elixir, flask or scroll. Filed as anything else — a
+-- potion above all — it does not stand. A filing the read did not
+-- carry (classID nil) is not gated: the tooltip telling stands alone.
+local function standing(it)
+    if type(it.classID) ~= "number" then return true end
+    if it.classID ~= BI.CONSUMABLE then return false end
+    if type(it.subclassID) ~= "number" then return true end
+    return BI.BUFF_SUB[it.subclassID] == true
+end
+
 function BI.Pick(items, ctx, skip)
     if type(items) ~= "table" or type(ctx) ~= "table" or ctx.inCombat ~= false then return nil end
     local skipItem = nil
@@ -118,7 +153,7 @@ function BI.Pick(items, ctx, skip)
     if type(ctx.buffs) == "table" then
         for _, it in ipairs(items) do
             if type(it) == "table" and it.kind == "self" and type(it.spell) == "string" and it.spell ~= ""
-                and ctx.buffs[it.spell] == nil and not held(it) then
+                and ctx.buffs[it.spell] == nil and not held(it) and standing(it) then
                 return { item = "item:" .. it.id, name = it.name }
             end
         end
@@ -135,14 +170,22 @@ function BI.Read(client)
         if type(st) == "table" then id = ns.Items.Id(st.item) end
         if id and not seen[id] and (st.count == nil or (type(st.count) == "number" and st.count > 0)) then
             seen[id] = true
-            local kind, fit = BI.Kind(ask(client, "itemLines", id))
+            local lines = ask(client, "itemLines", id)
+            local kind, fit = BI.Kind(lines)
             if kind then
                 local info = ask(client, "itemInfo", id)
                 local name
                 if type(info) == "table" and type(info.name) == "string" then name = info.name end
-                local spell
-                if kind == "self" then spell = ask(client, "itemSpellName", id) end
-                items[#items + 1] = { id = id, name = name, kind = kind, fit = fit, spell = spell }
+                local spell, classID, subclassID
+                if kind == "self" then
+                    spell = ask(client, "itemSpellName", id)
+                    if type(info) == "table" then
+                        if type(info.classID) == "number" then classID = info.classID end
+                        if type(info.subclassID) == "number" then subclassID = info.subclassID end
+                    end
+                end
+                items[#items + 1] = { id = id, name = name, kind = kind, fit = fit, spell = spell,
+                    classID = classID, subclassID = subclassID }
             end
         end
     end
