@@ -199,4 +199,50 @@ tests["area view: only the steps around you, counted"] = function(t)
     t.eq(t0, 0)
 end
 
+-- Fault 9, third slice: group visits (nav.groupVisits). A step planned
+-- as a visit to each of its groups is still one line on the route: the
+-- later visits ride on the first one's line (row.visits), wherever in
+-- the order they fall. Fails before: every visit stop is its own row.
+tests["tracker list: a step's visits are one line"] = function(t)
+    local v = view({
+        { label = "Boars", quest = 1, objective = 1, visit = 1, detail = "Boars: 0/8", place = { map = 1, x = 0.55, y = 0.5 } },
+        { label = "Herbs", quest = 2, objective = 1, detail = "Herbs: 0/5", place = { map = 1, x = 0.6, y = 0.5 } },
+        { label = "Boars", quest = 1, objective = 1, visit = 2, detail = "Boars: 0/8", place = { map = 1, x = 0.9, y = 0.9 } },
+    })
+    local rows, more, nLeft, counts = TL().Rows(v, HERE)
+    t.eq(#rows, 2, "two steps, two lines, though the route has three stops")
+    t.eq(rows[1].label, "Boars")
+    t.eq(rows[1].visits, { { map = 1, x = 0.55, y = 0.5 }, { map = 1, x = 0.9, y = 0.9 } },
+        "the second visit rides on the first visit's line, though another step lies between")
+    t.eq(rows[2].label, "Herbs")
+    t.eq(rows[2].visits, nil, "a step with no visits has none")
+    t.eq(counts.stops, 2, "the count is of lines, as with merged turn-ins")
+end
+
+tests["tracker list: visits of two objectives of one quest stay two lines"] = function(t)
+    local v = view({
+        { label = "Boars", quest = 1, objective = 1, visit = 1, detail = "Boars: 0/8", place = { map = 1, x = 0.55, y = 0.5 } },
+        { label = "Boars", quest = 1, objective = 2, visit = 1, detail = "Hides: 0/4", place = { map = 1, x = 0.6, y = 0.5 } },
+        { label = "Boars", quest = 1, objective = 1, visit = 2, detail = "Boars: 0/8", place = { map = 1, x = 0.9, y = 0.9 } },
+    })
+    local rows = TL().Rows(v, HERE)
+    t.eq(#rows, 2, "one line an objective, not one a quest")
+    t.eq(rows[1].count, "0/8")
+    t.eq(#rows[1].visits, 2)
+    t.eq(rows[2].count, "0/4")
+    t.eq(#rows[2].visits, 1)
+end
+
+tests["tracker list: a held step's visits are one held line"] = function(t)
+    local v = view({
+        { label = "Boars", quest = 1, objective = 1, visit = 1, held = "a quest before it is not done",
+          detail = "Boars: 0/8", place = { map = 1, x = 0.55, y = 0.5 } },
+        { label = "Boars", quest = 1, objective = 1, visit = 2, held = "a quest before it is not done",
+          detail = "Boars: 0/8", place = { map = 1, x = 0.9, y = 0.9 } },
+    })
+    local rows = TL().Rows(v, HERE)
+    t.eq(#rows, 1, "the held step is listed once")
+    t.eq(rows[1].held, "a quest that comes before it is not done.")
+end
+
 return tests

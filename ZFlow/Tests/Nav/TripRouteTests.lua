@@ -303,4 +303,217 @@ tests["area first: the plan finishes the area first while the setting is on"] = 
     t.eq(order(kept)[3], "Far East", "on: the stop outside the area comes last")
 end
 
+-- Fault 9, third slice: group visits (nav.groupVisits; upstream
+-- Modules/Nav/Planner.lua's group visits, 0.35.329: a kill or collect
+-- step whose spots lie in several groups becomes a visit to each of its
+-- nearest groups, up to three, and the step is still one line on the
+-- route). Fails before: a step is one stop at its nearest point, its
+-- spots are kept only as up to T.AREA_MAX display points, and there is
+-- no T.Groups / T.VisitsFor / T.ExpandVisits / T.VisitAfter.
+tests["group visits: the saved place is under settings."] = function(t)
+    t.eq(T().GROUP_KEY, "nav.groupVisits")
+    t.eq(T().GROUP_PATH, "settings." .. T().GROUP_KEY)
+end
+
+tests["group visits: on unless the saved choice is off"] = function(t)
+    local function store(v)
+        local s = {}
+        function s:get(scope, path)
+            if scope == "account" and path == "settings.nav.groupVisits" then return v end
+            return nil
+        end
+        return s
+    end
+    t.eq(T().GroupsOn(nil), true, "no store: on, as in Flow")
+    t.eq(T().GroupsOn(store(nil)), true, "nothing saved: on")
+    t.eq(T().GroupsOn(store(true)), true)
+    t.eq(T().GroupsOn(store(false)), false, "saved off: off")
+end
+
+tests["group visits: spots are gathered into groups around their middle"] = function(t)
+    local function pt(x, y) return { map = 1, x = x, y = y } end
+    -- two close pairs and a loner, on a 1000-yard map
+    local groups = T().Groups({ pt(0.10, 0.10), pt(0.13, 0.10), pt(0.80, 0.80), pt(0.83, 0.82), pt(0.10, 0.85) }, 1000, 1000)
+    t.eq(#groups, 3)
+    t.eq(#groups[1].points, 2, "the first pair is one group")
+    t.eq(#groups[2].points, 2)
+    t.eq(#groups[3].points, 1, "the loner is its own group")
+    t.eq(groups[1].points[1], pt(0.10, 0.10), "the groups come out in the order given")
+    -- the middle moves as spots join: a third spot 75 yards past the
+    -- middle of the first two starts its own group (upstream's rule)
+    local chained = T().Groups({ pt(0.10, 0.10), pt(0.15, 0.10), pt(0.20, 0.10) }, 1000, 1000)
+    t.eq(#chained, 2)
+    t.eq(#chained[1].points, 2)
+    t.eq(#chained[2].points, 1)
+    -- 70 yards from a lone spot is another group; 50 is the same one
+    t.eq(#T().Groups({ pt(0.10, 0.10), pt(0.17, 0.10) }, 1000, 1000), 2)
+    t.eq(#T().Groups({ pt(0.10, 0.10), pt(0.15, 0.10) }, 1000, 1000), 1)
+    t.eq(T().Groups(nil, 1000, 1000), {})
+    t.eq(T().Groups({}, 1000, 1000), {})
+end
+
+tests["group visits: how many visits a step gets"] = function(t)
+    -- upstream P.VisitsFor: one group is one visit; a group is taken to
+    -- yield T.GROUP_PER; at most T.GROUP_MAX_VISITS; the count not
+    -- known counts as two visits' worth
+    t.eq(T().VisitsFor(nil, 0), 1)
+    t.eq(T().VisitsFor(nil, 1), 1)
+    t.eq(T().VisitsFor(8, 1), 1, "one group: one visit, however many are needed")
+    t.eq(T().VisitsFor(4, 3), 1, "one group is taken to yield four")
+    t.eq(T().VisitsFor(5, 3), 2)
+    t.eq(T().VisitsFor(8, 3), 2)
+    t.eq(T().VisitsFor(9, 3), 3)
+    t.eq(T().VisitsFor(20, 5), 3, "at most three visits")
+    t.eq(T().VisitsFor(20, 2), 2, "and no more than the groups there are")
+    t.eq(T().VisitsFor(nil, 3), 2, "the count not known: two")
+end
+
+tests["group visits: stops carry the step's spots and how many are still needed"] = function(t)
+    local rows = { row(1, "Boars", { "Boars: 2/8" }), row(2, "One", { "One: 0/1" }) }
+    local places = { [1] = { objectives = { [1] = pts({ 0.9, 0.9 }, { 0.55, 0.5 }, { 0.58, 0.52 }) } },
+                     [2] = { objectives = { [1] = pts({ 0.6, 0.5 }) } } }
+    local stops = T().Stops(rows, places, HERE)
+    t.eq(#stops, 2)
+    t.eq(stops[1].toGet, 6, "8 wanted, 2 got: 6 still needed")
+    t.eq(#stops[1].spots, 3, "the step's spots on this map ride on the stop")
+    t.eq(stops[1].spots[1], { map = 1, x = 0.55, y = 0.5 }, "nearest first")
+    t.eq(stops[1].spots[3], { map = 1, x = 0.9, y = 0.9 })
+    t.eq(stops[2].spots, nil, "one spot: nothing to group")
+    t.eq(stops[2].toGet, 1)
+end
+
+tests["group visits: a step is split into one stop a group"] = function(t)
+    local function spot(x, y) return { map = 1, x = x, y = y } end
+    local stop = { quest = 1, objective = 1, label = "Boars", detail = "Boars: 0/8", toGet = 8,
+                   place = spot(0.55, 0.5),
+                   spots = { spot(0.55, 0.5), spot(0.58, 0.53), spot(0.9, 0.9), spot(0.92, 0.88) } }
+    local out = T().ExpandVisits({ stop }, HERE, 8)
+    t.eq(#out, 2, "two groups, two visits")
+    t.eq(out[1].visit, 1)
+    t.eq(out[1].place, spot(0.55, 0.5), "the first visit is the nearest group's nearest spot")
+    t.eq(#out[1].area, 2, "the visit's area is its group's spots")
+    t.eq(out[2].visit, 2)
+    t.eq(out[2].place, spot(0.9, 0.9))
+    t.eq(out[1].label, "Boars", "the visit is the step, at another group")
+    t.eq(out[1].toGet, 8)
+    t.eq(out[1].spots, nil, "the groups are spent once split")
+    t.eq(stop.visit, nil, "the stop handed in is not changed")
+    t.eq(#stop.spots, 4)
+    -- the plan's budget of extra visits caps the split
+    local capped = T().ExpandVisits({ { quest = 1, objective = 1, label = "Boars", toGet = 12,
+        place = spot(0.55, 0.5), spots = { spot(0.55, 0.5), spot(0.9, 0.9), spot(0.2, 0.9) } } }, HERE, 1)
+    t.eq(#capped, 2, "a budget of one extra visit: two visits of the three wanted")
+    local none = T().ExpandVisits({ stop }, HERE, 0)
+    t.eq(#none, 1, "no budget: the step stays one stop")
+    t.eq(none[1].visit, nil)
+    -- a step in one group, and a stop that is not a quest step, stay as they are
+    local one = { quest = 1, objective = 1, label = "Boars", toGet = 8, place = spot(0.55, 0.5),
+                  spots = { spot(0.55, 0.5), spot(0.58, 0.53) } }
+    local pickup = { kind = "pickup", quest = 2, label = "Pick up", place = spot(0.6, 0.5),
+                     spots = { spot(0.6, 0.5), spot(0.9, 0.9) } }
+    local kept = T().ExpandVisits({ one, pickup }, HERE, 8)
+    t.eq(#kept, 2)
+    t.eq(kept[1].visit, nil, "one group: no visits")
+    t.eq(kept[2].visit, nil, "a pick-up is not split")
+end
+
+tests["group visits: the plan threads through a step's groups"] = function(t)
+    local rows = { row(1, "Boars", { "Boars: 0/8" }) }
+    local places = { [1] = { objectives = { [1] = pts({ 0.55, 0.5 }, { 0.58, 0.53 }, { 0.9, 0.9 }, { 0.92, 0.88 }) } } }
+    local route, why = T().Plan(rows, places, HERE)
+    t.ok(route ~= nil, tostring(why))
+    t.eq(#route.stops, 2, "one step, two visits")
+    t.eq(route.stops[1].quest, 1)
+    t.eq(route.stops[1].objective, 1)
+    t.eq(route.stops[1].visit, 1)
+    t.eq(route.stops[1].place, { map = 1, x = 0.55, y = 0.5 }, "the nearest group first")
+    t.eq(route.stops[2].visit, 2)
+    t.eq(route.stops[2].place, { map = 1, x = 0.9, y = 0.9 })
+    -- the step is one line on the route's lists
+    local TL = ns.Nav.TrackerList
+    local rows2 = TL.Rows({ stops = route.stops, left = {} }, HERE)
+    t.eq(#rows2, 1, "one line for the step")
+    t.eq(#rows2[1].visits, 2, "both visits ride on the line")
+    t.eq(rows2[1].visits[2], { map = 1, x = 0.9, y = 0.9 })
+end
+
+tests["group visits: off, the step is one stop as before; one group is too"] = function(t)
+    local rows = { row(1, "Boars", { "Boars: 0/8" }) }
+    local places = { [1] = { objectives = { [1] = pts({ 0.55, 0.5 }, { 0.58, 0.53 }, { 0.9, 0.9 }, { 0.92, 0.88 }) } } }
+    local function store(v)
+        local s = {}
+        function s:get(scope, path)
+            if scope == "account" and path == "settings.nav.groupVisits" then return v end
+            return nil
+        end
+        return s
+    end
+    local off = T().Plan(rows, places, HERE, nil, nil, nil, store(false))
+    t.eq(#off.stops, 1, "off: one stop at the nearest spot, as before")
+    t.eq(off.stops[1].visit, nil)
+    t.eq(off.stops[1].place, { map = 1, x = 0.55, y = 0.5 })
+    local oneGroup = { [1] = { objectives = { [1] = pts({ 0.55, 0.5 }, { 0.58, 0.53 }) } } }
+    local one = T().Plan(rows, oneGroup, HERE)
+    t.eq(#one.stops, 1, "spots in one group: one stop")
+    t.eq(one.stops[1].visit, nil)
+    local few = { row(1, "Boars", { "Boars: 6/8" }) }
+    local two = T().Plan(few, places, HERE)
+    t.eq(#two.stops, 1, "two still needed: one group is taken to yield them")
+end
+
+tests["group visits: the turn-in waits for the step's last visit"] = function(t)
+    -- the after web for the planner: a quest's turn-in stop comes after
+    -- every visit stop of that quest in the same plan
+    local v1 = { quest = 1, objective = 1, visit = 1 }
+    local v2 = { quest = 1, objective = 1, visit = 2 }
+    local ti = { quest = 1, turnIn = true }
+    local other = { quest = 2, objective = 1 }
+    local stops = { ti, v1, v2, other }
+    local same = { 1, 2, 3, 4 }
+    local after = T().VisitAfter(stops, same, 4)
+    t.eq(after[1], { 2, 3 }, "the turn-in (place 1) comes after both visits")
+    t.eq(after[2], nil)
+    t.eq(after[4], nil, "another quest's stop is not held back")
+    t.eq(T().VisitAfter({ v1, v2 }, { 1, 2 }, 2), nil, "no turn-in: no web")
+    t.eq(T().VisitAfter({ ti, other }, { 1, 2 }, 2), nil, "no visits: no web")
+    -- and the planner honours it: the turn-in's place is the nearest of
+    -- the three, yet it is planned last
+    local places = { { map = 1, x = 0.52, y = 0.5 }, { map = 1, x = 0.8, y = 0.5 }, { map = 1, x = 0.86, y = 0.5 } }
+    local route = ns.Nav.RoutePlan(places, 1, { w = 1000, h = 1000 }, { map = 1, x = 0.5, y = 0.5 }, nil, { [1] = { 2, 3 } })
+    t.ok(route ~= nil, "a route is planned")
+    local order = {}
+    for i, s in ipairs(route.stops) do order[i] = s.index end
+    t.eq(order[3], 1, "the turn-in is last")
+    t.ok(order[1] ~= 1 and order[2] ~= 1, "the visits come first")
+end
+
+tests["group visits: a turn-in and another quest's visits do not interfere"] = function(t)
+    local rows = { row(1, "Boars", { "Boars: 0/8" }), row(2, "Bandages", { "Linen: 4/4" }, true) }
+    local places = { [1] = { objectives = { [1] = pts({ 0.55, 0.5 }, { 0.58, 0.53 }, { 0.9, 0.9 }, { 0.92, 0.88 }) } },
+                     [2] = { turnIn = { points = { { map = 1, x = 0.52, y = 0.5 } } } } }
+    local route, why = T().Plan(rows, places, HERE)
+    t.ok(route ~= nil, tostring(why))
+    t.eq(#route.stops, 3, "two visits and the turn-in")
+    local visits, turnIns = 0, 0
+    for _, s in ipairs(route.stops) do
+        if s.visit then visits = visits + 1 end
+        if s.turnIn then turnIns = turnIns + 1 end
+    end
+    t.eq(visits, 2)
+    t.eq(turnIns, 1)
+end
+
+tests["group visits: the visits survive the route being kept and restored"] = function(t)
+    local route = { kind = "quests", stops = {
+        { quest = 1, objective = 1, visit = 1, label = "Boars", place = { map = 1, x = 0.55, y = 0.5 } },
+        { quest = 1, objective = 1, visit = 2, label = "Boars", place = { map = 1, x = 0.9, y = 0.9 } },
+    } }
+    local kept = T().Keep(route, 1)
+    t.eq(kept.stops[1].visit, 1)
+    t.eq(kept.stops[2].visit, 2)
+    local back = T().Restore(kept)
+    t.eq(back.stops[1].visit, 1)
+    t.eq(back.stops[2].visit, 2)
+end
+
 return tests

@@ -58,6 +58,19 @@ local _, ns = ...
 --     never a made-up number. An objective stop carries it as stop.need,
 --     read again with the log; the step and the list say it in place of the
 --     raw count.
+--   T.Left(text, done) -> n or nil   the same count as a number.
+-- Group visits (fault 9, third slice; upstream Modules/Nav/Planner.lua's
+--   group visits, 0.35.329): a kill or collect step whose spots lie in
+--   several groups is planned as a visit to each of its nearest groups
+--   (up to T.GROUP_MAX_VISITS), so the route threads through the groups
+--   of several quests instead of counting the step as its nearest spot.
+--   T.Stops carries the step's spots (up to T.GROUP_SPOTS, nearest first)
+--   as stop.spots and the count still needed as stop.toGet;
+--   T.Plan splits such a step into its visits (T.ExpandVisits over
+--   T.Groups / T.VisitsFor) while nav.groupVisits is on, and a turn-in
+--   stop that ever shares a plan with its quest's visits is held after
+--   the last visit (T.VisitAfter, the after web for N.RoutePlan). The
+--   step is still one line on the route's lists (Nav/TrackerList.lua).
 -- Module "tripRoute" provides Step, Plan, Run, Skip, Off, Lines, View.
 -- Not tested in game.
 ns.Nav = ns.Nav or {}
@@ -285,6 +298,35 @@ local function areaOf(spot, here, pt)
     return out
 end
 
+-- Fault 9, third slice: the spot's points on here.map, nearest the
+-- player first, no more than T.GROUP_SPOTS; copies. The full set the
+-- group visits group (T.Groups), where areaOf keeps only the first
+-- T.AREA_MAX as the stop's display area. Nil when the spot has none.
+local function spotsOf(spot, here)
+    if type(spot) ~= "table" or type(spot.points) ~= "table" then return nil end
+    local out = {}
+    for _, p in ipairs(spot.points) do
+        if type(p) == "table" and p.map == here.map and finite(p.x) and finite(p.y) then
+            out[#out + 1] = { map = p.map, x = p.x, y = p.y }
+        end
+    end
+    if #out == 0 then return nil end
+    if finite(here.x) and finite(here.y) then
+        local w, h = scale(here)
+        local d2 = {}
+        for _, p in ipairs(out) do
+            local dx, dy = (p.x - here.x) * w, (p.y - here.y) * h
+            d2[p] = dx * dx + dy * dy
+        end
+        table.sort(out, function(a, b)
+            if d2[a] ~= d2[b] then return d2[a] < d2[b] end
+            return false
+        end)
+    end
+    for i = #out, T.GROUP_SPOTS + 1, -1 do out[i] = nil end
+    return out
+end
+
 local function spotOf(places, id, i)
     local p = type(places) == "table" and places[id] or nil
     if type(p) ~= "table" then return nil end
@@ -292,7 +334,9 @@ local function spotOf(places, id, i)
     return type(p.objectives) == "table" and p.objectives[i] or nil
 end
 
-function T.Need(text, done)
+-- The count an objective's own text gives: its name and how many are
+-- still needed, or nil when the text has no count or none are needed.
+local function needCount(text, done)
     if done == true or type(text) ~= "string" then return nil end
     local name, have, want = text:match("^%s*(.-)%s*:%s*(%d+)%s*/%s*(%d+)%s*$")
     if not name then
@@ -302,8 +346,21 @@ function T.Need(text, done)
     if not (name and name ~= "" and have and want) then return nil end
     local still = want - have
     if still <= 0 then return nil end
+    return name, still
+end
+
+function T.Need(text, done)
+    local name, still = needCount(text, done)
+    if not name then return nil end
     if still == 1 then return T.NEED_ONE:format(name) end
     return T.NEED_MANY:format(still, name)
+end
+
+-- How many of the thing an objective still needs, as a number: the same
+-- read as T.Need, for the group visits' count of visits (T.VisitsFor).
+function T.Left(text, done)
+    local _, still = needCount(text, done)
+    return still
 end
 
 -- Lead section 967: whether a log quest is held now, and why: a hard or
@@ -415,9 +472,19 @@ function T.Stops(rows, places, here, frees)
         local pt = pointOf(spot, here)
         local away = castPoint(spot, here)
         if pt then
-            stops[#stops + 1] = { quest = row.id, objective = i, turnIn = i == nil, label = row.title,
-                                  detail = detail, need = need, place = { map = pt.map, x = pt.x, y = pt.y },
-                                  area = areaOf(spot, here, pt) }
+            local stop = { quest = row.id, objective = i, turnIn = i == nil, label = row.title,
+                           detail = detail, need = need, place = { map = pt.map, x = pt.x, y = pt.y },
+                           area = areaOf(spot, here, pt) }
+            if i ~= nil then
+                -- Fault 9, third slice: the step's full spots on this
+                -- map and the count still needed, for the group visits
+                -- (T.ExpandVisits in T.Plan). One spot is nothing to
+                -- group, so the spots ride only when there are several.
+                stop.toGet = T.Left(detail)
+                local spots = spotsOf(spot, here)
+                if spots and #spots > 1 then stop.spots = spots end
+            end
+            stops[#stops + 1] = stop
         elseif away then
             stops[#stops + 1] = { quest = row.id, objective = i, turnIn = i == nil, label = row.title,
                                   detail = detail, need = need, cast = true, place = away,
@@ -998,6 +1065,27 @@ function T.AreaOn(store)
     return false
 end
 
+-- Fault 9, third slice: group visits (nav.groupVisits; upstream
+-- Modules/Nav/Planner.lua's group visits, 0.35.329, its constants
+-- kept: GROUP_YARDS 60, PER_GROUP 4, MAX_VISITS 3, MAX_EXTRA 8,
+-- GROUP_SPOTS 60). On unless the player turns it off.
+T.GROUP_KEY = "nav.groupVisits"
+T.GROUP_PATH = "settings.nav.groupVisits" -- account
+T.GROUP_YARDS = 60     -- spots this close to a group's middle are one group
+T.GROUP_PER = 4        -- what one group is taken to yield
+T.GROUP_MAX_VISITS = 3 -- visits planned for one step
+T.GROUP_MAX_EXTRA = 8  -- extra visits in one plan (the order's size is what costs time)
+T.GROUP_SPOTS = 60     -- a step's nearest spots looked at
+
+-- The saved choice, from the store T.Plan is handed. On unless the
+-- player turned it off, as in Flow (P.GroupsOn).
+function T.GroupsOn(store)
+    if type(store) ~= "table" or type(store.get) ~= "function" then return true end
+    local ok, v = pcall(store.get, store, "account", T.GROUP_PATH)
+    if ok and v == false then return false end
+    return true
+end
+
 -- Is the stop in the area around here? here { map, x, y }; w, h the
 -- map's size in yards. The stop's place first, then its area points (a
 -- stop's place is its nearest point, but a turn-in's is its receiver).
@@ -1053,6 +1141,151 @@ end
 function T.AreaKeepsFree(free, kept)
     if not (finite(free) and finite(kept)) then return false end
     return free < kept - math.max(T.AREA_SAVE, T.AREA_SAVE_FRAC * kept)
+end
+
+-- Pure: a step's spots into groups, in the order given (nearest first,
+-- as T.Stops leaves them: so the groups come out nearest first too). A
+-- spot joins the first group whose middle is within T.GROUP_YARDS; the
+-- middle moves as spots join (upstream P.Groups). points: { { map, x,
+-- y } } on one map; w, h: its size in yards.
+--   -> { { x, y, points = { pt } } }   (x, y: the group's middle, in
+-- shares; the points are the ones given, not copies)
+function T.Groups(points, w, h)
+    local out = {}
+    if type(points) ~= "table" then return out end
+    for _, pt in ipairs(points) do
+        if type(pt) == "table" and finite(pt.x) and finite(pt.y) then
+            local home
+            for _, g in ipairs(out) do
+                local dx, dy = (pt.x - g.x) * w, (pt.y - g.y) * h
+                if dx * dx + dy * dy <= T.GROUP_YARDS * T.GROUP_YARDS then
+                    home = g
+                    break
+                end
+            end
+            if not home then
+                home = { x = pt.x, y = pt.y, points = {} }
+                out[#out + 1] = home
+            end
+            local n = #home.points
+            home.x = (home.x * n + pt.x) / (n + 1)
+            home.y = (home.y * n + pt.y) / (n + 1)
+            home.points[n + 1] = pt
+        end
+    end
+    return out
+end
+
+-- Pure: how many visits a step gets (upstream P.VisitsFor). toGet: how
+-- many are still to get (nil: not known, counted as two visits' worth);
+-- groups: how many groups its spots lie in.
+function T.VisitsFor(toGet, groups)
+    if (groups or 0) < 2 then return 1 end
+    local want = 2
+    if toGet then want = math.ceil(toGet / T.GROUP_PER) end
+    return math.max(1, math.min(want, T.GROUP_MAX_VISITS, groups))
+end
+
+-- Pure: the stops with each quest step whose spots lie in several
+-- groups split into one stop a group (its visits). The first visit
+-- stands where the step stood in the list, the rest follow it; the
+-- planner orders them like any stops. budget: how many extra stops
+-- the plan may gain. A visit stop is a copy of the step's stop with its
+-- place at the group's nearest spot (the spots are nearest first, as
+-- T.Stops leaves them), its area the group's spots, and visit = which
+-- visit it is; the step's spots are spent. The stops handed in are not
+-- changed.
+function T.ExpandVisits(stops, here, budget)
+    local out = {}
+    if type(stops) ~= "table" then return out end
+    if type(here) ~= "table" then here = {} end
+    local w, h = scale(here)
+    local left = 0
+    if finite(budget) and budget > 0 then left = math.floor(budget) end
+    for _, s in ipairs(stops) do
+        local groups
+        if left > 0 and type(s) == "table" and s.kind == nil and s.turnIn ~= true and s.quest ~= nil
+            and type(s.spots) == "table" and #s.spots > 1 then
+            groups = T.Groups(s.spots, w, h)
+        end
+        local visits = 1
+        if groups then visits = math.min(T.VisitsFor(s.toGet, #groups), 1 + left) end
+        if groups and visits >= 2 then
+            for j = 1, visits do
+                local g = groups[j]
+                local first = g.points[1]
+                local v = {}
+                for key, val in pairs(s) do v[key] = val end
+                v.place = { map = first.map, x = first.x, y = first.y }
+                local area = { { map = first.map, x = first.x, y = first.y } }
+                for _, p in ipairs(g.points) do
+                    if #area >= T.AREA_MAX then break end
+                    if p ~= first then area[#area + 1] = { map = p.map, x = p.x, y = p.y } end
+                end
+                v.area = area
+                v.visit = j
+                v.spots = nil
+                out[#out + 1] = v
+            end
+            left = left - (visits - 1)
+        else
+            out[#out + 1] = s
+        end
+    end
+    return out
+end
+
+-- The after web for N.RoutePlan from the visits: a quest's turn-in
+-- stop comes after every visit stop of that quest (upstream: what
+-- depends on a step comes after its last visit). stops: the plan's
+-- stops; same: { [place index] = stop index }; n: how many places.
+-- nil when no turn-in shares the plan with its quest's visits.
+function T.VisitAfter(stops, same, n)
+    if type(stops) ~= "table" or type(same) ~= "table" or not finite(n) then return nil end
+    local after
+    for i = 1, n do
+        local s = stops[same[i]]
+        if type(s) == "table" and s.turnIn == true and s.quest ~= nil then
+            local deps
+            for j = 1, n do
+                local v = stops[same[j]]
+                if type(v) == "table" and v.visit ~= nil and v.turnIn ~= true and v.quest == s.quest then
+                    if not deps then deps = {} end
+                    deps[#deps + 1] = j
+                end
+            end
+            if deps then
+                if not after then after = {} end
+                after[i] = deps
+            end
+        end
+    end
+    return after
+end
+
+-- Two after webs as one: every entry of both, a place's lists joined.
+local function afterUnion(a, b)
+    if not a then return b end
+    if not b then return a end
+    local out = {}
+    for i, list in pairs(a) do
+        local joined = {}
+        for _, j in ipairs(list) do joined[#joined + 1] = j end
+        out[i] = joined
+    end
+    for i, list in pairs(b) do
+        local joined = out[i]
+        if not joined then
+            joined = {}
+            out[i] = joined
+        end
+        local have = {}
+        for _, j in ipairs(joined) do have[j] = true end
+        for _, j in ipairs(list) do
+            if not have[j] then joined[#joined + 1] = j end
+        end
+    end
+    return out
 end
 
 -- B-42 (lead section 843.2): the party route's filter, as Flow's
@@ -1416,6 +1649,14 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
             optional[#stops] = not p.must or nil
         end
     end
+    -- Fault 9, third slice: group visits (nav.groupVisits): a quest step
+    -- whose spots lie in several groups becomes a visit to each of its
+    -- nearest groups, as many as the plan's budget of extra stops
+    -- (T.GROUP_MAX_EXTRA, and never past the planner's own cap).
+    if T.GroupsOn(store) then
+        local budget = math.min(T.GROUP_MAX_EXTRA, N.ROUTE_MAX - #stops)
+        if budget > 0 then stops = T.ExpandVisits(stops, here, budget) end
+    end
     -- B-31: the cast stops are not planned on this map; they go in before
     -- the first leg longer than the cast (a leg not known is never short).
     local list, same, opt, cast = {}, {}, {}, {}
@@ -1439,7 +1680,10 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
     if #list > 0 then
         local planLegs = nil
         if yards then planLegs = legs end
-        route, why = N.RoutePlan(list, here.map, { w = w, h = h }, here, planLegs, nil, opt, weights)
+        -- A turn-in that shares the plan with its quest's visits comes
+        -- after the last visit (T.VisitAfter); no such pair, no web.
+        local visitAfter = T.VisitAfter(stops, same, #list)
+        route, why = N.RoutePlan(list, here.map, { w = w, h = h }, here, planLegs, visitAfter, opt, weights)
         if not route then return nil, tostring(why) end
         -- Fault 9, second slice: finish the area first (nav.areaFirst),
         -- when the player turned it on: plan again with every stop
@@ -1451,7 +1695,7 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
             for i = 1, #list do
                 if T.AreaNear(stops[same[i]], here, w, h) then near[i] = true end
             end
-            local after = T.AreaAfter(near, #list)
+            local after = afterUnion(visitAfter, T.AreaAfter(near, #list))
             if after then
                 local kept = N.RoutePlan(list, here.map, { w = w, h = h }, here, planLegs, after, opt, weights)
                 if kept and not T.AreaKeepsFree(route.total, kept.total) then route = kept end
@@ -1738,6 +1982,7 @@ function T.Keep(route, at)
         if type(p) == "table" and p.map ~= nil and finite(p.x) and finite(p.y) then
             stops[#stops + 1] = { quest = s.quest, objective = s.objective, turnIn = s.turnIn or nil,
                 kind = s.kind, label = s.label, detail = s.detail, gone = s.gone or nil,
+                visit = s.visit or nil,
                 place = { map = p.map, x = p.x, y = p.y } }
         end
     end
@@ -1762,6 +2007,7 @@ function T.Restore(kept)
         if type(p) == "table" and p.map ~= nil and finite(p.x) and finite(p.y) then
             stops[#stops + 1] = { quest = s.quest, objective = s.objective, turnIn = s.turnIn == true or nil,
                 kind = s.kind, label = s.label, detail = s.detail, gone = s.gone == true or nil,
+                visit = s.visit or nil,
                 place = { map = p.map, x = p.x, y = p.y } }
         end
     end
@@ -2611,7 +2857,7 @@ function T.Declare(k, diag)
             local s = route.stops[i]
             if not s.gone then
                 stops[#stops + 1] = { quest = s.quest, objective = s.objective, turnIn = s.turnIn, kind = s.kind,
-                                      label = s.label, detail = s.detail, held = s.held, xp = s.xp,
+                                      label = s.label, detail = s.detail, held = s.held, xp = s.xp, visit = s.visit,
                                       place = { map = s.place.map, x = s.place.x, y = s.place.y } }
             end
         end
@@ -2914,11 +3160,19 @@ function T.Declare(k, diag)
             .. " before it sends you further, unless going further first saves a lot of walking."
             .. " Off: the route follows the shortest whole trip.",
         synonyms = { "area", "first", "finish", "near", "route" } })
+    k:Setting({ key = T.GROUP_KEY, scope = "account", type = "bool", default = true, path = T.GROUP_PATH,
+        label = "Plan a visit to each group of a quest's mobs", group = "travel.route",
+        help = "A kill or collect step whose spots lie in several groups is planned as a visit to each"
+            .. " of its nearest groups (up to three), so the route threads through the groups of several"
+            .. " quests. The step is still one line on the route. Off: each such step counts as one spot,"
+            .. " as it used to.",
+        synonyms = { "group", "visits", "mobs", "route", "groups" } })
 
     -- Section 651: a mode or sort changed anywhere (Settings, the route
     -- menu, the word) plans the current quest route again at once. With no
     -- route yet the choice waits for the next plan. Fault 9, second
-    -- slice: the area-first choice is watched the same way.
+    -- slice: the area-first choice is watched the same way; third slice:
+    -- the group-visits choice too.
     local cancelWatch = {}
     -- A route planned by itself stays one when planned again for a new
     -- mode or order (section 562 item 7 with section 651).
@@ -2957,7 +3211,7 @@ function T.Declare(k, diag)
         start = function(c)
             ctx = c
             if type(c.store) == "table" and type(c.store.watch) == "function" then
-                for _, path in ipairs({ T.MODE_PATH, T.SORT_PATH, T.AREA_PATH }) do
+                for _, path in ipairs({ T.MODE_PATH, T.SORT_PATH, T.AREA_PATH, T.GROUP_PATH }) do
                     cancelWatch[#cancelWatch + 1] = c.store:watch("account", path, replan)
                 end
             end

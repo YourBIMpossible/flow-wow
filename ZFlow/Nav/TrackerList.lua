@@ -23,12 +23,14 @@ local _, ns = ...
 --   TL.Plan(mode, sort) -> "Today's route · Shortest first", or nil
 --   TL.Rows(view, here[, max[, needOf]]) -> rows, more, nLeft, counts | nil
 --     rows: one per stop to walk, numbered in route order (n), turn-ins
---     at one place as one row (merged, names, to); then the held ones
+--     at one place as one row (merged, names, to); a step planned as
+--     group visits (stop.visit) is one row at its first visit, its other
+--     visits' places on it as row.visits; then the held ones
 --     (held = the reason in plain words, why = as the route gave it);
 --     then the steps that can't be placed (left = the plain why).
 --     A row: { n, label, kind, count, detail, text, sub, icon, place,
 --     dist, quest, current and now on the first walked row, merged,
---     names, to, held, why, left, blocked on held and left rows }.
+--     names, to, visits, held, why, left, blocked on held and left rows }.
 --     At most max rows in all (TL.MAX when not given); more: how many
 --     stops are left out by the cap; nLeft: how many steps can't be
 --     placed, shown or not; counts: { stops, waiting } over all stops,
@@ -221,27 +223,47 @@ function TL.Rows(view, here, max, needOf)
     end
     -- Turn-ins at one place are one row (the list beside the quest log
     -- has always read them so; now the tracker reads the same rows).
+    -- Fault 9, third slice: a step's later visits ride on its first
+    -- visit's row too (upstream: one line a step, at its first visit),
+    -- wherever in the order they fall; the row's visits are the places
+    -- of all its visits in route order.
     local walked = {}
     local at = 0
+    local byVisit = {}
     for _, s in ipairs(walkedRaw) do
         at = at + 1
-        local last = walked[#walked]
-        if last and last.turnIn and type(s) == "table" and s.kind == nil and s.turnIn == true
-            and type(last.stop) == "table" and samePlace(last.stop.place, s.place) then
-            last.merged = last.merged + 1
-            local more = "?"
-            if isText(s.label) then more = s.label end
-            last.names[#last.names + 1] = more
-            if last.to ~= receiver(s.detail) then last.to = nil end
+        local vKey
+        if type(s) == "table" and s.visit ~= nil and s.quest ~= nil and s.objective ~= nil then
+            vKey = tostring(s.quest) .. ":" .. tostring(s.objective)
+        end
+        local first
+        if vKey then first = byVisit[vKey] end
+        if first then
+            first.visits[#first.visits + 1] = s.place
         else
-            local name = "?"
-            if type(s) == "table" and isText(s.label) then name = s.label end
-            local to = nil
-            if type(s) == "table" then to = receiver(s.detail) end
-            walked[#walked + 1] = { stop = s, merged = 1, index = at,
-                names = { name },
-                to = to,
-                turnIn = type(s) == "table" and s.kind == nil and s.turnIn == true }
+            local last = walked[#walked]
+            if last and last.turnIn and type(s) == "table" and s.kind == nil and s.turnIn == true
+                and type(last.stop) == "table" and samePlace(last.stop.place, s.place) then
+                last.merged = last.merged + 1
+                local more = "?"
+                if isText(s.label) then more = s.label end
+                last.names[#last.names + 1] = more
+                if last.to ~= receiver(s.detail) then last.to = nil end
+            else
+                local name = "?"
+                if type(s) == "table" and isText(s.label) then name = s.label end
+                local to = nil
+                if type(s) == "table" then to = receiver(s.detail) end
+                local entry = { stop = s, merged = 1, index = at,
+                    names = { name },
+                    to = to,
+                    turnIn = type(s) == "table" and s.kind == nil and s.turnIn == true }
+                if vKey then
+                    entry.visits = { s.place }
+                    byVisit[vKey] = entry
+                end
+                walked[#walked + 1] = entry
+            end
         end
     end
     -- The legs are the walked rows' own (over the merged rows' first
@@ -285,6 +307,7 @@ function TL.Rows(view, here, max, needOf)
         row.index = w.index
         row.dist = dists[i]
         row.merged, row.names, row.to = w.merged, w.names, w.to
+        if w.visits then row.visits = w.visits end
         if i == 1 then row.current, row.now = true, true end
         if w.merged > 1 then
             row.text = TL.TURN_IN_MANY:format(w.merged)
@@ -300,19 +323,29 @@ function TL.Rows(view, here, max, needOf)
         end
         rows[#rows + 1] = row
     end
+    local heldSeen = {}
     for _, s in ipairs(heldRaw) do
         if #rows >= max then break end
-        local row = baseRow(s)
-        row.stop = s
-        local text = words(s)
-        row.text = text
-        row.icon = "questNotForYou"
-        row.blocked = true
-        row.why = s.held
-        row.held = TL.Why(s.held)
-        row.sub = row.held
-        withNeeds(row, s.quest, needOf)
-        rows[#rows + 1] = row
+        -- A held step's later visits are the same held line, not more.
+        local dup = false
+        if type(s) == "table" and s.visit ~= nil and s.quest ~= nil and s.objective ~= nil then
+            local key = tostring(s.quest) .. ":" .. tostring(s.objective)
+            if heldSeen[key] then dup = true end
+            heldSeen[key] = true
+        end
+        if not dup then
+            local row = baseRow(s)
+            row.stop = s
+            local text = words(s)
+            row.text = text
+            row.icon = "questNotForYou"
+            row.blocked = true
+            row.why = s.held
+            row.held = TL.Why(s.held)
+            row.sub = row.held
+            withNeeds(row, s.quest, needOf)
+            rows[#rows + 1] = row
+        end
     end
     for _, l in ipairs(left) do
         if #rows >= max then break end
