@@ -380,7 +380,7 @@ function Frame.Declare(k, diag)
 
     k:Setting({ key = Frame.SETTING, scope = "account", type = "bool", default = true,
         label = "Minimap frame", group = "travel.map",
-        help = "Z-Flow's own frame on the minimap instead of the stock gold border: the compass letters in the frame, a dot in its distance colour for the step the arrow points at, and a purple dot for your profession step. Off: the stock frame.",
+        help = "A frame of its own on the minimap instead of the stock gold border: the compass letters in the frame, a dot in its distance colour for the step the arrow points at, and a purple dot for your profession step. Off: the stock frame.",
         synonyms = { "minimap", "compass", "frame", "border", "letters", "dots" } })
 
     -- Off only when the setting says false; a read that fails is not off.

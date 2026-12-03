@@ -40,12 +40,14 @@ local function addonName()
     if type(id) == "table" and type(id.addon) == "string" and id.addon ~= "" then
         return id.addon
     end
-    return "ZFlow"
+    return nil
 end
 
 function Skin.Path(name)
     if type(name) ~= "string" or name == "" then return nil end
-    return "Interface\\AddOns\\" .. addonName() .. "\\Art\\" .. name
+    local addon = addonName()
+    if addon == nil then return nil end
+    return "Interface\\AddOns\\" .. addon .. "\\Art\\" .. name
 end
 
 local function isSize(v)
