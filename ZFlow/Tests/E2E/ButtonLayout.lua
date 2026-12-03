@@ -223,4 +223,32 @@ tests["cooldowns retired: a saved place stands nothing, and no grip is attached"
     t.eq(k.settings:row("cooldowns.place"), nil, "and the place row itself is retired")
 end
 
+tests["cooldowns grip: the grip registers through the real attach, not a stub"] = function(t)
+    if not has(t) then return end
+    local c, k = boot()
+    c.setSpellCooldown(SMITE, true); c.setSpellCooldownLeft(SMITE, 30)
+    offer(c, k)
+    -- No stub this time (the visibility test above replaces
+    -- ns.MoveHandle.Attach): the module's own attach runs, and the
+    -- fake's c.moveHandle must take the group's first face as a
+    -- target, as the real client's does — it finds a frame by its
+    -- global name, and the face is a named frame, not a click row.
+    -- Red before fix-movestrip: the fake took click-row names only,
+    -- so the grip never registered and no test could see it — the
+    -- group could not be moved and every test still passed.
+    t.ok(c.moveHandles[ns.id.framePrefix .. CD.FACE_NAME] ~= nil,
+        "the grip is registered on the group's first face")
+end
+
+tests["cooldowns grip: a drag moves the group and the place is kept"] = function(t)
+    if not has(t) then return end
+    local c, k = boot()
+    c.setSpellCooldown(SMITE, true); c.setSpellCooldownLeft(SMITE, 30)
+    offer(c, k)
+    local drop = { "BOTTOMLEFT", "BOTTOMLEFT", 500, 300 }
+    t.eq(c.dragHandle(ns.id.framePrefix .. CD.FACE_NAME, drop), true, "the grip's drag lands")
+    t.eq(c.cooldownFaces[1].point, drop, "the group stands where it was let go")
+    t.eq(k.settings:get(CD.SETTING), drop, "and the place is kept in the setting")
+end
+
 return tests

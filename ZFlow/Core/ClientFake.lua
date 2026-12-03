@@ -3670,7 +3670,9 @@ function ns.make.fakeClient(opts)
     -- button name spec.name .. i, so secureMacros() sees it. Not made
     -- (nil) with frames off or while combatLockdown() is not a plain false;
     -- set, show and place answer false, "lockdown" then. moveHandle keeps
-    -- spec in c.moveHandles[target] for a target a row was made under, and
+    -- spec in c.moveHandles[target] for a target a frame was made under
+    -- that name (a click row, or a cooldown face: the real client finds
+    -- its target by the frame's global name, either kind), and
     -- dragHandle(target, point) stands in for a drag that ends at point:
     -- false, "lockdown" in a fight, false, "absent" with no handle, else
     -- onMoved(point) and true.
@@ -3745,6 +3747,16 @@ function ns.make.fakeClient(opts)
         local found = false
         for _, row in ipairs(c.clickRows) do
             if row.spec.name == spec.target then found = true end
+        end
+        if not found then
+            -- As the real client (guideFrame reads the global by name):
+            -- a cooldown face the fake made under that name is a
+            -- target too. Click rows only here left the Cooldowns
+            -- group's grip unregistrable, so its drag path could not
+            -- be exercised at all (fix-movestrip).
+            for _, face in ipairs(c.cooldownFaces) do
+                if face.name == spec.target then found = true end
+            end
         end
         if not found then return nil end
         c.moveHandles[spec.target] = spec
@@ -4597,7 +4609,9 @@ function ns.make.fakeClient(opts)
     --   c.kitChange(id, pathOrKey, v)    a number, within its min and max
     --   c.kitClose(id)                   the player closes it: onClose once;
     --                                    false when it is not shown
-    --   c.kitDrag(id, point, w, h)       moved or resized: onMoved
+    --   c.kitDrag(id, point, w, h)       moved or resized: onMoved;
+    --     false when the window's tree does not ask to move, as the
+    --     real client builds no drag bar on one (fix-movestrip)
     --   c.setKitFails(n)                 the next n kitWindow calls answer
     --                                    nil (and tell failed)
     --   c.setKitProbe(result, reason)    what kitProbe answers out of
@@ -4667,6 +4681,10 @@ function ns.make.fakeClient(opts)
             w.rec.title = tree.title
             -- As the real client: a bare tree asks for no frame, fill or border.
             w.rec.bare = tree.bare == true
+            -- As the real client: the drag bar is built only on a tree
+            -- that asks to move; the record says which this tree asked
+            -- for, so a test can pin the ask (fix-movestrip).
+            w.rec.movable = tree.movable == true
             -- As the real client's fit (lead section 408): the title bar,
             -- the padding and the parts. The fake knows the height of lines
             -- only; any other part counts as one row.
@@ -4883,6 +4901,11 @@ function ns.make.fakeClient(opts)
         function c.kitDrag(id, point, width, height)
             local w = kits[id]
             if w == nil or type(point) ~= "table" then return false end
+            -- As the real client: no drag bar stands on a window whose
+            -- tree does not ask to move, so there is no drag to stand
+            -- in for — telling onMoved anyway would record an
+            -- intention the game never offered (fix-movestrip).
+            if w.tree == nil or w.tree.movable ~= true then return false end
             w.rec.point = { point[1], point[2], point[3], point[4] }
             if type(width) == "number" then w.rec.width = width end
             if type(height) == "number" then w.rec.height = height end

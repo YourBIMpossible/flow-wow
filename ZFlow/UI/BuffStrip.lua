@@ -95,7 +95,10 @@ B.WIDTH, B.PAD, B.ROW = 220, 16, 32
 B.BAR = 22     -- the room a timed buff's bar stands in (bar and its gap)
 B.BARE = true  -- the strip's form: no frame, no fill, no border (restyle above)
 B.ON = "on"
-B.SOON_TEXT = "Runs out soon. Cast it again."
+-- Wording sized to the sub-line's room (B.SUB_ROOM below): "Runs
+-- out soon" and the action, whole. The longer "Cast it again."
+-- stands only at a ran-out row's right, where the room is its own.
+B.SOON_TEXT = "Runs out soon. Cast it."
 B.GONE_TEXT = "Cast it again."
 B.LABEL = "Show your buffs and their time left"
 B.HELP = "A small strip under your player frame lists the buffs on you with the time left, soonest to run out first, and names one of your class buffs that ran out so you can cast it again."
@@ -106,8 +109,9 @@ local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
--- A name cut to its room, at the end of a word, with three dots (the
--- SettingsOptions.Short shape); a name that fits stands whole.
+-- A text cut to its room, at the end of a word, with three dots (the
+-- SettingsOptions.Short shape, as the overflow pass cuts names); a
+-- text that fits stands whole.
 local function cut(text, most)
     if type(text) ~= "string" or #text <= most then return text end
     local room = most - 3
@@ -129,13 +133,24 @@ end
 -- strip's last row past its counted height.
 local NAME_TIMED, NAME_AURA, NAME_GONE = 19, 22, 12
 
--- The name as the row shows it, and the whole name for its hover
+-- The text as the row shows it, and the whole text for its hover
 -- when it was cut (nil when it stands whole).
-local function shown(name, most)
-    local text = cut(name, most)
-    if text == name then return text, nil end
-    return text, name
+local function shown(text, most)
+    local cutText = cut(text, most)
+    if cutText == text then return cutText, nil end
+    return cutText, text
 end
+
+-- The sub-line's room, counted the overflow audit's way: the pane
+-- is B.WIDTH - 2*12 = 196 (Theme pad); the line's words start past
+-- the icon (28); at its right stands the time, whose reserve the
+-- name arithmetic counts as 44; what is left is 124 px, and the
+-- sub draws at the small font (~5.3 px a letter): 23 letters. The
+-- standing action line is worded to fit; a longer one is cut at a
+-- word end by shown() above, never left for the drawer to cut
+-- mid-word (owner screenshot 2026-12-02: "Runs out soon. Cast
+-- it a…").
+B.SUB_ROOM = 23
 
 function B.Time(seconds)
     if not finite(seconds) or seconds < 0 then return nil end
@@ -221,7 +236,18 @@ function B.Children(rows, icons, direction)
             local line = { kind = "line", key = "buff" .. i, text = text,
                 icon = iconOf(r.name), right = B.Time(r.left) or B.ON }
             if tip then line.tooltip = tip end
-            if r.soon then line.tone, line.sub = "warn", B.SOON_TEXT end
+            if r.soon then
+                line.tone = "warn"
+                local subText, subWhole = shown(B.SOON_TEXT, B.SUB_ROOM)
+                line.sub = subText
+                if subWhole ~= nil then
+                    if tip then
+                        line.tooltip = tip .. "\n" .. subWhole
+                    else
+                        line.tooltip = subWhole
+                    end
+                end
+            end
             block[#block + 1] = line
             local full = r.full
             if not finite(full) or full <= 0 then full = r.left end
@@ -506,8 +532,19 @@ function B.Declare(k)
         -- at its first open, and the strip kept that height as
         -- buffs came and went (a tall empty frame with one row,
         -- or rows cut off; 2026-12-01).
+        -- movable is stated, not inherited: a kit window is dragged
+        -- by the band the client builds on it only when the tree
+        -- asks to move, and the strip's whole move path hangs on
+        -- that ask — the kit's default answering for it would let
+        -- the ask go missing without a word (fix-movestrip; the
+        -- spec is pinned by Tests/UI/BuffStripMoveTests.lua). The
+        -- band on a bare, untitled window is the top padding only,
+        -- invisible on a frameless strip: the whole-body drag
+        -- surface for a bare tree is the CLIENT NEED in this
+        -- slice's READY.
         local tree, why = ns.Kit.Window({ id = B.ID, flow = dir, fit = true,
             width = B.WIDTH, height = height, closable = false, escape = false,
+            movable = true,
             children = B.Children(rows, icons(rowNames), dir) })
         if not tree then
             k.problems:add(B.NAME, "tree", tostring(why))
