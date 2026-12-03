@@ -40,6 +40,7 @@ UI\Alerts.lua
 UI\Setup.lua
 UI\Kit\Parts.lua
 UI\Kit\Theme.lua
+UI\Kit\Skin.lua
 UI\Kit.lua
 UI\Kit\IntroName.lua
 UI\KitProbe.lua
@@ -238,6 +239,7 @@ Rotation\Combo.lua
 Fight\Choices.lua
 Rotation\Queue.lua
 UI\RotationQueue.lua
+UI\ButtonMarks.lua
 Items\Banker.lua
 Items\BankerRows.lua
 Items\TakeOutWhy.lua
