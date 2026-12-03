@@ -415,6 +415,10 @@ end
 -- reads Items/ProfPlan.lua's short-material steps (find_material, gather,
 -- buy_vendor, buy_auction: count is the shortfall) and each item's mobs
 -- from Questie's npcDrops and your own learned drops, by id. Pure.
+-- The steps are the POINTER plan's (P.PointerPlan, read in Declare's
+-- read): only the materials of a recipe he can finish are ever short
+-- here, so a mark never sends him after one ingredient of a recipe
+-- whose other materials he has no way to get.
 PQ.PROF_KINDS = { find_material = true, gather = true, buy_vendor = true, buy_auction = true }
 
 function PQ.ProfShort(prof, steps, bags, out)
@@ -830,14 +834,20 @@ function PQ.Declare(k, diag)
         local book = ctx.store:get("char", PQ.DROPS)
         local ok, got = pcall(PQ.Index, rows, db, book)
         -- C-20: the mobs that drop what your profession plans are short of.
+        -- The marks point, so they read the pointer's plan
+        -- (Items/ProfPlan.lua's PointerPlan): a material is marked only
+        -- when gathering it can finish its recipe -- never one ingredient
+        -- of a recipe whose other materials he has no way to get.
         profGot, profShort = nil, nil
         local PP = ns.ProfPlan
         if ok and type(PP) == "table" and type(PP.Held) == "function" then
             local okP, short = pcall(function()
+                local plan = PP.Plan
+                if type(PP.PointerPlan) == "function" then plan = PP.PointerPlan end
                 local s = {}
                 for _, prof in ipairs(PP.Held(client, ctx.store)) do
                     local input = PP.Input(client, ctx.store, prof)
-                    PQ.ProfShort(prof, PP.Plan(input), input.bags, s)
+                    PQ.ProfShort(prof, plan(input), input.bags, s)
                 end
                 return s
             end)

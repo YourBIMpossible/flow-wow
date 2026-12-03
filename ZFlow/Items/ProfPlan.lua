@@ -7,6 +7,9 @@ local _, ns = ...
 -- text, with a place only where one was seen (target nil: never guessed).
 --
 --   steps, why = ProfPlan.Plan(input)        pure
+--   steps, why = ProfPlan.PointerPlan(input) pure: the pointer's plan --
+--                P.Plan's steps gated so a material is named only when
+--                naming it can finish its recipe (below, at the function)
 --   list       = ProfPlan.Candidates(input)  pure
 --   groups     = ProfPlan.Groups(input, known?)  pure (lead sections 1165,
 --                1172): the candidates as { { key, rows } }, only groups
@@ -34,6 +37,10 @@ local _, ns = ...
 --   station              the station kind the craft needs ("anvil"), or nil
 --   stationTarget        { map, x, y } of one seen, or nil
 --   atStation            true when standing at one
+--   gatherKinds          { [node kind] = true }: the node kinds of the
+--                        gathering professions the player holds, read by
+--                        P.Input; ProfSources.For and PointerPlan's gate
+--                        read it. Absent: never read (the pure callers).
 -- }
 -- step = { kind, text, item, count, target, recipe, npc, station }; make_part adds from = { item,
 -- count } (the ore); craft adds mats (one line per material), and for a
@@ -1048,6 +1055,112 @@ local function thenLine(input, list, c, steps)
     return steps
 end
 
+-- The full set of materials a candidate is short of for the plan's run
+-- of crafts (limit), counted as the plan counts what the player has
+-- (have: bags, bank, and what smelting the ore he holds would make):
+-- { [item] = units short }, only the short ones. UI/ProfDock.lua shows
+-- this set in full in the window, where it belongs; the pointer's gate
+-- below asks only whether the set can be completed, and never names a
+-- piece of it on its own.
+local function missingAt(input, c)
+    local n = limit(input, c)
+    local out = {}
+    for item, per in pairs(c.entry.mats) do
+        local short = per * n - have(input, item)
+        if short > 0 then
+            -- A smelted material is made, not found: its shortfall is
+            -- a shortfall of its ore (have has already credited the
+            -- ore he holds). Upstream's SkillPlan counts the same way
+            -- (raw[sm.from] += short * sm.n); counting the bar itself
+            -- would veto every smelt-fed recipe, since no node gives a
+            -- bar and no vendor need sell one.
+            local _, ore, orePer = smeltFor(input, item)
+            if ore then
+                out[ore] = (out[ore] or 0) + short * orePer
+            else
+                out[item] = short
+            end
+        end
+    end
+    return out
+end
+
+-- Can the player get this material himself, by a way a pointer may
+-- name? A vendor price seen (anyone can buy from a vendor), or a node
+-- on his map that gives it, of a kind his own gathering professions
+-- work (input.gatherKinds). The auction house is not a way:
+-- ProfSources.For falls back to it for everything, with no price seen
+-- and no place, so counting it would make every recipe completable
+-- and the gate would never bite. Mob drops are not a way either: the
+-- plan holds no drop data (the tooltip's mobs come from Questie, in
+-- UI/PlateQuests.lua, joined onto this selection -- never the other
+-- way round).
+local function obtainable(input, item)
+    local p = call(input.vendorPrice, item)
+    if type(p) == "number" and p >= 0 then return true end
+    local kinds = input.gatherKinds
+    if type(kinds) ~= "table" then return false end
+    local name = call(input.name, item)
+    if type(name) ~= "string" or name == "" then return false end
+    local here = input.here
+    if type(here) ~= "table" or here.map == nil or type(input.nodes) ~= "table" then return false end
+    local Src = ns.ProfSources
+    if type(Src) ~= "table" or type(Src.Gives) ~= "function" then return false end
+    for _, n in ipairs(input.nodes) do
+        if type(n) == "table" and n.map == here.map and kinds[n.kind] == true
+            and Src.Gives(n.node, name) then
+            return true
+        end
+    end
+    return false
+end
+
+-- The known way to this material is closed to him: a node on his map
+-- gives it, but the node's kind belongs to a gathering profession he
+-- does not hold. (A herb node for a player with no Herbalism: the way
+-- exists, and is not his.)
+local function gatedForHim(input, item)
+    local kinds = input.gatherKinds
+    if type(kinds) ~= "table" then return false end
+    local name = call(input.name, item)
+    if type(name) ~= "string" or name == "" then return false end
+    local here = input.here
+    if type(here) ~= "table" or here.map == nil or type(input.nodes) ~= "table" then return false end
+    local Src = ns.ProfSources
+    if type(Src) ~= "table" or type(Src.Gives) ~= "function" then return false end
+    for _, n in ipairs(input.nodes) do
+        if type(n) == "table" and n.map == here.map and kinds[n.kind] ~= true
+            and Src.Gives(n.node, name) then
+            return true
+        end
+    end
+    return false
+end
+
+-- How a candidate's missing set stands with him:
+--   "whole": every short material is obtainable by him (above), so
+--     following the steps finishes the recipe;
+--   "one want": exactly one material is short, no way to it is known,
+--     and no known way is closed to him either -- the plan's standing
+--     answer for a lone want names it (its auction-house step: the
+--     bars of the section 413 walk), and that step is the whole
+--     distance between him and the craft;
+--   nil: anything else. Naming a piece of such a set would send him
+--     after one ingredient of a step he cannot finish -- the owner's
+--     Bruiseweed report.
+local function setState(input, c)
+    local missing = missingAt(input, c)
+    local count, unsourced = 0, 0
+    for item in pairs(missing) do
+        count = count + 1
+        if gatedForHim(input, item) then return nil end
+        if not obtainable(input, item) then unsourced = unsourced + 1 end
+    end
+    if unsourced == 0 then return "whole" end
+    if count == 1 then return "one want" end
+    return nil
+end
+
 function P.Plan(input)
     if not usable(input) then return empty("no reading", input) end
     if input.skill >= input.max then
@@ -1103,6 +1216,79 @@ function P.Plan(input)
     local none = nothingStep(input)
     if none then return { none } end
     return empty("no recipe", input)
+end
+
+-- The pointer's plan (owner report, 2026-12-02: a mob's tooltip said
+-- "First Aid needs Bruiseweed (0/11)" for a recipe whose other
+-- materials he did not have and had no way to get -- one ingredient
+-- named for a step he could not finish). The surfaces that point --
+-- the purple echo and the minimap profession dot (Nav/ProfFeed.lua's
+-- pick) and the mob marks and tooltip line (UI/PlateQuests.lua) --
+-- read this; the window and the sell protection keep P.Plan whole.
+--   * a candidate the bags and bank already make: P.Plan as it stands
+--     (a recipe he can make beats one he must gather for, as in Plan);
+--   * a gathering profession's own plan: P.Plan as it stands (its
+--     gathering is his by definition);
+--   * else the first candidate, in Plan's own order, whose FULL
+--     missing set he can complete (setState "whole"), with that
+--     candidate's sourced steps -- every missing material named, each
+--     by a way he has, so following the steps finishes the recipe;
+--   * else the first candidate short of exactly one material no way
+--     is known for and no known way is closed to him (setState
+--     "one want"): the plan's standing answer names the want, and it
+--     is the whole distance between him and the craft;
+--   * no candidate either: no steps, why "no materials", as Plan
+--     says it when a recipe is short and nothing can be sourced. The
+--     pointer invents no direction; the window holds the full lists.
+-- The order of the chosen candidate's source steps, ported from
+-- upstream Flow (Modules/Crafting/SkillPlan.lua, SP.BuyNow): what a
+-- vendor sells is bought when the craft is otherwise ready, not
+-- carried while the rest is gathered -- so the gathers lead and the
+-- buys follow. Only the leading run of source steps is reordered (a
+-- stable pass by kind); the craft tail behind them is untouched.
+local SOURCE_ORDER = { gather = 1, buy_vendor = 2, buy_auction = 3 }
+
+local function sourceFirst(steps)
+    local head, at = {}, 1
+    while type(steps[at]) == "table" and SOURCE_ORDER[steps[at].kind] do
+        head[#head + 1] = steps[at]
+        at = at + 1
+    end
+    if #head < 2 then return steps end
+    local out = {}
+    for rank = 1, 3 do
+        for _, s in ipairs(head) do
+            if SOURCE_ORDER[s.kind] == rank then out[#out + 1] = s end
+        end
+    end
+    for j = at, #steps do out[#out + 1] = steps[j] end
+    return out
+end
+
+function P.PointerPlan(input)
+    if not usable(input) then return P.Plan(input) end
+    if input.skill >= input.max then return P.Plan(input) end
+    local list = P.Candidates(input)
+    for _, c in ipairs(list) do
+        if craftSteps(input, c) then return P.Plan(input) end
+    end
+    if gathers(input) then return P.Plan(input) end
+    for _, c in ipairs(list) do
+        if setState(input, c) == "whole" then
+            local steps = sourcedSteps(input, c)
+            if steps then return thenLine(input, list, c, sourceFirst(steps)) end
+        end
+    end
+    for _, c in ipairs(list) do
+        if setState(input, c) == "one want" then
+            local steps
+            if sourced(input) then steps = sourcedSteps(input, c) end
+            if not steps then steps = materialSteps(input, c) end
+            if steps then return thenLine(input, list, c, sourceFirst(steps)) end
+        end
+    end
+    if #list > 0 then return empty("no materials", input, list[1].recipe) end
+    return P.Plan(input)
 end
 
 -- E-new-5, the data half (lead section 1159) ------------------------------
@@ -1324,10 +1510,26 @@ function P.Input(client, store, prof, nodeSource)
             end
         end
     end
+    -- The node kinds this character can work himself: the kinds of the
+    -- gathering professions he holds -- a saved reading, or a skill
+    -- line for the ones with no window to open (Herbalism, Skinning).
+    -- With none held it stays an empty table, never nil, so a node is
+    -- never taken for a way he has (ProfSources.For, PointerPlan).
+    local gatherKinds = {}
+    local function noteKinds(lines)
+        if type(lines) ~= "table" then return end
+        for prof in pairs(lines) do
+            local g = P.GATHER[prof]
+            if type(g) == "table" and type(g.kind) == "string" then gatherKinds[g.kind] = true end
+        end
+    end
+    noteKinds(readings)
+    noteKinds(ask(client, "skillRanks"))
     return {
         prof = prof,
         here = pos,
         nodes = nodes or {},
+        gatherKinds = gatherKinds,
         vendorPrice = function(item)
             if type(prices) ~= "table" or not ns.Prices then return nil end
             local p = ns.Prices.Get(prices, item, "vendor")
@@ -1528,6 +1730,18 @@ function P.Declare(k)
         return P.Plan(P.Input(ctx.client, ctx.store, prof, source))
     end
 
+    -- The pointer's plan (P.PointerPlan), for the surfaces that point:
+    -- Nav/ProfFeed.lua's pick for the echo and the minimap dot.
+    function api.pointerPlan(prof)
+        if not ctx then return {}, "no reading", P.SAY_NO_PROF end
+        local source
+        if type(ctx.use) == "function" then
+            local ok, s = pcall(ctx.use, P.NODE_SOURCE)
+            if ok then source = s end
+        end
+        return P.PointerPlan(P.Input(ctx.client, ctx.store, prof, source))
+    end
+
     -- E-new-5: one goal row per profession held (profsHeld's order).
     function api.goalRows()
         local out = {}
@@ -1544,7 +1758,7 @@ function P.Declare(k)
     k:Module({
         name = P.NAME,
         needs = { "client", "store" },
-        provides = { Plan = api.plan, GoalRows = api.goalRows },
+        provides = { Plan = api.plan, PointerPlan = api.pointerPlan, GoalRows = api.goalRows },
         start = function(c) ctx = c end,
         stop = function() ctx = nil end,
     })

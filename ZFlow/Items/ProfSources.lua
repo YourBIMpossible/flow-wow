@@ -27,6 +27,13 @@ local _, ns = ...
 -- own name (herbs), and "<X> Vein" or "<X> Deposit" gives "<X> Ore". A
 -- node that gives something else is not matched, so the line falls back
 -- to a vendor or the auction house rather than a wrong place.
+--
+-- input.gatherKinds, when the caller read it (Items/ProfPlan.lua's
+-- P.Input: the node kinds of the gathering professions the player
+-- holds): a node of a kind he does not hold is not a source for him --
+-- he cannot work it, however near it stands -- and the step falls to
+-- the vendor or the auction house. Unread (nil): every node counts, as
+-- the callers that never read it expect.
 
 ns.ProfSources = {}
 local S = ns.ProfSources
@@ -67,13 +74,22 @@ function S.Gives(node, item)
     return false
 end
 
+-- A node the player can work himself: with input.gatherKinds read, its
+-- kind must be one of his own gathering professions' kinds.
+local function workable(input, n)
+    local kinds = input.gatherKinds
+    if type(kinds) ~= "table" then return true end
+    if type(n) ~= "table" then return false end
+    return kinds[n.kind] == true
+end
+
 local function nearestNode(input, itemName)
     local here = input.here
     if type(here) ~= "table" or here.map == nil or type(input.nodes) ~= "table" then return nil end
     local best, bestD
     for _, n in ipairs(input.nodes) do
         if type(n) == "table" and n.map == here.map and type(n.x) == "number" and type(n.y) == "number"
-            and S.Gives(n.node, itemName) then
+            and workable(input, n) and S.Gives(n.node, itemName) then
             local d = (n.x - (here.x or 0)) ^ 2 + (n.y - (here.y or 0)) ^ 2
             if not best or d < bestD then best, bestD = n, d end
         end

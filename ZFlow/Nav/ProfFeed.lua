@@ -6,6 +6,10 @@ local _, ns = ...
 -- The steps come from the planner (C1, Items/ProfPlan.lua, with C3's
 -- Items/ProfSources.lua) through its declared module: ns.profPlan.plan(
 -- profession) -> steps, why, say, read live from the client and the store.
+-- The pointing reads (api.step, api.pin) take the planner's pointer plan
+-- (ns.profPlan.pointerPlan) instead: the same steps, gated to a step the
+-- player can finish, so the needle never names one ingredient of a
+-- recipe he cannot complete. api.result and the Lines keep the full plan.
 -- Each step
 --   { kind, text, item, count, target }
 --   kind    learn_recipe | train_tier | craft | make_part | take_bank |
@@ -452,6 +456,15 @@ local function planOf()
     return nil
 end
 
+-- The pointer's plan (the planner's PointerPlan): the needle, the echo
+-- and the minimap dot point by it, so a material is named only for a
+-- step the player can finish. A planner without it: the plan itself.
+local function pointerPlanOf()
+    local P = ns.profPlan
+    if type(P) == "table" and type(P.pointerPlan) == "function" then return P.pointerPlan end
+    return planOf()
+end
+
 function F.Declare(k, diag)
     local api = {}
     local ctx
@@ -620,7 +633,7 @@ function F.Declare(k, diag)
         return nil
     end
 
-    function api.result()
+    local function resultWith(plan)
         if not ctx then return nil end
         local zone = ask("zone")
         local cont = type(zone) == "table" and zone.cont or nil
@@ -631,7 +644,7 @@ function F.Declare(k, diag)
         return F.Pick({
             names = names(),
             readings = api.readings(),
-            plan = planOf(),
+            plan = plan,
             cont = cont,
             cost = cost,
             reached = reached,
@@ -640,11 +653,21 @@ function F.Declare(k, diag)
         })
     end
 
+    function api.result()
+        return resultWith(planOf())
+    end
+
+    -- The result the pointing surfaces read (api.step, api.pin): the
+    -- same pick, over the pointer's plan.
+    local function pointerResult()
+        return resultWith(pointerPlanOf())
+    end
+
     -- The needle's step, or nil: off, no planner yet, or nothing below max.
     -- Also the pick and the whole result (for F.Also under the older step).
     function api.step()
         if not ctx or api.off() or not planOf() then return nil end
-        local result = api.result()
+        local result = pointerResult()
         local pick
         if type(result) == "table" then pick = result.pick end
         -- A pick in words with a known place: the same lines, and a place.
@@ -678,7 +701,7 @@ function F.Declare(k, diag)
     end
     function api.pin()
         if not ctx or api.off() or not planOf() then return clearPin() end
-        local result = api.result()
+        local result = pointerResult()
         local pick = type(result) == "table" and result.pick or nil
         -- A pick in words with a known place is pinned at that place too.
         local to
