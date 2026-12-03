@@ -25,6 +25,13 @@
 -- own; nav.routePanel (UI/RouteList.lua) turns it off with the list
 -- and the marks. Both must be on.
 --
+-- Fault 9, second slice: two more of the original's map choices.
+-- nav.mapWaypointOnly (declared below): while a waypoint of your own
+-- is set, the map shows the waypoint alone — no route legs, no X —
+-- unless you are pointing at a step in a list (B-20 still shows it).
+-- And the Steps choice "Area" (nav.routeShown): the trail then runs
+-- only through the steps around you (TL.AreaView).
+--
 --   The colour is the shared contract (Nav/RouteColor.lua, slice 1):
 --   the next leg wears the next step's colour from the contract — its
 --   family, when the arrow's step has one, else its distance colour;
@@ -59,6 +66,8 @@
 --       of MRL.DASH with MRL.GAP between them, in shares of the shown map
 --   MRL.X(x, y) -> segments   (pure) the two strokes of an X centred on
 --       the point, MRL.X_HALF a side in shares
+--   MRL.WaypointOnly(has, on, pointing) -> bool   (pure) the waypoint
+--       alone on the map, upstream's rule
 --   MRL.Yards(you, place, size) -> yards or nil   (pure) straight-line
 --       yards from you to a stop on the same map, from the map's size
 --   MRL.Lines(rows, map, you, wp, cornersOf) -> lines   (pure)
@@ -80,6 +89,11 @@ MRL.FIRST_ALPHA, MRL.REST_ALPHA = 0.8, 0.45
 -- The trail's own setting key (declared in MRL.Declare, lead §543).
 -- The Flow import already writes "nav.mapLines", so that name is taken.
 MRL.TRAIL_SETTING = "nav.mapTrail"
+-- The waypoint-only choice's key (declared in MRL.Declare, beside the
+-- trail's). Upstream has it only in the arrow's menu; the row here is
+-- the Settings one, the menu row is the lead's to wire now the setting
+-- exists (Nav/ArrowMenuRows.lua's NEEDS, "waypoint.mapOnly").
+MRL.WAYPOINT_SETTING = "nav.mapWaypointOnly"
 -- Dashes and the X, in shares of the shown map (0.02 is about 14 px on a
 -- 700 px wide map canvas). Tunable: the trail must read as dotted, not
 -- solid, and the X must mark the spot without covering the map.
@@ -147,6 +161,19 @@ end
 function MRL.X(x, y)
     local h = MRL.X_HALF
     return { { x - h, y - h, x + h, y + h }, { x - h, y + h, x + h, y - h } }
+end
+
+-- "On the map, show only my waypoint while one is set" (upstream
+-- Modules/Nav/MapOverlay.lua's M.WaypointOnly, ported as-is): with a
+-- waypoint of your own set and the choice on, the map shows the
+-- waypoint alone — unless you are pointing at a step in a list, which
+-- still shows. has: a waypoint is set; on: the choice; pointing: a
+-- step is pointed at.
+function MRL.WaypointOnly(has, on, pointing)
+    if has ~= true then return false end
+    if on ~= true then return false end
+    if pointing == true then return false end
+    return true
 end
 
 -- Straight-line yards from you to a stop on the same map, from the map's
@@ -300,6 +327,38 @@ function MRL.Declare(k)
         return not (ok and v == false)
     end
 
+    -- The waypoint-only choice (declared below): on unless turned off;
+    -- an unread setting reads as on, as upstream reads it (~= false).
+    local function waypointOnlyOn()
+        local s = ctx and ctx.settings
+        if type(s) ~= "table" or type(s.get) ~= "function" then return true end
+        local ok, v = pcall(s.get, s, MRL.WAYPOINT_SETTING)
+        return not (ok and v == false)
+    end
+
+    -- The Steps choice "Area" (nav.routeShown, Nav/TripRoute.lua).
+    local function areaChosen()
+        local T = ns.Nav and ns.Nav.TripRoute
+        if type(T) ~= "table" then return false end
+        local s = ctx and ctx.settings
+        if type(s) ~= "table" or type(s.get) ~= "function" then return false end
+        local ok, v = pcall(s.get, s, "nav.routeShown")
+        if ok then return v == T.SHOWN_AREA end
+        return false
+    end
+
+    -- Where the player stands, with the map's size (RouteHere's here).
+    local function hereNow(c)
+        local pos = ask(c, "position")
+        local here = {}
+        if type(pos) == "table" then here.map, here.x, here.y = pos.map, pos.x, pos.y end
+        if here.map ~= nil then
+            local size = ask(c, "mapSize", here.map)
+            if type(size) == "table" then here.size = { w = size.w, h = size.h } end
+        end
+        return here
+    end
+
     local function view()
         local r = k.use and k.use("tripRoute")
         if not (r and type(r.View) == "function") then return nil end
@@ -327,6 +386,8 @@ function MRL.Declare(k)
         if not okMap or map == nil then clear() return nil end
         local TL = ns.Nav and ns.Nav.TrackerList
         local v = view()
+        -- The Steps choice "Area": only the steps around you get legs.
+        if v and TL and areaChosen() then v = TL.AreaView(v, hereNow(c)) end
         local rows = nil
         if v and TL then rows = TL.Rows(v, nil, TL.ALL) end
         -- B-20 (Flow MapOverlay.lua:767-781, SoloStops): a step pointed at
@@ -349,7 +410,12 @@ function MRL.Declare(k)
         end
         local function cornersOf(m) return ask(c, "mapCorners", m) end
         local pos = ask(c, "position")
-        local lines = MRL.Lines(rows, map, pos, ask(c, "waypoint"), cornersOf)
+        local wp = ask(c, "waypoint")
+        -- The waypoint alone on the map (MRL.WaypointOnly): no route
+        -- legs and no X while it holds; a step pointed at (B-20, above)
+        -- still shows, so the solo rows are never emptied by this.
+        if MRL.WaypointOnly(wp ~= nil, waypointOnlyOn(), pointed ~= nil) then rows = {} end
+        local lines = MRL.Lines(rows, map, pos, wp, cornersOf)
         if #lines == 0 then clear() return lines end
         -- The next step, for the colour: "away" when it is on another map
         -- than you; otherwise the yards, from your position and the map's
@@ -418,6 +484,11 @@ function MRL.Declare(k)
         label = "Show route lines on the map", group = "travel.route",
         help = "Draws the dotted trail of your route on the world map, with an X at the next stop. Turning it off hides the trail only — the route list beside the quest log stays.",
         synonyms = { "route", "lines", "trail", "map", "X" } })
+
+    k:Setting({ key = MRL.WAYPOINT_SETTING, scope = "account", type = "bool", default = true,
+        label = "Show only my waypoint on the map", group = "travel.route",
+        help = "While you have a waypoint of your own, the world map leaves out the route's trail, its numbered stops and the zone card, and shows the waypoint alone. Clear the waypoint and the route is back. Pointing at a step in the route list or the tracker still shows that step on the trail.",
+        synonyms = { "waypoint", "map", "only", "route" } })
 
     k:Module({
         name = MRL.NAME,

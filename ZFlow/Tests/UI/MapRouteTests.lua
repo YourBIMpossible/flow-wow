@@ -317,4 +317,45 @@ tests["map: walking recolours the marks (a colour-only change redraws)"] = funct
     t.eq({ pins.pins[1].r, pins.pins[1].g, pins.pins[1].b }, { hr, hg, hb }, "here now")
 end
 
+-- Fault 9, second slice: the waypoint-only choice on the marks: with a
+-- waypoint of your own set, the numbered marks and the zone card stay
+-- off the map (upstream MapOverlay: only the waypoint shows). Fails
+-- before: the marks are drawn beside the waypoint.
+tests["module: a waypoint set keeps the marks off, until the choice is turned off"] = function(t)
+    local h = start({ view = view() })
+    h.k:Setting({ key = "nav.mapWaypointOnly", scope = "account", type = "bool", default = true,
+        label = "Show only my waypoint on the map", group = "travel.route" })
+    h.c.setWorldMap(1)
+    h.c.setPosition(1, 0.1, 0.1)
+    h.api.Refresh()
+    local pins = h.c.routePinSets[1]
+    t.eq(#pins.pins, 2, "no waypoint: the marks are drawn")
+    h.c.setWaypoint(1, 0.3, 0.9)
+    h.api.Refresh()
+    t.eq(pins.shown, false, "a waypoint set: the marks and the card go")
+    h.k.settings:set("nav.mapWaypointOnly", false)
+    h.api.Refresh()
+    t.eq(pins.shown, true, "the choice off: the marks are back")
+    t.eq(#pins.pins, 2)
+end
+
+-- Fault 9, second slice: the Steps choice "Area" on the marks: only the
+-- steps around you are numbered. Fails before: every stop on the shown
+-- map is marked, whatever the choice.
+tests["module: the Area steps choice marks only the steps around you"] = function(t)
+    local h = start({ view = view() })
+    h.k:Setting({ key = "nav.routeShown", scope = "account", type = "choice", choices = { "All", "Area" },
+        default = "All", label = "How many stops to show", group = "travel.route" })
+    h.c.setWorldMap(1)
+    h.c.setMapSize(1, 1000, 1000)
+    h.c.setPosition(1, 0.1, 0.1)
+    h.api.Refresh()
+    t.eq(#h.c.routePinSets[1].pins, 2, "all: both of this map's stops are marked")
+    h.k.settings:set("nav.routeShown", "Area")
+    h.api.Refresh()
+    local pins = h.c.routePinSets[1].pins
+    t.eq(#pins, 1, "area: only the next stop is marked")
+    t.eq(pins[1].n, 1)
+end
+
 return tests

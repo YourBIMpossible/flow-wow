@@ -175,4 +175,28 @@ tests["tracker list: rows carry their stop and its place in the route (slice 7)"
     t.eq(rows[5].index, nil, "a left-behind row has no place either")
 end
 
+-- Fault 9, second slice: the Steps choice "Area" reads the view through
+-- TL.AreaView: the next step, and any step within RouteHere's yards of
+-- the player or of it (the tracker's here filter, A2-20, as a builder
+-- every list and map can share). Fails before: no TL.AreaView.
+tests["area view: only the steps around you, counted"] = function(t)
+    local v = view({
+        { quest = 1, label = "Next", place = { map = 1, x = 0.55, y = 0.5 } },
+        { quest = 2, label = "Near", place = { map = 1, x = 0.6, y = 0.5 } },
+        { quest = 3, label = "Far", place = { map = 1, x = 0.95, y = 0.5 } },
+    })
+    local out, nHere, total = TL().AreaView(v, HERE)
+    t.eq(total, 3)
+    t.eq(nHere, 2, "the far step (450 yards out, 400 from the next step) is left out")
+    t.eq(#out.stops, 2)
+    t.eq(out.stops[1].label, "Next")
+    t.eq(out.stops[2].label, "Near")
+    t.eq(out.kind, "quests", "the view's other fields ride along")
+    t.eq(TL().AreaView(nil, HERE), nil)
+    local empty, n0, t0 = TL().AreaView(view({}), HERE)
+    t.eq(#empty.stops, 0)
+    t.eq(n0, 0)
+    t.eq(t0, 0)
+end
+
 return tests

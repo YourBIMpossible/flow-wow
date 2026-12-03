@@ -275,6 +275,13 @@ function RL.Declare(k, diag)
         return nil
     end
 
+    -- The Steps choice "Area" (nav.routeShown, Nav/TripRoute.lua).
+    local function areaChosen()
+        local T = ns.Nav and ns.Nav.TripRoute
+        if type(T) ~= "table" then return false end
+        return setting("nav.routeShown") == T.SHOWN_AREA
+    end
+
 
     -- Slice 7: a row's click opens the step card for its stop (the
     -- shared detail view); the map is the card's own button. A held
@@ -305,7 +312,10 @@ function RL.Declare(k, diag)
         local how = RL.EMPTY_HOW:format(tostring(id.slash), tostring(T and T.WORD or "route"))
         local tl = TL()
         if not tl then return RL.Children(nil) end
-        local rows, more, nLeft, counts = tl.Rows(view(), hereNow(), tl.MaxShown(setting("nav.routeShown")), needOf)
+        -- The Steps choice "Area": only the steps around you are listed.
+        local v = view()
+        if v and areaChosen() then v = tl.AreaView(v, hereNow()) end
+        local rows, more, nLeft, counts = tl.Rows(v, hereNow(), tl.MaxShown(setting("nav.routeShown")), needOf)
         local plan = tl.Plan(setting("nav.routeMode"), setting("nav.routeSort"))
         return RL.Children(rows, more, nLeft, counts, plan, how, openRow, api.Skip, pointAt)
     end

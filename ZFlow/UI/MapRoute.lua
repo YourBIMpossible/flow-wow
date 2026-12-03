@@ -211,6 +211,46 @@ function MR.Declare(k, diag)
         return not (ok and v == false)
     end
 
+    -- Fault 9, second slice: "On the map, show only my waypoint while
+    -- one is set" (nav.mapWaypointOnly, UI/MapRouteLines.lua): with a
+    -- waypoint of your own set and the choice on, the marks and the
+    -- zone card stay off the map too, so the waypoint shows alone.
+    -- The marks have no pointed-at state, so pointing never lifts it.
+    local function waypointOnly()
+        local MRL = ns.MapRouteLines
+        local key = MRL and MRL.WAYPOINT_SETTING
+        if type(key) ~= "string" then return false end
+        local s = ctx and ctx.settings
+        if type(s) ~= "table" or type(s.get) ~= "function" then return false end
+        local ok, v = pcall(s.get, s, key)
+        if ok and v == false then return false end
+        return ask(client(), "waypoint") ~= nil
+    end
+
+    -- The Steps choice "Area" (nav.routeShown, Nav/TripRoute.lua).
+    local function areaChosen()
+        local T = ns.Nav and ns.Nav.TripRoute
+        if type(T) ~= "table" then return false end
+        local s = ctx and ctx.settings
+        if type(s) ~= "table" or type(s.get) ~= "function" then return false end
+        local ok, v = pcall(s.get, s, "nav.routeShown")
+        if ok then return v == T.SHOWN_AREA end
+        return false
+    end
+
+    -- Where the player stands, with the map's size (RouteHere's here).
+    local function hereNow()
+        local c = client()
+        local pos = ask(c, "position")
+        local here = {}
+        if type(pos) == "table" then here.map, here.x, here.y = pos.map, pos.x, pos.y end
+        if here.map ~= nil then
+            local size = ask(c, "mapSize", here.map)
+            if type(size) == "table" then here.size = { w = size.w, h = size.h } end
+        end
+        return here
+    end
+
     local function view()
         local r = k.use and k.use("tripRoute")
         if not (r and type(r.View) == "function") then return nil end
@@ -273,6 +313,11 @@ function MR.Declare(k, diag)
             clear()
             return
         end
+        -- The waypoint alone on the map (waypointOnly, above).
+        if waypointOnly() then
+            clear()
+            return
+        end
         local c = client()
         if not pins then
             pins = ask(c, "routePins")
@@ -286,7 +331,12 @@ function MR.Declare(k, diag)
         local okMap, map = pcall(pins.map)
         local TL = ns.Nav and ns.Nav.TrackerList
         local rows
-        if okMap and map ~= nil and TL then rows = TL.Rows(view(), nil, TL.ALL) end
+        if okMap and map ~= nil and TL then
+            -- The Steps choice "Area": only the steps around you are marked.
+            local v = view()
+            if v and areaChosen() then v = TL.AreaView(v, hereNow()) end
+            rows = TL.Rows(v, nil, TL.ALL)
+        end
         if not rows then
             clear()
             return

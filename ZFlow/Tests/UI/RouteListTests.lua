@@ -593,4 +593,24 @@ tests["module: the window's rows reach the route hover (B-20)"] = function(t)
     t.ok(type(RL().HOVER_NAME) == "string" and RL().HOVER_NAME == H.NAME, "the list asks the route hover by its name")
 end
 
+-- Fault 9, second slice: the Steps choice "Area" in the list beside the
+-- quest log: only the steps around you are listed (the steps that can't
+-- be placed stay listed, as in the tracker's here mode). Fails before:
+-- the list follows the count choices only.
+tests["module: the Area steps choice lists only the steps around you"] = function(t)
+    local h = start({ view = view() })
+    h.k:Setting({ key = "nav.routeShown", scope = "account", type = "choice", choices = { "All", "Area" },
+        default = "All", label = "How many stops to show", group = "travel.route" })
+    h.c.setQuestLogFrame(BOX)
+    h.c.setPosition(1, 0.5, 0.5)
+    h.c.setMapSize(1, 1000, 1000)
+    h.api.Refresh()
+    t.eq(textOf(window(h), "current"), "1. Boars slain: 2/8")
+    t.ok(textOf(window(h), "stop2") ~= nil, "all: the turn-ins follow")
+    h.k.settings:set("nav.routeShown", "Area")
+    h.api.Refresh()
+    t.eq(textOf(window(h), "current"), "1. Boars slain: 2/8", "area: the next step stays")
+    t.eq(textOf(window(h), "stop2"), nil, "area: the turn-ins 300 yards off are not listed")
+end
+
 return tests

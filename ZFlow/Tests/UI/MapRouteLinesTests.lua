@@ -235,6 +235,10 @@ end
 
 tests["module: the shown map gets the lines with their colours"] = function(t)
     local h = start({ view = view() })
+    -- The waypoint-only choice is on as made (fault 9, second slice);
+    -- this test is about the route's lines, so it is turned off. The
+    -- waypoint-only test below covers both states of the choice.
+    h.k.settings:set("nav.mapWaypointOnly", false)
     h.c.setWorldMap(1)
     h.c.setPosition(1, 0.1, 0.1)
     h.c.setWaypoint(1, 0.3, 0.9)
@@ -386,6 +390,9 @@ end
 tests["module: a step pointed at in the list is drawn alone (B-20)"] = function(t)
     local H = ns.Nav.RouteHover
     local h = start({ view = view() })
+    -- The waypoint-only choice is on as made (fault 9, second slice);
+    -- this test starts from the whole route, so it is turned off.
+    h.k.settings:set("nav.mapWaypointOnly", false)
     h.c.setWorldMap(1)
     h.c.setPosition(1, 0.1, 0.1)
     h.c.setWaypoint(1, 0.3, 0.9)
@@ -411,6 +418,52 @@ tests["module: a place on no row leaves the route whole (B-20)"] = function(t)
     h.c.advance(1, 8)
     h.k.bus:emit(H.EVENT, { map = 1, x = 0.33, y = 0.33 })
     t.eq(kinds(h.c.routeLineSets[1].lines), "first,rest,x")
+end
+
+-- Fault 9, second slice: "On the map, show only my waypoint while one
+-- is set" (nav.mapWaypointOnly: upstream Modules/Menu.lua's row and
+-- MapOverlay.lua's M.WaypointOnly). Fails before: no MRL.WaypointOnly,
+-- and the trail draws the whole route beside the waypoint line.
+tests["waypoint only: the pure rule"] = function(t)
+    t.eq(MRL().WaypointOnly(true, true, false), true, "a waypoint set, the choice on, nothing pointed at")
+    t.eq(MRL().WaypointOnly(true, true, true), false, "pointing at a step shows that step")
+    t.eq(MRL().WaypointOnly(false, true, false), false, "no waypoint set: the route shows")
+    t.eq(MRL().WaypointOnly(true, false, false), false, "the choice off: the route shows")
+    t.eq(MRL().WaypointOnly(nil, nil, nil), false)
+end
+
+tests["module: a waypoint set shows on the map alone, until the choice is turned off"] = function(t)
+    local h = start({ view = view() })
+    h.c.setWorldMap(1)
+    h.c.setPosition(1, 0.1, 0.1)
+    h.c.setWaypoint(1, 0.3, 0.9)
+    h.c.advance(1, 8)
+    local set = h.c.routeLineSets[1]
+    t.eq(kinds(set.lines), "waypoint", "the route's legs and its X stay off the map")
+    h.k.settings:set("nav.mapWaypointOnly", false)
+    h.c.advance(1, 8)
+    t.eq(kinds(set.lines), "first,rest,waypoint,x", "off: the whole route is back")
+    h.k.settings:set("nav.mapWaypointOnly", true)
+    h.c.advance(1, 8)
+    t.eq(kinds(set.lines), "waypoint", "on again: the waypoint alone")
+end
+
+-- Fault 9, second slice: the Steps choice "Area" on the trail: only the
+-- steps around you (RouteHere's rule) get legs; the X stays on the next
+-- stop. Fails before: the trail runs through every stop.
+tests["module: the Area steps choice runs the trail only through the steps around you"] = function(t)
+    local h = start({ view = view() })
+    h.k:Setting({ key = "nav.routeShown", scope = "account", type = "choice", choices = { "All", "Area" },
+        default = "All", label = "How many stops to show", group = "travel.route" })
+    h.c.setWorldMap(1)
+    h.c.setMapSize(1, 1000, 1000)
+    h.c.setPosition(1, 0.1, 0.1)
+    h.c.advance(1, 8)
+    t.eq(kinds(h.c.routeLineSets[1].lines), "first,rest,x", "all stops: the whole trail")
+    h.k.settings:set("nav.routeShown", "Area")
+    h.c.advance(1, 8)
+    t.eq(kinds(h.c.routeLineSets[1].lines), "first,x",
+        "area: the next stop only — the others are 300+ yards from it and from you")
 end
 
 return tests

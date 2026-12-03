@@ -250,8 +250,16 @@ end
 
 tests["route tracker A2-20 e2e: next mode at 5 lists five; here mode lists past it"] = function(t)
     local RT = ns.RouteTracker
+    -- The choices grew in fault 9's second slice (1, 3 and Area joined
+    -- them), so this looks for 5 among them rather than in first place.
     local choices = ns.Nav.TripRoute.SHOWN_CHOICES
-    t.eq(choices and choices[1], "5", "5 is a real choice of the setting")
+    local has5 = false
+    if type(choices) == "table" then
+        for _, c in ipairs(choices) do
+            if c == "5" then has5 = true end
+        end
+    end
+    t.eq(has5, true, "5 is a real choice of the setting")
     local c, addon = boot()
     -- 30 to 90 yards from where the player stands after: past the route's
     -- reach (T.ARRIVE_YARDS, 10), so no stop is done by standing there,
@@ -271,6 +279,22 @@ tests["route tracker A2-20 e2e: next mode at 5 lists five; here mode lists past 
     c.advance(2, 10)
     t.eq(stopRows(c), 7, "here mode: every step around you, past the choice")
     t.ok(7 <= RT.HERE_ROWS, "within the here cap")
+end
+
+-- Fault 9, second slice: the Steps choice "Area" (nav.routeShown) lists
+-- the steps around you in the tracker, like A2-20's own switch: the
+-- next step, and any within 150 yd of you or of it, counted in the
+-- title. Fails before: the choice is not among nav.routeShown's, and
+-- the tracker reads only its own switch.
+tests["route tracker e2e: the Area steps choice lists the steps around you"] = function(t)
+    local c, addon = boot()
+    addon.settings:set("nav.routeShown", "Area")
+    plan(c)
+    t.eq(window(c) and window(c).shown, true)
+    t.eq(part(c, "current") and part(c, "current").text, "Inn: Inna", "the next step is here")
+    t.eq(part(c, "next1"), nil, "the vendor 300 yd off is not listed")
+    t.eq(window(c) and window(c).title,
+        ns.RouteTracker.Title(ns.id.title, 1, 2, true), "the title counts: 1 around you of 2 steps")
 end
 
 return tests

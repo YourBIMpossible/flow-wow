@@ -91,9 +91,13 @@ tests["route modes surface: three rows under The way there, Muse's labels, order
     t.eq(addon.settings:get(T().SORT_KEY), "Shortest first")
     local shown = addon.settings:row(T().SHOWN_KEY)
     t.eq(shown and shown.label, "How many stops to show")
-    t.eq(shown and shown.choices, { "5", "10", "15", "20", "All" })
+    -- Fault 9, second slice: upstream's Steps choices 1 and 3 and its
+    -- "Area" joined the row, and the help says what Area does.
+    t.eq(shown and shown.choices, { "1", "3", "5", "10", "15", "20", "All", "Area" })
     t.eq(addon.settings:get(T().SHOWN_KEY), "All")
-    t.eq(shown and shown.help, "The route lists this many stops, then says how many more there are.")
+    t.eq(shown and shown.help, "The route lists this many stops, then says how many more there are."
+        .. " Area: only the steps around you and around your next step — in the tracker,"
+        .. " the list beside the quest log and on the world map.")
 end
 
 tests["route modes surface: Settings search finds each row by its label"] = function(t)

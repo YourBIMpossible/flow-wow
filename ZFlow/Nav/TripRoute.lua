@@ -957,10 +957,14 @@ end
 
 -- FLOW-PARITY A1-29: how many steps show. The first n of the route (nil:
 -- all) and how many more there are.
+-- Fault 9, second slice: upstream's Steps choices 1 and 3 join the ones
+-- as made, and "Area" (only the steps around you, Nav/TrackerList.lua's
+-- TL.AreaView) closes the list, as upstream's does.
 T.SHOWN_PATH = "settings.nav.routeShown" -- account
 T.SHOWN_KEY = "nav.routeShown"
 T.SHOWN_ALL = "All"
-T.SHOWN_CHOICES = { "5", "10", "15", "20", T.SHOWN_ALL }
+T.SHOWN_AREA = "Area"
+T.SHOWN_CHOICES = { "1", "3", "5", "10", "15", "20", T.SHOWN_ALL, T.SHOWN_AREA }
 function T.Shown(route, n)
     if type(route) ~= "table" or type(route.stops) ~= "table" then return nil end
     local out = {}
@@ -972,6 +976,83 @@ function T.Shown(route, n)
     for i = 1, upto do out.stops[i] = route.stops[i] end
     out.more = total - upto
     return out
+end
+
+-- Fault 9, second slice: "Finish the area you're in first"
+-- (nav.areaFirst; upstream Modules/Nav/Nav.lua's setting and
+-- Modules/Nav/Planner.lua's area rule, its constants kept: AREA 300,
+-- AREA_PICKUP 600, AREA_SAVE 400, AREA_SAVE_FRAC 0.25). Off unless
+-- ticked: the route follows the shortest whole trip.
+T.AREA_KEY = "nav.areaFirst"
+T.AREA_PATH = "settings.nav.areaFirst" -- account
+T.AREA_YARDS = 300
+T.AREA_PICKUP_YARDS = 600
+T.AREA_SAVE = 400
+T.AREA_SAVE_FRAC = 0.25
+
+-- The saved choice, from the store T.Plan is handed (as T.Kinds reads).
+function T.AreaOn(store)
+    if type(store) ~= "table" or type(store.get) ~= "function" then return false end
+    local ok, v = pcall(store.get, store, "account", T.AREA_PATH)
+    if ok then return v == true end
+    return false
+end
+
+-- Is the stop in the area around here? here { map, x, y }; w, h the
+-- map's size in yards. The stop's place first, then its area points (a
+-- stop's place is its nearest point, but a turn-in's is its receiver).
+-- A pick-up counts from further out (upstream's AREA_PICKUP).
+function T.AreaNear(stop, here, w, h)
+    if type(stop) ~= "table" or type(here) ~= "table" or here.map == nil then return false end
+    if not (finite(here.x) and finite(here.y) and finite(w) and finite(h)) then return false end
+    local r = T.AREA_YARDS
+    if stop.kind == "pickup" then r = T.AREA_PICKUP_YARDS end
+    local function near(p)
+        if type(p) ~= "table" or p.map ~= here.map then return false end
+        if not (finite(p.x) and finite(p.y)) then return false end
+        local dx, dy = (p.x - here.x) * w, (p.y - here.y) * h
+        return dx * dx + dy * dy <= r * r
+    end
+    if near(stop.place) then return true end
+    if type(stop.area) == "table" then
+        for _, p in ipairs(stop.area) do
+            if near(p) then return true end
+        end
+    end
+    return false
+end
+
+-- The after web for N.RoutePlan: every place outside the area comes
+-- after every place in it. near: { [place index] = true }; n places in
+-- all. nil when the web would say nothing (none in, or none out).
+function T.AreaAfter(near, n)
+    if type(near) ~= "table" or not finite(n) or n < 2 then return nil end
+    local inside, outside = {}, 0
+    for i = 1, n do
+        if near[i] == true then
+            inside[#inside + 1] = i
+        else
+            outside = outside + 1
+        end
+    end
+    if #inside == 0 or outside == 0 then return nil end
+    local after = {}
+    for i = 1, n do
+        if near[i] ~= true then
+            local list = {}
+            for j, m in ipairs(inside) do list[j] = m end
+            after[i] = list
+        end
+    end
+    return after
+end
+
+-- Upstream P.AreaKeepsFree: the free trip (one that leaves the area
+-- early) is kept only when it saves a lot — at least AREA_SAVE yards,
+-- or AREA_SAVE_FRAC of the kept trip, whichever is more.
+function T.AreaKeepsFree(free, kept)
+    if not (finite(free) and finite(kept)) then return false end
+    return free < kept - math.max(T.AREA_SAVE, T.AREA_SAVE_FRAC * kept)
 end
 
 -- B-42 (lead section 843.2): the party route's filter, as Flow's
@@ -1356,8 +1437,26 @@ function T.Plan(rows, places, here, legs, pickups, note, store, keep, lines, wei
     end
     local route, why
     if #list > 0 then
-        route, why = N.RoutePlan(list, here.map, { w = w, h = h }, here, yards and legs or nil, nil, opt, weights)
+        local planLegs = nil
+        if yards then planLegs = legs end
+        route, why = N.RoutePlan(list, here.map, { w = w, h = h }, here, planLegs, nil, opt, weights)
         if not route then return nil, tostring(why) end
+        -- Fault 9, second slice: finish the area first (nav.areaFirst),
+        -- when the player turned it on: plan again with every stop
+        -- outside the area held after every stop in it, and keep that
+        -- plan unless the free one saves a lot of walking
+        -- (T.AreaKeepsFree, upstream's rule).
+        if T.AreaOn(store) then
+            local near = {}
+            for i = 1, #list do
+                if T.AreaNear(stops[same[i]], here, w, h) then near[i] = true end
+            end
+            local after = T.AreaAfter(near, #list)
+            if after then
+                local kept = N.RoutePlan(list, here.map, { w = w, h = h }, here, planLegs, after, opt, weights)
+                if kept and not T.AreaKeepsFree(route.total, kept.total) then route = kept end
+            end
+        end
     else
         route = { stops = {}, left = {}, label = N.ROUTE_STRAIGHT }
     end
@@ -2805,12 +2904,21 @@ function T.Declare(k, diag)
     k:Setting({ key = T.SHOWN_KEY, scope = "account", type = "choice", choices = T.SHOWN_CHOICES,
         default = T.SHOWN_ALL, path = T.SHOWN_PATH,
         label = "How many stops to show", group = "travel.route",
-        help = "The route lists this many stops, then says how many more there are.",
+        help = "The route lists this many stops, then says how many more there are."
+            .. " Area: only the steps around you and around your next step — in the tracker,"
+            .. " the list beside the quest log and on the world map.",
         synonyms = { "route", "stops", "steps", "count", "list", "many" } })
+    k:Setting({ key = T.AREA_KEY, scope = "account", type = "bool", default = false, path = T.AREA_PATH,
+        label = "Finish the area you're in first", group = "travel.route",
+        help = "The route clears the steps around you (within 300 yards; quests to pick up within 600)"
+            .. " before it sends you further, unless going further first saves a lot of walking."
+            .. " Off: the route follows the shortest whole trip.",
+        synonyms = { "area", "first", "finish", "near", "route" } })
 
     -- Section 651: a mode or sort changed anywhere (Settings, the route
     -- menu, the word) plans the current quest route again at once. With no
-    -- route yet the choice waits for the next plan.
+    -- route yet the choice waits for the next plan. Fault 9, second
+    -- slice: the area-first choice is watched the same way.
     local cancelWatch = {}
     -- A route planned by itself stays one when planned again for a new
     -- mode or order (section 562 item 7 with section 651).
@@ -2849,7 +2957,7 @@ function T.Declare(k, diag)
         start = function(c)
             ctx = c
             if type(c.store) == "table" and type(c.store.watch) == "function" then
-                for _, path in ipairs({ T.MODE_PATH, T.SORT_PATH }) do
+                for _, path in ipairs({ T.MODE_PATH, T.SORT_PATH, T.AREA_PATH }) do
                     cancelWatch[#cancelWatch + 1] = c.store:watch("account", path, replan)
                 end
             end

@@ -529,9 +529,15 @@ function RT.Declare(k, diag)
         local TL = ns.Nav and ns.Nav.TrackerList
         local here = hereNow()
         -- A2-20: only the steps around you, while the setting is on; then
-        -- up to RT.HERE_ROWS of them (RT.Cap).
+        -- up to RT.HERE_ROWS of them (RT.Cap). Fault 9, second slice:
+        -- the Steps choice "Area" (nav.routeShown) asks for the same
+        -- list, so it turns this on too.
+        local TR = ns.Nav and ns.Nav.TripRoute
         local v = view()
         local hereOn = setting(RT.HERE_SETTING) == true
+        if not hereOn and type(TR) == "table" then
+            hereOn = setting("nav.routeShown") == TR.SHOWN_AREA
+        end
         local max = RT.Cap(hereOn, setting("nav.routeShown"))
         local nHere, total
         if hereOn then

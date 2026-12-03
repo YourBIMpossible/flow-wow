@@ -208,4 +208,99 @@ tests["trip route: the bank stop is done when nothing is left to put away"] = fu
     t.eq(T().TownDone({ kind = "bank" }, {}), nil, "not known")
 end
 
+-- Fault 9, second slice (the path options the first slice named and
+-- left): the Steps choices 1, 3 and Area, and "Finish the area you're
+-- in first" (nav.areaFirst: upstream Modules/Nav/Nav.lua's setting and
+-- Modules/Nav/Planner.lua's area rule). Fails before: the choices are
+-- 5/10/15/20/All only, and there is no T.AreaNear/AreaAfter/AreaKeepsFree.
+tests["steps shown: 1 and 3 and Area are among the choices"] = function(t)
+    local has = {}
+    for _, c in ipairs(T().SHOWN_CHOICES) do has[c] = true end
+    t.ok(has["1"] == true, "1 (next only) is a choice")
+    t.ok(has["3"] == true, "3 is a choice")
+    t.ok(has["5"] == true and has["10"] == true and has["All"] == true, "the choices as made stay")
+    t.eq(T().SHOWN_AREA, "Area")
+    t.ok(has[T().SHOWN_AREA] == true, "Area is a choice")
+    local route = { stops = { {}, {}, {}, {}, {} } }
+    local one = T().Shown(route, 1)
+    t.eq(#one.stops, 1, "1 shows the next stop only")
+    t.eq(one.more, 4)
+    local three = T().Shown(route, 3)
+    t.eq(#three.stops, 3)
+    t.eq(three.more, 2)
+end
+
+tests["area first: the saved place is under settings."] = function(t)
+    t.eq(T().AREA_KEY, "nav.areaFirst")
+    t.eq(T().AREA_PATH, "settings." .. T().AREA_KEY)
+end
+
+tests["area first: what is in the area, and the after web"] = function(t)
+    -- a map 2000 yards square, the player at its middle
+    local here = { map = 1, x = 0.5, y = 0.5 }
+    local function stop(x, y, kind)
+        local s = { place = { map = 1, x = x, y = y } }
+        if kind then s.kind = kind end
+        return s
+    end
+    t.eq(T().AreaNear(stop(0.64, 0.5), here, 2000, 2000), true, "280 yards: in the area")
+    t.eq(T().AreaNear(stop(0.66, 0.5), here, 2000, 2000), false, "320 yards: not")
+    t.eq(T().AreaNear(stop(0.7, 0.5, "pickup"), here, 2000, 2000), true, "a pick-up 400 yards off counts (600)")
+    t.eq(T().AreaNear(stop(0.85, 0.5, "pickup"), here, 2000, 2000), false, "a pick-up 700 yards off does not")
+    t.eq(T().AreaNear({ place = { map = 2, x = 0.5, y = 0.5 } }, here, 2000, 2000), false, "another map is not in the area")
+    t.eq(T().AreaNear(nil, here, 2000, 2000), false)
+    t.eq(T().AreaNear(stop(0.64, 0.5), { map = 1 }, 2000, 2000), false, "no player place known: nothing is in the area")
+    -- the after web: every stop outside the area comes after every one in it
+    local after = T().AreaAfter({ [1] = true, [3] = true }, 4)
+    t.eq(after[2], { 1, 3 })
+    t.eq(after[4], { 1, 3 })
+    t.eq(after[1], nil)
+    t.eq(after[3], nil)
+    t.eq(T().AreaAfter({ [1] = true, [2] = true }, 2), nil, "all in the area: no web")
+    t.eq(T().AreaAfter({}, 2), nil, "none in the area: no web")
+    t.eq(T().AreaAfter(nil, 2), nil)
+end
+
+tests["area first: the free trip is kept only when it saves a lot"] = function(t)
+    -- upstream P.AreaKeepsFree: free < kept - max(400, a quarter of kept)
+    t.eq(T().AreaKeepsFree(100, 1000), true, "a much shorter free trip is kept")
+    t.eq(T().AreaKeepsFree(700, 1000), false, "a small saving is not enough")
+    t.eq(T().AreaKeepsFree(100, 300), false, "on a short trip the 400 yards rule it")
+    t.eq(T().AreaKeepsFree(2000, 4000), true, "a quarter of a long trip is the bigger bar")
+    t.eq(T().AreaKeepsFree(3100, 4000), false)
+end
+
+-- The plan itself: three quests east of the player on a 2000-yard map.
+-- Two are in the area (280 and about 297 yards), one just outside it
+-- (320), glued to the first (40 yards past it). Nearest-next leaves the
+-- area for the outside one and comes back; with the setting on the area
+-- is finished first, because keeping the free order saves little.
+tests["area first: the plan finishes the area first while the setting is on"] = function(t)
+    local here = { map = 1, x = 0.5, y = 0.5, size = { w = 2000, h = 2000 } }
+    local rows = { row(1, "Near East", { "Near East: 0/1" }), row(2, "Far East", { "Far East: 0/1" }),
+                   row(3, "Near North", { "Near North: 0/1" }) }
+    local places = { [1] = { objectives = { [1] = pts({ 0.64, 0.5 }) } },
+                     [2] = { objectives = { [1] = pts({ 0.66, 0.5 }) } },
+                     [3] = { objectives = { [1] = pts({ 0.64, 0.55 }) } } }
+    local function store(on)
+        local s = {}
+        function s:get(scope, path)
+            if scope == "account" and path == "settings.nav.areaFirst" then return on end
+            return nil
+        end
+        return s
+    end
+    local function order(route)
+        local out = {}
+        for i, s in ipairs(route and route.stops or {}) do out[i] = s.label end
+        return out
+    end
+    local free = T().Plan(rows, places, here, nil, nil, nil, store(nil))
+    t.eq(order(free), { "Near East", "Far East", "Near North" }, "off: nearest next leaves the area and comes back")
+    local kept = T().Plan(rows, places, here, nil, nil, nil, store(true))
+    t.ok(kept ~= nil, "on: a route is planned")
+    t.eq(#order(kept), 3)
+    t.eq(order(kept)[3], "Far East", "on: the stop outside the area comes last")
+end
+
 return tests

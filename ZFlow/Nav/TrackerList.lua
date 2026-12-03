@@ -18,6 +18,8 @@ local _, ns = ...
 --   TL.Count(stop) -> "2/8" | nil
 --   TL.Why(why) -> the reason in plain words, as a whole sentence
 --   TL.MaxShown(v) -> the row cap nav.routeShown asks for (TL.ALL: all)
+--   TL.AreaView(view, here) -> the view with only the steps around the
+--     player (the Steps choice "Area"), and how many they are of how many
 --   TL.Plan(mode, sort) -> "Today's route · Shortest first", or nil
 --   TL.Rows(view, here[, max[, needOf]]) -> rows, more, nLeft, counts | nil
 --     rows: one per stop to walk, numbered in route order (n), turn-ins
@@ -330,4 +332,24 @@ function TL.Rows(view, here, max, needOf)
     end
     local counts = { stops = #walked, waiting = #heldRaw }
     return rows, math.max(0, #stops - max), #left, counts
+end
+
+-- The view with only the steps around the player (Nav/RouteHere.lua's
+-- rule: the next step, and any within RH.YARDS of the player or of it),
+-- for the Steps choice "Area" (nav.routeShown, fault 9's second slice).
+-- The view's other fields ride along, so held steps and the steps that
+-- can't be placed stay listed, as the tracker's here mode (A2-20) keeps
+-- them. -> the view copy, how many steps are in it, how many there were;
+-- nil for no view. The same filter as UI/RouteTracker.lua's HereView,
+-- here where every list and map can share it.
+function TL.AreaView(view, here)
+    if type(view) ~= "table" then return nil end
+    local RH = N.RouteHere
+    local stops = view.stops
+    if type(stops) ~= "table" then stops = {} end
+    local out = {}
+    for key, v in pairs(view) do out[key] = v end
+    if type(RH) ~= "table" or type(RH.Stops) ~= "function" then return out, #stops, #stops end
+    out.stops = RH.Stops(stops, here)
+    return out, #out.stops, #stops
 end
