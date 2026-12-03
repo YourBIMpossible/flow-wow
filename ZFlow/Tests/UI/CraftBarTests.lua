@@ -1,16 +1,30 @@
 local _, ns = ...
 
 -- Tests for ZFlow/UI/CraftBar.lua (upstream Flow #34; Z-Flow CF-34 /
--- P-CRAFT, lead sections 226/234): the craft bar under the profession
--- window. One count row per learned recipe: a count above zero is the
--- tick. Start asks the current recipe once, with its count as the game's
--- repeat; the next recipe waits for the next click. Smelt all (Mining
--- only) ticks every smelt the bags cover. Nothing is asked without a
--- click. The queue, its stops and its lines are Items/CraftQueue.lua's;
--- the progress text is Items/CraftProgress.lua's.
+-- P-CRAFT, lead sections 226/234): the craft bar with the profession
+-- window. Since the owner's screenshot report (2026-12-02) the bar is
+-- a kit window (the two-grey look, like the Professions panel) with
+-- the plain panel behind it, and its list is only the recipes the
+-- bags cover: a recipe that cannot be made gets no row. "Create all"
+-- stands at the very top; under it an "All" checkbox, on by default —
+-- with All on, Create all makes every listed recipe at the count its
+-- stepper shows; with All off, only the recipes whose stepper the
+-- player set. A row's count is its tick: above zero, the recipe is
+-- picked. Create all asks the current recipe once, with its count as
+-- the game's repeat; the next recipe waits for the next click (its
+-- button then reads "Create next"). Smelt all (Mining only) ticks
+-- every smelt the bags cover. Nothing is asked without a click. The
+-- queue and its stop reasons are Items/CraftQueue.lua's; the finish
+-- and stop lines the bar shows are its own, and they run ahead of
+-- the player (owner's guidance rule, 2026-12-02): a finish names
+-- what can be made next, a stop names what is still to make --
+-- never what was already made. The progress text while a craft is
+-- going is Items/CraftProgress.lua's.
 -- Every recipe, item and count here is made up.
 -- Offline: the reads are the fake client's, not the game's. Not tested in game.
--- Red before the code: ns.CraftBar does not exist, so every test fails.
+-- Red before the code: the bar drew on the plain panel only, listed
+-- every learned recipe (zeros and all) and had no All checkbox, so
+-- the kit-window tests fail.
 
 local tests = {}
 
@@ -22,6 +36,7 @@ end
 
 -- Smelts (spell ids as the game casts them) and their ores.
 local COPPER, TIN, SILVER, GOLD = 2657, 3304, 2659, 2660
+local MYSTERY, HEAVY = 2662, 2663
 local ORE_COPPER, ORE_TIN, ORE_SILVER, ORE_GOLD = 2770, 2771, 2772, 2773
 local HELD = { [ORE_COPPER] = 5, [ORE_TIN] = 3, [ORE_SILVER] = 4, [ORE_GOLD] = 2 }
 
@@ -36,45 +51,66 @@ local function start(opts)
     if free == nil then free = 4 end
     c.setBags({ { free = free, total = 16, family = 0 } })
     for item, n in pairs(HELD) do c.setItemCount(item, n) end
+    if opts.kitFails and type(c.setKitFails) == "function" then c.setKitFails(opts.kitFails) end
     if opts.profession == 164 then
         c.setRecipes({ profession = 164, name = "Blacksmithing", skill = 50, max = 75, recipes = {
             { id = 3100, name = "Test Buckle", learned = true, difficulty = "optimal" },
+            { id = 3101, name = "Test Mail", learned = true, difficulty = "optimal" },
         } })
         c.setRecipeSchematic(3100, { makes = 50, yield = 1, mats = { [ORE_COPPER] = 2 } })
+        c.setRecipeSchematic(3101, { makes = 51, yield = 1, mats = { [ORE_COPPER] = 6 } })
     else
         c.setRecipes({ profession = 186, name = "Mining", skill = 60, max = 75, recipes = {
             { id = COPPER, name = "Copper Bar", learned = true, difficulty = "optimal" },
             { id = TIN, name = "Tin Bar", learned = true, difficulty = "medium" },
             { id = SILVER, name = "Silver Bar", learned = true, difficulty = "medium" },
             { id = GOLD, name = "Gold Bar", learned = true, difficulty = "easy" },
+            { id = MYSTERY, name = "Mystery Bar", learned = true, difficulty = "easy" },
+            { id = HEAVY, name = "Heavy Bar", learned = true, difficulty = "easy" },
             { id = 2661, name = "Iron Bar", learned = false, difficulty = "easy" },
         } })
         c.setRecipeSchematic(COPPER, { makes = 2342, yield = 1, mats = { [ORE_COPPER] = 1 } })
         c.setRecipeSchematic(TIN, { makes = 2343, yield = 1, mats = { [ORE_TIN] = 1 } })
         c.setRecipeSchematic(SILVER, { makes = 2344, yield = 1, mats = { [ORE_SILVER] = 1 } })
         c.setRecipeSchematic(GOLD, { makes = 2345, yield = 1, mats = { [ORE_GOLD] = 1 } })
+        c.setRecipeSchematic(MYSTERY, { makes = 2346, yield = 1, mats = { [9998] = 1 } })
+        c.setRecipeSchematic(HEAVY, { makes = 2347, yield = 1, mats = { [ORE_COPPER] = 6 } })
     end
     local addon = ns.offline.addon(c)
     c.fire("ADDON_LOADED", ns.id.addon); c.fire("PLAYER_LOGIN"); c.fire("PLAYER_ENTERING_WORLD")
     return c, addon
 end
 
-local function bar(c)
+local function window(c) return c.kitWindows()[B().ID] end
+
+local function part(w, key)
+    if w == nil then return nil end
+    for _, p in ipairs(w.parts) do if p.key == key then return p end end
+    return nil
+end
+
+local function indexOf(w, key)
+    if w == nil then return nil end
+    for i, p in ipairs(w.parts) do if p.key == key then return i end end
+    return nil
+end
+
+local function status(w)
+    local p = part(w, "status")
+    if p == nil then return nil end
+    return p.text
+end
+
+local function panel(c)
     for _, h in ipairs(c.rowPanels) do
         if h.spec and type(h.spec.name) == "string" and h.spec.name:find("CraftBar", 1, true) then return h end
     end
     return nil
 end
 
-local function row(h, key)
+local function prow(h, key)
     if h == nil then return nil end
     for _, r in ipairs(h.rows) do if r.key == key then return r end end
-    return nil
-end
-
-local function line(h)
-    if h == nil then return nil end
-    for _, r in ipairs(h.rows) do if r.kind == "info" then return r.text end end
     return nil
 end
 
@@ -110,41 +146,58 @@ tests["craft bar: picks are exactly the rows ticked above zero"] = function(t)
 end
 
 -- ---------------------------------------------------------------- module
-tests["craft bar: one count row per learned recipe, at what the bags cover"] = function(t)
+tests["craft bar: a row stands for every learned recipe the bags cover, and no other"] = function(t)
     if not has(t) then return end
     local c = start()
     c.fire("TRADE_SKILL_SHOW")
-    local h = bar(c)
-    t.ok(h ~= nil and h.shown(), "the bar shows with the profession window")
-    if h == nil then return end
-    t.eq(row(h, "count:" .. COPPER).value, 5, "copper: five ore")
-    t.eq(row(h, "count:" .. TIN).value, 3)
-    t.eq(row(h, "count:" .. SILVER).value, 4)
-    t.eq(row(h, "count:" .. GOLD).value, 2)
-    t.eq(row(h, "count:2661"), nil, "a recipe not learned gets no row")
-    t.ok(row(h, "start") ~= nil, "a Start button")
-    t.ok(row(h, "smelt") ~= nil, "Mining gets Smelt all")
+    local w = window(c)
+    t.ok(w ~= nil and w.shown, "the bar's kit window shows with the profession window")
+    if w == nil then return end
+    t.ok(type(w.title) == "string" and w.title:find(": Mining", 1, true) ~= nil, "titled with the profession")
+    for _, id in ipairs({ COPPER, TIN, SILVER, GOLD }) do
+        t.ok(part(w, "count:" .. id) ~= nil, "a stepper for recipe " .. id)
+    end
+    t.eq(part(w, "count:" .. MYSTERY), nil, "its reagents were not read: no row")
+    t.eq(part(w, "count:" .. HEAVY), nil, "the bags cover none of it: no row")
+    t.eq(part(w, "count:2661"), nil, "a recipe not learned gets no row")
     c.fire("TRADE_SKILL_CLOSE")
-    t.eq(h.shown(), false, "hidden with the window")
+    t.eq(window(c).shown, false, "hidden with the window")
+end
+
+tests["craft bar: Create all stands at the very top, above All and the rows"] = function(t)
+    if not has(t) then return end
+    local c = start()
+    c.fire("TRADE_SKILL_SHOW")
+    local w = window(c)
+    if w == nil then return t.ok(false, "no window") end
+    local top = part(w, "start")
+    t.ok(top ~= nil, "the Create all button stands")
+    if top then t.eq(top.text, "Create all") end
+    t.ok(indexOf(w, "start") < indexOf(w, "allBox"), "Create all above the All checkbox")
+    t.ok(indexOf(w, "allBox") < indexOf(w, "count:" .. COPPER), "All above the recipe rows")
+    t.ok(part(w, "smelt") ~= nil, "Mining gets Smelt all")
 end
 
 tests["craft bar: only the ticked recipes are made, one click per recipe"] = function(t)
     if not has(t) then return end
     local c = start()
     c.fire("TRADE_SKILL_SHOW")
-    local h = bar(c)
-    if h == nil then return t.ok(false, "no bar") end
-    -- Untick silver and gold; copper and tin stay ticked.
-    h.press("count:" .. SILVER, 0)
-    h.press("count:" .. GOLD, 0)
-    h.press("start")
+    local w = window(c)
+    if w == nil then return t.ok(false, "no window") end
+    -- Untick silver and gold; copper and tin stay ticked. All is on, so
+    -- the untouched rows still count.
+    t.eq(c.kitChange(B().ID, "count:" .. SILVER, 0), true)
+    t.eq(c.kitChange(B().ID, "count:" .. GOLD, 0), true)
+    t.eq(c.kitClick(B().ID, "start"), true, "Create all takes the click")
     t.eq(c.crafts, { { id = COPPER, n = 5 } }, "the first ticked recipe, asked once with its count")
     finish(c, COPPER, 5)
     t.eq(#c.crafts, 1, "the next recipe waits for a click")
-    h.press("start")
+    t.eq(part(window(c), "start").text, "Create next", "the button now asks the next recipe")
+    t.eq(c.kitClick(B().ID, "start"), true)
     t.eq(c.crafts, { { id = COPPER, n = 5 }, { id = TIN, n = 3 } }, "the second click asks the next recipe")
     finish(c, TIN, 3)
-    t.eq(line(h), "Made 5 x Copper Bar, 3 x Tin Bar.", "the done line is the queue's")
+    t.eq(status(window(c)), "You can make now: Copper Bar x5.",
+        "the done line points at what can be made next, not at what was made")
     t.eq(#c.crafts, 2, "silver and gold were never asked")
 end
 
@@ -152,43 +205,63 @@ tests["craft bar: the player can lower a count before starting"] = function(t)
     if not has(t) then return end
     local c = start()
     c.fire("TRADE_SKILL_SHOW")
-    local h = bar(c)
-    if h == nil then return t.ok(false, "no bar") end
-    h.press("count:" .. COPPER, 2)
-    h.press("count:" .. TIN, 0)
-    h.press("count:" .. SILVER, 0)
-    h.press("count:" .. GOLD, 0)
-    h.press("start")
+    if window(c) == nil then return t.ok(false, "no window") end
+    t.eq(c.kitChange(B().ID, "count:" .. COPPER, 2), true)
+    t.eq(c.kitChange(B().ID, "count:" .. TIN, 0), true)
+    t.eq(c.kitChange(B().ID, "count:" .. SILVER, 0), true)
+    t.eq(c.kitChange(B().ID, "count:" .. GOLD, 0), true)
+    t.eq(c.kitClick(B().ID, "start"), true)
     t.eq(c.crafts, { { id = COPPER, n = 2 } }, "asked at the lowered count")
+end
+
+tests["craft bar: a stepper cannot pass what the bags cover"] = function(t)
+    if not has(t) then return end
+    local c = start()
+    c.fire("TRADE_SKILL_SHOW")
+    if window(c) == nil then return t.ok(false, "no window") end
+    t.eq(c.kitChange(B().ID, "count:" .. COPPER, 6), false, "six asked, five covered: refused")
+    t.eq(c.kitChange(B().ID, "count:" .. COPPER, -1), false, "below zero: refused")
+    t.eq(c.kitChange(B().ID, "count:" .. COPPER, 5), true, "the covered count itself stands")
+    t.eq(c.kitChange(B().ID, "count:" .. COPPER, 0), true, "down to nothing stands")
+end
+
+tests["craft bar: with All off, Create all makes only the recipes whose stepper the player set"] = function(t)
+    if not has(t) then return end
+    local c = start()
+    c.fire("TRADE_SKILL_SHOW")
+    if window(c) == nil then return t.ok(false, "no window") end
+    t.eq(c.kitClick(B().ID, "allBox"), true, "the All box takes the click and turns off")
+    t.eq(c.kitClick(B().ID, "start"), false, "nothing set by hand: Create all stands dimmed")
+    t.eq(#c.crafts, 0, "nothing is made")
+    t.eq(c.kitChange(B().ID, "count:" .. COPPER, 2), true)
+    t.eq(c.kitChange(B().ID, "count:" .. TIN, 0), true, "tin set by hand, to nothing")
+    t.eq(c.kitClick(B().ID, "start"), true)
+    t.eq(c.crafts, { { id = COPPER, n = 2 } },
+        "the one recipe set by hand, at its set count; tin set to zero and the untouched rows are left out")
 end
 
 tests["craft bar: smelt all ticks every smelt the bags cover and starts it"] = function(t)
     if not has(t) then return end
     local c = start()
     c.fire("TRADE_SKILL_SHOW")
-    local h = bar(c)
-    if h == nil then return t.ok(false, "no bar") end
-    h.press("smelt")
-    t.eq(row(h, "count:" .. COPPER).value, 5)
-    t.eq(row(h, "count:" .. TIN).value, 3)
-    t.eq(row(h, "count:" .. SILVER).value, 4)
-    t.eq(row(h, "count:" .. GOLD).value, 2)
+    if window(c) == nil then return t.ok(false, "no window") end
+    t.eq(c.kitClick(B().ID, "smelt"), true)
     t.eq(c.crafts, { { id = COPPER, n = 5 } }, "started by the same click")
-    finish(c, COPPER, 5); h.press("start")
-    finish(c, TIN, 3); h.press("start")
-    finish(c, SILVER, 4); h.press("start")
+    finish(c, COPPER, 5); c.kitClick(B().ID, "start")
+    finish(c, TIN, 3); c.kitClick(B().ID, "start")
+    finish(c, SILVER, 4); c.kitClick(B().ID, "start")
     finish(c, GOLD, 2)
     t.eq(c.crafts, { { id = COPPER, n = 5 }, { id = TIN, n = 3 }, { id = SILVER, n = 4 },
         { id = GOLD, n = 2 } }, "every covered smelt, in the window's order")
-    t.eq(line(h), "Made 5 x Copper Bar, 3 x Tin Bar, 4 x Silver Bar, 2 x Gold Bar.")
+    t.eq(status(window(c)), "You can make now: Copper Bar x5.",
+        "the done line points at what can be made next")
 end
 
 tests["craft bar: no craft is asked without a click"] = function(t)
     if not has(t) then return end
     local c = start()
     c.fire("TRADE_SKILL_SHOW")
-    local h = bar(c)
-    if h == nil then return t.ok(false, "no bar") end
+    if window(c) == nil then return t.ok(false, "no window") end
     t.eq(#c.crafts, 0, "opening the window asks nothing")
     finish(c, COPPER, 3)
     t.eq(#c.crafts, 0, "a finish by itself asks nothing")
@@ -196,21 +269,21 @@ tests["craft bar: no craft is asked without a click"] = function(t)
     t.eq(#c.crafts, 0, "a redraw asks nothing")
 end
 
-tests["craft bar: a second click stops the run, with the queue's stop line"] = function(t)
+tests["craft bar: a second click stops the run, with the bar's stop line"] = function(t)
     if not has(t) then return end
     local c = start()
     c.fire("TRADE_SKILL_SHOW")
-    local h = bar(c)
-    if h == nil then return t.ok(false, "no bar") end
-    h.press("count:" .. TIN, 0)
-    h.press("count:" .. SILVER, 0)
-    h.press("count:" .. GOLD, 0)
-    h.press("start")
+    if window(c) == nil then return t.ok(false, "no window") end
+    t.eq(c.kitChange(B().ID, "count:" .. TIN, 0), true)
+    t.eq(c.kitChange(B().ID, "count:" .. SILVER, 0), true)
+    t.eq(c.kitChange(B().ID, "count:" .. GOLD, 0), true)
+    t.eq(c.kitClick(B().ID, "start"), true)
     t.eq(#c.crafts, 1)
     finish(c, COPPER, 2)
-    h.press("stop")
+    t.eq(c.kitClick(B().ID, "stop"), true)
     t.eq(c.repeatStops, 1, "the game's repeat is asked to stop")
-    t.eq(line(h), "Stopped: you stopped it. Made 2 of 5.")
+    t.eq(status(window(c)), "Stopped: you stopped it. Still to make: Copper Bar x3.",
+        "the stop line counts what is left, not what was made")
     t.eq(#c.crafts, 1, "nothing more is asked")
 end
 
@@ -218,22 +291,59 @@ tests["craft bar: full bags stop the run before anything is asked"] = function(t
     if not has(t) then return end
     local c = start({ free = 0 })
     c.fire("TRADE_SKILL_SHOW")
-    local h = bar(c)
-    if h == nil then return t.ok(false, "no bar") end
-    h.press("start")
+    if window(c) == nil then return t.ok(false, "no window") end
+    t.eq(c.kitClick(B().ID, "start"), true)
     t.eq(#c.crafts, 0, "nothing asked")
-    t.eq(line(h), "Stopped: your bags are full. Made 0 of 14.")
+    t.eq(status(window(c)), "Stopped: your bags are full. Still to make: Copper Bar x5.",
+        "the reason leads, then what is still to make")
 end
 
-tests["craft bar: no Smelt all away from the Mining window"] = function(t)
+tests["craft bar: no Smelt all away from the Mining window, and no row for a recipe the bags cannot make"] = function(t)
     if not has(t) then return end
     local c = start({ profession = 164 })
     c.fire("TRADE_SKILL_SHOW")
-    local h = bar(c)
-    if h == nil then return t.ok(false, "no bar") end
-    t.ok(row(h, "start") ~= nil, "Start is there")
-    t.eq(row(h, "smelt"), nil, "Smelt all is Mining only")
-    t.eq(row(h, "count:3100").value, 2, "the buckle: five ore, two a craft")
+    local w = window(c)
+    if w == nil then return t.ok(false, "no window") end
+    t.ok(part(w, "start") ~= nil, "Create all is there")
+    t.eq(part(w, "smelt"), nil, "Smelt all is Mining only")
+    t.ok(part(w, "count:3100") ~= nil, "the buckle stands: five ore, two a craft")
+    t.eq(part(w, "count:3101"), nil, "six ore a craft, five held: no row")
+end
+
+tests["craft bar: closing the window stops the run"] = function(t)
+    if not has(t) then return end
+    local c = start()
+    c.fire("TRADE_SKILL_SHOW")
+    if window(c) == nil then return t.ok(false, "no window") end
+    t.eq(c.kitChange(B().ID, "count:" .. TIN, 0), true)
+    t.eq(c.kitChange(B().ID, "count:" .. SILVER, 0), true)
+    t.eq(c.kitChange(B().ID, "count:" .. GOLD, 0), true)
+    t.eq(c.kitClick(B().ID, "start"), true)
+    t.eq(#c.crafts, 1)
+    t.eq(c.kitClose(B().ID), true, "the window takes the close")
+    t.eq(c.repeatStops, 1, "the run is stopped")
+end
+
+tests["craft bar: the plain panel carries the bar when the kit cannot draw"] = function(t)
+    if not has(t) then return end
+    local c = start({ kitFails = math.huge })
+    c.fire("TRADE_SKILL_SHOW")
+    local h = panel(c)
+    t.ok(h ~= nil and h.shown(), "the plain panel shows")
+    if h == nil then return end
+    t.eq(prow(h, "start").label, "Create all", "Create all at the top of the plain panel too")
+    t.eq(prow(h, "all").label, "All: on", "All starts on")
+    t.eq(prow(h, "count:" .. COPPER).value, 5, "copper at what the bags cover")
+    t.eq(prow(h, "count:" .. TIN).value, 3)
+    t.eq(prow(h, "count:" .. HEAVY), nil, "covered none: no row on the plain panel either")
+    t.eq(prow(h, "count:" .. MYSTERY), nil, "not read: no row")
+    t.eq(h.press("all"), true)
+    t.eq(prow(h, "all").label, "All: off", "the toggle tells its new state")
+    t.eq(h.press("start"), false, "All off and nothing set by hand: Create all stands dimmed")
+    t.eq(#c.crafts, 0, "nothing is made")
+    t.eq(h.press("count:" .. COPPER, 2), true)
+    t.eq(h.press("start"), true)
+    t.eq(c.crafts, { { id = COPPER, n = 2 } }, "the recipe set by hand, at its count")
 end
 
 return tests
