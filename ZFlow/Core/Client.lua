@@ -12881,6 +12881,46 @@ function ns.make.client(env)
                 paint(t, rgba)
                 return t
             end
+            -- MUSE-READY-build-kit-art CLIENT NEED: one element drawn from
+            -- the skin's plan (ns.KitSkin.Pieces), through the texture pool
+            -- and pictured(). True only when every piece took; a plan that
+            -- is nil, or a piece that fails, hides what this call drew and
+            -- answers false, so the caller draws the flat form whole and a
+            -- window is never half-skinned. file: a sheet in place of each
+            -- piece's own (the button's pressed face).
+            local function skinned(frame, what, w, h, tag, file)
+                local skin = ns.KitSkin
+                if frame == nil or type(skin) ~= "table" or type(skin.Pieces) ~= "function" then return false end
+                local okP, plan = pcall(skin.Pieces, look, what, w, h)
+                if not okP or type(plan) ~= "table" or #plan == 0 then return false end
+                local drawn, good = {}, 0
+                for i, p in ipairs(plan) do
+                    local layer = p.layer
+                    if type(layer) ~= "string" then layer = "BACKGROUND" end
+                    local t = texture(frame, layer, "skin/" .. tag .. "/" .. i)
+                    if t == nil then break end
+                    drawn[#drawn + 1] = t
+                    local path = p.tex
+                    if file ~= nil then path = file end
+                    if not pictured(t, path) then break end
+                    -- The title strip shares the frame's layer; it stands
+                    -- over the frame's top corners, where the two meet.
+                    if what == "title" then method(t, "SetDrawLayer", layer, 1) end
+                    method(t, "SetTexCoord", p.l, p.r, p.t, p.b)
+                    method(t, "SetPoint", "TOPLEFT", frame, "TOPLEFT", p.x, -p.y)
+                    sized(t, p.w, p.h)
+                    local a = p.alpha
+                    if type(a) ~= "number" then a = 1 end
+                    method(t, "SetAlpha", a)
+                    good = good + 1
+                end
+                if good == #plan then return true, drawn end
+                for _, t in ipairs(drawn) do method(t, "Hide") end
+                return false
+            end
+            local function skinNote(key, took)
+                if took then note(key, "first") else note(key, "fallback") end
+            end
 
             -- The frame itself: made once. The stock frame when its name is
             -- proven and the client has it; else a plain one.
@@ -12905,7 +12945,12 @@ function ns.make.client(env)
             -- no fill and no border. Read once, as the frame is made once.
             local bare = tree.bare == true
             local frameTemplate = nil
-            if not bare then frameTemplate = templateOf("frame") end
+            -- MUSE-READY-build-kit-art: while the skin names a frame, the
+            -- stock frame template is not the window's frame; the plain
+            -- form draws the skin (chrome) and its own title and close.
+            local skinFrameNamed = false
+            if type(look.skin) == "table" and type(look.skin.frame) == "table" then skinFrameNamed = true end
+            if not bare and not skinFrameNamed then frameTemplate = templateOf("frame") end
             if frameTemplate ~= nil then
                 local ok, made1 = call(env.CreateFrame, "Frame", frameName, parent, frameTemplate)
                 if ok and made1 ~= nil then
@@ -13065,6 +13110,45 @@ function ns.make.client(env)
                 end
                 if most ~= nil and w > most then w = most end
                 sized(b, w, size.button)
+                -- MUSE-READY-build-kit-art: the face from the skin, under the
+                -- text; the pressed face is the same plan on the down sheet,
+                -- shown while the button is held. The template's own three
+                -- caps stand down while the skin draws, and back when not.
+                local skinUp, upFace = skinned(b, "button", w, size.button, "button")
+                local skinDown, downFace = false, nil
+                if skinUp then
+                    local downName = nil
+                    if type(look.skin) == "table" and type(look.skin.button) == "table" then
+                        downName = look.skin.button.down
+                    end
+                    local downFile = nil
+                    if ns.KitSkin ~= nil and type(ns.KitSkin.Path) == "function" then
+                        downFile = ns.KitSkin.Path(downName)
+                    end
+                    if downFile ~= nil then
+                        skinDown, downFace = skinned(b, "button", w, size.button, "buttonDown", downFile)
+                    end
+                end
+                skinNote("skinButton", skinUp)
+                local function faces(down)
+                    if not skinDown then return end
+                    for _, t in ipairs(upFace) do
+                        if down then method(t, "Hide") else method(t, "Show") end
+                    end
+                    for _, t in ipairs(downFace) do
+                        if down then method(t, "Show") else method(t, "Hide") end
+                    end
+                end
+                faces(false)
+                for _, cap in ipairs({ "Left", "Middle", "Right" }) do
+                    local okC, piece = pcall(function() return b[cap] end)
+                    if okC and type(piece) == "table" then
+                        if skinUp then method(piece, "Hide") else method(piece, "Show") end
+                    end
+                end
+                hook(b, "OnMouseDown", function() if live then faces(true) end end, true)
+                hook(b, "OnMouseUp", function() faces(false) end, true)
+                hook(b, "OnHide", function() faces(false) end, true)
                 able(b, live)
                 method(b, "SetButtonState", "NORMAL", false)
                 hook(b, "OnClick", function()
@@ -14087,9 +14171,6 @@ function ns.make.client(env)
                 local off = part.enabled == false
                 local tone = nil
                 if part.tone ~= nil and not off then tone = color[part.tone] end
-                -- MUSE CLIENT NEED B: the card face is the theme's surface
-                -- colour when it names one.
-                backing(b, color.surface or color.inset, "inset")
                 local tint = texture(b, "BORDER", "tint")
                 if tint ~= nil then
                     if tone ~= nil then
@@ -14100,12 +14181,25 @@ function ns.make.client(env)
                         method(tint, "Hide")
                     end
                 end
-                local edge = color.edge
-                if tone ~= nil then edge = tone end
-                edgeLine(b, "TOP", edge, "e")
-                edgeLine(b, "BOTTOM", edge, "e")
-                edgeLine(b, "LEFT", edge, "e")
-                edgeLine(b, "RIGHT", edge, "e")
+                -- The card's face at its final height (a grid row makes its
+                -- cards as tall as the tallest, so the caller calls it).
+                -- MUSE-READY-build-kit-art: the skin's card when every piece
+                -- takes; else the flat face. MUSE CLIENT NEED B: the flat
+                -- face is the theme's surface colour when it names one.
+                local function face(tall)
+                    local took = skinned(b, "card", w, tall, "card")
+                    skinNote("skinCard", took)
+                    if took then return end
+                    local flat = color.surface
+                    if flat == nil then flat = color.inset end
+                    backing(b, flat, "inset")
+                    local edge = color.edge
+                    if tone ~= nil then edge = tone end
+                    edgeLine(b, "TOP", edge, "e")
+                    edgeLine(b, "BOTTOM", edge, "e")
+                    edgeLine(b, "LEFT", edge, "e")
+                    edgeLine(b, "RIGHT", edge, "e")
+                end
                 local left = pad
                 local holder = plain("Frame", b, "icon")
                 if holder ~= nil then
@@ -14175,17 +14269,18 @@ function ns.make.client(env)
                 if not off and type(part.onClick) == "function" then
                     hook(b, "OnMouseUp", function() tell(part.onClick) end)
                 end
-                return b, hgt
+                return b, hgt, face
             end
 
             function DRAW.card(part, pane)
-                local _, hgt = cardAt(part, pane.parent, pane.x, pane.y, pane.w, "card")
+                local _, hgt, face = cardAt(part, pane.parent, pane.x, pane.y, pane.w, "card")
+                face(hgt)
                 pane.y = pane.y + hgt + size.gapSmall
             end
 
             -- Cards in rows of columns, each the same width; a row is as
             -- tall as its tallest card, and every card in it is made so.
-            local gridRow = {}
+            local gridRow, gridFace = {}, {}
             function DRAW.grid(part, pane)
                 local cols = part.columns
                 if type(cols) ~= "number" or cols < 1 then cols = 1 end
@@ -14199,15 +14294,18 @@ function ns.make.client(env)
                     for c = 0, cols - 1 do
                         local kid = kids[i]
                         if kid == nil then break end
-                        local b, hgt = cardAt(kid, pane.parent, pane.x + c * (cw + gap), pane.y, cw, "gridCard")
+                        local b, hgt, face = cardAt(kid, pane.parent, pane.x + c * (cw + gap), pane.y, cw, "gridCard")
                         n = n + 1
                         gridRow[n] = b
+                        gridFace[n] = face
                         if hgt > tallest then tallest = hgt end
                         i = i + 1
                     end
                     for k = 1, n do
                         sized(gridRow[k], cw, tallest)
+                        gridFace[k](tallest)
                         gridRow[k] = nil
+                        gridFace[k] = nil
                     end
                     pane.y = pane.y + tallest + gap
                 end
@@ -14398,17 +14496,30 @@ function ns.make.client(env)
                     -- noted: no first guess about the frame was tried.
                 else
                     note("frame", "fallback")
-                    backing(f, color.fill, "fill")
-                    border(f)
+                    -- MUSE-READY-build-kit-art: each element from the skin
+                    -- when every piece takes, else its flat form.
+                    local skinGround = skinned(f, "ground", width, height, "ground")
+                    skinNote("skinGround", skinGround)
+                    if not skinGround then backing(f, color.fill, "fill") end
+                    local skinFrame = skinned(f, "frame", width, height, "frame")
+                    skinNote("skinFrame", skinFrame)
+                    if not skinFrame then border(f) end
+                    local skinTitle = false
+                    if titled then
+                        skinTitle = skinned(f, "title", width, size.title, "title")
+                        skinNote("skinTitle", skinTitle)
+                    end
                     local strip = nil
-                    if titled then strip = texture(f, "BORDER", "strip") end
+                    if titled and not skinTitle then strip = texture(f, "BORDER", "strip") end
                     if strip ~= nil then
                         method(strip, "SetPoint", "TOPLEFT", f, "TOPLEFT", 0, 0)
                         method(strip, "SetPoint", "BOTTOMRIGHT", f, "TOPRIGHT", 0, -size.title)
-                        paint(strip, color.inset)
+                        local barTone = color.titleBar
+                        if type(barTone) ~= "table" then barTone = color.inset end
+                        paint(strip, barTone)
                     end
                     local under = nil
-                    if titled then under = texture(f, "ARTWORK", "under") end
+                    if titled and not skinTitle then under = texture(f, "ARTWORK", "under") end
                     if under ~= nil then
                         method(under, "SetPoint", "TOPLEFT", f, "TOPLEFT", 0, -size.title)
                         method(under, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", 0, -size.title)
@@ -14440,7 +14551,15 @@ function ns.make.client(env)
                         -- No title: the padding band at the top.
                         local band, inset = size.pad, 0
                         if titled then band, inset = room, size.title end
-                        method(bar, "SetPoint", "BOTTOMRIGHT", f, "TOPRIGHT", -inset, -band)
+                        if bare and not titled then
+                            -- MUSE-READY-fix-movestrip CLIENT NEED 1: a bare
+                            -- window has no visible band, so it is grabbed
+                            -- anywhere on its body. Bare windows are look-only;
+                            -- a clickable part on one would need raising above.
+                            method(bar, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+                        else
+                            method(bar, "SetPoint", "BOTTOMRIGHT", f, "TOPRIGHT", -inset, -band)
+                        end
                         method(bar, "EnableMouse", true)
                         method(bar, "RegisterForDrag", "LeftButton")
                         hook(bar, "OnDragStart", function() method(f, "StartMoving") end)

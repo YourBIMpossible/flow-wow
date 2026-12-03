@@ -4723,6 +4723,30 @@ function ns.make.fakeClient(opts)
                 end
                 w.rec.height = size.title + 2 * size.pad + tall
             end
+            -- MUSE-READY-build-kit-art FAKE NEED: the skin elements the
+            -- plan answers for (ns.KitSkin.Pieces non-nil): frame, title
+            -- and ground at the tree's own size, a card at the tree's
+            -- width and the least card height, a button at its least
+            -- size. A bare tree draws no skin. Only the plan's presence:
+            -- the fake draws nothing.
+            local skinned = {}
+            local Skin = ns.KitSkin
+            if not w.rec.bare and type(Skin) == "table" and type(Skin.Pieces) == "function" then
+                local look = ns.Kit.look
+                local tw = w.rec.width or tree.width
+                local th = w.rec.height or tree.height
+                local asks = {
+                    { "frame", tw, th }, { "title", tw, size.title }, { "ground", tw, th },
+                    { "card", tw, size.cardMin }, { "button", size.buttonMin, size.button },
+                }
+                for _, ask in ipairs(asks) do
+                    if type(ask[2]) == "number" and type(ask[3]) == "number" then
+                        local okP, plan = pcall(Skin.Pieces, look, ask[1], ask[2], ask[3])
+                        if okP and plan ~= nil then skinned[#skinned + 1] = ask[1] end
+                    end
+                end
+            end
+            w.rec.skin = skinned
         end
         -- The window, and the part of that path or key when it can be used.
         local function entryOf(id, name)

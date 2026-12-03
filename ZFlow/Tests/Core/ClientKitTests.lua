@@ -649,4 +649,34 @@ tests["kitWindow: place moves and resizes a built window, keeps its frame and bo
     t.ok(type(why) == "string" and why ~= "", "and says why: " .. tostring(why))
 end
 
+-- MUSE-READY-kit-skin item 2: while the theme names a skinned frame
+-- (Kit.look.skin.frame), the stock ButtonFrameTemplate never becomes the
+-- window's frame. The cases below pin the stock frame's own path, so they
+-- run with the named frame cleared and put it back after.
+local function stockFrame(fn)
+    return function(t)
+        local skin = K.look.skin
+        local was = skin.frame
+        skin.frame = nil
+        local ok, err = pcall(fn, t)
+        skin.frame = was
+        if not ok then error(err, 0) end
+    end
+end
+for _, name in ipairs({
+    "kitWindow: with the game's templates there, each part is the game's own",
+    "kitWindow: one template missing leaves only that part plain",
+    "kitWindow: a first draw that fails makes no second top frame when asked again",
+    "kitWindow: place moves and resizes a built window, keeps its frame and border, tells no onMoved",
+}) do
+    if tests[name] ~= nil then tests[name] = stockFrame(tests[name]) end
+end
+
+tests["kitWindow: with a skinned frame named, the stock window frame is not made"] = function(t)
+    local h, env = open(t)
+    if h == nil then t.ok(false, "a handle") return end
+    t.eq(#madeOf(env, "Frame", "ButtonFrameTemplate"), 0, "no stock frame under the skin")
+    t.ok(saying(env, "FontString", "Linen Cloth") ~= nil, "the window's parts still drawn")
+end
+
 return tests
