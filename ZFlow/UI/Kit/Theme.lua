@@ -2,14 +2,16 @@
 -- colour, font and Blizzard part name a kit window uses. The owner's later
 -- art pass changes the look of every window here and nowhere else.
 --
--- Blizzard-native: the game's own templates, font objects, icons and
--- GameTooltip, asked for by name. No art file of ours, of Blizzard's or of
--- another add-on is in this add-on. The checklist followed is the SaneUI
--- project's Doc/guides/gui-development.md (github.com/GlennDrescher/SaneUI,
--- MIT): find the nearest Blizzard window and build from its templates,
--- fonts by font object, close on Escape, keep the window on screen, and
--- say of each window whether it was tried in the game. None of its code is
--- here. Tried in the game: not yet.
+-- The window skin is our own baked art: texture files under ZFlow/Art
+-- (made by tools/make-kit-art.py), named in the `skin` table below and
+-- planned by UI/Kit/Skin.lua. The game's own templates, font objects,
+-- icons and GameTooltip are still asked for by name for the parts the
+-- game draws — the search box, the buttons' behaviour, the text. The
+-- checklist followed is the SaneUI project's Doc/guides/gui-development.md
+-- (github.com/GlennDrescher/SaneUI, MIT): find the nearest Blizzard window
+-- and build from its templates, fonts by font object, close on Escape,
+-- keep the window on screen, and say of each window whether it was tried
+-- in the game. None of its code is here. Tried in the game: not yet.
 --
 -- Pure data: no client and no kernel. UI/Kit.lua hands it out as Kit.look.
 local _, ns = ...
@@ -45,11 +47,10 @@ ns.KitTheme = {
         wheelLines = 3,
         edge = 1, gripCorner = 12, choiceButtons = 3,
         -- Modern chrome (the owner's approved sample, 2026-12-01): the kit
-        -- window's corner radius. Data only today: the client still draws
-        -- four flat 1px edge lines and ignores this. To wire: draw each
-        -- corner as one quarter of a round alpha texture (tex-coorded and
-        -- rotated per corner), with the fill and the edge lines stopping
-        -- this many pixels short of each end.
+        -- window's corner radius. The skin's frame sheet (below) was
+        -- rendered at this radius and Skin.lua's frame plan carries it;
+        -- the two are pinned together by the skin tests. The flat
+        -- fallback still draws square corners.
         corner = 10,
     },
     color = {
@@ -57,8 +58,8 @@ ns.KitTheme = {
         -- replacing the navy of the first modern sample): dark charcoal
         -- fill #17171a, border #333333, and the game's own artifact gold
         -- #e6cc80 as the accent. The sunken tone below (inset) carries
-        -- #101013; the lighter card grey #2e2e34 and the title-bar tone
-        -- #222222 have no field here yet — see the READY's follow-ups.
+        -- #101013; the lighter card grey #2e2e34 is `surface`; the
+        -- title-bar tone #222222 is `titleBar`.
         accent = { 0.902, 0.8, 0.502, 1 },
         text = { 1, 1, 1, 1 },
         textDim = { 0.75, 0.75, 0.75, 1 },
@@ -73,6 +74,11 @@ ns.KitTheme = {
         -- painter reads this field and paints card and row faces solid
         -- with it instead of the white wash (stripe/hover).
         surface = { 0.180, 0.180, 0.204, 1 },
+        -- The title bar's flat tone (#222222, the sample's): what the
+        -- painter paints the title strip when the skin's strip (below)
+        -- does not draw. The strip's own art carries the same family
+        -- with its shading baked in.
+        titleBar = { 0.133, 0.133, 0.133, 1 },
         divider = { 1, 1, 1, 0.12 },
         stripe = { 1, 1, 1, 0.04 },
         hover = { 1, 1, 1, 0.08 },
@@ -104,6 +110,29 @@ ns.KitTheme = {
             { 0.55, { 0.239, 0.545, 1, 1 } },
             { 1, { 1, 0.604, 0.239, 1 } },
         },
+    },
+    -- The window skin (the owner's art pass, 2026-12-02): our own baked
+    -- textures, one entry per kit element, each naming its file under
+    -- ZFlow/Art (tex, no extension — the game path is Skin.lua's to
+    -- build) and the geometry of its sheet in texture pixels: texSize
+    -- (a square sheet) or texW/texH, the slice a nine-slice plan cuts
+    -- at, and the scale the sheet is drawn at in game pixels. The frame
+    -- also names out (the shadow's reach outside the window, game px),
+    -- band (the frame band's width inside the window, game px — the
+    -- title strip stands inside it) and radius (its corner, rendered
+    -- at size.corner; the skin tests pin the two together); the button
+    -- also names down, its pressed face's file. UI/Kit/
+    -- Skin.lua plans the pieces from this table alone; an element with
+    -- no entry keeps the flat form the painter draws today, so the art
+    -- can land element by element and a missing file never breaks a
+    -- window. Made by tools/make-kit-art.py; regenerate, never edit
+    -- the .tga files by hand.
+    skin = {
+        frame = { tex = "KitFrame", texSize = 256, slice = 48, scale = 0.5, out = 8, band = 12, radius = 10 },
+        title = { tex = "KitTitle", texW = 256, texH = 64 },
+        card = { tex = "KitCard", texSize = 128, slice = 32, scale = 0.5 },
+        button = { tex = "KitButton", texW = 128, texH = 64, cap = 32, scale = 0.5, down = "KitButtonDown" },
+        ground = { tex = "KitGround" },
     },
     unproven = {
         rowHighlight = true, topicHighlight = true, iconBorder = true,

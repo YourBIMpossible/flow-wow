@@ -52,6 +52,7 @@ return {
         "UI/Setup.lua",
         "UI/Kit/Parts.lua",
         "UI/Kit/Theme.lua",
+        "UI/Kit/Skin.lua",
         "UI/Kit.lua",
         "UI/Kit/IntroName.lua",
         "UI/KitProbe.lua",
