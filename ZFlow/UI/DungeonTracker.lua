@@ -5,6 +5,13 @@
 -- took neither kill event (BossKills api.Reported): a tracker that can
 -- never show a kill is not shown at all. Under the lists, one line says
 -- how long your last run of this dungeon took (B-56, Nav/DungeonVisit.lua).
+-- It never opens on its own (owner 2026-12-01, the Advisor ruling; the
+-- owner again 2026-12-02, over this window popping up mid-fight and right
+-- after a boss died): the lists are kept current as kills happen, and the
+-- window opens only when asked, through api.Open below -- the surface
+-- the arrow menu's Flow windows row calls for every other window. That
+-- level stands at its row cap, so the row itself is a named need (the
+-- READY of the build that made this change).
 --
 -- Built from the kit's parts only (UI/Kit.lua, drawn by client.kitWindow):
 -- this file names no template, colour, font, size or picture (the quest
@@ -12,7 +19,7 @@
 --
 -- LOOK ONLY. It reads and draws; it targets, casts and clicks nothing.
 --
---   T.Declare(k) -> api     api.Refresh(), api.Shown()
+--   T.Declare(k) -> api     api.Refresh(), api.Open(), api.Close(), api.Shown()
 -- Setting (account, on by default): T.SETTING. Its place is kept at T.PATH.
 -- Which dungeon: the instance name the client gives (client.instanceName)
 -- matched to Questie's name for it; a name Questie spells otherwise gives
@@ -60,6 +67,7 @@ function T.Declare(k)
     k:Setting({ key = T.SETTING, scope = "account", type = "bool", default = true,
         label = "Dungeon tracker", group = "party",
         help = "Inside a dungeon: the bosses you killed this visit and the dungeon's quests in your log. "
+            .. "It never opens on its own. "
             .. "Shows nothing when the game does not report boss kills.",
         synonyms = { "tracker", "dungeon", "boss", "kills", "instance" } })
 
@@ -147,19 +155,44 @@ function T.Declare(k)
         return window(children)
     end
 
+    -- The boss-kill reader, when it is there.
+    local function killsApi()
+        if type(k.use) ~= "function" then return nil end
+        local kills = k.use(ns.BossKills.NAME)
+        if type(kills) ~= "table" then return nil end
+        return kills
+    end
+
+    -- Whether the tracker has anything to show: its setting on, the
+    -- player inside a dungeon, and the client reporting boss kills.
+    local function wanted()
+        if ctx == nil then return false end
+        if ctx.settings:get(T.SETTING) ~= true then return false end
+        local inst = ask(client(), "instance")
+        if type(inst) ~= "table" then return false end
+        if inst.inside ~= true then return false end
+        if T.KINDS[inst.kind] ~= true then return false end
+        local kills = killsApi()
+        if kills == nil then return false end
+        if type(kills.Reported) ~= "function" then return false end
+        if kills.Reported() ~= true then return false end
+        return true
+    end
+
+    -- Keeps the lists current; never opens the window. Opening is the
+    -- player's ask (api.Open below).
     refresh = function()
         if not ctx then return end
         local c = client()
-        local inst = ask(c, "instance")
-        local inside = type(inst) == "table" and inst.inside == true and T.KINDS[inst.kind] == true
-        local kills = k.use and k.use(ns.BossKills.NAME) or nil
-        local reported = type(kills) == "table" and type(kills.Reported) == "function" and kills.Reported() == true
-        if ctx.settings:get(T.SETTING) ~= true or not inside or not reported then
+        if not wanted() then
             hide()
             return
         end
         index()
-        local t, why = tree(type(kills.Kills) == "function" and kills.Kills() or {})
+        local kills = killsApi()
+        local list = {}
+        if kills ~= nil and type(kills.Kills) == "function" then list = kills.Kills() end
+        local t, why = tree(list)
         if not t then
             k.problems:add(T.NAME, "tree", tostring(why))
             return
@@ -185,16 +218,29 @@ function T.Declare(k)
         else
             handle.update(t)
         end
-        handle.show(true)
     end
 
     function api.Refresh() if refresh then refresh() end end
     function api.Shown() return handle ~= nil and handle.shown() == true end
 
+    -- The ask: bring the lists up to date and show the window. Where
+    -- there is nothing to show (outside a dungeon, the setting off, no
+    -- kill reporting) the ask answers false and shows nothing.
+    function api.Open()
+        if not ctx then return false end
+        refresh()
+        if handle == nil then return false end
+        if not wanted() then return false end
+        handle.show(true)
+        return true
+    end
+
+    function api.Close() hide() end
+
     k:Module({
         name = T.NAME,
         needs = { "client", "store", "settings", "bus", "sched" },
-        provides = { Refresh = api.Refresh, Shown = api.Shown },
+        provides = { Refresh = api.Refresh, Open = api.Open, Close = api.Close, Shown = api.Shown },
         start = function(c)
             ctx = c
             for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "QUEST_LOG_UPDATE" }) do

@@ -1,7 +1,9 @@
 -- The in-dungeon tracker (lead section 303 item 8 (d)), end to end on the
 -- whole add-on loaded on a fake client: inside a dungeon, a small kit
 -- window lists the bosses killed this visit (Nav/BossKills.lua) and this
--- dungeon's quests in your log (Nav/DungeonRead.lua). It shows nothing
+-- dungeon's quests in your log (Nav/DungeonRead.lua). It never opens on
+-- its own (owner 2026-12-02; Tests/UI/DungeonTrackerAsked.lua pins that):
+-- its lists are kept ready and it opens only when asked. It shows nothing
 -- outside, when switched off, or when the client cannot report boss kills.
 -- A made-up Questie; no quest data of any add-on. Not tested in game.
 local _, ns = ...
@@ -97,10 +99,10 @@ local function shown(c)
     return rec ~= nil and rec.shown == true, rec
 end
 
-tests["dungeon tracker: inside a dungeon it shows this dungeon's quests in your log and no kill yet"] = function(t)
+tests["dungeon tracker: inside a dungeon its lists name this dungeon's quests in your log and no kill yet"] = function(t)
     local c = boot()
     local on, rec = shown(c)
-    t.eq(on, true, "shown inside")
+    t.eq(on, false, "not opened on its own inside")
     local words = texts(rec)
     t.ok(words:find("Red Silk", 1, true) ~= nil, "the quest in your log: " .. words)
     t.ok(words:find("Collecting Memories", 1, true) == nil, "a quest not in your log is not listed")
@@ -111,7 +113,8 @@ tests["dungeon tracker: a boss killed is listed at once"] = function(t)
     local c = boot()
     c.fire("ENCOUNTER_END", 1001, "Rhahk'Zor", 1, 5, 1)
     c.advance(0.2, 2)
-    local _, rec = shown(c)
+    local on, rec = shown(c)
+    t.eq(on, false, "the kill does not open it")
     t.ok(texts(rec):find("Rhahk'Zor", 1, true) ~= nil, texts(rec))
 end
 
@@ -119,14 +122,18 @@ tests["dungeon tracker: nothing when the client cannot report boss kills"] = fun
     local c = boot({ refused = { "ENCOUNTER_END", "BOSS_KILL" } })
     t.eq((shown(c)), false)
     local c2 = boot({ refused = { "BOSS_KILL" } })
-    t.eq((shown(c2)), true, "one of the two is enough")
+    local on2, rec2 = shown(c2)
+    t.eq(on2, false, "not opened on its own")
+    t.ok(rec2 ~= nil, "one of the two is enough: the window is ready")
 end
 
 tests["dungeon tracker: nothing outside a dungeon, and hidden on leaving"] = function(t)
     local c = boot({ outside = true })
     t.eq((shown(c)), false)
-    local c2 = boot()
-    t.eq((shown(c2)), true)
+    local c2, addon2 = boot()
+    t.eq((shown(c2)), false, "not opened on its own inside")
+    addon2.dungeonTracker.Open()
+    t.eq((shown(c2)), true, "opened when asked")
     c2.setInstance({ inside = false, kind = "none" })
     c2.fire("PLAYER_ENTERING_WORLD")
     c2.advance(0.2, 2)
@@ -149,7 +156,7 @@ tests["dungeon tracker: a dungeon the list does not know still lists the kills, 
     c.fire("ENCOUNTER_END", 1001, "Somebody", 1, 5, 1)
     c.advance(0.2, 2)
     local on, rec = shown(c)
-    t.eq(on, true)
+    t.eq(on, false, "not opened on its own")
     t.ok(texts(rec):find("Somebody", 1, true) ~= nil, texts(rec))
     t.ok(texts(rec):find(ns.DungeonTracker.NOT_KNOWN, 1, true) ~= nil, texts(rec))
 end
@@ -180,7 +187,7 @@ end
 -- Twin low note: once stopped, a later refresh shows nothing.
 tests["dungeon tracker: stopped, it does not come back on a refresh"] = function(t)
     local c, addon = boot()
-    t.eq((shown(c)), true)
+    t.eq((shown(c)), false, "not opened on its own")
     addon:SwitchOff(ns.DungeonTracker.NAME, "test")
     t.eq((shown(c)), false, "hidden when stopped")
     c.fire("PLAYER_ENTERING_WORLD")
