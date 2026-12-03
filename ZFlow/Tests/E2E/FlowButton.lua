@@ -234,8 +234,8 @@ tests["flow button: the planned buff stands on the Buff button, its icon there"]
     if not h then t.ok(false, "no Flow button"); return end
     t.eq(h.slots[1].attrs.spell, nil, "the planned spell is a buff: not the Flow button's to cast")
     t.eq(empty(c, FLOW), true, "its plain face")
-    t.eq(tip(c, FLOW), "Flow button. Nothing to cast now: the buff the rotation suggests is on the Buff button. " .. FB.SizeLine(1),
-        "its tip says where the buff went, and ends with its size (F-34)")
+    t.eq(tip(c, FLOW), "Flow — your next spell\nNothing to cast now.\nThe buff is on the Buffs button.\nCtrl + drag to move\nCtrl + mouse wheel to resize",
+        "its tip says where the buff went, in short lines (fix-button-tooltips)")
     local s = rowOf(c, SELF)
     t.ok(s ~= nil, "the Buff button was made")
     if not s then return end
@@ -436,7 +436,7 @@ tests["self button: off by default; switched on, it shows holding a missing buff
         "the buff, on you: the one the rotation suggests, the Flow button holds nothing for it")
     t.eq(h.shown, true, "shown: it has something")
     t.eq(h.slots[1].icon, "tex:Power Word: Fortitude")
-    t.eq(tip(c, SELF), "Buff button, for your self buffs. Casts Power Word: Fortitude on you when you click it. " .. FB.SizeLine(1))
+    t.eq(tip(c, SELF), "Buffs — your self buffs\nClick: Power Word: Fortitude\nSize: 100%\nCtrl + drag to move\nCtrl + mouse wheel to resize")
     noBindsNoMacros(t, c)
 end
 
@@ -450,7 +450,7 @@ tests["self button: nothing to cast, it still shows, its tooltip says why"] = fu
     t.eq(h.slots[1].attrs.spell, nil, "holding nothing")
     t.eq(empty(c, SELF), true, "the plain empty face")
     local line = tip(c, SELF)
-    t.ok(type(line) == "string" and line:find("every buff you know is up", 1, true) ~= nil, "says what is missing: " .. tostring(line))
+    t.ok(type(line) == "string" and line:find("Every buff you know is up", 1, true) ~= nil, "says what is missing: " .. tostring(line))
     -- The total rule, with no carve-out: the empty tooltip must not say
     -- any buff lives on the Flow button (owner 2026-12-01 20:05 PST,
     -- over the old line "...or on the Flow button (seals, shouts and
@@ -684,7 +684,7 @@ tests["self button: the rotation's buff suggestion stands here, its picture on t
     local c = start({ on = true , self = true})
     t.eq(held(rowOf(c, FLOW)), nil, "the Flow button holds nothing for the buff")
     local flowTip = tip(c, FLOW) or ""
-    t.ok(flowTip:find("Buff button", 1, true) ~= nil, "the Flow button's tip says where it went: " .. flowTip)
+    t.ok(flowTip:find("Buffs button", 1, true) ~= nil, "the Flow button's tip says where it went: " .. flowTip)
     local h = rowOf(c, SELF)
     t.ok(h ~= nil, "the self button was made")
     if not h then return end
@@ -692,8 +692,18 @@ tests["self button: the rotation's buff suggestion stands here, its picture on t
     t.eq(h.slots[1].attrs.unit, "player", "cast on you")
     t.eq(h.slots[1].icon, "tex:Power Word: Fortitude", "its picture")
     t.eq(empty(c, SELF), false, "the face shows the picture, not the plain dark face")
-    t.eq(tip(c, SELF), "Buff button, for your self buffs. Casts Power Word: Fortitude on you when you click it. " .. FB.SizeLine(1),
-        "its tip names the buff and ends with its size")
+    t.eq(tip(c, SELF), "Buffs — your self buffs\nClick: Power Word: Fortitude\nSize: 100%\nCtrl + drag to move\nCtrl + mouse wheel to resize",
+        "its tip names the buff, in short lines")
+    local spec = c.hoverTips[SELF .. "1"]
+    t.ok(type(spec) == "table" and type(spec.lines) == "function", "the tip is handed to the client as lines (fix-button-tooltips)")
+    if type(spec) == "table" and type(spec.lines) == "function" then
+        local ls = spec.lines()
+        t.eq(type(ls), "table", "the lines form gives an array")
+        if type(ls) == "table" then
+            t.eq(ls[1], "Buffs — your self buffs", "the lines' first line names the button")
+            t.eq(ls[2], "Click: Power Word: Fortitude", "the lines' click line names the buff")
+        end
+    end
     c.setPlayerBuffs({ ["Power Word: Fortitude"] = 1800 }); c.advance(3, 5)
     t.eq(held(rowOf(c, SELF)), "Inner Fire", "the next missing buff follows it here")
     t.eq(held(rowOf(c, FLOW)), nil, "still nothing on the Flow button")

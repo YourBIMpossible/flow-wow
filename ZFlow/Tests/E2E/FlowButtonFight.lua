@@ -182,7 +182,7 @@ tests["flow fight: the lock is on before the fight starts: the fight spell was a
     c.advance(3, 5)
     t.eq(held(c), "Stormstrike", "zflow-btn-pull-spell: set before the pull, so the lock changes nothing")
     local line = tip(c, FLOW .. "1") or ""
-    t.ok(line:find("Casts Stormstrike", 1, true) ~= nil, "the tooltip says the click casts the fight spell: " .. line)
+    t.ok(line:find("Click: Stormstrike", 1, true) ~= nil, "the tooltip says the click casts the fight spell: " .. line)
     noMacros(t, c)
 end
 
@@ -194,7 +194,7 @@ tests["flow fight: in a fight the Flow tooltip says what the click casts, not th
     c.setCurrentSpell(ATTACK_ID, false); c.advance(3, 5)
     t.eq(held(c), "Stormstrike", "the button keeps what it had")
     local line = tip(c, FLOW .. "1") or ""
-    t.ok(line:find("Casts Stormstrike", 1, true) ~= nil, "says what the click casts: " .. line)
+    t.ok(line:find("Click: Stormstrike", 1, true) ~= nil, "says what the click casts: " .. line)
     t.ok(line:find("Attack", 1, true) ~= nil and line:find("after the fight", 1, true) ~= nil,
         "names the suggestion and when the button changes: " .. line)
     c.setLockdown(false); c.setCombat(false); c.advance(3, 5)
@@ -205,10 +205,10 @@ tests["flow fight: each of the two buttons says what it is"] = function(t)
     local c = start()
     pull(c)
     local flow = tip(c, FLOW .. "1") or ""
-    t.ok(flow:find("^Flow button") ~= nil, "the Flow button names itself: " .. flow)
-    t.ok(flow:find("click", 1, true) ~= nil, "and says a click casts: " .. flow)
+    t.ok(flow:find("^Flow —") ~= nil, "the Flow button names itself: " .. flow)
+    t.ok(flow:find("Click:", 1, true) ~= nil, "and says a click casts: " .. flow)
     local self = tip(c, SELF .. "1") or ""
-    t.ok(self:find("^Buff button") ~= nil, "the buff button names itself: " .. self)
+    t.ok(self:find("^Buffs —") ~= nil, "the buff button names itself: " .. self)
     t.ok(self:find("self buff", 1, true) ~= nil, "and says it is for self buffs: " .. self)
     t.eq(tip(c, ICON), nil, "no rotation icon stands here any more (fault 10 restoration)")
 end

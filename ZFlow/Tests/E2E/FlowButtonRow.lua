@@ -234,7 +234,7 @@ tests["flow row: the empty buff button takes the mouse and shows its tooltip"] =
     t.eq(held(c, SELF), nil, "nothing to cast")
     t.eq(face(c, SELF).mouse, true, "empty: takes the mouse")
     local line = c.hoverTipText(SELF .. "1") or ""
-    t.ok(line:find("^Buff button") ~= nil, "its tooltip names it: " .. line)
+    t.ok(line:find("^Buffs") ~= nil, "its tooltip names it: " .. line)
     t.ok(line:find("Nothing to cast now", 1, true) ~= nil, "and says why it is empty: " .. line)
     t.eq(rowOf(c, SELF).slots[1].attrs.type, nil, "a click on it casts nothing")
     c.setPlayerBuffs({}); c.advance(3, 5)

@@ -45,11 +45,19 @@ function I.Spell(view)
     return spell
 end
 
--- Lead section 340: the tooltip line. spell: the spell shown, or nil.
-function I.Tip(spell)
-    local what = "the next spell"
-    if type(spell) == "string" and spell ~= "" then what = "the next spell, " .. spell end
-    return "Rotation icon. Shows " .. what .. "; it casts nothing. Click the Flow button to cast."
+-- Lead section 340: the tooltip lines. fix-button-tooltips (owner
+-- 2026-12-02): composed as an ARRAY of short lines, like the buttons'
+-- FB.TipLines — the old I.Tip built one sentence ("Rotation icon. Shows
+-- the next spell, X; it casts nothing. Click the Flow button to cast.")
+-- and the client drew it as one line. The icon carries no move or size
+-- help (it never did) and none is added. spell: the spell shown, or nil.
+function I.TipLines(spell)
+    local lines = { "Rotation icon — the next spell" }
+    if type(spell) == "string" and spell ~= "" then
+        lines[#lines + 1] = "Next: " .. spell
+    end
+    lines[#lines + 1] = "It casts nothing; click Flow to cast."
+    return lines
 end
 
 -- The icon's mark for a driver view: "far" when the suggestion is the

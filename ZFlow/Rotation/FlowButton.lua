@@ -28,8 +28,9 @@ local _, ns = ...
 -- clicks, binds or casts. Attributes are type "spell" or "item" only, never
 -- a macro. Everything is set through ns.KeyFrame, only while the lock reads
 -- a plain false; a change in a fight waits and is set after
--- PLAYER_REGEN_ENABLED. The hover tooltip says in one line what the button
--- holds, or what is missing. Section 297 item 5: no art path is named here;
+-- PLAYER_REGEN_ENABLED. The hover tooltip says in short lines what the
+-- button holds, or what is missing (fix-button-tooltips, owner
+-- 2026-12-02: the one-line form stretched across the whole screen). Section 297 item 5: no art path is named here;
 -- the face is the spell or item icon the client reads, or, with nothing to
 -- cast or no icon read, a plain panel drawn with colour only
 -- (client.buttonFace), so a missing part never stops the button showing.
@@ -455,44 +456,74 @@ function FB.DockPoint(point, flowSize, selfSize)
     return { point[1], point[2], x, y }
 end
 
--- The hover line: which button it is, then what a click casts, or what is
--- missing. now: in a fight, the spell the rotation suggests now (nil out of
--- a fight); when the Flow button holds something else, the line says the
--- button changes after the fight.
--- F-34 (lead section 794): the Flow button's size, said on it, with how to
--- change it (Flow's handle line, Modules/MoveHandle.lua:96). scale: the
--- saved factor, 0.5 to 2; not known reads as full size.
-FB.SIZE_LINE = "To move it, hold Ctrl and drag it. Size %d%%: hold Ctrl and turn the mouse wheel over it to resize. Both outside fights."
+-- The hover lines (fix-button-tooltips, owner 2026-12-02 ~20:08 PST):
+-- the tip is composed as an ARRAY of short lines, never one string.
+-- The old FB.Tip built a single sentence-chain ("Buff button, for your
+-- self buffs. Casts X on you when you click it. To move it, hold Ctrl
+-- and drag it. Size 80%: hold Ctrl and turn the mouse wheel over it to
+-- resize. Both outside fights.") and the client drew it as one line
+-- across the whole screen. Line 1 names the button; line 2 says what a
+-- click does now; a nothing-held why arrives as lines of its own; the
+-- move and resize help are two short lines at the end. Both buttons
+-- move (the grip; Ctrl + drag) and resize (Ctrl + wheel), so both
+-- carry the help lines.
+-- The size as a share: F-34's "the size said on the button" survives
+-- only on the self button. The Flow button's size is a Settings row
+-- ("Flow button size"), so its hover drops the number; the self
+-- button's size has no Settings row — it is saved at the D-11 paths
+-- by the Ctrl + wheel gesture alone (fault 22, owner 2026-12-01) — so
+-- its hover keeps the one short line. scale: the saved factor, 0.5 to
+-- 2; not known reads as full size.
+FB.MOVE_LINE = "Ctrl + drag to move"
+FB.RESIZE_LINE = "Ctrl + mouse wheel to resize"
 
-function FB.SizeLine(scale)
+function FB.SizeShare(scale)
     if type(scale) ~= "number" or scale ~= scale or scale <= 0 or scale == math.huge then scale = 1 end
-    return FB.SIZE_LINE:format(math.floor(scale * 100 + 0.5))
+    return "Size: " .. math.floor(scale * 100 + 0.5) .. "%"
 end
 
--- scale: the button's own size (F-34); given, its tip ends with
--- FB.SizeLine. The self button's own size since fault 22 (owner
--- 2026-12-01): it takes the same Ctrl + wheel, saved at the D-11
--- paths, so its tip says so too, at its own scale.
-function FB.Tip(which, why, hold, now, scale)
-    local name = FB.FLOW_NAME
-    if which == "self" then name = FB.SELF_NAME end
-    local line
-    if type(hold) ~= "table" then
-        line = name .. ". " .. tostring(why)
+-- why: the nothing-held lines (an array of short lines; a single
+-- string still lands as one line). hold: what the button holds, or
+-- nil. now: in a fight, the spell the rotation suggests now (nil out
+-- of a fight); when the Flow button holds something else, the lines
+-- say the button changes after the fight. scale: given, the tip ends
+-- with the help lines (and, on the self button, its size line) — the
+-- same gating the old size line had. A pending item ends the tip
+-- early, as the old line did: no help lines under it.
+function FB.TipLines(which, why, hold, now, scale)
+    local lines = {}
+    if which == "self" then
+        lines[#lines + 1] = FB.SELF_WORD .. " — your self buffs"
     else
-        if hold.pending then return name .. ". " .. FB.ITEM_PENDING end
-        local what = hold.spell or hold.item
-        if which == "self" then
-            line = name .. ". Casts " .. tostring(what) .. " on you when you click it."
-        else
-            line = name .. ". Casts " .. tostring(what) .. " when you click it."
-            if type(now) == "string" and now ~= what and not (ns.cast.ATTACK[now] and ns.cast.ATTACK[what]) then
-                line = line .. " The rotation now suggests " .. now .. "; this button changes after the fight."
+        lines[#lines + 1] = FB.FLOW_WORD .. " — your next spell"
+    end
+    if type(hold) ~= "table" then
+        if type(why) == "string" then
+            if why ~= "" then lines[#lines + 1] = why end
+        elseif type(why) == "table" then
+            for _, line in ipairs(why) do
+                if type(line) == "string" and line ~= "" then lines[#lines + 1] = line end
             end
         end
+    else
+        if hold.pending then
+            lines[#lines + 1] = FB.ITEM_PENDING
+            return lines
+        end
+        local what = hold.spell or hold.item
+        lines[#lines + 1] = "Click: " .. tostring(what)
+        if which ~= "self" and type(now) == "string" and now ~= what
+            and not (ns.cast.ATTACK[now] and ns.cast.ATTACK[what]) then
+            lines[#lines + 1] = "Now suggested: " .. now
+            lines[#lines + 1] = "This button changes after the fight"
+        end
     end
-    if scale ~= nil then line = line .. " " .. FB.SizeLine(scale) end
-    return line
+    if scale ~= nil then
+        if which == "self" then lines[#lines + 1] = FB.SizeShare(scale) end
+        lines[#lines + 1] = FB.MOVE_LINE
+        lines[#lines + 1] = FB.RESIZE_LINE
+    end
+    return lines
 end
 
 -- Lead section 340: the Flow button's pick as the fight starts, from the
@@ -505,10 +536,10 @@ end
 
 -- Section 448 (F5): the tooltip's own copy of what the button holds, its
 -- item resolved to the display name client.itemInfo gives (a link or an ID
--- in, { name = } out) so the line reads a name, never the raw secure-
--- attribute token ("item:28653") the button is actually set with; FB.Tip
+-- in, { name = } out) so the lines read a name, never the raw secure-
+-- attribute token ("item:28653") the button is actually set with; FB.TipLines
 -- stays pure and unaware of the client. Unresolved (not yet loaded, or no
--- client): the hold is marked pending and FB.Tip says FB.ITEM_PENDING,
+-- client): the hold is marked pending and FB.TipLines says FB.ITEM_PENDING,
 -- never the raw token (section 454).
 local function tipHold(client, hold)
     if type(hold) ~= "table" or type(hold.item) ~= "string" then return hold end
@@ -887,19 +918,28 @@ function FB.Declare(k)
             if layoutKey ~= nil then attach.save = moved end
             ns.MoveHandle.Attach(k, client, attach)
             if type(client.hoverTip) == "function" then
-                local function line()
+                -- The lines form is the composition (FB.TipLines); the
+                -- text form is the same lines joined for the client
+                -- generation that reads only spec.text. The lines form
+                -- of client.hoverTip is the CLIENT NEED in
+                -- fix-button-tooltips' READY: once the client draws
+                -- spec.lines itself, it prefers them.
+                local function lines()
                     local hold = tipHold(client, u.hold)
-                    if which == "flow" then return FB.Tip(which, u.why, hold, suggestedNow(), scaleOf()) end
-                    return FB.Tip(which, u.why, hold, nil, scaleOf())
+                    if which == "flow" then return FB.TipLines(which, u.why, hold, suggestedNow(), scaleOf()) end
+                    return FB.TipLines(which, u.why, hold, nil, scaleOf())
                 end
-                pcall(client.hoverTip, { frame = name .. "1", text = line })
+                local function text()
+                    return table.concat(lines(), "\n")
+                end
+                pcall(client.hoverTip, { frame = name .. "1", text = text, lines = lines })
             end
             kf = K.New({ button = ns.ClickSlots.Button(row), lockdown = lockdown,
                          rows = function(plan) return FB.Rows(plan.hold) end, signature = FB.Signature })
             return true
         end
 
-        -- on: the setting; hold: what to hold or nil; why: the line when
+        -- on: the setting; hold: what to hold or nil; why: the lines when
         -- nothing is held. spec/sug (slice 1, the Flow button): the
         -- face spec for the hold and the suggestion it came from.
         function u.want(on, hold, why, spec, sug)
@@ -979,14 +1019,17 @@ function FB.Declare(k)
             units.flow.faceTick()
             return
         end
-        local flowWhy = "The rotation is off: switch it on in the settings (Combat) and this button holds what it suggests."
-        local selfWhy = "The rotation is off: switch it on in the settings (Combat) and this button holds a buff you are missing."
+        -- The nothing-held whys are line arrays (fix-button-tooltips):
+        -- the tooltip composes lines, so the words are written as the
+        -- lines they will be, each short.
+        local flowWhy = { "The rotation is off.", "Turn it on in Settings (Combat).", "This button holds what it suggests." }
+        local selfWhy = { "The rotation is off.", "Turn it on in Settings (Combat).", "This button holds a missing buff." }
         local flowHold, selfHold = nil, nil
         local matched = nil
         local faceSug = nil
         if live then
             flowHold = FB.FlowPick(view)
-            flowWhy = "Nothing to cast now: the rotation has no suggestion yet."
+            flowWhy = { "Nothing to cast now.", "The rotation has no suggestion yet." }
             -- The layout pick (FB.Route): in separate mode a food or
             -- buff suggestion is the self button's, not the Flow
             -- button's; in combined mode it stays on the Flow button.
@@ -1029,7 +1072,7 @@ function FB.Declare(k)
             local routed
             flowHold, routed = FB.Route(flowHold, kind, routeMode)
             if flowHold == nil and type(routed) == "table" then
-                flowWhy = "Nothing to cast now: the buff the rotation suggests is on the Buff button."
+                flowWhy = { "Nothing to cast now.", "The buff is on the Buffs button." }
             end
             local shown = nil
             if setting(FB.SETTING) == true then
@@ -1080,7 +1123,7 @@ function FB.Declare(k)
                 flowHold = selfHold
                 faceSug = { spell = selfHold.spell, item = selfHold.item, kind = "buff" }
             end
-            selfWhy = "Nothing to cast now: every buff you know is up. Every buff you can put on yourself shows up here when one is missing: a buff spell, a seal, a shout, a form, food, an elixir or a potion, a stone or an oil."
+            selfWhy = { "Nothing to cast now.", "Every buff you know is up.", "Missing buffs show here: spells,", "seals, shouts, forms, food,", "elixirs, potions, stones, oils." }
         end
         local flowFace = nil
         if live then flowFace = FB.FaceSpec(faceSug, flowHold) end
