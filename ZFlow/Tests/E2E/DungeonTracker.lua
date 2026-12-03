@@ -196,8 +196,9 @@ tests["dungeon tracker: stopped, it does not come back on a refresh"] = function
     t.eq((shown(c)), false, "still hidden")
 end
 
--- Owner 2026-11-23 ("still needs some work"): every line that is not a kill
--- says what the player does next, under it.
+-- Owner 2026-11-23 ("still needs some work"): a line that is not a kill
+-- may say what happens next under it -- the empty lines do. A quest row
+-- does not: its state is already on the window (owner 2026-12-02).
 local function under(box, text)
     local sub
     if type(box) ~= "table" or box.tree == nil then return nil end
@@ -207,11 +208,11 @@ local function under(box, text)
     return sub
 end
 
-tests["dungeon tracker next: a quest in your log and no kill yet each say what to do"] = function(t)
+tests["dungeon tracker next: no kill yet says what happens; a quest in your log carries no restating line"] = function(t)
     local T = ns.DungeonTracker
     local _, _, box = boot()
     t.eq(under(box, T.NO_KILL), T.NO_KILL_NEXT, "no kill yet")
-    t.eq(under(box, "Red Silk"), T.QUEST_NEXT, "the quest in your log")
+    t.eq(under(box, "Red Silk"), nil, "the quest in your log: no chain, and no line restating it")
 end
 
 tests["dungeon tracker next: no quest of this dungeon in your log names the window that lists them"] = function(t)

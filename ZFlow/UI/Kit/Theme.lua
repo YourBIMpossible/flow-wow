@@ -158,6 +158,11 @@ ns.KitTheme = {
         questAvailable = "Interface\\GossipFrame\\AvailableQuestIcon",
         questLater = "Interface\\GossipFrame\\IncompleteQuestIcon",
         questNotForYou = "Interface\\Buttons\\UI-GroupLoot-Pass-Up",
+        -- A boss whose face the client cannot give (client.creatureIcon):
+        -- the game's skull raid mark, the picture the original Flow's
+        -- nameplate marks use for a boss kind. A boss row is never left
+        -- as bare words.
+        boss = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8",
     },
     art = {
         -- Pictures only. The game's templates are named in Core/Client.lua

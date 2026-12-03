@@ -112,6 +112,12 @@ R.WHY_LOOT_UNPLACED = { "Boss loot was seen, but not where.",
 -- Added to a row when the client does not say whether the quest was handed
 -- in (Twin review 17:11, F2): listed, and said, never taken as not done.
 R.DONE_UNKNOWN = "not known whether you handed it in"
+-- The missable lines of the Inside group (owner 2026-12-02: guidance
+-- runs ahead of the player): what an inside quest starts from, said
+-- before it is walked past.
+R.START_ITEM = "Starts from %s, dropped inside: don't leave without it."
+R.START_ITEM_UNREAD = "Starts from an item dropped inside: don't leave without it."
+R.START_GIVER = "From %s, inside."
 -- Lead section 318: for the window, which computes nothing itself.
 R.WHY_NO_ENTRANCE = { "No entrance known for this dungeon.",
     "Questie lists none for it; walk there once and set a waypoint by hand with the way word." }
@@ -573,6 +579,11 @@ local function quest(st, db, id)
             if type(npc.name) == "string" and npc.name ~= "" then out.giverName = npc.name end
         end
     end
+    -- The item a quest starts from, when it starts from one: the Inside
+    -- group's missable line names it (R.Pane, below).
+    if type(starts.Item) == "table" and type(starts.Item[1]) == "number" then
+        out.startItem = starts.Item[1]
+    end
     st.quests[id] = out
     return out
 end
@@ -674,6 +685,35 @@ function R.Pane(st, client, key, wing)
         end
     end
     local pane = S.Pane({ available = true, dungeon = d, quests = quests, ctx = ctx })
+    -- The missables, said before they are missed (owner 2026-12-02): a
+    -- quest of the Inside group starts somewhere in the dungeon -- from
+    -- an item that drops there, or from a giver standing inside. A row
+    -- with no note yet says which, naming the item when it has been read.
+    local byId = {}
+    for _, q in ipairs(quests) do byId[q.Id] = q end
+    for _, g in ipairs(pane.groups) do
+        if g.id == "inside" then
+            for _, r in ipairs(g.rows) do
+                local q = byId[r.id]
+                if q ~= nil and r.note == nil then
+                    if q.startsByItem == true then
+                        local name
+                        if type(q.startItem) == "number" then
+                            local info = ask(client, "itemInfo", q.startItem)
+                            if type(info) == "table" then name = info.name end
+                        end
+                        if type(name) == "string" and name ~= "" then
+                            r.note = string.format(R.START_ITEM, name)
+                        else
+                            r.note = R.START_ITEM_UNREAD
+                        end
+                    elseif giverInside(q, d) and type(q.giverName) == "string" and q.giverName ~= "" then
+                        r.note = string.format(R.START_GIVER, q.giverName)
+                    end
+                end
+            end
+        end
+    end
     pane.doneUnknown = 0
     for _, g in ipairs(pane.groups) do
         for _, r in ipairs(g.rows) do
@@ -714,6 +754,20 @@ local function itemRow(client, item, times)
     local icon = ask(client, "itemTexture", item)
     if type(icon) == "string" or type(icon) == "number" then it.icon = icon end
     return it
+end
+
+-- A boss's face: the picture client.creatureIcon gives for one of its
+-- creatures (the first that answers), or nil when the client gives none;
+-- the window then draws the kit's own boss picture (Kit.look.icon.boss),
+-- so a boss never stands as bare words.
+local function faceOf(client, npcs)
+    local list = npcs
+    if type(list) ~= "table" then list = {} end
+    for _, npc in ipairs(list) do
+        local icon = ask(client, "creatureIcon", npc)
+        if type(icon) == "string" or type(icon) == "number" then return icon end
+    end
+    return nil
 end
 
 local function idList(v)
@@ -822,7 +876,7 @@ end
 -- listed ones, as before. The name of a boss: the journal's, else
 -- Questie's, else the one seen at a kill, else R.BOSS_UNNAMED (b.named
 -- false).
---   -> { title, bosses = { { name, named, kills, source, items = { { item,
+--   -> { title, bosses = { { name, named, kills, source, face, items = { { item,
 --        times, seen, name, quality, icon, unread } } } }, unplaced, unread,
 --        unnamed, why }
 -- Twin review 17:11 stands: F5 (n: entries are placed by their key), F6
@@ -909,6 +963,7 @@ function R.Loot(st, client, key, book, drops, data)
                 for _, e in ipairs(extra) do items[#items + 1] = itemRow(client, e.item, e.times) end
                 if #list == 0 then source = #extra > 0 and "seen" or nil end
                 finish({ name = name or R.BOSS_UNNAMED, named = name ~= nil, kills = own.kills, source = source,
+                    face = faceOf(client, npcs),
                     encounter = type(boss.e) == "number" and boss.e or nil }, items)
             end
         end
@@ -940,7 +995,7 @@ function R.Loot(st, client, key, book, drops, data)
             for i, it in ipairs(items) do items[i] = itemRow(client, it.item, it.times) end
             local name = own.name or questieName({ npc })
             extras[#extras + 1] = { b = { name = name or R.BOSS_UNNAMED, named = name ~= nil, kills = own.kills,
-                source = "seen" }, items = items }
+                source = "seen", face = faceOf(client, { npc }) }, items = items }
         end
     end
     table.sort(extras, function(a, b) return tostring(a.b.name) < tostring(b.b.name) end)

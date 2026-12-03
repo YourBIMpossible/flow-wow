@@ -639,6 +639,7 @@ tests["boss loot kit: the list is a kit window: the boss, your role's upgrades, 
     pull(c)
     t.eq(kitParts(c), {
         "header:" .. BOSS,
+        "card:" .. BOSS,
         "section:" .. tostring(BL.TOP_ROLE),
         "itemLine:Thornhelm",
         "section:" .. tostring(BL.REST),
@@ -656,7 +657,7 @@ end
 tests["boss loot kit: a boss never killed: the window says so and how the list fills"] = function(t)
     local c = start({ kit = true })
     pull(c)
-    t.eq(kitParts(c), { "header:" .. BOSS, "empty:" .. tostring(BL.EMPTY_WHAT) }, joined(kitParts(c)))
+    t.eq(kitParts(c), { "header:" .. BOSS, "card:" .. BOSS, "empty:" .. tostring(BL.EMPTY_WHAT) }, joined(kitParts(c)))
 end
 
 tests["boss loot kit: no role chosen: a line says how to choose one, and any role's upgrade is on top"] = function(t)
@@ -665,10 +666,11 @@ tests["boss loot kit: no role chosen: a line says how to choose one, and any rol
     pull(c)
     local parts = kitParts(c) or {}
     t.eq(parts[1], "header:" .. BOSS, joined(parts))
-    t.ok(tostring(parts[2]):find("line:Say ", 1, true) == 1 and tostring(parts[2]):find(" role ", 1, true) ~= nil,
-        "how to choose a role: " .. tostring(parts[2]))
-    t.eq(parts[3], "section:" .. tostring(BL.TOP_ANY), joined(parts))
-    t.eq(parts[4], "itemLine:Thornhelm", joined(parts))
+    t.eq(parts[2], "card:" .. BOSS, "the boss's face card under the header: " .. joined(parts))
+    t.ok(tostring(parts[3]):find("line:Say ", 1, true) == 1 and tostring(parts[3]):find(" role ", 1, true) ~= nil,
+        "how to choose a role: " .. tostring(parts[3]))
+    t.eq(parts[4], "section:" .. tostring(BL.TOP_ANY), joined(parts))
+    t.eq(parts[5], "itemLine:Thornhelm", joined(parts))
 end
 
 tests["boss loot kit: closed by the player it stays closed for that fight; the next pull shows it"] = function(t)

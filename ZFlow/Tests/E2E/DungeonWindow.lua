@@ -391,7 +391,9 @@ tests["dungeon window icons: in your log, inside, and not for you"] = function(t
     t.eq(horde["Red Silk"], look.questNotForYou, "the other faction's quest")
 end
 
-tests["dungeon window next: each quest line says what to do with it"] = function(t)
+-- Owner 2026-12-02: a quest line guides ahead -- who has it, the level
+-- it opens at -- and never restates the state its group already names.
+tests["dungeon window guide: each quest line says what runs ahead of the player"] = function(t)
     local c = boot()
     local box = capture(c)
     open(c)
@@ -400,10 +402,14 @@ tests["dungeon window next: each quest line says what to do with it"] = function
     ns.Kit.Each(box.tree, function(p)
         if p.text ~= nil and p.sub ~= nil then subs[tostring(p.text)] = tostring(p.sub) end
     end)
-    local S = ns.DungeonStates
     local red, defias = subs["Red Silk"], subs["The Defias Brotherhood"]
-    t.ok(red ~= nil and red:find(S.NEXT.pickup, 1, true) ~= nil, "pick it up first: " .. tostring(red))
-    t.ok(defias ~= nil and defias:find(S.NEXT.nextrun, 1, true) ~= nil, "level 20 at 18, a later run: " .. tostring(defias))
+    t.ok(red ~= nil and red:find("From Gryan", 1, true) ~= nil, "who has it, before you go: " .. tostring(red))
+    t.ok(red == nil or red:find("Pick it up before you go in.", 1, true) == nil,
+        "the state is not restated: " .. tostring(red))
+    t.ok(defias ~= nil and defias:find("Available at Level 20", 1, true) ~= nil,
+        "the level it opens at: " .. tostring(defias))
+    t.ok(defias == nil or defias:find("Come back for it on a later run.", 1, true) == nil,
+        "the state is not restated: " .. tostring(defias))
 end
 
 

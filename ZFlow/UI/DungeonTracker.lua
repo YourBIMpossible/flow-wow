@@ -15,7 +15,8 @@
 --
 -- Built from the kit's parts only (UI/Kit.lua, drawn by client.kitWindow):
 -- this file names no template, colour, font, size or picture (the quest
--- picture is Kit.look.icon.questInLog), and works out nothing itself.
+-- picture is Kit.look.icon.questInLog, a killed boss's fallback picture
+-- Kit.look.icon.boss), and works out nothing itself.
 --
 -- LOOK ONLY. It reads and draws; it targets, casts and clicks nothing.
 --
@@ -34,6 +35,9 @@ T.NAME = "dungeonTracker"
 T.ID = "dungeonTracker"
 T.SETTING = "dungeon.tracker"
 T.PATH = "layout.dungeonTracker"
+-- The boss loot book (UI/BossLoot.lua's B.PATH, account): which creatures
+-- were seen as an encounter's boss -- how a kill finds its face.
+T.BOOK = "learned.bossLoot"
 T.TITLE = "In this dungeon"
 T.KILLS = "Bosses killed"
 T.QUESTS = "Your quests here"
@@ -41,12 +45,14 @@ T.NO_KILL = "No boss killed yet this visit."
 T.NO_QUEST = "No quest of this dungeon in your log."
 T.NOT_KNOWN = "Not known which dungeon this is."
 T.A_BOSS = "A boss"
--- What the player does next, under each line (owner 2026-11-23: the dungeon
+-- Under the empty lines, what to do (owner 2026-11-23: the dungeon
 -- quests "still need some work"). %s is the add-on's own slash word.
+-- A quest row carries no such line: "In your log: finish it before you
+-- leave" restated what the window already shows and is cut (owner
+-- 2026-12-02); a quest row's only sub is its chain place.
 T.NO_KILL_NEXT = "Kill a boss and it is listed here."
 T.NO_QUEST_NEXT = "Type %s dungeons to see which quests to pick up before your next run."
-T.NOT_KNOWN_NEXT = "Your kills are still listed. Type %s dungeons and pick this dungeon to see its quests."
-T.QUEST_NEXT = "In your log: finish it before you leave."
+T.NOT_KNOWN_NEXT = "Type %s dungeons and pick this dungeon to see its quests."
 -- The instance kinds a dungeon is (client.instance().kind).
 T.KINDS = { party = true, raid = true }
 
@@ -107,13 +113,44 @@ function T.Declare(k)
         return ns.Kit.Window({ id = T.ID, title = id.title .. ": " .. T.TITLE, children = children })
     end
 
+    -- A killed boss's face: the first creature the loot book saw as this
+    -- encounter's boss, and the picture client.creatureIcon gives for it;
+    -- else the kit's own boss picture, so a kill never stands as bare
+    -- words. The card stands off (enabled = false): the kit's card draw
+    -- greys its face and dims its name -- killed reads on the picture.
+    local function faceOf(e)
+        local npc
+        if ctx and ctx.store and type(e.id) == "number" then
+            local book = ctx.store:get("account", T.BOOK)
+            if type(book) == "table" then
+                local entry = book["e:" .. e.id]
+                if type(entry) == "table" and type(entry.npcs) == "table" then
+                    local ids = {}
+                    for id in pairs(entry.npcs) do
+                        if type(id) == "number" then ids[#ids + 1] = id end
+                    end
+                    table.sort(ids)
+                    npc = ids[1]
+                end
+            end
+        end
+        if npc ~= nil then
+            local icon = ask(client(), "creatureIcon", npc)
+            if type(icon) == "string" or type(icon) == "number" then return icon end
+        end
+        local icons = ns.Kit.look and ns.Kit.look.icon
+        if type(icons) == "table" then return icons.boss end
+        return nil
+    end
+
     local function tree(kills)
         local children = { { kind = "section", key = "kills", text = T.KILLS .. " (" .. #kills .. ")" } }
         if #kills == 0 then
             children[#children + 1] = { kind = "line", key = "noKill", text = T.NO_KILL, sub = T.NO_KILL_NEXT }
         end
         for _, e in ipairs(kills) do
-            children[#children + 1] = { kind = "line", text = e.name or T.A_BOSS }
+            children[#children + 1] = { kind = "card", text = e.name or T.A_BOSS,
+                icon = faceOf(e), enabled = false }
         end
         children[#children + 1] = { kind = "section", key = "quests", text = T.QUESTS }
         local d = st and st.state == "ready" and R.DungeonNamed(st, ask(client(), "instanceName")) or nil
@@ -149,7 +186,7 @@ function T.Declare(k)
             local icon = ns.Kit.look and ns.Kit.look.icon and ns.Kit.look.icon.questInLog or nil
             for _, r in ipairs(mine) do
                 children[#children + 1] = { kind = "line", text = r.name, icon = icon,
-                    sub = r.chain and (r.chain .. " · " .. T.QUEST_NEXT) or T.QUEST_NEXT }
+                    sub = r.chain }
             end
         end
         return window(children)

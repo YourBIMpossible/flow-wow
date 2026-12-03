@@ -4,7 +4,8 @@
 -- Nav/DungeonStates.lua, "Not for you" folded, one line per quest with its
 -- level, "Step n of m" and "Available at Level X". Show on map sets the
 -- player's own waypoint (Nav/Waypoint.lua) at the dungeon's entrance.
--- Bosses: every boss of the dungeon and what it can drop, with the drops
+-- Bosses: every boss of the dungeon as a card with its face (greyed when
+-- this account has killed it) and what it can drop under it, with the drops
 -- this account saw marked (Nav/DungeonRead.lua R.Loot, lead DISPATCH 426).
 -- Each dungeon in the list carries its level range; a summary line above
 -- the tabs names the picked one, its range and its quest count.
@@ -71,6 +72,9 @@ W.PLAN_RUN = "Plan the run"
 W.NO_ROUTE = "Routes are not loaded."
 W.BOSS_LOOT = "learned.bossLoot"   -- account, UI/BossLoot.lua
 W.DROPS = "learned.drops"          -- character, Items/Drops.lua
+-- Bosses tab: under a killed boss's name, the one word for its state (its
+-- face already says it: the card stands off, and the kit greys the face).
+W.KILLED = "Killed"
 -- Where the window was left, account wide: { point, width, height }
 -- (Twin review 18:06, F1). Read back through ns.Kit.Place.
 W.PATH = "layout.dungeonWindow"
@@ -88,6 +92,16 @@ local ICON = { log = "questInLog", pickup = "questAvailable", inside = "questAva
 local function iconOf(group)
     local icons = ns.Kit and ns.Kit.look and ns.Kit.look.icon
     return type(icons) == "table" and icons[ICON[group]] or nil
+end
+
+-- A boss card's picture: the face the reader got for it (Nav/DungeonRead
+-- R.Loot, from client.creatureIcon), else the kit's own boss picture, so a
+-- boss never stands as bare words.
+local function bossPicture(face)
+    if face ~= nil then return face end
+    local icons = ns.Kit and ns.Kit.look and ns.Kit.look.icon
+    if type(icons) == "table" then return icons.boss end
+    return nil
 end
 
 local function join(a, b)
@@ -249,7 +263,7 @@ function W.Declare(k, diag)
                 if not folded then
                     for _, r in ipairs(g.rows) do
                         rows[#rows + 1] = { kind = "line", text = r.name, icon = iconOf(g.id),
-                            sub = join(join(r.chain, r.note), r.next),
+                            sub = join(join(r.chain, r.note), r.giver),
                             right = r.level and ("Level " .. tostring(r.level)) or nil, tone = TONE[g.id] }
                     end
                 end
@@ -271,7 +285,17 @@ function W.Declare(k, diag)
         -- the heading; a boss with no list says so in plain words.
         local rows = {}
         for _, b in ipairs(loot.bosses) do
-            rows[#rows + 1] = { kind = "section", text = tostring(b.name or R.BOSS_UNNAMED) }
+            -- The boss as a card: its face first, its name beside it. A
+            -- boss this account has killed stands off: the kit's card draw
+            -- greys its face and dims its name, so killed reads on the
+            -- picture, with the one word under it.
+            local card = { kind = "card", text = tostring(b.name or R.BOSS_UNNAMED),
+                icon = bossPicture(b.face), enabled = true }
+            if (b.kills or 0) > 0 then
+                card.enabled = false
+                card.sub = W.KILLED
+            end
+            rows[#rows + 1] = card
             if #b.items == 0 then
                 rows[#rows + 1] = { kind = "line", text = R.BOSS_NO_DATA[1], sub = R.BOSS_NO_DATA[2] }
             end

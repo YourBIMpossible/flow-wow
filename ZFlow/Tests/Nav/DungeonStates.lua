@@ -210,29 +210,35 @@ tests["dungeon list 343: the level range as the header and the list say it"] = f
     t.eq(S.CountText(0), "No quests")
 end
 
-tests["dungeon pane: every row says what the player does next"] = function(t)
+-- Owner 2026-12-02: the per-state "next" lines restated the state the
+-- group title already says; they are cut. What a row carries forward is
+-- its note (what comes first, the level it opens at), its chain place
+-- and, for a quest still to pick up, who has it.
+tests["dungeon pane: no row restates its state; the note and the giver run ahead"] = function(t)
     local quests = {
         [1] = q(1, { name = "In log", level = 22 }),
-        [2] = q(2, { name = "Easy pickup", level = 18 }),
+        [2] = q(2, { name = "Easy pickup", level = 18, giverName = "Gryan" }),
         [3] = q(3, { name = "Later one", level = 30, requiredLevel = 26 }),
     }
     local pane = S.Pane({ available = true, dungeon = { key = 7, name = "The Deadmines" },
         quests = { quests[1], quests[2], quests[3] }, ctx = ctx(quests, { log = { [1] = true } }) })
     local seen = 0
+    local byName = {}
     for _, g in ipairs(pane.groups) do
         for _, r in ipairs(g.rows) do
             if g.id ~= "notforyou" then
                 seen = seen + 1
-                t.eq(r.next, S.NEXT[r.state], tostring(r.name) .. ": the line for its state")
-                t.ok(type(r.next) == "string" and r.next ~= "", tostring(r.name) .. ": a next step")
+                byName[r.name] = r
+                t.eq(r.next, nil, tostring(r.name) .. ": no state-restating line")
             end
         end
     end
     t.eq(seen, 3, "all three rows")
-    t.eq(pane.groups[1].rows[1].next, "Do it on this run.")
-    for state, line in pairs(S.NEXT) do
-        t.ok(type(line) == "string" and line:sub(-1) == ".", state .. ": a whole sentence")
-    end
+    t.eq(S.NEXT, nil, "the lines themselves are gone")
+    t.eq(byName["Later one"] and byName["Later one"].note, "Available at Level 26",
+        "what runs ahead survives: the level it opens at")
+    t.eq(byName["Easy pickup"] and byName["Easy pickup"].giver, "From Gryan",
+        "and who has a quest still to pick up")
 end
 
 -- FLOW-PARITY B-53 (lead section 1029; Flow Dungeons.lua D.LONG_STEPS = 6,

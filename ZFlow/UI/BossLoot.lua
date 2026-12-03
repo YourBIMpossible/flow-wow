@@ -6,7 +6,7 @@ local _, ns = ...
 -- boss: the pieces that are an upgrade for the role you chose on top at
 -- full strength, the rest of what your class can use below and faded.
 --
--- LOOK ONLY. It reads and draws text. It never rolls, passes, picks, loots,
+-- LOOK ONLY. It reads and draws. It never rolls, passes, picks, loots,
 -- whispers, targets or casts, and the panel has nothing to click but its
 -- own close button.
 --
@@ -311,6 +311,16 @@ function B.Lookup(book, drops, boss)
             end
         end
     end
+    -- The boss's creature, for its face (client.creatureIcon): the one the
+    -- caller named, else the first the book and the drops named -- the
+    -- smallest, so it is the same every time.
+    local first
+    for id in pairs(npcs) do
+        if type(id) == "number" then
+            if first == nil or id < first then first = id end
+        end
+    end
+    out.npc = first
     for _ in pairs(out.items) do out.n = out.n + 1 end
     return out
 end
@@ -367,6 +377,9 @@ function B.Rows(found, facts, who)
         local f = type(facts) == "table" and facts[key] or nil
         local row = { key = key, times = times, name = type(f) == "table" and words(f.name) and f.name or nil,
             quality = type(f) == "table" and f.quality or nil }
+        if type(f) == "table" then
+            if type(f.icon) == "string" or type(f.icon) == "number" then row.icon = f.icon end
+        end
         if type(f) ~= "table" or f.loaded ~= true or type(f.gear) ~= "table" then
             row.state = "wait"
             waiting = waiting + 1
@@ -529,14 +542,12 @@ local function cutName(text, most)
 end
 
 -- The same list as a kit window spec (UI/Kit.lua): the boss as the header,
--- then each drop an item line, its verdict as a sub line under the name.
--- The kit has no faded line: the top rows stand under their own heading,
--- in the good tone, and the rest under another. Nothing in it can be
--- pressed. Escape does not close it (Escape is pressed often in a fight);
--- its close button does. The client drawing the sub line is a CLIENT
--- NEED (named in the handover): until the client draws it, the kit
--- window shows the name alone; the plain panel shows name and verdict
--- together, as before.
+-- its face on a card under it, then each drop an item line with its own
+-- picture, its verdict as a sub line under the name. The kit has no
+-- faded line: the top rows stand under their own heading, in the good
+-- tone, and the rest under another. Nothing in it can be pressed. Escape
+-- does not close it (Escape is pressed often in a fight); its close
+-- button does.
 function B.View(found, rows, who, id)
     found = type(found) == "table" and found or {}
     rows = type(rows) == "table" and rows or {}
@@ -547,6 +558,16 @@ function B.View(found, rows, who, id)
         width = B.KIT_WIDTH, height = B.KIT_HEIGHT, point = B.Point(nil),
         escape = false, resizable = false }
     local kids = view.children
+    -- The boss heads its window: a card with its face (found.face, asked of
+    -- client.creatureIcon by the boss's creature) beside its name, at full
+    -- strength while it is fought. No face from the client: the kit's own
+    -- boss picture (Kit.look.icon.boss), never bare words.
+    local face = found.face
+    if face == nil then
+        local icons = ns.Kit and ns.Kit.look and ns.Kit.look.icon
+        if type(icons) == "table" then face = icons.boss end
+    end
+    kids[#kids + 1] = { kind = "card", key = "boss", text = boss, icon = face, enabled = true }
     local n = isCount(found.n) and found.n or 0
     if n == 0 then
         kids[#kids + 1] = { kind = "empty", key = "none", text = B.EMPTY_WHAT, how = B.EMPTY_HOW }
@@ -577,6 +598,8 @@ function B.View(found, rows, who, id)
         end
         local label, verdict = rowText(row, pack, found.kills)
         local line = { kind = "itemLine", name = cutName(label, B.NAME_MOST), sub = verdict }
+        -- The drop's own picture (client.itemTexture, by way of the facts).
+        if type(row.icon) == "string" or type(row.icon) == "number" then line.icon = row.icon end
         -- The name in the colour of the item's quality, as the game shows it.
         local q = row.quality
         if type(q) == "number" and q >= 0 and q <= 5 and q == math.floor(q) then line.quality = q end
@@ -777,6 +800,12 @@ function B.Declare(k, packs)
     local function build(boss, t)
         local drops = ctx.store:get("char", B.DROPS)
         local found = B.Lookup(bookNow(), drops, boss)
+        -- The boss's face, asked by its creature; the window draws the
+        -- kit's own boss picture when the client gives none.
+        if found.npc ~= nil then
+            local face = read("creatureIcon", found.npc)
+            if type(face) == "string" or type(face) == "number" then found.face = face end
+        end
         local class = read("class")
         local all = packs or ns.Packs
         local pack = class ~= nil and type(all) == "table" and all[class] or nil
@@ -789,6 +818,9 @@ function B.Declare(k, packs)
             -- nothing about it is taken as read.
             f.loaded = f.name ~= nil
             if f.loaded and type(info.quality) == "number" then f.quality = info.quality end
+            -- The drop's picture: the read the client already has for items.
+            local tex = read("itemTexture", ns.Items.Id(key))
+            if type(tex) == "string" or type(tex) == "number" then f.icon = tex end
             local link = B.Link(key)
             if f.loaded and link then
                 local gear = read("gear", link)

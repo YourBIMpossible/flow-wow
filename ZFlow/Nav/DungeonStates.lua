@@ -201,17 +201,21 @@ local GROUP_OF = {
 
 function S.GroupOf(state) return GROUP_OF[state] end
 
--- What the player does next with a quest in each state, said under its row
--- (row.next). A quest not for you has nothing to do.
-S.NEXT = {
-    ready = "Do it on this run.",
-    pickup = "Pick it up before you go in.",
-    unlock = "Do the quests named first, then pick this one up.",
-    inside = "You pick it up inside, during the run.",
-    followup = "It opens during the run; pick it up there.",
-    nextrun = "Come back for it on a later run.",
-    toolong = "Its lead-in is long; leave it for a later run.",
-}
+-- Who hands a quest out, for the rows where going to the giver is the
+-- next thing to do (a pick-up, an unlock): "From <name>" (row.giver).
+-- Owner 2026-12-02: the per-state lines that stood here ("Do it on this
+-- run.", "Pick it up before you go in." and their kind) restated the
+-- state the group title already says; they are cut. What runs ahead of
+-- the player is who has the quest (this line), what comes first and at
+-- what level it opens (the row's note). The giver's place is not
+-- composed: no read in the tree names the zone an outside giver stands
+-- in (a data need, named in build-dungeon-visual's READY).
+local function giverOf(q, state)
+    if state ~= "pickup" and state ~= "unlock" then return nil end
+    if type(q.giverName) ~= "string" then return nil end
+    if q.giverName == "" then return nil end
+    return "From " .. q.giverName
+end
 
 -- What the pane says instead of rows: what is missing, then how to get it.
 S.WHY = {
@@ -313,7 +317,7 @@ function S.Pane(input)
             rows[#rows + 1] = {
                 id = q.Id, name = tostring(q.name or ("Quest " .. tostring(q.Id))), level = q.level,
                 state = state, note = noteOf(q, state, info, ctx.level or 0), chain = okC and chain or nil,
-                next = S.NEXT[state],
+                giver = giverOf(q, state),
             }
             pane.count = pane.count + 1
         end
