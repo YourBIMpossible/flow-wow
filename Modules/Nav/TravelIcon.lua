@@ -207,7 +207,7 @@ ns:Register("action", "travel:go", { order = 80, get = function(ctx)
 end })
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "route", label = "The Flow key casts your teleport or hearthstone",
+    ns.settings:AddCheck{ group = "travel.flights", label = "The Flow key casts your teleport or hearthstone",
         note = "(when it's the way to your next step)",
         tip = "When your next step is a cast away (Teleport: Moonglade) or clearly quicker by hearthstone, your Flow key casts it, out of a fight "
             .. "and with no enemy targeted, and the Flow Tracker shows a button for it on that step. Off: only the icon by the arrow.",

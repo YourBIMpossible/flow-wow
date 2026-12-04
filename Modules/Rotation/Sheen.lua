@@ -17,7 +17,7 @@
 --
 -- Its frames are Flow's own, parented to the screen and pinned to the
 -- buttons, so nothing is added to the secure buttons themselves.
--- Flow Settings, On your screen; /flow sheen on|off.
+-- Flow Settings, General and Appearance; /flow sheen on|off.
 -------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -166,7 +166,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "screen",
+        group = "general.windows",
         window = "buttons", label = "A glint round the target and self buttons' edges",
         note = "(only for looks)",
         tip = "A short lighter streak runs once round the coloured edge of the target button and the self button, then rests a few seconds. It's only for looks: it never means a spell is ready.",

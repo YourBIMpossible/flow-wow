@@ -269,7 +269,7 @@ end)
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "learn",
+        group = "combat.spells",
         label = "Put a form's new spells on that form's bar",
         note = "(Bear Form, Cat Form, stances)",
         tip = "When the game drops a new spell on your bars and the spell needs a form (its tooltip says \"Requires Bear Form\"), "

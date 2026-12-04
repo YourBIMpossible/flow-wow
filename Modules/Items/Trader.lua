@@ -1083,7 +1083,7 @@ ns:Register("help", "trader", { order = 61, title = "Flow Trader", lines = {
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "loot",
+        group = "auctions",
         label = "Flow Trader: open with the deals it finds",
         note = "(at the auction house)",
         tip = "After Flow reads the auction house's listings, the Flow Trader window opens when it found deals: listings under a vendor's price, or at half an item's usual price or less. "

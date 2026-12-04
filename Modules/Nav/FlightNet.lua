@@ -166,28 +166,57 @@ end
 -------------------------------------------------------------------------------
 
 -- -> { [to] = { here, ..., to } }, here, why (nil list: the reason, for the log)
-function FN.ReadRoutes()
-    local names, here = {}, nil
+-- (0.35.685) Which numbering the game's route questions use. Every flight map read so far gave "0
+-- connection(s): 10 didn't add up, e.g. Thunder Bluff (slot 1): 1 hop(s), the game named slots 4":
+-- a one-stop flight's stop IS where it goes, so the game counts its places in another order than the
+-- one Flow took its names from. The places are numbered three ways (the old flight-map list, the new
+-- one's own slot numbers, the new one's order); Flow reads the routes with each and keeps the
+-- numbering under which they add up, and says which in the log.
+function FN.NameTables()
+    local tables, here = {}, nil
     local map = GetTaxiMapID and GetTaxiMapID()
     if C_TaxiMap and C_TaxiMap.GetAllTaxiNodes and map then
         local st = Enum and Enum.FlightPathState
         local ok, list = pcall(C_TaxiMap.GetAllTaxiNodes, map)
+        local bySlot, byOrder = {}, {}
         for i, n in ipairs(ok and list or {}) do
-            local slot = n.slotIndex or i
-            if n.name then names[slot] = n.name end
+            if n.name then
+                if n.slotIndex then bySlot[n.slotIndex] = n.name end
+                byOrder[i] = n.name
+            end
             if st and n.state == st.Current then here = n.name end
         end
+        if next(bySlot) then tables[#tables + 1] = { how = "the new flight map's slot numbers", names = bySlot } end
+        if next(byOrder) then tables[#tables + 1] = { how = "the new flight map's order", names = byOrder } end
     end
     if NumTaxiNodes and TaxiNodeName then
         local ok, count = pcall(NumTaxiNodes)
+        local old = {}
         for i = 1, (ok and tonumber(count)) or 0 do
             local name = TaxiNodeName(i)
-            if name and not names[i] then names[i] = name end
+            if name then old[i] = name end
             if not here and TaxiNodeGetType and TaxiNodeGetType(i) == "CURRENT" then here = name end
         end
+        if next(old) then table.insert(tables, 1, { how = "the old flight-map list", names = old }) end
     end
+    return tables, here
+end
+
+function FN.ReadRoutes()
+    local tables, here = FN.NameTables()
     if not here then return nil, nil, "the flight master you're at isn't on the map" end
     if not (GetNumRoutes and TaxiGetNodeSlot) then return nil, here, "this client has no GetNumRoutes / TaxiGetNodeSlot" end
+    local best
+    for _, t in ipairs(tables) do
+        local out, why, good = FN.ReadWith(t.names, here)
+        if not best or good > best.good then best = { out = out, why = why, good = good, how = t.how } end
+    end
+    if not best then return nil, here, "the flight map lists no places" end
+    return best.out, here, best.why .. "; numbered by " .. best.how
+end
+
+-- The routes from `here` to every place, with one numbering of the places. -> list, why, how many added up
+function FN.ReadWith(names, here)
     local out, bad = {}, 0
     -- (0.35.645) What the game answered, for the diagnostics: the two flight maps read so far gave no
     -- routes at all, and the log had moved on before the reason could be read.
@@ -221,7 +250,7 @@ function FN.ReadRoutes()
     local why = string.format("%d place(s) on the map, %d with a route from the game%s%s", seen.places, seen.routes,
         bad > 0 and string.format("; %d didn't add up, e.g. %s", bad, seen.example) or "",
         (seen.routes == 0 and seen.zero) and ("; e.g. " .. seen.zero) or "")
-    return out, here, why
+    return out, why, seen.routes - bad
 end
 
 -- Pure: the log line of one reading.

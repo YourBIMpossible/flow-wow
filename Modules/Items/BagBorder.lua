@@ -12,7 +12,7 @@
 -- grey. Flow draws a solid edge of its own on every item: BB.THICK pixels of
 -- the quality's colour, with a dark line inside it so the colour reads
 -- against any icon. Drawn by BagIcons.lua's painter, under Flow's marks.
--- Flow Settings, Loot and selling; /flow bagborders on|off.
+-- Flow Settings, Bags, Vendors and Bank; /flow bagborders on|off.
 -------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -147,7 +147,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "loot",
+        group = "bags",
         label = "A clear quality border on every bag item",
         note = "(grey, white, green, blue, purple)",
         tip = "A solid edge round each item in your bags in its quality's colour: grey for poor, white for common, green, blue, purple and up. "

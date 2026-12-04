@@ -337,11 +337,11 @@ ns:OnLoad(function()
 end)
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "route", label = "Zone info when hovering the world map",
+    ns.settings:AddCheck{ group = "travel.map", label = "Zone info when hovering the world map",
         tip = "On the continent map, the zone under the cursor shows, in the map's top left corner, its name, level range (coloured against "
             .. "your level) and the fishing skill its waters need. Hold Shift for the fish its waters give, and how often.",
         get = ZL.On, set = ZL.Set }
-    ns.settings:AddCheck{ group = "route", label = "World map: your zone's info without hovering",
+    ns.settings:AddCheck{ group = "travel.map", label = "World map: your zone's info without hovering",
         tip = "With nothing hovered, the card shows the zone you're in, on the continent map "
             .. "and on your zone's own map.",
         get = ZL.Here, set = function(on) ns.db.nav.mapZoneHere = on and true or false; hideCard() end }

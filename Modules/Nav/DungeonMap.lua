@@ -312,6 +312,19 @@ local function build()
     pick:SetScript("OnClick", function() DM:OpenPicker() end)
     f.pick = pick
 
+    -- What the dungeon on show's bosses drop (BossLoot.lua, the reader of
+    -- BossLootData.lua). Guarded: the loot pane is a separate file.
+    if ns.bossLoot then
+        local loot = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        loot:SetSize(84, 20)
+        loot:SetPoint("TOPRIGHT", -130, -26)
+        loot:SetText("Boss loot")
+        loot:SetScript("OnClick", function()
+            if f.dungeon then ns.bossLoot:Show(f.dungeon) end
+        end)
+        f.loot = loot
+    end
+
     -- The floors: one button each, the one shown lit.
     f.floors = {}
     for i = 1, DM.FLOORS do

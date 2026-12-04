@@ -328,6 +328,11 @@ MF.RouteOf = routeOf
 local function flightText(a, b)
     local N = ns.nav
     local flown = ns.db.flightTimes and ns.db.flightTimes[a.name .. ">" .. b.name]
+    -- (A time that isn't a flight, a 52-minute one: N.FlightSeconds passes it over, and so does this.)
+    if flown and N and N.FlightSeconds then
+        local ok, s = pcall(N.FlightSeconds, a.name, b.name)
+        if not ok or s ~= flown then flown = nil end
+    end
     local est
     if not flown and MF.CanFly(a, b) and N and N.FlightSeconds then
         local ok, s = pcall(N.FlightSeconds, a.name, b.name)
@@ -859,7 +864,7 @@ ns:OnLoad(function()
 end)
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "route", label = "Flight masters on the world map",
+    ns.settings:AddCheck{ group = "travel.flights", label = "Flight masters on the world map",
         tip = "The same as the Flow button on the world map, above the route button: green rings for the flight paths you have, "
             .. "light blue for the ones you don't have yet, and the flight your next step is quicker by, joined by a line.",
         get = MF.On, set = MF.Set }

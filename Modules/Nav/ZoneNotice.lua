@@ -257,7 +257,7 @@ end)
 ns:On("ZONE_CHANGED_NEW_AREA", function() if C_Timer then C_Timer.After(1, function() pcall(Z.Check) end) end end)
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "route", label = "Say when you're in a zone you haven't picked",
+    ns.settings:AddCheck{ group = "travel.route", label = "Say when you're in a zone you haven't picked",
         tip = "A bar at the top of the screen when you accept a quest in a zone that isn't one of your zones "
             .. "(Flow Router, Route, Zones), with a button to quest there. Not while you're on a custom route.",
         get = Z.On,

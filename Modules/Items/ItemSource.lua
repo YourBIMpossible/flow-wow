@@ -17,7 +17,7 @@
 -- it's found in, what it comes out of) and the vendor prices Flow notes at
 -- every vendor you open (ns.db.prices); only vendors who sell to your faction
 -- are named. How many stack is the game's own number.
--- Setting: "Where an item comes from, on item tooltips" (Loot and selling).
+-- Setting: "Where an item comes from, on item tooltips" (Gear and Loot).
 -------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -151,7 +151,7 @@ ns:Register("itemTipPart", "source", { order = 40, write = function(tt, _, id) i
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "loot",
+        group = "gear",
         label = "Where an item comes from, on item tooltips",
         note = "(vendor or drop, and how many stack)",
         tip = "A line on every item's tooltip: who sells it and for how much (from Questie, and the prices Flow notes at vendors), "

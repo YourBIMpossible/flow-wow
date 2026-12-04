@@ -16,8 +16,8 @@
 -- click. They are children of Flow's own secure button, never of the game's
 -- frames.
 --
--- "Click the icons beside the Flow icon to cast" in Flow Settings (Your
--- easy key) turns them off. The second key's icons are clickable the same
+-- "Click the icons beside the Flow icon to cast" in Flow Settings
+-- (Windows and buttons) turns them off. The second key's icons are clickable the same
 -- way (CareKeys.lua makes its icons buttons itself).
 
 local _, ns = ...
@@ -249,7 +249,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "key",
+        group = "general.windows",
         window = "buttons", label = "Click the icons beside the Flow icon to cast",
         note = "(and the auto-attack badge)",
         tip = "A click on one of the small icons beside Flow's icon casts what its Shift, Ctrl, Alt or Ctrl + Shift press casts. A click on the crossed swords turns auto attack on or off.",

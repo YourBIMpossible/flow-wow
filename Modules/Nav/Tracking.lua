@@ -31,7 +31,7 @@
 --
 -- "Let Flow show what your next step needs" is a tick at the bottom of the
 -- game's tracking menu (added through the game's own Menu.ModifyMenu, the way
--- it's meant for add-ons) and in Flow Settings, Finding your way.
+-- it's meant for add-ons) and in Flow Settings, Travel and Questing.
 -------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -220,7 +220,7 @@ function T.Hook()
 end
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "route", label = "The minimap shows what your next step needs",
+    ns.settings:AddCheck{ group = "travel.map", label = "The minimap shows what your next step needs",
         note = "(banker, trainer, flight master...)",
         tip = "While your next step is at a banker, an auctioneer, a trainer, a flight master, a repairer, an innkeeper or a mailbox, Flow ticks that kind in the game's minimap tracking, and unticks it after. "
             .. "A kind you ticked yourself is left alone and stays on. The same tick is at the bottom of the game's tracking menu.",
@@ -275,5 +275,5 @@ ns.commands.tracking = function(arg)
 end
 ns:Register("help", "tracking", { order = 39, title = "The minimap shows your next step's townsfolk", lines = {
     "While your next step is at a banker, auctioneer, trainer, flight master, repairer, innkeeper or mailbox, Flow ticks that kind in the game's minimap tracking and unticks it after. What you ticked yourself stays on.",
-    "Turn it off at the bottom of the game's tracking menu or in Flow Settings (Finding your way). /flow tracking lists the kinds.",
+    "Turn it off at the bottom of the game's tracking menu or in Flow Settings (The map and minimap). /flow tracking lists the kinds.",
 } })

@@ -192,7 +192,7 @@ end
 -- THE role Flow plays you as: gear, food, fight records, a paladin's seal,
 -- blessing and Righteous Fury, a druid's Bear Form. Everything that depends
 -- on your role asks this (one answer everywhere): your own choice
--- (Settings, Easy keys, "Your role"; /flow spec dps|heal|tank) beats your
+-- (Settings, Combat and Class, "Your role"; /flow spec dps|heal|tank) beats your
 -- talents (the tree with the most points), which beat your class's
 -- recommended levelling role. One value: callers pass it straight on.
 -- "Why don't we have an option to set your spec?"
@@ -262,7 +262,7 @@ ns.commands.spec = function(arg)
         ns:Print("role: automatic (your talents; before talents, the recommended levelling spec)")
     else
         describe()
-        print("  Your role: /flow spec dps|heal|tank|auto, or Settings, Easy keys, \"Your role\"")
+        print("  Your role: /flow spec dps|heal|tank|auto, or Settings, Combat and Class, \"Your role\"")
     end
 end
 

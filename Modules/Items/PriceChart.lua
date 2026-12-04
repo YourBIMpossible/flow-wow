@@ -526,7 +526,7 @@ ns:On("AUCTION_HOUSE_SHOW", function() C_Timer.After(0.5, function() pcall(PC.Ho
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "loot",
+        group = "auctions",
         label = "Alt + click an item: its auction price chart",
         note = "(Flow Prices)",
         tip = "Alt + click on an item in your bags, in chat or at the auction house opens Flow Prices: the cheapest buyout Flow saw "

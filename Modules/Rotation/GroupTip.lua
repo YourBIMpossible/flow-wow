@@ -117,7 +117,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "group",
+        group = "party",
         label = "Your buffs on a player's tooltip",
         note = "(has it, has a stronger one, missing)",
         tip = "Hover a friendly player: for each buff you give others, whether they have it (from anyone, a group or "

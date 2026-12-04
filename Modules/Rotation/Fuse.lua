@@ -157,7 +157,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "key",
+        group = "combat.rotation",
         window = "buttons", label = "Sparks round the target and self buttons when ready",
         tip = "Three small sparks run round the edge of the target button while what it shows can be pressed now: not greyed out for mana, rage or energy, and your target in range. "
             .. "Out of range, the red flash shows instead. The self button has them while what it shows is worth pressing now (not while it's faded).",

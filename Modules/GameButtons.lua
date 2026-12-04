@@ -24,7 +24,7 @@
 -- window, so nothing of the game's is tainted. Windows the game loads only
 -- when you first open them get their button then (ADDON_LOADED).
 --
--- "Flow buttons on WoW's windows" in Flow Settings (On your screen) turns
+-- "Flow buttons on WoW's windows" in Flow Settings (General and Appearance) turns
 -- them all off. /flow buttons lists them and the windows they found (also in
 -- the diagnostics: the frame names differ between clients).
 
@@ -228,7 +228,7 @@ local function make(key, def, frame)
         GameTooltip:AddLine(def.label)
         if def.tip then GameTooltip:AddLine(def.tip, 1, 1, 1, true) end
         GameTooltip:AddLine(self.open and "Click to close it." or "Click to open it.", 0.6, 0.6, 0.6)
-        GameTooltip:AddLine("Flow Settings, On your screen: these buttons on or off.", 0.5, 0.5, 0.5, true)
+        GameTooltip:AddLine("Flow Settings, General and Appearance: these buttons on or off.", 0.5, 0.5, 0.5, true)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -339,7 +339,7 @@ ns:Register("gameButton", "character", {
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "screen",
+        group = "general.windows",
         label = "Flow buttons on WoW's windows",
         note = "(Flow Talents on the talent window...)",
         tip = "A Flow tab on top of the game's talent window, spellbook, profession window and "

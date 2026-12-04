@@ -12,7 +12,7 @@
 -- character or not, then a column per button (a preset, its two keys) and a
 -- row per job with a choice of button (or nobody). The jobs and the map are
 -- Rotation/Buttons.lua's; keys go where each button keeps them.
--- Opened from Flow Settings (Easy keys: "Flow Buttons..."), the Flow menu's
+-- Opened from Flow Settings (General and Appearance, Windows and buttons: "Flow Buttons..."), the Flow menu's
 -- Buttons section and /flow jobs. Changes wait for the end of a fight.
 -------------------------------------------------------------------------------
 

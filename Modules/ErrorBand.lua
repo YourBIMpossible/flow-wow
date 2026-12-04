@@ -21,7 +21,7 @@
 -- are shown, where each is, how wide its words are, how faded it is) and
 -- the band is exactly their box, as strong as the least faded of them.
 -- Reading only: nothing of the game's frame is changed.
--- Flow Settings, On your screen; /flow errorband on|off.
+-- Flow Settings, General and Appearance; /flow errorband on|off.
 -------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -170,7 +170,7 @@ end
 EB._arrowBand = function() return arrowBand end   -- (tests)
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "screen",
+        group = "general",
         window = "arrow", label = "A dark band behind the arrow's step name",
         tip = "A soft black band behind the yellow line under Flow's arrow, so it can be read over any ground.",
         get = function() return EB.ArrowOn() end,
@@ -207,7 +207,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "screen",
+        group = "general",
         label = "A dark band behind the game's red messages",
         note = "(\"Inventory is full\", \"Out of range\")",
         tip = "A soft black band behind the red and yellow lines the game writes at the top of the screen, so they can be read over any ground. It fades out with them.",

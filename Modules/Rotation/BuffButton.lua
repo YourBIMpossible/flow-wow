@@ -193,6 +193,13 @@ function BB.WhenIdle(always, fight)
     return fight and "heal" or "hide"
 end
 
+-- Pure (0.35.686): what the key casts while the button is hidden: your heal (heal: the care keys'
+-- plain-key step, { spell }), on unit. nil: this key has no heal, and does nothing.
+function BB.HiddenKey(heal, unit)
+    if type(heal) ~= "table" or type(heal.spell) ~= "string" then return nil end
+    return { spell = heal.spell, unit = unit or "player", kind = "heal", standby = true }
+end
+
 -- What the button shows when nothing is due (dim, does nothing).
 function BB.Idle()
     return { idle = true, label = "no buffs due", reason = "Nothing to buff right now." }
@@ -1020,7 +1027,17 @@ local function tick(_, dt)
                   reason = "Nothing to buff: your heal, ready for this fight. Shift, Ctrl, Alt and Ctrl + Shift with this key: the icons beside it." }
         else
             current = nil
-            setAction(nil)
+            -- (0.35.686) "Button 2 after the target dies switches from heal to nothing when it is not
+            -- visible; pressing the hotkey for the easy button should still work." Hidden, its key
+            -- still casts your heal; only the picture goes away.
+            local keep = BB.HiddenKey(heal, ns.buttons and ns.buttons.HealUnit and ns.buttons.HealUnit(2) or "player")
+            setAction(keep)
+            if keep and BB.hiddenWith ~= keep.spell then
+                BB.hiddenWith = keep.spell
+                ns:Log("buttons", "button 2 hidden: nothing due; its key still casts " .. tostring(keep.spell))
+            elseif not keep then
+                BB.hiddenWith = nil
+            end
             if BB.sitting then BB.sitting = false; applyKey() end
             setKeyInteract(false)
             if btn:IsShown() and not (ns.buttonPreview and ns.buttonPreview.active) then btn:Hide() end   -- (0.35.577: not while Ctrl shows it to move)
@@ -1244,7 +1261,7 @@ end
 -- Options > AddOns > Flow, under "Flow".
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "key",
+        group = "buffs",
         label = "Self button beside Flow's icon",
         note = "(own key: /flow buffkey <key>)",
         tip = "Your buffs (auras, aspects, blessings, party buffs), weapon stones and oils, your bandage and "
@@ -1263,7 +1280,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "key",
+        group = "buffs",
         window = "buttons", label = "Self button always shows my next buff",
         note = "(off: only when something is due)",
         tip = "Off: the self button shows up when a buff, a stone, a bandage or food is due, and with an enemy targeted it "
@@ -1275,7 +1292,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "key",
+        group = "buffs",
         label = "Dock the self button under the Flow icon",
         note = "(the two as one block)",
         tip = "The self button sits right under Flow's icon, its little icons under Flow's, with Shift, Ctrl, Alt and C+S written once between the two rows. Off: it stands where you put it.",

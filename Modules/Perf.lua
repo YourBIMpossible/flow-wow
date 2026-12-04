@@ -184,7 +184,7 @@ ns:OnLoad(function(saved)
     -- (Here, not at file level: this file loads before Flow Settings does.)
     if not (ns.settings and ns.settings.AddCheck) then return end
     ns.settings:AddCheck({
-        group = "group",
+        group = "advanced",
         label = "Ease off in raids, dungeons and battlegrounds",
         note = "(lite mode)",
         tip = "In a raid group, inside a dungeon, raid or battleground, and in a boss fight, Flow stops the work you don't need there so it never adds to lag: "

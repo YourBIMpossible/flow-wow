@@ -14,7 +14,7 @@
 -- into the chat window that shows your whispers, under one grey line saying
 -- they're from before; the names can be clicked to whisper back. Flow
 -- Whispers (/flow whispers) has all of them, with the date.
--- Flow Settings, On your screen, turns the lines in chat off.
+-- Flow Settings, General and Appearance, turns the lines in chat off.
 -------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -271,7 +271,7 @@ function W.Frame() return frame end   -- (tests)
 -------------------------------------------------------------------------------
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "screen", label = "Your whispers back in chat after a reload",
+    ns.settings:AddCheck{ group = "general.chat", label = "Your whispers back in chat after a reload",
         tip = "The game empties the chat windows at a reload. Flow keeps your whispers and, after a reload or a login, puts the last few from the past day back into the chat window that shows whispers. "
             .. "Flow Whispers (/flow whispers) has all of them either way.",
         get = function() return W.ReplayOn() end,

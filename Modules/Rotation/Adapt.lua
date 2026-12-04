@@ -249,7 +249,7 @@ ns.commands.adapt = function(arg)
 end
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "key", window = "buttons", label = "Tune heals from your own fights",
+    ns.settings:AddCheck{ group = "combat.rotation", window = "buttons", label = "Tune heals from your own fights",
         note = "(heal sooner, an instant heal, War Stomp first: where your fights say so)",
         tip = "Flow keeps slow averages of your fights against 1, 2 and 3+ enemies: how often they got dangerous, how often a heal with a cast time "
             .. "got cut off, and how a heal after War Stomp went. Where fights go badly it asks for heals sooner; where cast heals get cut off, an "

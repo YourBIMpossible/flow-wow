@@ -509,7 +509,7 @@ function Menu.SettingsSections()
         return (ok and type(res) == "table") and res or {}
     end
     local out = {}
-    out[#out + 1] = { group = "route", title = "Arrow", build = function()   -- (0.35.610: "it should just say arrow")
+    out[#out + 1] = { group = "travel.arrow", title = "Arrow", build = function()   -- (0.35.610: "it should just say arrow")
         local items = safe(nav.TravelMenuItems)
         for _, it in ipairs(safe(nav.ArrowMenuItems, nav)) do items[#items + 1] = it end
         return items

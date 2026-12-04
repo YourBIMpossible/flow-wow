@@ -15,7 +15,7 @@
 -- key casts at the pull, the self button with its next buff. They're the real
 -- buttons (Ctrl + their key casts as always; Ctrl + drag moves them). Let go
 -- and a button with nothing to do goes again after PV.LINGER seconds.
--- Flow Settings, Easy keys turns it off.
+-- Flow Settings, General and Appearance turns it off.
 -------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -77,7 +77,7 @@ end)
 PV._Begin, PV._Finish = begin, finish   -- (tests)
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "key", window = "buttons", label = "Hold Ctrl: show all your Flow buttons",
+    ns.settings:AddCheck{ group = "general.windows", window = "buttons", label = "Hold Ctrl: show all your Flow buttons",
         note = "(even one with nothing to do now; Ctrl + drag moves it)",
         tip = "Out of a fight, while you hold Ctrl every Flow button shows, the real ones: the target button with what its key casts at the pull, "
             .. "the self button with its next buff. Ctrl + drag moves a button, Ctrl + wheel sizes it. Let go and a button with nothing to do goes again a moment later.",

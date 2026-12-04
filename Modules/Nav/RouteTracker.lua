@@ -707,11 +707,11 @@ ns:Register("window", "tracker", { name = "Flow Tracker", order = 20,
     show = function() ns.commands.tracker("on") end,
     hide = function() ns.commands.tracker("off") end })
 
--- Flow Settings, "On your screen": the other quest trackers, shown or not
+-- Flow Settings, "Windows and buttons": the other quest trackers, shown or not
 -- (the Flow Tracker lists your quests, so both can go).
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "screen",
+        group = "general.windows",
         label = "Show Questie's tracker",
         note = "(off: the Flow Tracker lists your quests)",
         tip = "Off turns off Questie's own quest tracker, the list Flow's tracker docks under, using Questie's own "
@@ -721,7 +721,7 @@ if ns.settings and ns.settings.AddCheck then
         set = function(on) RT.SetQuestieTracker(on) end,
     })
     ns.settings:AddCheck({
-        group = "screen",
+        group = "general.windows",
         label = "Show WoW's quest tracker",
         note = "(the game's own list under the minimap)",
         tip = "Off hides the game's own quest tracker, and hides it again whenever the game brings it back (in a "
@@ -734,7 +734,7 @@ if ns.settings and ns.settings.AddCheck then
 end
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck({ group = "route", window = "tracker", label = "Nearby herbs and ore above your top step",
+    ns.settings:AddCheck({ group = "travel.route", window = "tracker", label = "Nearby herbs and ore above your top step",
         note = "(in the Flow Tracker)",
         tip = "The Flow Tracker's \"Nearby\" line (herbs, ore and quest drops near you and your next step) above your top step, "
             .. "where you see it with it: things to pick up on the way, not steps. Off: under the steps.",

@@ -124,7 +124,7 @@ ns:OnLoad(function()
 end)
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "more", label = "Restart WoW's sound when your speakers change",
+    ns.settings:AddCheck{ group = "advanced", label = "Restart WoW's sound when your speakers change",
         note = "(/flow audioreset does it by hand)",
         tip = "Monitor speakers vanish while the screen sleeps or while you're on Remote Desktop, and when they come back WoW sometimes "
             .. "stays silent while everything else plays. With this on, Flow restarts the game's sound a few seconds after your "
@@ -138,5 +138,5 @@ end
 
 ns:Register("help", "audioreset", { order = 48, title = "WoW's sound", lines = {
     "/flow audioreset: restarts the game's sound, for when WoW is silent and everything else plays (after your speakers came back from a sleeping screen or Remote Desktop).",
-    "\"Restart WoW's sound when your speakers change\" in Flow Settings (More) does it by itself.",
+    "\"Restart WoW's sound when your speakers change\" in Flow Settings (Advanced and Diagnostics) does it by itself.",
 } })

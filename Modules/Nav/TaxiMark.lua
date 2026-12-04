@@ -186,7 +186,7 @@ ns:On("TAXIMAP_OPENED", function() C_Timer.After(0.05, function() pcall(TM.Mark,
 ns:On("TAXIMAP_CLOSED", function() TM.Hide() end)
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "route", label = "Ring your next step's flight master on the flight map",
+    ns.settings:AddCheck{ group = "travel.flights", label = "Ring your next step's flight master on the flight map",
         tip = "When you open a flight map, the flight master that lands you nearest your next step gets a ring of dots "
             .. "and the step's name. Not when the step is about as quick to walk to from where you stand.",
         get = TM.On,

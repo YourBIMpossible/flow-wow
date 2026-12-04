@@ -150,7 +150,7 @@ ns:Register("navGoal", "questbuy", {
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "route",
+        group = "auctions",
         label = "Offer the auction house for a quest's materials",
         note = "(when you pass an auctioneer)",
         tip = "When a quest asks you to collect something Flow has seen for sale at the auction house (5 Earthroot), buying it is a step too: "

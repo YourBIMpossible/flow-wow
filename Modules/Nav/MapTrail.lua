@@ -67,7 +67,7 @@ MT.MAX_DASHES = 900             -- a pool cap: past it the rest goes undrawn (a 
 
 -- The look is on: the setting, read the way Flow reads its opt-ins.
 function MT.On()
-    return ns.db ~= nil and ns.db.nav ~= nil and ns.db.nav.cleanTrail == true
+    return ns.db ~= nil and ns.db.nav ~= nil and ns.db.nav.cleanTrail ~= false
 end
 function MT.SetOn(on)
     if on then ns.db.nav.cleanTrail = true else ns.db.nav.cleanTrail = false end
@@ -204,7 +204,7 @@ MT._count = function() return nDash end   -- (tests)
 -- The setting's row (Flow Settings, the route group), registered the way
 -- the other modules register theirs.
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "route", label = "Clean trail on the world map (dashes and numbered discs)",
+    ns.settings:AddCheck{ group = "travel.map", label = "Clean trail on the world map (dashes and numbered discs)",
         tip = "The route on the world map drawn the Z-Flow way: the path as still dashes instead of drifting dots, "
             .. "each step a numbered disc (its number inside it) instead of a dot with words beside it, and a gold X "
             .. "on the step you're heading to. The route itself -- which steps, in which order, by which gates -- "
