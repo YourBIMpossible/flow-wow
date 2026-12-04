@@ -643,6 +643,10 @@ M.FLOW_WINDOWS = {
     -- the advisor's was, so no standing row moves.
     { name = "metersWindow", text = "Meters", open = "Open", close = "Close", shown = "Shown" },
     { name = "priceChartWindow", text = "Price chart", open = "Open" },
+    -- Owner via Muse, 2026-12-03: the boss loot panel and the in-dungeon
+    -- tracker get their doors here; Topics.MENU_MAX went to 12 to hold them.
+    { name = "bossLoot", text = "Boss loot", open = "Open", close = "Close", shown = "Shown" },
+    { name = "dungeonTracker", text = "In this dungeon", open = "Open", close = "Close", shown = "Shown" },
 }
 
 -- buttons: { { key, text, setting, on, there } }, there false while the

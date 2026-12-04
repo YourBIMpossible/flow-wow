@@ -63,7 +63,7 @@ return {
     -- that grew with every style and arrow (12 rows with three styles).
     ["menu size: no level of any menu holds more than the fixed number of rows"] = function(t)
         if not has(t) then return end
-        t.ok(T.MENU_MAX <= 10, "the number is 10 or less: " .. tostring(T.MENU_MAX))
+        t.ok(T.MENU_MAX <= 12, "the number is 12 or less: " .. tostring(T.MENU_MAX))
         local states = { state(), state({ stacked = false }), state({ canShapes = false }),
             state({ hidden = { quest = true, prof = true }, text = { quest = false, prof = false } }) }
         for name, build in pairs(MENUS) do
@@ -91,7 +91,7 @@ return {
         for _, level in ipairs(M.Counts(M.Items(state({ styles = styles })))) do
             if level.path == "style" then over = level.rows end
         end
-        t.eq(over, T.MENU_MAX + 2, "ten styles, their heading and the way back: over, and the size test would say so")
+        t.eq(over, T.MENU_MAX + 2, "MENU_MAX styles, their heading and the way back: over, and the size test would say so")
     end,
 
     -- Fails before: the top level held every row (Restack, Separate, ...).

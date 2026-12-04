@@ -77,4 +77,24 @@ tests["menu reach: the Inventory row opens the inventory list, no command typed"
     t.eq(arrowProblems(addon), 0, "nothing went wrong in the menu")
 end
 
+-- Owner via Muse, 2026-12-03: Boss loot and In this dungeon are reached the
+-- same way. Outside a dungeon both windows have nothing to show, so a click
+-- shows nothing and says nothing went wrong; inside one their own tests
+-- (Tests/UI/BossLoot*, Tests/E2E/DungeonTracker.lua) cover what they draw.
+tests["menu reach: Boss loot and In this dungeon rows are clickable, no command typed"] = function(t)
+    local c, addon = boot()
+    local q = c.arrows[1]
+    t.ok(q ~= nil, "an arrow to right-click")
+    if not q then return end
+    for _, name in ipairs({ "bossLoot", "dungeonTracker" }) do
+        intoWindows(t, q)
+        local row = rowOf(q.menuItems, "windows." .. name)
+        t.ok(row ~= nil and not row.disabled, name .. ": a row, not greyed")
+        t.eq(q.pickRow("windows." .. name), true, name .. ": the row is taken")
+        c.advance(1, 5)
+        t.eq(addon.use(name).Shown(), false, name .. ": nothing to show outside a dungeon")
+    end
+    t.eq(arrowProblems(addon), 0, "nothing went wrong in the menu")
+end
+
 return tests

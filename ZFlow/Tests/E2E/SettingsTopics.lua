@@ -587,7 +587,7 @@ tests["menu size: every level of every menu the loaded add-on has is short"] = f
     t.ok(type(addon.ArrowMenu.Counts) == "function", "the menu's levels can be counted")
     if type(addon.ArrowMenu.Counts) ~= "function" then return end
     local MAX = addon.Settings.Topics.MENU_MAX
-    t.ok(MAX <= 10, "the number is 10 or less")
+    t.ok(MAX <= 12, "the number is 12 or less (owner via Muse, 2026-12-03)")
     local menus = { arrow = addon.arrow and addon.arrow.menu and addon.arrow.menu() or addon.ArrowMenu.Items(
         { styles = addon.Arrow.Styles("modern"), canShapes = true }) }
     for name, items in pairs(menus) do

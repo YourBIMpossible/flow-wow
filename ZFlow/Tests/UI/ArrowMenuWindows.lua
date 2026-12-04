@@ -97,6 +97,27 @@ tests["menu windows: worst case, every level is short; the top level stays at 10
     end
     t.eq(seen.top, 10, "the top level, unchanged")
     t.ok(seen[M.BUTTONS] ~= nil and seen[M.FLOW] ~= nil, "both levels counted")
+    t.eq(seen[M.FLOW], #M.FLOW_WINDOWS + 2, "every window, its heading and the way back")
+    t.eq(seen[M.FLOW], MAX, "the Flow windows level is the one at the cap")
+end
+
+-- Owner via Muse, 2026-12-03: Boss loot and In this dungeon open from the
+-- Flow windows level (cap raised to 12); each opens, or closes when shown.
+tests["menu windows: Boss loot and In this dungeon close the Flow windows list"] = function(t)
+    if not has(t) then return end
+    local n = #M.FLOW_WINDOWS
+    t.eq(M.FLOW_WINDOWS[n - 1], { name = "bossLoot", text = "Boss loot", open = "Open", close = "Close", shown = "Shown" })
+    t.eq(M.FLOW_WINDOWS[n], { name = "dungeonTracker", text = "In this dungeon", open = "Open", close = "Close",
+        shown = "Shown" })
+    t.eq(ns.Settings.Topics.MENU_MAX, 12)
+    local s = { windows = { bossLoot = true } }
+    local row = child(child(M.Items(s), "show").children, M.FLOW)
+    t.eq(row.children[n - 1].key, "windows.bossLoot")
+    t.ok(not row.children[n - 1].disabled, "ready: not greyed")
+    t.eq(row.children[n].disabled, true, "the tracker not ready: greyed")
+    t.eq(M.Action("windows.bossLoot", s), { flowWindow = "bossLoot" })
+    t.eq(M.Action("windows.dungeonTracker", s), nil, "not ready: nothing")
+    t.eq(M.Action("windows.dungeonTracker", { windows = { dungeonTracker = true } }), { flowWindow = "dungeonTracker" })
 end
 
 return tests

@@ -82,8 +82,9 @@ T.MENU = {
     topicSettings = " settings",
 }
 -- The most rows one level of any menu may hold, headings, dividers and the
--- way back counted.
-T.MENU_MAX = 10
+-- way back counted. 12 since 2026-12-03 (owner via Muse): the Flow windows
+-- level holds Boss loot and In this dungeon besides its eight windows.
+T.MENU_MAX = 12
 
 local byId = {}
 for i = 1, #T.LIST do
