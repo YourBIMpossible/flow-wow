@@ -1011,6 +1011,100 @@ function D:AllNames()
     return out
 end
 
+-- Every dungeon the index knows, in the order you'd come to them (lowest
+-- quests first, then by name): { { key, name, minQ, maxQ, quests } }, or
+-- nil while Questie or the index isn't ready. (The Dungeon Quests window's
+-- list; D:AllNames is the names alone, for the map.)
+function D:Catalog()
+    if not self:Available() then return nil end
+    if indexState == "none" then buildIndex() end
+    if indexState ~= "ready" then return nil end
+    local out = {}
+    for key, d in pairs(dungeons) do
+        if #d.ids > 0 then
+            out[#out + 1] = { key = key, name = d.name, minQ = d.minQ, maxQ = d.maxQ, quests = #d.ids }
+        end
+    end
+    table.sort(out, function(a, b)
+        local la, lb = a.minQ, b.minQ
+        if la and lb and la ~= lb then return la < lb end
+        if la and not lb then return true end
+        if lb and not la then return false end
+        return tostring(a.name) < tostring(b.name)
+    end)
+    return out
+end
+
+-- One dungeon's quests, all of them, whatever their state: the entries
+-- compute() would make for that dungeon alone, its wings merged into one
+-- list. (D:Runs cuts this trip's runs; the Dungeon Quests window wants the
+-- whole dungeon — the quests above and below you too.) Reading only: the
+-- states are D.State's, worked out with the same ctx compute() builds;
+-- nothing here decides what a quest is. Returns a run-shaped table
+--   { dungeon, name, list = { every quest entry }, done, entrance,
+--     runKeys = { the keys of its runs on the usual lists } }
+-- or nil while Questie or the index isn't ready. Cached until the runs
+-- are worked out again (D.gen moves, or the log changes: D.dirty).
+local questLists = {}
+function D:QuestList(key)
+    if not self:Available() then return nil end
+    if indexState == "none" then buildIndex() end
+    if indexState ~= "ready" then return nil end
+    local d = dungeons[key]
+    if not d then return nil end
+    local cached = questLists[key]
+    if cached and cached.gen == (D.gen or 0) and not D.dirty then return cached.run end
+    local level = UnitLevel("player")
+    local Q = ns.quests
+    local done = setmetatable({}, { __index = function(_, id) return Q:IsCompleted(id) end })
+    local maxSteps = D.MAX_STEPS
+    if D:LongLeadIns(key) then maxSteps = D.LONG_STEPS end
+    local ctx = { get = quest, done = done, log = Q:LogIds(), level = level, eligible = D.Eligible,
+                  dungeonOf = function(id) return dungeonOfId[id] end,
+                  maxSteps = maxSteps,
+                  inside = function(q) return startsInside(q, d) end,
+                  atEntrance = function(q) return giverAtEntrance(q, d) end }
+    local list, doneCount = {}, 0
+    for _, id in ipairs(d.ids) do
+        local q = quest(id)
+        if q and (q.level or 0) > 0 then
+            local ok, st, info = pcall(D.State, q, ctx)
+            if ok then
+                local w = wingOf(id, q, d)
+                local wingName
+                if w then wingName = w.name end
+                list[#list + 1] = { id = id, name = q.name, level = q.level, state = st, info = info,
+                    wing = wingName }
+                if st == "done" then doneCount = doneCount + 1 end
+            end
+        end
+    end
+    local here = ns.nav and ns.nav:PlayerPos()
+    local from
+    if here then from = { cont = here.cont, wx = here.wx, wy = here.wy } end
+    local run = { dungeon = key, name = d.name, list = list, done = doneCount,
+                  entrance = entranceOf({ dungeon = key }, from), runKeys = {} }
+    -- Its runs on the usual lists (this trip's, the lower level ones, the
+    -- finished ones): "Plan the run" prepares those, by their own keys.
+    local main = D:Runs()
+    if main then
+        local seen = {}
+        local function take(runs)
+            for _, r in ipairs(runs or {}) do
+                if r.dungeon == key and not seen[r.key] then
+                    seen[r.key] = true
+                    run.runKeys[#run.runKeys + 1] = r.key
+                end
+            end
+        end
+        take(main)
+        take(D:LowRuns())
+        take(D:Finished())
+        questLists[key] = { gen = D.gen or 0, run = run }
+    end
+    return run
+end
+
 -- The one run worth suggesting: at least MIN_QUESTS quests and THRESHOLD x
 -- your questing rate. Only the best.
 function D:Best()
@@ -1641,6 +1735,48 @@ function D.QuestInfo(id)
     return info
 end
 
+-- Pure: a quest's place in its chain: "Step 2 of 3", or nil when it stands
+-- alone. Walks back over preQuestSingle/preQuestGroup and forward over
+-- nextQuestInChain, the way Questie files them. q: a Questie quest;
+-- get(id) -> a Questie quest or nil. (The Dungeon Quests window's rows:
+-- Z-Flow's DungeonStates.lua words it the same way.)
+D.CHAIN_MAX = 30   -- the most quests the chain line walks either way
+function D.ChainText(q, get)
+    if type(q) ~= "table" or type(get) ~= "function" then return nil end
+    local function firstOf(list) return type(list) == "table" and list[1] or nil end
+    local seen = { [q.Id or 0] = true }
+    local back, at = 0, q
+    while back < D.CHAIN_MAX do
+        local id = firstOf(at.preQuestSingle) or firstOf(at.preQuestGroup)
+        if id == nil or seen[id] then break end
+        seen[id] = true
+        back = back + 1
+        local p = get(id)
+        if type(p) ~= "table" then break end
+        at = p
+    end
+    local ahead = 0
+    at = q
+    while ahead < D.CHAIN_MAX do
+        local id = at.nextQuestInChain
+        if type(id) ~= "number" or id == 0 or seen[id] then break end
+        seen[id] = true
+        ahead = ahead + 1
+        local p = get(id)
+        if type(p) ~= "table" then break end
+        at = p
+    end
+    local total = back + 1 + ahead
+    if total < 2 then return nil end
+    return string.format("Step %d of %d", back + 1, total)
+end
+-- A quest's chain place by id, or nil.
+function D.ChainOf(id)
+    local q = id and quest(id)
+    if not q then return nil end
+    return D.ChainText(q, quest)
+end
+
 -- One line per quest of the run, in the order you do them: the ones to pick
 -- up (with who gives them and where), the lead-ins they need, then the
 -- ones in your log and the ones that start inside. info(id) -> D.QuestInfo.
@@ -2235,6 +2371,11 @@ function D:MenuItems()
         items[#items + 1] = { text = "Flow Dungeon Map", map = true,
             tipLines = { "Flow Dungeon Map", "The game's map of a dungeon, with its bosses: the one you're in, the one on your route, or pick any from its Dungeons button." },
             func = function() ns.dungeonMap:Show() end }
+    end
+    if ns.dungeonWindow then
+        items[#items + 1] = { text = "Dungeon Quests window", dungeonWindow = true,
+            tipLines = { "Dungeon Quests", "Every dungeon, and every quest Flow knows for the one you pick: what you have, what to pick up before you go, what starts inside, and what's for later. Its buttons put the entrance on your arrow and a run on your route." },
+            func = function() ns.dungeonWindow:Show() end }
     end
     items[#items + 1] = { text = "Suggest dungeons", tip = "A gold key above the Flow Tracker when a dungeon run is worth doing at your level: hover it for the run, click it to put the run on your route. It only suggests: nothing goes on your route until you click. It stays away while you're on a custom route.", checked = self:Suggest(), minor = true,
         func = function() ns.db.nav.dungeonSuggest = not self:Suggest() end }

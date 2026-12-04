@@ -19968,6 +19968,77 @@ ns:Register("test", "dungeons: each quest says what it is for you and the next t
     t:ok(pcall(DQ.Lines), "/flow dungeonquests builds")
 end)
 
+-------------------------------------------------------------------------------
+-- The Dungeon Quests window: the five groups, chain places, the list.
+-------------------------------------------------------------------------------
+
+ns:Register("test", "dungeons: the window's groups, chain places and lines", function(t)
+    local D, DW = ns.dungeons, ns.dungeonWindow
+    -- Chain places, from fake Questie quests.
+    local quests = {
+        [1] = { Id = 1, name = "First", nextQuestInChain = 2 },
+        [2] = { Id = 2, name = "Second", preQuestSingle = { 1 }, nextQuestInChain = 3 },
+        [3] = { Id = 3, name = "Third", preQuestGroup = { 2 } },
+        [4] = { Id = 4, name = "Alone" },
+    }
+    local get = function(id) return quests[id] end
+    t:eq(D.ChainText(quests[1], get), "Step 1 of 3", "the first of a chain")
+    t:eq(D.ChainText(quests[2], get), "Step 2 of 3", "the middle, walked both ways")
+    t:eq(D.ChainText(quests[3], get), "Step 3 of 3", "the last")
+    t:eq(D.ChainText(quests[4], get), nil, "a quest on its own: no chain place")
+    t:eq(D.ChainText(nil, get), nil, "no quest: nothing")
+    t:eq(D.ChainText(quests[1], nil), nil, "no reader: nothing")
+    -- The five groups, Z-Flow's way.
+    local rows = {
+        { kind = "on", name = "Logged", level = 20 },
+        { kind = "complete", name = "Hand In", level = 18 },
+        { kind = "get", name = "Fetch", level = 15 },
+        { kind = "chain", name = "Chained", level = 16 },
+        { kind = "inside", name = "Insider", level = 17 },
+        { kind = "later", name = "Later", level = 30 },
+        { kind = "cant", name = "Nope", level = 15 },
+        { kind = "done", name = "Did It", level = 14 },
+    }
+    local groups = DW.GroupRows(rows)
+    t:eq(#groups, 5, "five groups")
+    t:eq(groups[1].id, "log", "in your log first")
+    t:eq(#groups[1].rows, 2, "both log kinds together")
+    t:eq(groups[1].rows[1].name, "Hand In", "by level inside a group")
+    t:eq(#groups[2].rows, 2, "to pick up: plain, and after other quests")
+    t:eq(#groups[3].rows, 1, "inside")
+    t:eq(#groups[4].rows, 1, "later")
+    t:eq(groups[5].folded, true, "not for you starts folded")
+    t:eq(#groups[5].rows, 1, "and holds the ones not for you")
+    local listed = 0
+    for _, g in ipairs(groups) do listed = listed + #g.rows end
+    t:eq(listed, 7, "done is counted in the summary, not listed")
+    -- Notes and second lines.
+    t:eq(DW.NoteOf({ state = "unlock", info = { { id = 1, name = "First Part" }, { id = 2, name = "In Log", inLog = true } } }),
+        "First: First Part", "what comes first, the ones in your log left out")
+    t:eq(DW.NoteOf({ state = "nextrun", info = "from level 25" }), "from level 25", "the state's own words")
+    t:eq(DW.NoteOf({ state = "ready" }), nil, "nothing to add")
+    t:eq(DW.SubLine({ chain = "Step 2 of 3", giver = "Thrall", zone = "Orgrimmar" }),
+        "Step 2 of 3 \194\183 Thrall, Orgrimmar", "chain place, then who gives it")
+    t:eq(DW.SubLine({ item = true }), "starts from an item dropped inside", "an item start, no giver")
+    t:eq(DW.SubLine({}), nil, "nothing to say: no line")
+    -- The list and the line over the quests.
+    local catalog = { { name = "The Deadmines" }, { name = "Shadowfang Keep" }, { name = "Blackfathom Deeps" } }
+    t:eq(#DW.FilterCatalog(catalog, "keep"), 1, "the search finds by a part of the name")
+    t:eq(#DW.FilterCatalog(catalog, ""), 3, "an empty search lists them all")
+    t:eq(DW.RangeText({ minQ = 13, maxQ = 22 }), "13-22", "a range")
+    t:eq(DW.RangeText({ minQ = 15, maxQ = 15 }), "15", "one level")
+    t:eq(DW.RangeText({}), nil, "no levels read: nothing")
+    t:eq(DW.SummaryText("The Deadmines", "13-22", 9, 2),
+        "The Deadmines \226\128\148 quests level 13-22: 9 quests, 2 done", "the line over the quests")
+    t:eq(DW.SummaryText("Wailing Caverns", nil, 1, 0), "Wailing Caverns: 1 quest", "no levels, one quest, none done")
+    t:ok(type(ns.commands.dungeonwindow) == "function", "/flow dungeonwindow is there")
+    if D:Available() then
+        local found = false
+        for _, it in ipairs(D:MenuItems()) do if it.dungeonWindow then found = true end end
+        t:ok(found, "the Dungeons section of the menu opens the window")
+    end
+end)
+
 ns:Register("test", "click: a dungeon's three choices and its quest rows", function(t)
     local D, M, DQ = ns.dungeons, ns.menu, ns.dungeonQuests
     local runs = D:Available() and D:Runs()

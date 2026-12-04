@@ -178,6 +178,7 @@ Modules\Nav\Dungeons.lua
 Modules\Nav\DungeonMap.lua
 Modules\Nav\DungeonWalk.lua
 Modules\Nav\DungeonQuests.lua
+Modules\Nav\DungeonWindow.lua
 Modules\Invites.lua
 Modules\AskClaude.lua
 Modules\Bonus.lua
