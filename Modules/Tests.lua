@@ -6281,6 +6281,30 @@ ns:Register("test", "dungeon key: the quests to get and who gives them are liste
     t:ok(okI and type(qi) == "table" and type(qi.name) == "string", "an unknown quest still gives a name")
 end)
 
+ns:Register("test", "dungeon key: a quest that starts inside says not to leave without it", function(t)
+    local D = ns.dungeons
+    t:eq(D.InsideNote({ item = true }), "starts from an item dropped inside: don't leave without it",
+        "an item start inside warns before it is walked past")
+    t:eq(D.InsideNote({ giver = "Foreman Inside" }), "from Foreman Inside, inside", "a giver inside is named as inside")
+    t:eq(D.InsideNote({}), nil, "no source known: no note")
+    t:eq(D.InsideNote(nil), nil, "no info: no note")
+    local names = {
+        [1] = { name = "Dropped Start", level = 24, item = true },
+        [2] = { name = "Giver Start", level = 25, giver = "Foreman Inside", zone = "The Deadmines" },
+        [3] = { name = "Plain Start", level = 26 },
+        [4] = { name = "Item Pickup", level = 22, item = true },
+    }
+    local function info(id) return names[id] end
+    local run = { name = "Test Run", ready = {}, pickups = { 4 }, inside = { 1, 2, 3 },
+        leadIns = {}, breadcrumbs = {} }
+    local lines = D.QuestLines(run, info)
+    t:eq(lines[1], "Pick up: Item Pickup (22) - starts from an item", "an item start outside keeps its plain words")
+    t:eq(lines[2], "Starts inside: Dropped Start (24) - starts from an item dropped inside: don't leave without it",
+        "the dropped start carries the warning")
+    t:eq(lines[3], "Starts inside: Giver Start (25) - from Foreman Inside, inside", "the giver start names its giver as inside")
+    t:eq(lines[4], "Starts inside: Plain Start (26)", "an inside quest with no known source keeps the plain line")
+end)
+
 ns:Register("test", "dungeon run route: only the run's steps, and where the far ones are", function(t)
     local D = ns.dungeons
     local run = { key = "9:", name = "Test Caverns", quests = { 10, 11 }, leadIns = { { id = 12 } },

@@ -1641,16 +1641,36 @@ function D.QuestInfo(id)
     return info
 end
 
+-- Pure: how a quest that starts inside says where it starts, or nil when
+-- Flow can't tell (its row then keeps the plain form). info: D.QuestInfo's
+-- for that quest. The item wording is Z-Flow's (its dungeon window's
+-- "missable" lines): a quest that starts from a drop in here is the one a
+-- run walks past, so the row says not to leave without it while the quest
+-- can still be started -- D.State files a quest as inside only while it
+-- is not in your log and not handed in, so the line never restates a
+-- quest already picked up. (QuestInfo does not carry the item's name, so
+-- the item is not named; Z-Flow names it when it has been read and falls
+-- back to this same unnamed form when it hasn't.)
+function D.InsideNote(info)
+    if not info then return nil end
+    if info.item then return "starts from an item dropped inside: don't leave without it" end
+    if info.giver then return "from " .. info.giver .. ", inside" end
+    return nil
+end
+
 -- One line per quest of the run, in the order you do them: the ones to pick
 -- up (with who gives them and where), the lead-ins they need, then the
 -- ones in your log and the ones that start inside. info(id) -> D.QuestInfo.
 D.QUEST_LINES = 12
 function D.QuestLines(run, info)
     local lines = {}
-    local function add(prefix, id)
+    local function add(prefix, id, inside)
         local i = info(id) or {}
         local who = ""
-        if i.giver then who = " - " .. i.giver .. (i.zone and (", " .. i.zone) or "")
+        if inside then
+            local note = D.InsideNote(i)
+            if note then who = " - " .. note end
+        elseif i.giver then who = " - " .. i.giver .. (i.zone and (", " .. i.zone) or "")
         elseif i.item then who = " - starts from an item" end
         lines[#lines + 1] = string.format("%s %s%s%s", prefix, i.name or ("quest " .. tostring(id)),
             i.level and string.format(" (%d)", i.level) or "", who)
@@ -1659,7 +1679,7 @@ function D.QuestLines(run, info)
     for _, id in ipairs(run.pickups or {}) do add("Pick up:", id) end
     for _, b in ipairs(run.breadcrumbs or {}) do add("On the way:", b.id) end
     for _, id in ipairs(run.ready or {}) do add("In your log:", id) end
-    for _, id in ipairs(run.inside or {}) do add("Starts inside:", id) end
+    for _, id in ipairs(run.inside or {}) do add("Starts inside:", id, true) end
     if #lines > D.QUEST_LINES then
         local more = #lines - D.QUEST_LINES
         for i = #lines, D.QUEST_LINES + 1, -1 do lines[i] = nil end
