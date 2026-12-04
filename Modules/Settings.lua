@@ -31,6 +31,14 @@
 -- A new option goes in the group where a player would look for it while
 -- doing that thing. From another file: S:AddCheck{ group = "route", ... }.
 --
+-- A search box at the top of the page finds a setting by its words: its
+-- label first, then other words for it (S.SYNONYMS, or synonyms = {...} on
+-- its AddCheck def) and its group's name, then its note and its help.
+-- Matching rows turn gold and the rest dim, and Enter goes to the next
+-- match: the page is built once at fixed positions, with hand-made rows
+-- (the keys, the buttons) between the rows the helpers make, so a search
+-- lights and jumps rather than moving anything.
+--
 -- Nothing here calls Blizzard's panel functions (ShowUIPanel/HideUIPanel on
 -- their frames): doing that from add-on code taints the game menu.
 
@@ -58,12 +66,19 @@ local function groupKnown(key)
     return false
 end
 
--- S:AddCheck{ group, label, note, tip, get, set }: one more tick box, at the
--- end of its group (a key from S.GROUPS; none, or one Flow doesn't know:
--- "More"). Add it before the page first opens (at file load).
+-- Other words a setting is found by, named on its AddCheck def
+-- (synonyms = { "junk", ... }): the search reads them by the def's label.
+local defSynonyms = {}
+
+-- S:AddCheck{ group, label, note, tip, get, set, synonyms }: one more tick
+-- box, at the end of its group (a key from S.GROUPS; none, or one Flow
+-- doesn't know: "More"). Add it before the page first opens (at file load).
 S.extraChecks = {}
 function S:AddCheck(def)
     self.extraChecks[#self.extraChecks + 1] = def
+    if type(def) == "table" and type(def.label) == "string" and type(def.synonyms) == "table" then
+        defSynonyms[def.label] = def.synonyms
+    end
 end
 -- Menu sections shown here (0.35.277). Pure: what kind of row an entry of
 -- a menu becomes: "check" (it has a tick), "action" (it does something),
@@ -119,6 +134,180 @@ function S.ExtrasFor(key)
         if g == key then out[#out + 1] = x end
     end
     return out
+end
+
+-------------------------------------------------------------------------------
+-- The search over the page's rows. Pure: no frames, no saved variables.
+-- Ported from Z-Flow's settings search (its Settings/Topics.lua): a row is
+-- found by its label, by other words for it and its group's words, and by
+-- its note and help, in that order of weight.
+-------------------------------------------------------------------------------
+
+-- Letters U+00C0 to U+00FF as plain ones, by the second byte of their two
+-- (\195 then \128 to \191). A space where there is no letter to give.
+local SEARCH_LATIN = "aaaaaaaceeeeiiiidnooooo ouuuuyts" .. "aaaaaaaceeeeiiiidnooooo ouuuuyty"
+
+-- Pure: text folded for matching: lower case, accents and marks off,
+-- anything that isn't a letter or a number becomes one space.
+function S.SearchFold(text)
+    if type(text) ~= "string" then return "" end
+    local s = text:gsub("\195([\128-\191])", function(b)
+        local at = b:byte() - 127
+        return SEARCH_LATIN:sub(at, at)
+    end)
+    s = s:gsub("\197[\146\147]", "oe")
+    s = s:gsub("\197[\160\161]", "s")
+    s = s:gsub("\197[\189\190]", "z")
+    s = s:gsub("\197\184", "y")
+    -- Marks written after their letter (U+0300 to U+036F) are dropped.
+    s = s:gsub("\204[\128-\191]", "")
+    s = s:gsub("\205[\128-\175]", "")
+    s = s:lower():gsub("[^%w]+", " ")
+    s = s:gsub("^ +", "")
+    s = s:gsub(" +$", "")
+    return s
+end
+
+-- Pure: the folded words of a typed search.
+function S.SearchWords(text)
+    local out = {}
+    for word in S.SearchFold(text):gmatch("%S+") do out[#out + 1] = word end
+    return out
+end
+
+-- A row's words with the game's colour and picture codes taken out, so
+-- they never reach the match.
+local function searchPlain(text)
+    local s = tostring(text or "")
+    s = s:gsub("|c%x%x%x%x%x%x%x%x", "")
+    s = s:gsub("|T[^|]*|t", "")
+    s = s:gsub("|r", "")
+    return s
+end
+
+-- Other words a setting is found by, for the rows that name none of their
+-- own: keyed by the row's exact label. A starter pass, in Z-Flow's style:
+-- the word a player would type for the thing, which the label and the
+-- help between them don't already say. Add a row here (or synonyms = {...}
+-- on an AddCheck def) when a setting proves hard to find.
+S.SYNONYMS = {
+    -- Easy keys
+    ["Heal yourself: hold"] = { "self cast", "selfcast", "modifier" },
+    ["Shift + easy key heals you"] = { "self heal", "emergency" },
+    ["Alt + easy key: healthstone or potion"] = { "emergency", "panic" },
+    ["Flow key does fishing and gathering steps"] = { "lure", "pole", "herbalism", "mining" },
+    ["Your role"] = { "tank", "healer", "dps", "spec" },
+    ["Cooldowns in a row"] = { "timers", "waits", "faces" },
+    -- In a group
+    ["Ctrl + easy key: on a friend you target"] = { "ally" },
+    ["Target button buffs your group"] = { "raid" },
+    ["Accept group invites from friends"] = { "auto invite", "party invite" },
+    -- Finding your way
+    ["Arrow"] = { "pointer", "needle" },
+    ["Arrow colour by distance"] = { "color" },
+    ["Arrow follows paths you've walked"] = { "roads", "tracks" },
+    ["Finish a zone before leaving it"] = { "checklist", "complete zone", "stay" },
+    ["Steps"] = { "stops", "how many", "route" },
+    ["Show the route on the world map"] = { "trail", "line", "path", "dashes" },
+    ["Path opacity"] = { "alpha", "faint", "strength" },
+    ["Path moves along the route"] = { "dots", "drift", "animation", "animate" },
+    ["Clean trail on the world map"] = { "dashes", "discs", "dots", "zflow" },
+    ["Clean trail on the world map (dashes and numbered discs)"] = { "dots", "zflow" },
+    ["Walked tracks join within"] = { "paths", "roads" },
+    ["Step areas on the minimap"] = { "circles", "quest areas" },
+    ["Minimap frame"] = { "border", "round", "square", "compass" },
+    ["Profession nodes near you"] = { "herbalism", "mining", "tracking" },
+    ["Colour-blind route colours"] = { "colorblind", "color" },
+    ["Show the paths you've walked on the world map"] = { "tracks", "roads", "history" },
+    ["Draw the walked paths made clean (roads)"] = { "tracks", "streets" },
+    ["Flight masters on the world map"] = { "taxi", "fly" },
+    ["Ring your next step's flight master on the flight map"] = { "taxi", "fly" },
+    ["Zone info when hovering the world map"] = { "level range", "fishing", "levels" },
+    ["World map: one mark a zone when zoomed out"] = { "discs", "zones" },
+    ["Clean map"] = { "questie", "declutter", "icons" },
+    -- Quests
+    ["Turn in finished quests for you"] = { "hand in", "auto turn in", "turnin" },
+    ["Accept new quests for you"] = { "auto accept", "pick up" },
+    -- Loot and selling
+    ["Leave junk behind when looting"] = { "trash", "auto loot", "greys" },
+    ["Flow Seller: auto-sell at vendors"] = { "junk", "sell all", "trash" },
+    ["Flow Seller: auto-sell grey junk"] = { "junk", "trash", "greys" },
+    ["Flow Seller: auto-cleanup after selling"] = { "tidy", "clean up", "broom" },
+    -- New spells and professions
+    ["New spells: offer to place or bind them"] = { "trainer", "learn", "rank" },
+    ["Upgrade spell ranks on your bars"] = { "trainer", "rank up", "higher rank" },
+    ["Profession reminders"] = { "trainer" },
+    -- On your screen
+    ["Tooltips where WoW shows them"] = { "step card", "hover" },
+    ["Intro on the arrow when you log in"] = { "splash", "login", "welcome" },
+    ["Keep what you typed in chat over a reload"] = { "history", "remember" },
+    ["Your whispers back in chat after a reload"] = { "history", "remember", "tells" },
+    ["Restart WoW's sound when your speakers change"] = { "audio", "headphones", "volume" },
+    -- The self button and the Flow key's extras
+    ["After a fight: eat and drink in one sit, or bandage when that covers it"] = { "food", "drink", "rest" },
+    ["Sit by a campfire for the camp buffs"] = { "cooking", "fire", "rest" },
+    ["Hide before eating when an enemy is near"] = { "stealth", "safe" },
+    ["Fishing on the self button, your weapon on the target button"] = { "pole", "lure" },
+    ["The Flow key casts your teleport or hearthstone"] = { "hearth", "home" },
+    ["The Flow key resurrects a dead friend you target"] = { "res", "revive" },
+    ["The Flow key skins a looted corpse"] = { "skinning", "leather" },
+    ["The Flow key opens clams, crates and boxes in your bags"] = { "lockboxes" },
+    ["Offer Find Herbs / Find Minerals on your Flow key"] = { "tracking", "nodes", "gathering" },
+    ["Hold hard and elite quests while solo"] = { "difficult", "later", "wait" },
+    ["Gear sets keep up with your upgrades"] = { "equipment", "outfit", "best gear" },
+    ["Make money at the auction house (experimental)"] = { "ah", "gold", "auctioneer" },
+    ["Say when you're in a zone you haven't picked"] = { "warning", "wrong zone" },
+}
+
+-- The other words for one row's label: its own def's first (AddCheck rows
+-- carry theirs with them), then the table's.
+function S.SearchSynonymsFor(label)
+    if type(label) ~= "string" then return nil end
+    local own = defSynonyms[label]
+    if own then return own end
+    return S.SYNONYMS[label]
+end
+
+-- A group's words for the middle of the search: its title and its note.
+-- "suggest" is the game's own settings, kept apart below Flow's.
+local function searchGroupWords(key)
+    if key == "suggest" then return "Suggested WoW settings the game's own settings" end
+    for _, g in ipairs(S.GROUPS) do
+        if g.key == key then return (g.title or "") .. " " .. (g.note or "") end
+    end
+    return ""
+end
+
+-- Pure: how well a row matches a search, or nil when it doesn't. Every
+-- word must be found somewhere: a word in the label counts 4, one in the
+-- row's other words or its group's words counts 2, one in its note or its
+-- help counts 1. row: { label, note, tip, groupWords, synonyms }.
+function S.SearchMatch(row, words)
+    if type(row) ~= "table" or type(words) ~= "table" or #words == 0 then return nil end
+    local extra = {}
+    if type(row.synonyms) == "table" then
+        for i = 1, #row.synonyms do
+            if type(row.synonyms[i]) == "string" then extra[#extra + 1] = row.synonyms[i] end
+        end
+    end
+    if type(row.groupWords) == "string" then extra[#extra + 1] = row.groupWords end
+    local label = S.SearchFold(searchPlain(row.label))
+    local mid = S.SearchFold(table.concat(extra, " "))
+    local rest = S.SearchFold(searchPlain(row.note) .. " " .. searchPlain(row.tip))
+    local score = 0
+    for i = 1, #words do
+        local word = words[i]
+        if label:find(word, 1, true) then
+            score = score + 4
+        elseif mid:find(word, 1, true) then
+            score = score + 2
+        elseif rest:find(word, 1, true) then
+            score = score + 1
+        else
+            return nil
+        end
+    end
+    return score
 end
 
 local MODIFIER_KEYS = {
@@ -342,6 +531,20 @@ function S.SuggestWill(list)
     return string.format("Would change %d setting%s: %s.", n, n == 1 and "" or "s", table.concat(names, "; "))
 end
 
+-- The search's rows: every row the helpers below make, in page order,
+-- with the words it is found by (see S.SearchMatch), the label the search
+-- lights, and where on the page it stands. build() says which group it is
+-- in as it goes (buildingGroup); a row made under no group still counts,
+-- with no group words.
+local searchRows = {}
+local buildingGroup
+local function noteSearchRow(text, note, tip, mark, y)
+    if not mark then return end
+    searchRows[#searchRows + 1] = { label = text, note = note, tip = tip,
+        groupWords = searchGroupWords(buildingGroup), synonyms = S.SearchSynonymsFor(text),
+        mark = mark, y = y }
+end
+
 -- A group's heading; note: a few grey words beside it (when you'd use these).
 local function heading(f, y, text, note)
     local h = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
@@ -390,6 +593,7 @@ local function check(f, y, text, note, tip, get, set)
         c:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
     frame.checks[#frame.checks + 1] = c
+    noteSearchRow(text, note, tip, c.label, y)
     return c, y - 28
 end
 
@@ -425,6 +629,7 @@ local function choices(f, y, text, tip, options, get, set, tipTitle)
         prev = b
     end
     frame.choices[#frame.choices + 1] = row
+    noteSearchRow(text, nil, tip, l, y)
     return row, y - 30
 end
 
@@ -470,6 +675,7 @@ local function slider(f, y, text, tip, min, max, step, get, set, fmt)
         s:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
     frame.sliders[#frame.sliders + 1] = s
+    noteSearchRow(text, nil, tip, l, y)
     return s, y - 30
 end
 
@@ -485,6 +691,8 @@ local function build(parent)
     f.checks = {}
     f.choices = {}
     f.sliders = {}
+    searchRows = {}
+    buildingGroup = nil
 
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
     f.title:SetPoint("TOPLEFT", 16, -12)
@@ -688,6 +896,7 @@ local function build(parent)
     y = y - 32
     -- Heals land on you when nobody friendly is targeted (the game's Auto
     -- Self Cast, in the setup suggestions); this key forces it on you anyway.
+    buildingGroup = "key"
     f.selfCastRow, y = choices(f, y, "Heal yourself: hold",
         "Hold this while casting a heal to put it on yourself even with someone else targeted. With nobody friendly targeted, heals land on you with no key at all (Auto Self Cast, in Flow's suggestions below).",
         { { "Alt", "ALT", 46 }, { "Ctrl", "CTRL", 46 }, { "Shift", "SHIFT", 50 }, { "None", "NONE", 50 } },
@@ -940,6 +1149,7 @@ local function build(parent)
     for i, g in ipairs(S.GROUPS) do
         local extras = S.ExtrasFor(g.key)
         if rows[g.key] or #extras > 0 then
+            buildingGroup = g.key
             -- (The first group's heading is drawn above, over the key itself.)
             if i > 1 then
                 y = y - 10
@@ -996,6 +1206,7 @@ local function build(parent)
     y = y - 10
 
     -- Suggested WoW settings (Setup.lua rows)
+    buildingGroup = "suggest"
     f.suggestTop = y
     y = heading(f, y, "Suggested WoW settings", "the game's own settings, kept apart from Flow's")
     local intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1085,6 +1296,85 @@ local function build(parent)
     end
     y = y - 64
     f:SetHeight(-y + 20)
+
+    -- The search box, top right, over the title's line. Typing lights the
+    -- rows that match gold and dims the rest; the page scrolls to the best
+    -- match, and Enter goes to the next one. Clearing the box puts every
+    -- row back as it was. (Rows are lit and jumped to, never moved: the
+    -- page's rows stand at fixed positions, hand-made ones included.)
+    -- The box hangs on the page itself, not the scrolling child, so it
+    -- stays in reach after a jump; -40 puts its right edge over the
+    -- child's (the scroll bar's 28 and the child's spare 12).
+    local search = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    search:SetSize(170, 20)
+    search:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -40, -18)
+    search:SetAutoFocus(false)
+    search:SetMaxLetters(40)
+    f.search = search
+    local searchLabel = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    searchLabel:SetPoint("RIGHT", search, "LEFT", -8, 0)
+    searchLabel:SetText("Search:")
+    local searchCount = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    searchCount:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -40, -42)
+    searchCount:SetWidth(240)
+    searchCount:SetJustifyH("RIGHT")
+    f.searchCount = searchCount
+    f.searchMatches = {}
+    f.searchAt = 0
+    local function searchJump(at)
+        local m = f.searchMatches[at]
+        if not m then return end
+        f.searchAt = at
+        f.scroll:SetVerticalScroll(math.max(0, -m.y - 10))
+        if #f.searchMatches > 1 then
+            searchCount:SetText(string.format("%d of %d matches", at, #f.searchMatches))
+        else
+            searchCount:SetText("1 match")
+        end
+    end
+    local function applySearch()
+        local words = S.SearchWords(search:GetText())
+        f.searchMatches = {}
+        f.searchAt = 0
+        if #words == 0 then
+            for _, r in ipairs(searchRows) do r.mark:SetTextColor(1, 1, 1) end
+            searchCount:SetText("")
+            return
+        end
+        local best = nil
+        local bestScore = 0
+        for _, r in ipairs(searchRows) do
+            local score = S.SearchMatch(r, words)
+            if score then
+                f.searchMatches[#f.searchMatches + 1] = r
+                r.mark:SetTextColor(1, 0.82, 0.25)
+                if score > bestScore then best, bestScore = #f.searchMatches, score end
+            else
+                r.mark:SetTextColor(0.45, 0.45, 0.45)
+            end
+        end
+        if #f.searchMatches == 0 then
+            searchCount:SetText("no match")
+            return
+        end
+        searchJump(best or 1)
+    end
+    search:SetScript("OnTextChanged", function() applySearch() end)
+    search:SetScript("OnEnterPressed", function(self)
+        local n = #f.searchMatches
+        if n == 0 then self:ClearFocus() return end
+        searchJump(f.searchAt % n + 1)
+    end)
+    search:SetScript("OnEscapePressed", function(self)
+        if (self:GetText() or "") ~= "" then self:SetText("") else self:ClearFocus() end
+    end)
+    search:SetScript("OnEnter", function(self)
+        ns.Tip(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Find a setting")
+        GameTooltip:AddLine("Type the words for the setting you want: the rows that match turn gold, the rest dim, and the page goes to the best match. Enter goes to the next one.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    search:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- Key capture overlay (over the visible page).
     local cap = CreateFrame("Button", nil, parent)
@@ -1256,6 +1546,10 @@ end
 -- (Tests) the page's headings, top to bottom.
 function S:Headings()
     return frame and frame.headings or {}
+end
+-- (Tests) the rows the search can see, in page order.
+function S:SearchRows()
+    return searchRows
 end
 
 ns:OnLoad(function(saved)

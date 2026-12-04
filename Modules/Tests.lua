@@ -13635,6 +13635,69 @@ ns:Register("test", "click: what left the Flow menu is in Flow Settings, as tick
 end)
 
 -------------------------------------------------------------------------------
+-- Settings search: a setting is found by its label, its other words and
+-- its group's words, then its note and help (Z-Flow's search, ported).
+-------------------------------------------------------------------------------
+
+ns:Register("test", "settings search: words find a setting by its label, its other words, then its help", function(t)
+    local S = ns.settings
+    -- Folding: accents and marks off, capitals down, the rest one space.
+    t:eq(S.SearchFold("Café  Junk!"), "cafe junk", "accents and marks fold away")
+    t:eq(S.SearchFold("Colour-Blind"), "colour blind", "a hyphen becomes a space")
+    t:eq(#S.SearchWords("auto sell  junk"), 3, "the words of a search")
+    t:eq(#S.SearchWords("   "), 0, "a blank search has no words")
+    -- The weights: the label most, other words and the group's next, help least.
+    local row = { label = "Flow Seller: auto-sell grey junk", note = "(also on the Flow Seller drawer)",
+        tip = "Sell the grey things in your bags on their own.",
+        groupWords = "Loot and selling at a corpse, at a vendor", synonyms = { "trash" } }
+    t:eq(S.SearchMatch(row, S.SearchWords("junk")), 4, "a word in the label counts most")
+    t:eq(S.SearchMatch(row, S.SearchWords("trash")), 2, "a word among its other words counts next")
+    t:eq(S.SearchMatch(row, S.SearchWords("vendor")), 2, "a word of its group counts next")
+    t:eq(S.SearchMatch(row, S.SearchWords("bags")), 1, "a word in its help counts least")
+    t:eq(S.SearchMatch(row, S.SearchWords("grey junk")), 8, "two label words add up")
+    t:eq(S.SearchMatch(row, S.SearchWords("junk zzz")), nil, "every word must be found")
+    t:eq(S.SearchMatch(row, S.SearchWords("zzz")), nil, "a word nowhere: no match")
+    t:eq(S.SearchMatch(row, {}), nil, "no words: no match")
+    -- The game's colour codes in a label never reach the match.
+    local coded = { label = "|cffffd200Steps|r", groupWords = "" }
+    t:eq(S.SearchMatch(coded, S.SearchWords("steps")), 4, "a coded label still matches its words")
+    t:eq(S.SearchMatch(coded, S.SearchWords("cffffd200")), nil, "the code itself is not a word")
+    -- The starter words: the US spelling finds the colour rows, and junk
+    -- finds the grey-junk tick by the table.
+    t:eq(S.SearchSynonymsFor("Arrow colour by distance")[1], "color", "color is spelled out for the colour rows")
+    t:eq(S.SearchSynonymsFor("No such setting"), nil, "a label with no other words: none")
+    -- A def's own synonyms are read by its label.
+    local before = #S.extraChecks
+    S:AddCheck({ group = "loot", label = "A tick the search test added", synonyms = { "detritus" },
+        get = function() return false end, set = function() end })
+    t:eq(#S.extraChecks, before + 1, "the def was added")
+    t:eq(S.SearchSynonymsFor("A tick the search test added")[1], "detritus", "a def's synonyms ride on its label")
+    S.extraChecks[#S.extraChecks] = nil
+    -- The page builds with its search box, and the search can see its rows:
+    -- built-ins and added ticks alike, each with the label it lights.
+    local f = S._Build and S._Build()
+    t:ok(f ~= nil and f.search ~= nil, "the page has its search box")
+    local rows = S:SearchRows()
+    t:eq(#rows, #S:Checks() + #S:Choices() + #S:Sliders(), "the search sees every row the helpers made (" .. #rows .. ")")
+    local minimap, seller = nil, nil
+    for _, r in ipairs(rows) do
+        if r.label == "Minimap frame" then minimap = r end
+        if r.label == "Flow Seller: auto-sell grey junk" then seller = r end
+        t:ok(r.mark ~= nil and type(r.y) == "number", "every row the search sees can be lit and jumped to")
+    end
+    t:ok(minimap ~= nil, "a built-in row is there (Minimap frame)")
+    t:ok(seller ~= nil, "the seller's tick is there")
+    if seller then
+        t:eq(S.SearchMatch(seller, S.SearchWords("junk")), 4, "on the page, junk finds the grey-junk tick by its label")
+        t:eq(S.SearchMatch(seller, S.SearchWords("trash")), 2, "and trash finds it by its other words")
+    end
+    if minimap then
+        t:ok(minimap.groupWords:find("Finding your way", 1, true) ~= nil, "a row knows its group's words")
+        t:eq(S.SearchMatch(minimap, S.SearchWords("compass")), 2, "compass finds the minimap frame by its other words")
+    end
+end)
+
+-------------------------------------------------------------------------------
 -- 0.35.278: the two buttons are the target button and the self button.
 -------------------------------------------------------------------------------
 
