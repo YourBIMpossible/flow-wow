@@ -2835,6 +2835,53 @@ ns:Register("test", "cooldowns in a row: what gets a face, and in what order", f
     t:eq(rows[3].spell, "Lay on Hands", "a tie: by name (2)")
 end)
 
+ns:Register("test", "target button: which steps qualify, the name on the face, the unit it aims at", function(t)
+    local TB = ns.targetButton
+    t:ok(type(TB) == "table", "the target button is there")
+    local db = { GetNPC = function(id) if id == 777 then return { name = "Hogger" } end end }
+    local quest = { ObjectiveData = { { Type = "monster", Id = 777 } } }
+    local open = { { text = "Hogger slain: 0/1", finished = false, numFulfilled = 0, numRequired = 1 } }
+    local goal = { kind = "kill", key = "424:1" }
+    local spec = TB.Spec(goal, quest, open, db)
+    t:ok(spec ~= nil and spec.name == "Hogger" and spec.npc == 777, "one named mob, one to kill, none killed: it qualifies")
+    t:eq(TB.Label(spec), "Target: Hogger", "the label names the mob")
+    -- The count is the discriminator: never a kill-count step.
+    t:eq(TB.Spec(goal, quest, { { text = "0/10", finished = false, numFulfilled = 0, numRequired = 10 } }, db), nil,
+        "ten to kill: no button, though it is one named kind of mob")
+    t:eq(TB.Spec(goal, quest, { { text = "9/10", finished = false, numFulfilled = 9, numRequired = 10 } }, db), nil,
+        "one still to get of ten: still no button (the count, not what's left)")
+    t:eq(TB.Spec(goal, quest, { { text = "1/1", finished = true, numFulfilled = 1, numRequired = 1 } }, db), nil,
+        "already killed: no button")
+    t:eq(TB.Spec(goal, quest, { { text = "Hogger slain", finished = false } }, db), nil,
+        "no count in the data: no button, never guessed")
+    -- The objective's shape: one npc, a monster, your own quest.
+    t:eq(TB.Spec(goal, { ObjectiveData = { { Type = "monster", Id = { 777, 778 } } } }, open, db), nil,
+        "two npcs named: no button")
+    t:eq(TB.Spec(goal, { ObjectiveData = { { Type = "item", Id = 777 } } }, open, db), nil,
+        "not a monster objective: no button")
+    t:eq(TB.Spec({ kind = "collect", key = "424:1" }, quest, open, db), nil, "not a kill step: no button")
+    t:eq(TB.Spec({ kind = "kill", key = "424:1", helping = "A friend" }, quest, open, db), nil,
+        "a party member's quest: no button (not read from your log)")
+    local spec2 = TB.Spec(goal, { ObjectiveData = { { Type = "monster", Id = { 777 } } } },
+        { { text = "0 / 1", finished = false } }, db)
+    t:ok(spec2 ~= nil and spec2.name == "Hogger", "the count read from the objective's own words when the game gives no numbers")
+    -- The name on the face: fits, packs onto two lines, or is cut short.
+    t:eq(TB.FaceWord("Hogger"), "Hogger", "a short name stands as it is")
+    t:eq(TB.FaceWord("Princess Mustabraids"), "Princess\nMustabraids", "a long name packs onto two lines")
+    t:eq(TB.FaceWord("MustabraidsXYZ"), "MustabraidsX…", "one long word is cut short")
+    t:eq(TB.FaceWord("  "), nil, "no name: no word")
+    -- The unit it aims at: a living one you can attack, by name.
+    local units = {
+        { token = "nameplate1", name = "Young Forest Bear", dead = false, attack = true },
+        { token = "nameplate2", name = "Hogger", dead = true, attack = true },
+        { token = "nameplate3", name = "hogger", dead = false, attack = true },
+        { token = "nameplate4", name = "Hogger", dead = false, attack = false },
+    }
+    t:eq(TB.MatchUnit("Hogger", units), "nameplate3", "the living, attackable one with its name (any case)")
+    t:eq(TB.MatchUnit("Hogger", {}), nil, "none in sight: no aim")
+    t:eq(TB.MatchUnit("Nobody", units), nil, "a name that isn't there: no aim")
+end)
+
 ns:Register("test", "Flow button: grey when you can't cast it, red out of range", function(t)
     -- Yang: show cooldowns, and grey it out when out of mana.
     local B = ns.ButtonTint

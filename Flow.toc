@@ -107,6 +107,7 @@ Modules\Rotation\BuffItems.lua
 Modules\Rotation\Buttons.lua
 Modules\ButtonsView.lua
 Modules\Rotation\BuffButton.lua
+Modules\Rotation\TargetButton.lua
 Modules\Rotation\ExtraButton.lua
 Modules\Rotation\ButtonPlan.lua
 Modules\Rotation\ButtonPreview.lua
