@@ -87,7 +87,7 @@ ns:On("PLAYER_LOGIN", function()
 end)
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "screen", label = "Keep what you typed in chat over a reload",
+    ns.settings:AddCheck{ group = "general.chat", label = "Keep what you typed in chat over a reload",
         tip = "Alt + Up in a chat box brings back what you typed, even after a /reload or a new login (the last " .. CH.MAX .. " lines, this character's).",
         get = CH.On,
         set = function(on) ns.db.chatHistory = ns.db.chatHistory or {}; ns.db.chatHistory.off = (not on) or nil end }

@@ -72,7 +72,7 @@ function Q.SetHoldHard(on)
     if ns.nav and ns.nav.Collect then ns.nav:Collect() end
 end
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "route", label = "Hold hard and elite quests while solo",
+    ns.settings:AddCheck{ group = "travel.route", label = "Hold hard and elite quests while solo",
         tip = "Solo, these quests in your log stay off the route (listed, locked) until you can do them: "
             .. "one above your limit (Flow menu, Quest levels: 2 levels above you as it comes) until you're within it (unless every mob it needs is near your level), "
             .. "and an elite one until you're 3 levels above its mobs. In a group they're routed as usual.",

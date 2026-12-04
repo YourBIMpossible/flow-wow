@@ -30,7 +30,7 @@
 --
 -- The faces are look-only: no mouse, nothing cast, nothing secure. Move
 -- the row like Flow's other buttons: hold Ctrl and drag it.
--- "Cooldowns in a row" in Flow Settings (Easy keys) turns it on; like
+-- "Cooldowns in a row" in Flow Settings (Combat and Class) turns it on; like
 -- the self button it is off until you ask for it, so a row of faces
 -- never appears for a player who never asked.
 -------------------------------------------------------------------------------
@@ -314,7 +314,7 @@ end)
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "key",
+        group = "combat",
         window = "buttons", label = "Cooldowns in a row",
         note = "(your long waits, counted down where you can see them)",
         tip = "A row of faces, one for each of your spells on its own cooldown -- Lay on Hands, your bubble, your "
@@ -333,7 +333,7 @@ if ns.settings and ns.settings.AddCheck then
 end
 
 function CD.Lines()
-    local state = "off (Settings, Easy keys)"
+    local state = "off (Settings, Combat and Class)"
     if CD.On() then state = "on" end
     local out = { "cooldowns in a row: " .. state }
     out[#out + 1] = "  spells you know: " .. tostring(#known)

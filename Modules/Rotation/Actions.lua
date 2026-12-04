@@ -821,7 +821,7 @@ end
 -- once a second for this: the key asks ten times a second, and while a miner
 -- chose to track nothing the offer stands, so the read never stopped.
 -- And it can be switched off: "Offer Find Herbs / Find Minerals on your Flow
--- key" in Flow Settings (Easy keys), for a gatherer who tracks nothing on purpose.
+-- key" in Flow Settings (Professions and Crafting), for a gatherer who tracks nothing on purpose.
 X.EAT_KEEP = 1
 local eatAt, eatWas = 0, nil
 function X.EatingCached(now, read)
@@ -909,7 +909,7 @@ ns:Register("action", "quest:item", { order = 43, get = function(ctx)
     return { type = "item", item = "item:" .. item, icon = itemIcon(item), label = "Use " .. name }
 end })
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "quests", label = "The Flow key uses a quest's item at its step",
+    ns.settings:AddCheck{ group = "travel", label = "The Flow key uses a quest's item at its step",
         note = "(the totem at the well, the dust at the stone)",
         tip = "Standing at a quest's step, out of a fight and with no enemy targeted, your Flow key uses the item the quest gave you. The same item is on the quest's row in the Flow Tracker: click it there any time.",
         get = function() return ns.db.actions.questItem ~= false end,
@@ -1043,7 +1043,7 @@ function X.WeaponBack(urgent)
     return s
 end
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "key", label = "Fishing on the self button, your weapon on the target button",
+    ns.settings:AddCheck{ group = "professions", label = "Fishing on the self button, your weapon on the target button",
         tip = "With your fishing pole on, the self button casts your line and reels it in, and the target button puts your weapon back, whatever you have targeted. "
             .. "Off: the other way round. Either way, a fight that starts with the pole on makes the self button your weapon back. Needs a key on the self button.",
         get = function() return X.FishOnSelfSetting() end,
@@ -1248,30 +1248,30 @@ ns:Register("action", "res:target", { order = 0.3, get = function(ctx)
 end })
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "loot", label = "The Flow key skins a looted corpse",
+    ns.settings:AddCheck{ group = "gear.loot", label = "The Flow key skins a looted corpse",
         note = "(and gathers from one, where a profession can)",
         tip = "After you've looted a kill, with its corpse still targeted: when the game says it's skinnable and you have Skinning (and the skill for it), the key skins it. The same for corpses Herbalism, Mining or Engineering gather from, on game versions that have those.",
         get = function() return ns.db.actions.skin ~= false end,
         set = function(on) ns.db.actions.skin = on and true or false end }
-    ns.settings:AddCheck{ group = "group", label = "The Flow key resurrects a dead friend you target",
+    ns.settings:AddCheck{ group = "party", label = "The Flow key resurrects a dead friend you target",
         note = "(out of a fight)",
         tip = "With a dead player targeted, out of a fight, your key casts your resurrection on them (Revive, Resurrection, Redemption, Ancestral Spirit). Not on someone who has released: a ghost can't be raised.",
         get = function() return ns.db.actions.res ~= false end,
         set = function(on) ns.db.actions.res = on and true or false end }
     -- (The engine's: E.SmartRecover, E:RecoverNow.)
-    ns.settings:AddCheck{ group = "key", label = "After a fight: eat and drink in one sit, or bandage when that covers it",
+    ns.settings:AddCheck{ group = "buffs", label = "After a fight: eat and drink in one sit, or bandage when that covers it",
         note = "(off: always your own order)",
         tip = "When you'll sit to drink anyway (low on mana, or a few spells cast and a drink in your bags), food comes before the bandage and the drink is offered the moment you're eating. When no drink is needed and a bandage covers what you're missing, the bandage comes first. Otherwise your own recovery order (right-click the Flow key).",
         get = function() return ns.db.rotation.recoverSmart ~= false end,
         set = function(on) ns.db.rotation.recoverSmart = on and true or false end }
     -- (BuffItems.lua "buff:camp": off unless ticked.)
-    ns.settings:AddCheck{ group = "key", label = "Sit by a campfire for the camp buffs",
+    ns.settings:AddCheck{ group = "buffs", label = "Sit by a campfire for the camp buffs",
         note = "(off: Flow never asks you to sit by a fire)",
         tip = "By a WoW: Forever campfire the key places your camp objects and sits you down for a minute for the camp buffs. Off by default: being told to sit at every fire was more bother than the buff is worth.",
         get = function() return ns.db.rotation.campSit == true end,
         set = function(on) ns.db.rotation.campSit = on and true or nil end }
     -- (The step itself is the engine's: E:FriendTarget.)
-    ns.settings:AddCheck{ group = "group", label = "Buff and heal a friendly player you target",
+    ns.settings:AddCheck{ group = "party", label = "Buff and heal a friendly player you target",
         note = "(out of a fight, not in a city or inn)",
         tip = "With a living friendly player targeted, in your group or not, your key casts your buffs for others on them (a druid's Mark of the Wild and Thorns), then a heal: first when they're hurt and in a fight. Where the game hides their health, Flow heals them while they're in a fight, and otherwise puts one heal over time on them. Only with mana to spare.",
         get = function() return ns.db.rotation.friendTarget ~= false end,
@@ -1543,7 +1543,7 @@ ns.commands.action = function(arg)
 end
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "key", label = "Offer Find Herbs / Find Minerals on your Flow key",
+    ns.settings:AddCheck{ group = "professions", label = "Offer Find Herbs / Find Minerals on your Flow key",
         note = "(when you track nothing)",
         tip = "With Herbalism or Mining and no tracking on, your Flow key offers to turn it on when it has nothing else to do. Off: Flow leaves your tracking alone.",
         get = function() return X.TrackOn() end,

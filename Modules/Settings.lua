@@ -1,25 +1,28 @@
 -- Flow's settings: a page in the game's Options > AddOns > Flow (the
 -- Settings API; older clients: Interface Options). /flow settings opens it.
 --
--- Flow's own options are grouped by WHEN YOU USE THEM, not by which part of
--- Flow they belong to (0.35.170; they were one long list under "Flow"):
+-- Flow's own options are filed BY SUBJECT: which part of the game the
+-- setting belongs to. The topics and their sections are Z-Flow's list
+-- (its Settings/Topics.lua), ported here as S.TOPICS:
 --
---   Easy keys      Click "Set key", press the key (modifiers and mouse
---                  buttons 3-5 work). If the key already does something,
---                  Flow says what and you choose: use it anyway (your own
---                  binding is untouched and comes back if you clear Flow's
---                  key) or pick another. Movement keys get an extra warning.
---                  Then what the key does with Shift and Alt, and at
---                  fishing and gathering steps.
---   In a group     Ctrl + key on a friend, group buffs, sharing quests, invites.
---   Finding your way
---                  The arrow, the order of the route, the path on the map.
---   Quests         Turning in and accepting at the NPC.
---   Loot and selling
---   New spells and professions
---   On your screen Flow's windows, the quest trackers, Flow's buttons on the
---                  game's windows, tooltips, the intro.
---   Just for fun   Bonus mode.
+--   General and Appearance   Windows and buttons (the buttons and their
+--                  keys first: click "Set key", press the key -- modifiers
+--                  and mouse buttons 3-5 work. If the key already does
+--                  something, Flow says what and you choose: use it anyway
+--                  (your own binding is untouched and comes back if you
+--                  clear Flow's key) or pick another. Movement keys get an
+--                  extra warning), then the topic's own rows, then Chat.
+--   Travel and Questing      The arrow; The way there; Flights and
+--                  crossings; The map and minimap; and, at the topic,
+--                  turning in and accepting quests at the NPC.
+--   Combat and Class         Next spell; Nameplates; Spells and trainers.
+--   Buffs and Recovery       Your buffs, and eating and drinking back up.
+--   Gear and Loot            Loot.
+--   Bags, Vendors and Bank   Selling, your bags, the bank.
+--   Professions and Crafting
+--   Auctions and Prices
+--   Party and Dungeons       Playing with other people.
+--   Advanced and Diagnostics
 --
 -- and, kept apart because they're the game's settings, not Flow's:
 --
@@ -28,8 +31,12 @@
 --                  loot, nameplates, target of target, ...), each with what
 --                  Flow suggests and why; "Use Flow's suggestions" sets all.
 --
--- A new option goes in the group where a player would look for it while
--- doing that thing. From another file: S:AddCheck{ group = "route", ... }.
+-- A new option is filed under the topic its subject belongs to, and under
+-- one of that topic's sections where it has one. From another file:
+-- S:AddCheck{ group = "travel.map", ... } -- a topic's key, or the topic
+-- and a section joined by a dot. A tick that names no topic on the list is
+-- never hidden: it stands at the end under "Not filed yet", and the
+-- settings self-test fails while any stand there.
 --
 -- Nothing here calls Blizzard's panel functions (ShowUIPanel/HideUIPanel on
 -- their frames): doing that from add-on code taints the game menu.
@@ -40,27 +47,63 @@ ns.settings = S
 
 local frame
 
--- The groups, in the order they're shown. "more" only shows when a file
--- added a tick without naming a group.
-S.GROUPS = {
-    { key = "key",    title = "Easy keys",                  note = "your buttons' keys, and what they cast" },
-    { key = "group",  title = "In a group",                 note = "playing with other people" },
-    { key = "route",  title = "Finding your way",           note = "the arrow, the route and the map" },
-    { key = "quests", title = "Quests",                     note = "at the NPC" },
-    { key = "loot",   title = "Loot and selling",           note = "at a corpse, at a vendor" },
-    { key = "learn",  title = "New spells and professions", note = "when you learn something" },
-    { key = "screen", title = "On your screen",             note = "Flow's windows, the trackers, Flow's buttons" },
-    { key = "fun",    title = "Just for fun" },
-    { key = "more",   title = "More" },
+-- The topics, in the order they're shown (Z-Flow's list: its
+-- Settings/Topics.lua). A row names its place in `group`: a topic's key
+-- ("travel"), or the topic and one of its sections joined by a dot
+-- ("travel.map"). There is no catch-all topic: a row naming no place on
+-- this list stands under "Not filed yet" (S.ExtrasUnfiled), and the
+-- settings self-test fails on it.
+S.TOPICS = {
+    { key = "general",    title = "General and Appearance",   note = "windows, buttons and chat", sections = {
+        { key = "windows", title = "Windows and buttons" },
+        { key = "chat",    title = "Chat" },
+    } },
+    { key = "travel",     title = "Travel and Questing",      note = "the arrow, the route and the map", sections = {
+        { key = "arrow",   title = "The arrow" },
+        { key = "route",   title = "The way there" },
+        { key = "flights", title = "Flights and crossings" },
+        { key = "map",     title = "The map and minimap" },
+    } },
+    { key = "combat",     title = "Combat and Class",         note = "the next spell, nameplates, your class", sections = {
+        { key = "rotation", title = "Next spell" },
+        { key = "plates",   title = "Nameplates" },
+        { key = "spells",   title = "Spells and trainers" },
+    } },
+    { key = "buffs",      title = "Buffs and Recovery",       note = "your buffs, and eating and drinking back up" },
+    { key = "gear",       title = "Gear and Loot",            note = "your gear, and what drops", sections = {
+        { key = "loot",    title = "Loot" },
+    } },
+    { key = "bags",       title = "Bags, Vendors and Bank",   note = "selling, your bags and the bank" },
+    { key = "professions", title = "Professions and Crafting", note = "learning and making things" },
+    { key = "auctions",   title = "Auctions and Prices",      note = "the auction house, and what things fetch" },
+    { key = "party",      title = "Party and Dungeons",       note = "playing with other people" },
+    { key = "advanced",   title = "Advanced and Diagnostics", note = "sound, speed, and sorting Flow out" },
 }
-local function groupKnown(key)
-    for _, g in ipairs(S.GROUPS) do if g.key == key then return true end end
-    return false
+-- The places on the page, in the order they're drawn: each topic, then
+-- its sections. (General and Appearance is the one exception in the
+-- drawing, not the filing: its Windows and buttons section is drawn at
+-- the top, over the buttons' keys, and the topic's own rows follow it --
+-- see build().)
+S.PLACES = {}
+local placeKnownSet = {}
+for _, t in ipairs(S.TOPICS) do
+    S.PLACES[#S.PLACES + 1] = { key = t.key, title = t.title, note = t.note }
+    placeKnownSet[t.key] = true
+    for _, s in ipairs(t.sections or {}) do
+        local key = t.key .. "." .. s.key
+        S.PLACES[#S.PLACES + 1] = { key = key, title = s.title, section = true }
+        placeKnownSet[key] = true
+    end
+end
+local function placeKnown(key)
+    return placeKnownSet[key] == true
 end
 
--- S:AddCheck{ group, label, note, tip, get, set }: one more tick box, at the
--- end of its group (a key from S.GROUPS; none, or one Flow doesn't know:
--- "More"). Add it before the page first opens (at file load).
+-- S:AddCheck{ group, label, note, tip, get, set }: one more tick box, at
+-- the end of its place (a topic's key from S.TOPICS, or a topic and
+-- section joined by a dot; none, or one Flow doesn't know: the tick
+-- stands under "Not filed yet", and the settings self-test fails).
+-- Add it before the page first opens (at file load).
 S.extraChecks = {}
 function S:AddCheck(def)
     self.extraChecks[#self.extraChecks + 1] = def
@@ -111,15 +154,29 @@ function S.WindowRows(defs, window, title, extra)
 end
 function S:WindowItems(window, title, extra) return S.WindowRows(self.extraChecks, window, title, extra) end
 
--- The added ticks that belong to one group, in the order they were added.
+-- The added ticks filed at one place, in the order they were added.
 function S.ExtrasFor(key)
     local out = {}
     for _, x in ipairs(S.extraChecks) do
-        local g = groupKnown(x.group) and x.group or "more"
-        if g == key then out[#out + 1] = x end
+        if x.group == key then out[#out + 1] = x end
     end
     return out
 end
+
+-- The added ticks that name no place on the list (no group, or one Flow
+-- doesn't know). They are drawn last, under "Not filed yet", so a tick is
+-- never hidden -- and the settings self-test fails while any exist.
+function S.ExtrasUnfiled()
+    local out = {}
+    for _, x in ipairs(S.extraChecks) do
+        if not placeKnown(x.group) then out[#out + 1] = x end
+    end
+    return out
+end
+
+-- (Tests) is this a place a tick may name? A topic's key, or a topic and
+-- one of its sections joined by a dot.
+function S.PlaceKnown(key) return placeKnown(key) end
 
 local MODIFIER_KEYS = {
     LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true,
@@ -361,6 +418,15 @@ local function heading(f, y, text, note)
     return y - 34
 end
 
+-- A section's heading inside its topic: smaller than a topic's, and not
+-- one of the page's headings (S:Headings is the topics, top to bottom).
+local function subheading(f, y, text)
+    local h = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    h:SetPoint("TOPLEFT", 16, y)
+    h:SetText(text)
+    return y - 26
+end
+
 -- A tick box: label, grey note, tooltip; get() -> on, set(on).
 local function check(f, y, text, note, tip, get, set)
     local c = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
@@ -490,8 +556,79 @@ local function build(parent)
     f.title:SetPoint("TOPLEFT", 16, -12)
     f.title:SetText("Flow Settings  |cff888888v" .. (ns.Version and ns.Version() or "?") .. "|r")
 
-    -- Easy keys: the key itself first (the rest of the group follows below).
-    local y = heading(f, -52, S.GROUPS[1].title, S.GROUPS[1].note)
+    -- The places' rows are drawn by the loop further down, from the `rows`
+    -- builders and the ticks other files added (S:AddCheck). Two helpers
+    -- first, shared with the top of the page: a place's added ticks, and
+    -- what moved here from the arrow's menu under a place. (y is the
+    -- page's cursor, shared by every builder below.)
+    local y
+    local function drawExtras(key)
+        for _, x in ipairs(S.ExtrasFor(key)) do
+            _, y = check(f, y, x.label, x.note, x.tip, x.get, x.set)
+        end
+    end
+    local function drawSections(key)
+        -- What moved here from the arrow's menu: a small heading, then its entries.
+        for _, sec in ipairs((ns.menu and ns.menu.SettingsSections and ns.menu.SettingsSections()) or {}) do
+            if sec.group == key then
+                local okB, list = pcall(sec.build)
+                local drawn = false
+                for _, it in ipairs(okB and list or {}) do
+                    local kind = S.MenuRowKind(it)
+                    if kind and not drawn then
+                        drawn = true
+                        local sub = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+                        sub:SetPoint("TOPLEFT", 16, y - 6)
+                        sub:SetText(sec.title)
+                        y = y - 24
+                    end
+                    local text = S.MenuRowText(it)
+                    local function current()
+                        local okN, now = pcall(sec.build)
+                        local cur = okN and S.FindMenuItem(now, text) or nil
+                        if cur and cur.refresh then pcall(cur.refresh, cur) end
+                        return cur
+                    end
+                    if kind == "check" then
+                        _, y = check(f, y, text, nil, it.tip,
+                            function() local cur = current(); return (cur and cur.checked) and true or false end,
+                            function() local cur = current(); if cur and cur.func then cur.func() end end)
+                    elseif kind == "action" then
+                        local b = button(f, text, 420)
+                        b:SetPoint("TOPLEFT", 18, y)
+                        b:SetScript("OnClick", function()
+                            local cur = current()
+                            if cur and cur.func then pcall(cur.func) end
+                        end)
+                        f.menuButtons = f.menuButtons or {}
+                        f.menuButtons[#f.menuButtons + 1] = b
+                        y = y - 28
+                    end
+                end
+            end
+        end
+    end
+    -- One place whole: its built-in rows, then its added ticks, then what
+    -- moved here from the menu. A place's rows may hand back a function:
+    -- the rows that come after the added ticks.
+    local rows = {}
+    local function drawPlace(key)
+        local after = rows[key] and rows[key]()
+        drawExtras(key)
+        drawSections(key)
+        if type(after) == "function" then after() end
+    end
+
+    -- General and Appearance, Windows and buttons: the buttons and their
+    -- keys stand at the top of the page (they are the page's main job, as
+    -- they did when this was the first group), under the first topic's
+    -- heading. The topic's own rows and its Chat section follow in the
+    -- loop below.
+    f.groupTop = {}
+    y = heading(f, -52, S.TOPICS[1].title, S.TOPICS[1].note)
+    f.groupTop["general"] = -52
+    f.groupTop["general.windows"] = y
+    y = subheading(f, y, "Windows and buttons")
     local name = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     name:SetPoint("TOPLEFT", 16, y - 4)
     name:SetText("Button 1 key:")
@@ -686,27 +823,40 @@ local function build(parent)
     shownHelp:SetJustifyH("LEFT")
     shownHelp:SetText("Lists them in chat: keys that cast a spell at once, set from the Flow Spells list.")
     y = y - 32
-    -- Heals land on you when nobody friendly is targeted (the game's Auto
-    -- Self Cast, in the setup suggestions); this key forces it on you anyway.
-    f.selfCastRow, y = choices(f, y, "Heal yourself: hold",
-        "Hold this while casting a heal to put it on yourself even with someone else targeted. With nobody friendly targeted, heals land on you with no key at all (Auto Self Cast, in Flow's suggestions below).",
-        { { "Alt", "ALT", 46 }, { "Ctrl", "CTRL", 46 }, { "Shift", "SHIFT", 50 }, { "None", "NONE", 50 } },
-        function() return GetModifiedClick and GetModifiedClick("SELFCAST") or "ALT" end,
-        function(v)
-            if InCombatLockdown() then ns:Print("can't change that in combat") return end
-            if SetModifiedClick then SetModifiedClick("SELFCAST", v) end
-            if SaveBindings and GetCurrentBindingSet then SaveBindings(GetCurrentBindingSet()) end
-        end)
+    -- The windows' own ticks (the registry "window"): show each, or not.
+    local wins = {}
+    for _, w in ns:Each("window") do wins[#wins + 1] = w end
+    table.sort(wins, function(a, b) return (a.order or 50) < (b.order or 50) end)
+    for _, w in ipairs(wins) do
+        _, y = check(f, y, "Show the " .. w.name, "(hidden ones: Show in any Flow menu)",
+            "Off hides it. While it's hidden, every Flow right-click menu offers \"Show " .. w.name .. "\" at the bottom.",
+            function() local ok, h = pcall(w.hidden); return not (ok and h) end,
+            function(on) pcall(on and w.show or w.hide) end)
+    end
+    -- The ticks other files filed under Windows and buttons, and anything
+    -- that moved here from the menu under it.
+    drawExtras("general.windows")
+    drawSections("general.windows")
+    -- Flow's own options, filed by subject (S.TOPICS): each place's
+    -- built-in rows (below), then the ticks other files added to it with
+    -- S:AddCheck. (General and Appearance's Windows and buttons section
+    -- -- the buttons and their keys, and the windows' own ticks -- is
+    -- above, at the top of the page.)
 
-    -- Flow's own options, grouped by when you use them (S.GROUPS), not by
-    -- which part of Flow they belong to. Each group: its built-in rows
-    -- (below), then the ticks other files added to it with S:AddCheck.
-    local _
-    local rows = {}
-
-    -- Easy keys: what it casts in and around fights. (The key itself,
-    -- hover-to-bind and "heal yourself" are above, under the same heading.)
-    rows.key = function()
+    -- Buffs and Recovery: your buffs, and eating and drinking back up.
+    rows.buffs = function()
+        -- Heals land on you when nobody friendly is targeted (the game's
+        -- Auto Self Cast, in the setup suggestions); this key forces it on
+        -- you anyway.
+        f.selfCastRow, y = choices(f, y, "Heal yourself: hold",
+            "Hold this while casting a heal to put it on yourself even with someone else targeted. With nobody friendly targeted, heals land on you with no key at all (Auto Self Cast, in Flow's suggestions below).",
+            { { "Alt", "ALT", 46 }, { "Ctrl", "CTRL", 46 }, { "Shift", "SHIFT", 50 }, { "None", "NONE", 50 } },
+            function() return GetModifiedClick and GetModifiedClick("SELFCAST") or "ALT" end,
+            function(v)
+                if InCombatLockdown() then ns:Print("can't change that in combat") return end
+                if SetModifiedClick then SetModifiedClick("SELFCAST", v) end
+                if SaveBindings and GetCurrentBindingSet then SaveBindings(GetCurrentBindingSet()) end
+            end)
         _, y = check(f, y, "Shift + easy key heals you", "(works in fights too)",
             "The target button's key can't change what it casts during a fight (WoW's rule), so a heal Flow shows mid-fight can't be cast with it. Shift + your key always casts your fastest heal on you, fights included.",
             function() return ns.db.cast.shiftHeal ~= false end,
@@ -715,10 +865,20 @@ local function build(parent)
             "Alt + your easy key uses your healthstone, or your best healing potion when you carry no healthstone, even when it's on none of your bars. It's set before the fight and can't switch during one.",
             function() return ns.db.cast.altItem ~= false end,
             function(on) ns.db.cast.altItem = on; if ns.cast and ns.cast._setEmergency then ns.cast._setEmergency() end end)
-        _, y = check(f, y, "Flow key does fishing and gathering steps", "(/flow action)",
-            "Out of combat at a fishing or gathering step, the key equips your pole, puts on a lure, casts and reels in; at veins and herbs it gathers.",
-            function() return ns.db.actions.enabled ~= false end,
-            function(on) ns.db.actions.enabled = on end)
+        -- Paladins: the blessing Flow keeps on you.
+        local pal = select(2, UnitClass("player")) == "PALADIN" and ns:Get("rotation", "PALADIN")
+        if pal and pal.SetSeal then
+            local btip = "The blessing Flow keeps on you. Auto (the usual): by your role (\"Your role\" above). Healing: Wisdom; tanking: Kings once you have it; otherwise Might. In Auto you can also just cast the blessing you want on yourself: Flow keeps that one for the role you're playing (Salvation, Light and Sanctuary too); Auto here forgets it. Pick one here and it stays, whatever you cast. Blessings on your group are separate. Also /flow blessing. This character only."
+            f.blessRow, y = choices(f, y, "Paladin blessing", btip,
+                { { "Auto", "auto", 46 }, { "Might", "Blessing of Might", 54 },
+                  { "Wisdom", "Blessing of Wisdom", 62 }, { "Kings", "Blessing of Kings", 50 } },
+                function() return ns.db.paladinBlessing or "auto" end,
+                function(v) pal.SetBlessing(v ~= "auto" and v or nil) end)
+        end
+    end
+
+    -- Combat and Class, at the topic: your role.
+    rows.combat = function()
         -- Your role: what Flow plays you as (dps / heal / tank: one of your
         -- class's specs each). "Why don't we have a section or an option to
         -- set your spec?"
@@ -738,6 +898,18 @@ local function build(parent)
                 function() return (ns.db.spec and ns.db.spec.role) or "auto" end,
                 function(v) ns.db.spec.role = v ~= "auto" and v or nil end)
         end
+    end
+
+    -- Combat and Class, Spells and trainers.
+    rows["combat.spells"] = function()
+        _, y = check(f, y, "New spells: offer to place or bind them", "(/flow newspell)",
+            "When you learn a spell, a small card shows it for 10 s: put it on your bar, drag it where you want it, bind a key to it (you confirm first), or say you don't want it on your bars (Flow then stops asking).",
+            function() return ns.db.spellbar.offer ~= false end,
+            function(on) ns.db.spellbar.offer = on end)
+        _, y = check(f, y, "Upgrade spell ranks on your bars", "(when you learn a rank)",
+            "When you learn a higher rank of a spell, every action bar slot with an older rank of it gets the new one (after the fight, if you're in one). A lower rank you put back on purpose stays until you learn the next rank.",
+            function() return ns.db.spellbar.upgradeRanks ~= false end,
+            function(on) ns.db.spellbar.upgradeRanks = on end)
         -- Paladins: the seal Flow suggests. Two rows of buttons, one choice.
         local pal = select(2, UnitClass("player")) == "PALADIN" and ns:Get("rotation", "PALADIN")
         if pal and pal.SetSeal then
@@ -750,17 +922,23 @@ local function build(parent)
             f.sealRow2, y = choices(f, y, "", tip,
                 { { "Light", "Seal of Light", 50 }, { "Justice", "Seal of Justice", 60 },
                   { "Crusader", "Seal of the Crusader", 70 }, { "Fury", "Seal of Fury", 46 } }, get, set, "Paladin seal")
-            local btip = "The blessing Flow keeps on you. Auto (the usual): by your role (\"Your role\" above). Healing: Wisdom; tanking: Kings once you have it; otherwise Might. In Auto you can also just cast the blessing you want on yourself: Flow keeps that one for the role you're playing (Salvation, Light and Sanctuary too); Auto here forgets it. Pick one here and it stays, whatever you cast. Blessings on your group are separate. Also /flow blessing. This character only."
-            f.blessRow, y = choices(f, y, "Paladin blessing", btip,
-                { { "Auto", "auto", 46 }, { "Might", "Blessing of Might", 54 },
-                  { "Wisdom", "Blessing of Wisdom", 62 }, { "Kings", "Blessing of Kings", 50 } },
-                function() return ns.db.paladinBlessing or "auto" end,
-                function(v) pal.SetBlessing(v ~= "auto" and v or nil) end)
         end
     end
 
-    -- In a group: what Flow does for and with the people you play with.
-    rows.group = function()
+    -- Professions and Crafting.
+    rows.professions = function()
+        _, y = check(f, y, "Flow key does fishing and gathering steps", "(/flow action)",
+            "Out of combat at a fishing or gathering step, the key equips your pole, puts on a lure, casts and reels in; at veins and herbs it gathers.",
+            function() return ns.db.actions.enabled ~= false end,
+            function(on) ns.db.actions.enabled = on end)
+        _, y = check(f, y, "Profession reminders", "(/flow prof remind)",
+            "Now and then (after you log in, when you level up, when a skill reaches its cap, in a town with a trainer you need) a small card says what to learn or train next for your professions, and can point the arrow at the trainer. It closes by itself after 8 s.",
+            function() return ns.db.prof.remind ~= false end,
+            function(on) ns.db.prof.remind = on end)
+    end
+
+    -- Party and Dungeons: what Flow does for and with the people you play with.
+    rows.party = function()
         _, y = check(f, y, "Ctrl + easy key: on a friend you target", "(heals and buffs)",
             "Your buffs and heals always go on you, even with a friend targeted. Ticked: with a friendly player targeted, Ctrl + your easy key casts the shown heal or buff on them. Otherwise (and with this off) Ctrl + key casts your second attack, or the next way to heal up between fights.",
             function() return ns.db.cast.ctrlTarget ~= false end,
@@ -782,8 +960,20 @@ local function build(parent)
             function(on) ns.db.invites.friends = on end)
     end
 
-    -- Finding your way: the arrow, the order of the route, and the map.
-    rows.route = function()
+    -- Travel and Questing, at the topic: at the NPC.
+    rows.travel = function()
+        _, y = check(f, y, "Turn in finished quests for you", "(hold Ctrl at the NPC to skip)",
+            "Talk to the NPC and Flow picks the finished quest, completes it and takes the reward. With several rewards to choose from, you pick (the green arrow is Flow's pick). Quests that take gold are left to you.",
+            function() return ns.db.quests.autoTurnIn ~= false end,
+            function(on) ns.db.quests.autoTurnIn = on end)
+        _, y = check(f, y, "Accept new quests for you", "(hold Ctrl at the NPC to skip)",
+            "Talk to a quest giver and Flow opens their new quest and accepts it (after turning in any finished ones). Grey and repeatable quests are left to you, and nothing is accepted with your quest log full.",
+            function() return ns.db.quests.autoAccept ~= false end,
+            function(on) ns.db.quests.autoAccept = on end)
+    end
+
+    -- Travel and Questing, The arrow.
+    rows["travel.arrow"] = function()
         f.arrowRow, y = choices(f, y, "Arrow",
             "Modern (default): a glossy chevron floating over its shadow; when you arrive, a glowing ring with ripples and a beam of light. 3D: the chevron of lines over a ring of pillars. Flat: the plain line arrow. All turn left and right; WoW: Forever gives no heights, so none can point up or down. Also in the arrow's right-click menu and /flow nav arrow.",
             { { "Modern", "modern", 64 }, { "3D", "3d", 40 }, { "Flat", "flat", 44 } },
@@ -797,6 +987,13 @@ local function build(parent)
             "On (default): the arrow follows a path you've walked before when that's at most half again as long as the straight line (round a cliff, along a road), and the world map's dotted path bends with it. Into caves and buildings, and into places with their own way in (up Thunder Bluff by its lifts, into the next zone by its pass), it always takes the way you've used. Off: straight at the step, except those.",
             function() return ns.db.nav.arrowPaths ~= false end,
             function(on) ns.db.nav.arrowPaths = on end)
+        _, y = check(f, y, "Colour-blind route colours", "(safer colours)",
+            "The arrow (and the trail to your next step) is coloured by distance: grey = in another zone, orange to green = closing in, blue = you're in the area. The route's colour shows its state: blue = Shortest path, purple = Most XP first, orange = Custom route (you picked the next step), green = your own waypoint (the arrow too, with \"Arrow colour by distance\" off). On: the same roles in colours that stay apart for the common kinds of colour blindness.",
+            function() return ns.theme:ColorBlind() end, function(on) ns.theme:SetColorBlind(on) end)
+    end
+
+    -- Travel and Questing, The way there.
+    rows["travel.route"] = function()
         _, y = check(f, y, "Finish a zone before leaving it", "(quests too low or high don't count)",
             "The route does this zone's quests before heading to the next zone. Quests too low (less XP) or 3+ levels above you don't hold you here, and a step just over the border or your class trainer can come any time. Waiting steps say \"(Westfall, after this zone)\".",
             function() return ns.db.nav.zoneFirst ~= false end,
@@ -807,6 +1004,10 @@ local function build(parent)
             { { "Next + its area", 1, 110 }, { "3", 3 }, { "5", 5 }, { "10", 10 }, { "All", 0, 48 } },
             function() return ns.nav:AreaMode() and 1 or ns.nav:StopsShown() or 0 end,
             function(v) if v == "area" then ns.nav:SetArea(true) else ns.nav:SetStopsShown(v) end end)
+    end
+
+    -- Travel and Questing, The map and minimap.
+    rows["travel.map"] = function()
         _, y = check(f, y, "Show the route on the world map", nil, nil,
             function() return ns.db.nav.mapLines ~= false end,
             function(on) ns.db.nav.mapLines = on end)
@@ -843,29 +1044,18 @@ local function build(parent)
             "Where ore and herbs your professions can gather spawn around you and your next step: tan (ore) and green (herb) clouds on the minimap, and \"Nearby: Iron Deposit x3\" under the Flow Tracker's steps (+skill when it still raises your skill).",
             function() return ns.db.nav.nearbyNodes ~= false end,
             function(on) ns.db.nav.nearbyNodes = on; if ns.minimapPin then ns.minimapPin:Hide() end end)
-        _, y = check(f, y, "Colour-blind route colours", "(safer colours)",
-            "The arrow (and the trail to your next step) is coloured by distance: grey = in another zone, orange to green = closing in, blue = you're in the area. The route's colour shows its state: blue = Shortest path, purple = Most XP first, orange = Custom route (you picked the next step), green = your own waypoint (the arrow too, with \"Arrow colour by distance\" off). On: the same roles in colours that stay apart for the common kinds of colour blindness.",
-            function() return ns.theme:ColorBlind() end, function(on) ns.theme:SetColorBlind(on) end)
     end
 
-    -- Quests: at the NPC.
-    rows.quests = function()
-        _, y = check(f, y, "Turn in finished quests for you", "(hold Ctrl at the NPC to skip)",
-            "Talk to the NPC and Flow picks the finished quest, completes it and takes the reward. With several rewards to choose from, you pick (the green arrow is Flow's pick). Quests that take gold are left to you.",
-            function() return ns.db.quests.autoTurnIn ~= false end,
-            function(on) ns.db.quests.autoTurnIn = on end)
-        _, y = check(f, y, "Accept new quests for you", "(hold Ctrl at the NPC to skip)",
-            "Talk to a quest giver and Flow opens their new quest and accepts it (after turning in any finished ones). Grey and repeatable quests are left to you, and nothing is accepted with your quest log full.",
-            function() return ns.db.quests.autoAccept ~= false end,
-            function(on) ns.db.quests.autoAccept = on end)
-    end
-
-    -- Loot and selling: at a corpse, at a vendor.
-    rows.loot = function()
+    -- Gear and Loot, Loot.
+    rows["gear.loot"] = function()
         _, y = check(f, y, "Leave junk behind when looting", "(Flow auto-loots the rest)",
             "Grey items stay in the corpse; everything else (money, quest items, gear, materials) is looted for you. The game's own Auto Loot can't skip junk, so Flow does the looting while this is on and gives it back when you turn this off. Hold Shift to loot by hand. With Skinning, leave it off: a corpse with junk still on it can't be skinned.",
             function() return ns.db.loot.skipJunk == true end,
             function(on) ns.lootFilter:SetEnabled(on) end)
+    end
+
+    -- Bags, Vendors and Bank: selling.
+    rows.bags = function()
         _, y = check(f, y, "Flow Seller: auto-sell at vendors", "(also on the Flow Seller drawer)",
             "When you open a vendor, sell everything Flow marks to sell: up to 12 a visit, so you can buy any back (Flow then never sells it again).",
             function() return ns.db.sell.autoAll == true end,
@@ -880,117 +1070,73 @@ local function build(parent)
             function(on) ns.db.sell.autoCleanup = on end)
     end
 
-    -- New spells and professions: when you learn something.
-    rows.learn = function()
-        _, y = check(f, y, "New spells: offer to place or bind them", "(/flow newspell)",
-            "When you learn a spell, a small card shows it for 10 s: put it on your bar, drag it where you want it, bind a key to it (you confirm first), or say you don't want it on your bars (Flow then stops asking).",
-            function() return ns.db.spellbar.offer ~= false end,
-            function(on) ns.db.spellbar.offer = on end)
-        _, y = check(f, y, "Upgrade spell ranks on your bars", "(when you learn a rank)",
-            "When you learn a higher rank of a spell, every action bar slot with an older rank of it gets the new one (after the fight, if you're in one). A lower rank you put back on purpose stays until you learn the next rank.",
-            function() return ns.db.spellbar.upgradeRanks ~= false end,
-            function(on) ns.db.spellbar.upgradeRanks = on end)
-        _, y = check(f, y, "Profession reminders", "(/flow prof remind)",
-            "Now and then (after you log in, when you level up, when a skill reaches its cap, in a town with a trainer you need) a small card says what to learn or train next for your professions, and can point the arrow at the trainer. It closes by itself after 8 s.",
-            function() return ns.db.prof.remind ~= false end,
-            function(on) ns.db.prof.remind = on end)
-    end
-
-    -- On your screen: Flow's windows (registry "window"), then what other
-    -- files add (the trackers, Flow's buttons on the game's windows).
-    rows.screen = function()
-        local wins = {}
-        for _, w in ns:Each("window") do wins[#wins + 1] = w end
-        table.sort(wins, function(a, b) return (a.order or 50) < (b.order or 50) end)
-        for _, w in ipairs(wins) do
-            _, y = check(f, y, "Show the " .. w.name, "(hidden ones: Show in any Flow menu)",
-                "Off hides it. While it's hidden, every Flow right-click menu offers \"Show " .. w.name .. "\" at the bottom.",
-                function() local ok, h = pcall(w.hidden); return not (ok and h) end,
-                function(on) pcall(on and w.show or w.hide) end)
-        end
-        -- (After the ticks other files add: the trackers, Flow's buttons.)
-        return function()
-            _, y = check(f, y, "Tooltips where WoW shows them", "(and the step card)",
-                "Flow's tooltips and its step card open where WoW shows its own tooltips (the spot you set in Edit Mode or the interface options). Off: next to what you hover or click. A step card you dragged somewhere stays there. (The arrow's drawer opens beside the arrow, or where you Ctrl-dragged it.)",
-                function() return ns.TipsAtGameSpot() end,
-                function(on) ns.db.settings.tipsBeside = not on end)
-            _, y = check(f, y, "Intro on the arrow when you log in", "(/flow splash replays it)",
-                "After logging in or /reload the arrow spins, shows FLOW in its ring, and the version and status underneath.",
-                function() return ns.db.splash.enabled ~= false end,
-                function(on) ns.db.splash.enabled = on end)
-        end
-    end
-
-    -- Just for fun: Bonus mode and its extras.
-    rows.fun = function()
-        if not ns.bonus then return end
-        _, y = check(f, y, "Bonus mode: extras just for fun", "(off by default; /flow bonus)",
-            "Turns on Flow's fun extras, listed below (each has its own switch).",
-            function() return ns.bonus:On() end,
-            function(on) ns.bonus:Set(on) end)
-        for _, x in ipairs(ns.bonus.EXTRAS) do
-            _, y = check(f, y, "   " .. x.label, "(needs Bonus mode)", x.why,
-                function() return ns.db.bonus[x.key] ~= false end,
-                function(on) ns.db.bonus[x.key] = on end)
-        end
-    end
-
-    if not ns.bonus then rows.fun = nil end   -- (no heading over nothing)
-    f.groupTop = {}
-    for i, g in ipairs(S.GROUPS) do
-        local extras = S.ExtrasFor(g.key)
-        if rows[g.key] or #extras > 0 then
-            -- (The first group's heading is drawn above, over the key itself.)
-            if i > 1 then
-                y = y - 10
-                f.groupTop[g.key] = y
-                y = heading(f, y, g.title, g.note)
+    -- General and Appearance, at the topic: tooltips, the intro, Bonus mode.
+    rows.general = function()
+        _, y = check(f, y, "Tooltips where WoW shows them", "(and the step card)",
+            "Flow's tooltips and its step card open where WoW shows its own tooltips (the spot you set in Edit Mode or the interface options). Off: next to what you hover or click. A step card you dragged somewhere stays there. (The arrow's drawer opens beside the arrow, or where you Ctrl-dragged it.)",
+            function() return ns.TipsAtGameSpot() end,
+            function(on) ns.db.settings.tipsBeside = not on end)
+        _, y = check(f, y, "Intro on the arrow when you log in", "(/flow splash replays it)",
+            "After logging in or /reload the arrow spins, shows FLOW in its ring, and the version and status underneath.",
+            function() return ns.db.splash.enabled ~= false end,
+            function(on) ns.db.splash.enabled = on end)
+        -- Bonus mode (the old "Just for fun" group): Z-Flow's list has no
+        -- topic for it. Its extras are optional presentation -- a voice
+        -- reading NPCs' words -- so they stand here, at the topic of
+        -- appearance, with the tooltips and the intro.
+        if ns.bonus then
+            _, y = check(f, y, "Bonus mode: extras just for fun", "(off by default; /flow bonus)",
+                "Turns on Flow's fun extras, listed below (each has its own switch).",
+                function() return ns.bonus:On() end,
+                function(on) ns.bonus:Set(on) end)
+            for _, x in ipairs(ns.bonus.EXTRAS) do
+                _, y = check(f, y, "   " .. x.label, "(needs Bonus mode)", x.why,
+                    function() return ns.db.bonus[x.key] ~= false end,
+                    function(on) ns.db.bonus[x.key] = on end)
             end
-            -- A group's rows may hand back a function: the rows that come after the added ticks.
-            local after = rows[g.key] and rows[g.key]()
-            for _, x in ipairs(extras) do
-                _, y = check(f, y, x.label, x.note, x.tip, x.get, x.set)
-            end
-            -- What moved here from the arrow's menu: a small heading, then its entries.
-            for _, sec in ipairs((ns.menu and ns.menu.SettingsSections and ns.menu.SettingsSections()) or {}) do
-                if sec.group == g.key then
-                    local okB, list = pcall(sec.build)
-                    local drawn = false
-                    for _, it in ipairs(okB and list or {}) do
-                        local kind = S.MenuRowKind(it)
-                        if kind and not drawn then
-                            drawn = true
-                            local sub = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-                            sub:SetPoint("TOPLEFT", 16, y - 6)
-                            sub:SetText(sec.title)
-                            y = y - 24
-                        end
-                        local text = S.MenuRowText(it)
-                        local function current()
-                            local okN, now = pcall(sec.build)
-                            local cur = okN and S.FindMenuItem(now, text) or nil
-                            if cur and cur.refresh then pcall(cur.refresh, cur) end
-                            return cur
-                        end
-                        if kind == "check" then
-                            _, y = check(f, y, text, nil, it.tip,
-                                function() local cur = current(); return (cur and cur.checked) and true or false end,
-                                function() local cur = current(); if cur and cur.func then cur.func() end end)
-                        elseif kind == "action" then
-                            local b = button(f, text, 420)
-                            b:SetPoint("TOPLEFT", 18, y)
-                            b:SetScript("OnClick", function()
-                                local cur = current()
-                                if cur and cur.func then pcall(cur.func) end
-                            end)
-                            f.menuButtons = f.menuButtons or {}
-                            f.menuButtons[#f.menuButtons + 1] = b
-                            y = y - 28
-                        end
+        end
+    end
+
+    -- The places, in order: each topic's heading, then its sections'.
+    -- (General and Appearance's heading and its Windows and buttons
+    -- section are drawn at the top of the page; the topic's own rows
+    -- stand first here, under no second heading.)
+    for _, p in ipairs(S.PLACES) do
+        if p.key ~= "general.windows" then
+            local has = rows[p.key] ~= nil or #S.ExtrasFor(p.key) > 0
+            if not has then
+                local secs = nil
+                if ns.menu and ns.menu.SettingsSections then secs = ns.menu.SettingsSections() end
+                if secs then
+                    for _, sec in ipairs(secs) do
+                        if sec.group == p.key then has = true break end
                     end
                 end
             end
-            if type(after) == "function" then after() end
+            if has then
+                y = y - 10
+                if p.key == "general" then
+                    drawPlace(p.key)
+                elseif p.section then
+                    f.groupTop[p.key] = y
+                    y = subheading(f, y, p.title)
+                    drawPlace(p.key)
+                else
+                    f.groupTop[p.key] = y
+                    y = heading(f, y, p.title, p.note)
+                    drawPlace(p.key)
+                end
+            end
+        end
+    end
+    -- Ticks that name no place on the list: drawn last, never hidden --
+    -- and the settings self-test fails while any stand here.
+    local unfiled = S.ExtrasUnfiled()
+    if #unfiled > 0 then
+        y = y - 10
+        y = heading(f, y, "Not filed yet", "added without a topic: file each under one")
+        for _, x in ipairs(unfiled) do
+            _, y = check(f, y, x.label, x.note, x.tip, x.get, x.set)
         end
     end
     y = y - 10

@@ -512,7 +512,7 @@ end
 ns:PerCharacter("gear.onRole")
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "loot", label = "Gear sets keep up with your upgrades",
+    ns.settings:AddCheck{ group = "gear", label = "Gear sets keep up with your upgrades",
         tip = "When you click a spec's set icon on your bags, Flow also puts on anything in your bags that's better for that spec and saves the set. "
             .. "And when you put on an upgrade while in a spec's set, the set is saved with it. Off: a set stays exactly as it was last built.",
         get = function() return K.FollowOn() end,
@@ -674,7 +674,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "loot",
+        group = "gear",
         label = "\"Keep set for\" ticks on your bags",
         note = "(a tick for each spec)",
         tip = "A row under your bags with a tick for each of your specs. Unticked: gear that's only good for that spec is sold like any other you don't need. "

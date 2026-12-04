@@ -267,7 +267,7 @@ ns:Register("test", "click: the first-time guide asks how many, then a key for e
     end)
 end)
 
--- 0.35.563: Flow Settings, Easy keys: two keys for each button, and adding or removing one.
+-- 0.35.563: Flow Settings, Windows and buttons: two keys for each button, and adding or removing one.
 ns:Register("test", "click: Flow Settings has two key rows for every button, and Add a button", function(t)
     if InCombatLockdown() then return end
     local S, J = ns.settings, ns.buttons

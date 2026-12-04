@@ -341,7 +341,7 @@ ns:Register("help", "legs", { order = 37, title = "Trips Flow learns", lines = {
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "route",
+        group = "travel.route",
         label = "Learn how long my trips take, and plan by it",
         note = "(from step to step)",
         tip = "Flow times each trip between two steps (travelling only: not fights, not standing still) and keeps your quickest. "

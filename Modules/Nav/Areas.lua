@@ -41,7 +41,7 @@
 -- Every mob of every quest in your log is marked anyway (QuestMarks.lua), so
 -- while you're in the area everything that counts is marked.
 --
--- Flow Settings, Finding your way; /flow areas (on | off) lists the groups.
+-- Flow Settings, Travel and Questing; /flow areas (on | off) lists the groups.
 -------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -236,7 +236,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "route",
+        group = "travel.route",
         label = "Do everything in an area together",
         note = "(steps done in the same place are one stop)",
         tip = "Steps of your quests that are done in the same place (the same field, the same camp) are one group: the route does all of it before going on, "

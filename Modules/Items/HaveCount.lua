@@ -57,7 +57,7 @@ ns:Register("itemTipPart", "have", { order = 30, write = function(tt, _, id) if 
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "loot",
+        group = "gear",
         label = "How many you have, on item tooltips",
         note = "(bags, bank, total)",
         tip = "A line on every item's tooltip saying how many you have, split between your bags and your bank. "

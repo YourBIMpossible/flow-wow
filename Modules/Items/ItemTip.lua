@@ -17,7 +17,7 @@
 --     was left out;
 --   * holding Ctrl: every line of every part, a thin rule between parts. Press
 --     or let go of Ctrl over an item and the tooltip changes at once.
--- Flow Settings, Loot and selling: "Short item tooltips (hold Ctrl for
+-- Flow Settings, Gear and Loot: "Short item tooltips (hold Ctrl for
 -- everything)". Off: always everything.
 --
 --   ns:Register("itemTipPart", key, { order = n, write = function(tooltip, link, id) ... end,
@@ -250,7 +250,7 @@ ns:OnLoad(function(saved) saved.itemTip = saved.itemTip or {} end)
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "loot",
+        group = "gear",
         label = "Short item tooltips (hold Ctrl for everything)",
         tip = "On: under an item's own lines Flow says one line of each thing it knows (its score and what to do with it, how many you have, "
             .. "where it comes from, the auction house price), and \"Hold Ctrl for details\". Hold Ctrl: all of it, with a thin rule between each part. "

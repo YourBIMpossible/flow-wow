@@ -7493,35 +7493,39 @@ ns:Register("test", "route: the shortest path is the default order", function(t)
     db.sorter, db.baseSorter = saved.s, saved.b
 end)
 
-ns:Register("test", "settings: options are grouped by when you use them; WoW's own stay apart", function(t)
+ns:Register("test", "settings: options are filed by subject; WoW's own stay apart", function(t)
     local S = ns.settings
     local keys = {}
-    for i, g in ipairs(S.GROUPS) do keys[i] = g.key end
-    t:eq(table.concat(keys, " "), "key group route quests loot learn screen fun more", "the groups, in the order they're shown")
+    for i, g in ipairs(S.TOPICS) do keys[i] = g.key end
+    t:eq(table.concat(keys, " "), "general travel combat buffs gear bags professions auctions party advanced", "the topics, in the order they're shown")
     local n = 0
-    for _, g in ipairs(S.GROUPS) do n = n + #S.ExtrasFor(g.key) end
-    t:eq(n, #S.extraChecks, "every tick another file added is in exactly one group")
-    local function inGroup(label, key)
+    for _, p in ipairs(S.PLACES) do n = n + #S.ExtrasFor(p.key) end
+    t:eq(n, #S.extraChecks, "every tick another file added is filed in exactly one place")
+    t:eq(#S.ExtrasUnfiled(), 0, "and every one names a place on the list (no catch-all: an unfiled tick fails here)")
+    t:ok(S.PlaceKnown("travel.map") and not S.PlaceKnown("more"), "the places are the topics and their sections; the old catch-all is gone")
+    local function inPlace(label, key)
         for _, x in ipairs(S.ExtrasFor(key)) do if x.label == label then return true end end
         return false
     end
-    t:ok(inGroup("Show Questie's tracker", "screen"), "Questie's tracker: On your screen")
-    t:ok(inGroup("Show WoW's quest tracker", "screen"), "WoW's quest tracker: On your screen")
-    t:ok(inGroup("Flow buttons on WoW's windows", "screen"), "Flow's buttons on WoW's windows: On your screen")
-    t:ok(inGroup("Finish the area you're in first", "route"), "the area-first tick: Finding your way")
-    t:ok(inGroup("Self button beside Flow's icon", "key"), "the self button: Easy keys")
+    t:ok(inPlace("Self button beside Flow's icon", "buffs"), "the self button: Buffs and Recovery, by subject not by its key")
+    t:ok(inPlace("Cooldowns in a row", "combat"), "the cooldown row: Combat and Class")
+    t:ok(inPlace("Clean trail on the world map (dashes and numbered discs)", "travel.map"), "the clean trail: The map and minimap")
+    t:ok(inPlace("Show Questie's tracker", "general.windows"), "Questie's tracker: Windows and buttons")
+    t:ok(inPlace("Finish the area you're in first", "travel.route"), "the area-first tick: The way there")
+    t:ok(inPlace("Restart WoW's sound when your speakers change", "advanced"), "the sound restart: Advanced and Diagnostics")
+    t:ok(inPlace("Make money at the auction house (experimental)", "auctions"), "the auction helper: Auctions and Prices")
     with(S, "extraChecks", { { label = "x", group = "nowhere" }, { label = "y" } }, function()
-        t:eq(#S.ExtrasFor("more"), 2, "a tick with no group, or one Flow doesn't know: under More")
-        t:eq(#S.ExtrasFor("route"), 0, "and nowhere else")
+        t:eq(#S.ExtrasUnfiled(), 2, "a tick with no topic, or one Flow doesn't know: unfiled, drawn last under Not filed yet")
+        t:eq(#S.ExtrasFor("travel"), 0, "and filed nowhere else")
     end)
     -- The page itself (built here if you haven't opened it yet).
     local ok, err = pcall(S._Build)
     t:ok(ok, "the page builds" .. (ok and "" or (": " .. tostring(err))))
     local heads = table.concat(S:Headings(), " | ")
-    t:ok(heads:find("Easy keys | In a group | Finding your way | Quests | Loot and selling | New spells and professions | On your screen", 1, true) ~= nil,
-        "headings by use: " .. heads)
-    local wow, screen = heads:find("Suggested WoW settings", 1, true), heads:find("On your screen", 1, true)
-    t:ok(wow and screen and wow > screen, "WoW's own settings come last, under their own heading")
+    t:ok(heads:find("General and Appearance | Travel and Questing | Combat and Class | Buffs and Recovery | Gear and Loot | Bags, Vendors and Bank | Professions and Crafting | Auctions and Prices | Party and Dungeons | Advanced and Diagnostics", 1, true) ~= nil,
+        "headings by subject: " .. heads)
+    local wow, last = heads:find("Suggested WoW settings", 1, true), heads:find("Advanced and Diagnostics", 1, true)
+    t:ok(wow and last and wow > last, "WoW's own settings come last, under their own heading")
     local function has(label)
         for _, c in ipairs(S:Checks()) do
             if (c.label:GetText() or ""):find(label, 1, true) == 1 then return true end
@@ -13616,7 +13620,7 @@ ns:Register("test", "click: what left the Flow menu is in Flow Settings, as tick
         local ok, items = pcall(sec.build)
         t:ok(ok and type(items) == "table", sec.title .. ": its entries build")
     end
-    t:eq(groups["Arrow"], "route", "the arrow's look: under Finding your way")
+    t:eq(groups["Arrow"], "travel.arrow", "the arrow's look: under Travel and Questing, The arrow")
     t:eq(groups["Key bindings"], nil, "key bindings aren't a second section: they're with the keys already")
     -- The page builds with them, and each button there runs.
     local f = S._Build and S._Build()
@@ -13702,7 +13706,7 @@ end)
 
 ns:Register("test", "settings: the keys are named by button, and no entry is there twice", function(t)
     local S, M = ns.settings, ns.menu
-    t:eq(S.GROUPS[1].title, "Easy keys", "the first group is Easy keys")
+    t:eq(S.TOPICS[1].title, "General and Appearance", "the first topic is General and Appearance")
     local f = S._Build and S._Build()
     t:ok(f ~= nil, "Flow Settings builds")
     if f and f.keyNames then

@@ -1244,7 +1244,7 @@ end
 -- Options > AddOns > Flow, under "Flow".
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "key",
+        group = "buffs",
         label = "Self button beside Flow's icon",
         note = "(own key: /flow buffkey <key>)",
         tip = "Your buffs (auras, aspects, blessings, party buffs), weapon stones and oils, your bandage and "
@@ -1263,7 +1263,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "key",
+        group = "buffs",
         window = "buttons", label = "Self button always shows my next buff",
         note = "(off: only when something is due)",
         tip = "Off: the self button shows up when a buff, a stone, a bandage or food is due, and with an enemy targeted it "
@@ -1275,7 +1275,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "key",
+        group = "buffs",
         label = "Dock the self button under the Flow icon",
         note = "(the two as one block)",
         tip = "The self button sits right under Flow's icon, its little icons under Flow's, with Shift, Ctrl, Alt and C+S written once between the two rows. Off: it stands where you put it.",

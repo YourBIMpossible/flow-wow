@@ -281,7 +281,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "screen",
+        group = "combat.plates",
         label = "Your threat on enemy nameplates",
         note = "(in a group, in a fight)",
         tip = "A small number at the right of each enemy's nameplate: your threat as a share of whoever it's attacking. "

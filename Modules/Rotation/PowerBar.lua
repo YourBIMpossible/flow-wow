@@ -18,8 +18,8 @@
 --   * In a fight this game hides those numbers from add-ons. The bar is the
 --     game's own kind (a StatusBar), which may be handed a hidden number and
 --     draws it without Flow reading it.
--- "Show what a spell is waiting for on its icon" in Flow Settings (Easy
--- keys) turns it off.
+-- "Show what a spell is waiting for on its icon" in Flow Settings (Combat
+-- and Class, Next spell) turns it off.
 -------------------------------------------------------------------------------
 
 local _, ns = ...
@@ -164,7 +164,7 @@ do
 end
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "key", window = "buttons", label = "Show what a spell is waiting for on its icon",
+    ns.settings:AddCheck{ group = "combat.rotation", window = "buttons", label = "Show what a spell is waiting for on its icon",
         note = "(a bar that drains as your mana, rage or energy comes in)",
         tip = "A thin bar across the top of the target button's icon and the small icons beside it, only while the spell there can't be cast for lack of mana, rage or energy: "
             .. "blue, red or yellow. It starts full and drains away to the right as that comes in. When it's gone you can cast.",

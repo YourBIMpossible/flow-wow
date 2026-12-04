@@ -575,7 +575,7 @@ function J.DockFor(layout) return layout ~= "free" end
 
 -- (0.35.603) Best first, in Flow Settings too (Your easy key), beside the buttons' right-click menu.
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "key", window = "buttons", label = "Best first",
+    ns.settings:AddCheck{ group = "combat.rotation", window = "buttons", label = "Best first",
         note = "(the best thing now on button 1, then 2, 3, 4)",
         tip = "One pool for every button. What's due now goes on button 1's key first (a buff, food, a cure: whatever it is, "
             .. "when your rotation has nothing for the key), then on button 2's key, 3's and 4's, then on each one's Shift, Ctrl, "

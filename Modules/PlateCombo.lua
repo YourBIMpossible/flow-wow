@@ -28,7 +28,7 @@
 -- (The sections are placed without measuring the nameplate: the game doesn't
 -- let add-ons measure those. Each divider rides on an unseen bar filled to
 -- that many points, so it sits where that many points end.)
--- It's on from the start. Off: Flow Settings (On your screen), /flow combo off.
+-- It's on from the start. Off: Flow Settings (Combat and Class, Nameplates), /flow combo off.
 
 local _, ns = ...
 local A = ns.api
@@ -385,7 +385,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "screen",
+        group = "combat.plates",
         label = "Combo points on your target's nameplate",
         note = "(rogue; druid in Cat Form)",
         tip = "A bar under your target's health bar, as wide as it, cut into a section for each combo point you can hold and filled a section a point, in the game's combo point colour.",

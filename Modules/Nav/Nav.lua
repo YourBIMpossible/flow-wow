@@ -2806,7 +2806,7 @@ end
 
 -- Pure: why the arrow's text is on the side it's on, in words.
 function N.StackWhyText(side, why, top, screenH, need)
-    if why == "locked" then return "the arrow's text is " .. side .. " it: you locked it there (Flow Settings, On your screen)" end
+    if why == "locked" then return "the arrow's text is " .. side .. " it: you locked it there (Flow Settings, The arrow)" end
     if why == "bottom half" then return "the arrow's text is below it: the arrow is in the bottom half of your screen" end
     if why == "no room below" then return "the arrow's text is above it: the arrow is in the bottom half, but its text would run off the bottom of the screen. Drag the arrow up a little and the text goes below it" end
     if why == "no room above" then
@@ -2906,14 +2906,14 @@ function N.LayoutLines(f)
     return true
 end
 
--- Flow Settings, On your screen: the side, when you'd sooner choose it. (0.35.626: in the arrow's own
+-- Flow Settings, The arrow: the side, when you'd sooner choose it. (0.35.626: in the arrow's own
 -- menu they're with its look, N:ArrowMenuItems, not among the window's other ticks.)
 N.TEXT_SIDE_TIP = "Neither ticked: above the arrow in the top half of your screen, below it in the bottom half, and the other way "
     .. "when the text would run off the screen's edge. Drag the arrow to an edge: it stops with its text on the edge, and a little further it turns and the arrow stops on the edge."
 N.TEXT_SIDES = { { "above", "The arrow's text always above it", N.TEXT_SIDE_TIP }, { "below", "The arrow's text always below it", N.TEXT_SIDE_TIP } }
 if ns.settings and ns.settings.AddCheck then
     for _, s in ipairs(N.TEXT_SIDES) do
-        ns.settings:AddCheck{ group = "screen", label = s[2], tip = s[3],
+        ns.settings:AddCheck{ group = "travel.arrow", label = s[2], tip = s[3],
             get = function() return N.TextSide() == s[1] end,
             set = function(on) N.SetTextSide(on and s[1] or nil) end }
     end
@@ -6618,7 +6618,7 @@ ns:Register("window", "arrow", { name = "Flow Arrow", order = 10,
 -- Options > AddOns > Flow, under "Flow".
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "route",
+        group = "travel.arrow",
         label = "Faint profession arrow",
         note = "(with Professions on the route)",
         tip = "Profession steps (training, skill-ups) get their own route and a faint dark grey arrow behind "
@@ -6628,7 +6628,7 @@ if ns.settings and ns.settings.AddCheck then
         set = function(on) N:SetProfArrow(on) end,
     })
     ns.settings:AddCheck({
-        group = "route",
+        group = "travel.arrow",
         label = "Profession arrow beside the main one",
         note = "(down and to its right)",
         tip = "The faint profession arrow (ticking this turns it on) sits down and to the right of the main arrow, with its words under it, "
@@ -6637,7 +6637,7 @@ if ns.settings and ns.settings.AddCheck then
         set = function(on) N:SetProfArrowSide(on) end,
     })
     ns.settings:AddCheck({
-        group = "route",
+        group = "travel.route",
         label = "Finish the selected zones first",
         note = "(tick them in the Flow menu, Zones)",
         tip = "On: the route does the zones ticked in the Flow menu (Zones) first, and the other zones' quests after them. "
@@ -6646,7 +6646,7 @@ if ns.settings and ns.settings.AddCheck then
         set = function(on) N.SetZonesFirst(on) end,
     })
     ns.settings:AddCheck({
-        group = "route",
+        group = "travel.route",
         label = "Finish the area you're in first",
         note = "(steps within 300 yd)",
         tip = "Off (default): the arrow follows the shortest whole trip. On: the route clears the steps "

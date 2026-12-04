@@ -853,7 +853,7 @@ end
 -- never off; Cast.lua), it's instant, and your opener comes with the next
 -- press. Only where the game has Start Attack: the Attack spell toggles, and
 -- a second press would turn it off again.
---   Off: "Start auto attack at the pull" (Flow Settings, Easy keys).
+--   Off: "Start auto attack at the pull" (Flow Settings, Combat and Class).
 --   Not for one enemy (a boss whose shield hurts whoever hits it):
 --     ns:Register("noAutoAttack", "<its name>", { why = "..." })
 -- If two presses don't start it (the game refused), Flow lets it go for that
@@ -926,7 +926,7 @@ end
 -- none ready the usual order goes on (so a rule can step aside for a heal
 -- by not matching). The key itself can't change in a fight: this is the
 -- icon's advice, for a press on your bars or on one of the key's modifiers.
--- Flow Settings, Easy keys: "With several enemies on you, advise getting out
+-- Flow Settings, Combat and Class: "With several enemies on you, advise getting out
 -- of trouble first".
 E.OVERWHELMED = 3
 function E.OverwhelmedOn() return not (ns.db and ns.db.rotation and ns.db.rotation.overwhelmed == false) end
@@ -1967,10 +1967,10 @@ ns:Register("window", "easybutton", { name = "Flow target button", order = 30,
     show = function() ns.commands.rot("on") end,
     hide = function() ns.commands.rot("off") end })
 
--- Flow Settings, "Easy keys".
+-- Flow Settings, Combat and Class, Next spell.
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "key",
+        group = "combat.rotation",
         label = "Start auto attack at the pull",
         note = "(the first press at a new enemy)",
         tip = "Casting at an enemy doesn't start your auto attack on WoW: Forever, and your key can't change once "
@@ -1985,7 +1985,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "key",
+        group = "combat.rotation",
         label = "With several enemies on you, advise getting out of trouble first",
         note = "(a stun, a heal over time, Bear Form)",
         tip = "With three or more enemies on you, the target button's icon shows your class's way out before it shows more heals: for a druid War Stomp, Rejuvenation and Bear Form, then Demoralizing Roar and Swipe. "

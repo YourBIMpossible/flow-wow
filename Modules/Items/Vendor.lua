@@ -637,7 +637,7 @@ end
 -- Pure: where the tab stands, in words.
 function V.TabState(atVendor, on, made, shown, visible, bagsOpen)
     if not atVendor then return "no vendor open: hidden" end
-    if not on then return "at a vendor, but Flow's buttons on the game's windows are off (Flow Settings, On your screen)" end
+    if not on then return "at a vendor, but Flow's buttons on the game's windows are off (Flow Settings, General and Appearance)" end
     if not made then return "at a vendor, but the tab wasn't made (your bag window wasn't found)" end
     if visible then return "at a vendor: showing on your bags" end
     if shown and not bagsOpen then return "at a vendor: ready, but your bags are shut (it stands on them)" end

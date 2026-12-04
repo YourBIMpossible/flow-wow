@@ -3018,7 +3018,7 @@ function M.DrawerButton() return button end
 
 ns:OnLoad(function()
     if not (ns.settings and ns.settings.AddCheck) then return end
-    ns.settings:AddCheck{ group = "route", label = "World map: one mark a zone when zoomed out",
+    ns.settings:AddCheck{ group = "travel.map", label = "World map: one mark a zone when zoomed out",
         tip = "On a continent's map (or the world's), the route is one numbered mark for each zone, in the order you visit them, "
             .. "joined by lines, in place of every step's own point. A zone's own map shows each step as before.",
         get = M.OverviewOn, set = M.SetOverview }

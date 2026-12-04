@@ -17,7 +17,7 @@
 --     the inn your home, a trainer, a flight, the bank, the auction house, a
 --     battlemaster. A plain line of talk beside the shop doesn't stop it.
 -- Off: "Open a vendor's shop as soon as you talk to them" (Flow Settings,
--- Loot and selling), or /flow vendortalk off.
+-- Bags, Vendors and Bank), or /flow vendortalk off.
 
 local _, ns = ...
 local VT = {}
@@ -112,7 +112,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "loot",
+        group = "bags",
         label = "Open a vendor's shop as soon as you talk to them",
         note = "(hold Ctrl to see their other lines)",
         tip = "A vendor who greets you with a list of things to say: Flow picks the shop for you. Not when they have a quest for you, or the list also offers an inn, a trainer, a flight, the bank or the auction house. Hold Ctrl or Shift as you click the vendor and Flow leaves the list alone.",

@@ -436,14 +436,14 @@ ns.commands.paths = function(arg)
 end
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "route", label = "Show the paths you've walked on the world map",
+    ns.settings:AddCheck{ group = "travel.map", label = "Show the paths you've walked on the world map",
         tip = "The same as the third Flow switch in the world map's top left corner: every path Flow learned from your walking, "
             .. "bold where you walk often. Tracks walked close together join into one (how close: \"Walked tracks join within\").",
         get = P.On, set = P.Set }
 end
 if ns.settings and ns.settings.AddCheck then
     -- (0.35.634) Off: the trails as walked, every track and every wander.
-    ns.settings:AddCheck{ group = "route", label = "Draw the walked paths made clean (roads)",
+    ns.settings:AddCheck{ group = "travel.map", label = "Draw the walked paths made clean (roads)",
         tip = "Off as it comes: your trails as walked, each run smoothed. On: the world map draws your walked paths as roads: tracks side by side as one, wanders off them gone, "
             .. "and the ways between places you go (your steps, the NPCs Flow knows, flight masters) bright; the rest faint. "
             .. "Off: every track as you walked it. The arrow follows your trails either way. /flow paths clean makes them again now.",

@@ -8,7 +8,7 @@
 -- map and minimap. Flow already ticks the game's own minimap tracking for the kind your next step
 -- needs and unticks it after (Tracking.lua), so those icons are mostly in the way.
 --
--- "Clean map" (Flow Setup, and Flow Settings, Finding your way):
+-- "Clean map" (Flow Setup, and Flow Settings, Travel and Questing):
 --   * On: Flow keeps a copy of your Questie townsfolk choices, then turns them all off, in Questie's
 --     own settings (the same ones its menu changes) and redraws Questie's icons from them.
 --   * Off: your copy goes back exactly as it was.
@@ -170,7 +170,7 @@ ns:Register("setupItem", "cleanMap", {
 })
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "route", label = "Clean map", note = "(Questie's townsfolk icons off; Flow shows what your step needs)",
+    ns.settings:AddCheck{ group = "travel.map", label = "Clean map", note = "(Questie's townsfolk icons off; Flow shows what your step needs)",
         tip = C.WHY .. " /flow cleanmap defaults: Questie's icons as Questie ships them.",
         get = function() return C.On() end,
         set = function(on) C.Set(on) end }

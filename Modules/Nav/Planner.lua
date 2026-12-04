@@ -886,7 +886,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "route",
+        group = "travel.route",
         label = "Plan a visit to each group of a quest's mobs",
         note = "(not just its nearest spot)",
         tip = "A kill or collect step whose spots lie in several groups is planned as a visit to each of its nearest groups (up to three), so the route "

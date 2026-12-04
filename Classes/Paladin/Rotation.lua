@@ -463,15 +463,15 @@ end
 ns:Register("help", "blessing", { order = 33, title = "Paladin blessing", lines = {
     "Automatic: by your role (Settings, \"Your role\"; Auto: your talents). Healing: Wisdom; tanking: Kings once you have it; otherwise Might.",
     "In Auto, cast another blessing on yourself and Flow keeps that one for the role you're playing, until you cast another. (Not one Flow's key cast, nor one on someone else.)",
-    "To pick one for good: /flow blessing might (wisdom, kings, salvation, light, sanctuary), or Settings, Easy keys, \"Paladin blessing\".",
+    "To pick one for good: /flow blessing might (wisdom, kings, salvation, light, sanctuary), or Settings, Buffs and Recovery, \"Paladin blessing\".",
     "Blessings on your group are separate (Might for melee, Wisdom for casters, Kings for tanks).",
-    "Back to automatic: /flow blessing auto (or Settings, Easy keys, \"Paladin blessing\": Auto).",
+    "Back to automatic: /flow blessing auto (or Settings, Buffs and Recovery, \"Paladin blessing\": Auto).",
 } })
 
 ns:Register("help", "seal", { order = 32, title = "Paladin seal", lines = {
     "Automatic: by your role (Settings, \"Your role\"; Auto: your talents). Tanking: Fury; DPS: Command once you have it; healing in a group: Wisdom; otherwise Righteousness.",
     "To change it, just cast the seal you want: in Auto, Flow suggests that one from then on while you play that role, until you cast another. Casts from Flow's own keys don't count.",
-    "Settings, Easy keys: \"Paladin seal\" picks one for good (a cast then lasts only the fight); or /flow seal command (righteousness, crusader, justice, light, wisdom, fury). /flow seal auto: back to your role's, forgetting the seals you cast.",
+    "Settings, Combat and Class: \"Paladin seal\" picks one for good (a cast then lasts only the fight); or /flow seal command (righteousness, crusader, justice, light, wisdom, fury). /flow seal auto: back to your role's, forgetting the seals you cast.",
 } })
 
 ns:Register("rotation", "PALADIN", {

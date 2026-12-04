@@ -859,7 +859,7 @@ ns:OnLoad(function()
 end)
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "route", label = "Flight masters on the world map",
+    ns.settings:AddCheck{ group = "travel.flights", label = "Flight masters on the world map",
         tip = "The same as the Flow button on the world map, above the route button: green rings for the flight paths you have, "
             .. "light blue for the ones you don't have yet, and the flight your next step is quicker by, joined by a line.",
         get = MF.On, set = MF.Set }

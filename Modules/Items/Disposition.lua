@@ -609,7 +609,7 @@ function D.HasGuide(prof)
 end
 function D.KeepExtras() return ns.db ~= nil and ns.db.sell ~= nil and ns.db.sell.keepExtras == true end
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "loot", label = "Keep materials for Skinning and Herbalism extras",
+    ns.settings:AddCheck{ group = "bags", label = "Keep materials for Skinning and Herbalism extras",
         tip = "A Camp Chair, a Field Guide, an Incense Candle: things those windows can make. You level Skinning and "
             .. "Herbalism by gathering, so Flow sells their materials like any spare unless this is ticked.",
         get = D.KeepExtras, set = function(on) ns.db.sell = ns.db.sell or {}; ns.db.sell.keepExtras = on and true or nil end }
@@ -782,10 +782,10 @@ reg("otherClassReagent", 26, function(i)
     end
 end)
 
--- Flow Settings, "Loot and selling".
+-- Flow Settings, "Bags, Vendors and Bank".
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "loot",
+        group = "bags",
         label = "Sell what has no auction price",
         note = "(off: hold green items for the auction house)",
         tip = "Green gear you have no use for goes to the auction house only when Flow has seen a "

@@ -219,7 +219,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "quests",
+        group = "travel.route",
         label = "Pick up quests done in the same place first",
         note = "(before the step they share a place with)",
         tip = "When a quest you could pick up is done where a step of your route is (the same mobs, the same field) and its giver is close by, "

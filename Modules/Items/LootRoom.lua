@@ -257,7 +257,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "loot",
+        group = "bags",
         label = "Offer to destroy a grey item when your bags are full at a corpse",
         note = "(off unless you tick it; two clicks, never more than 25 silver's worth)",
         tip = "With full bags you can't empty a corpse, so you can't skin it. Ticked: a red button by the loot window names the grey stack in your bags a vendor pays least for. The first click arms it, the second destroys that stack and takes what's on the corpse. Never a quest item, never one you told Flow to keep or bought back, never a stack worth more than 25 silver.",

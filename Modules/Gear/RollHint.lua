@@ -11,7 +11,7 @@
 -- be gone in a moment. Flow never rolls for you.
 --
 -- Flow only adds a line of text to the game's window: it doesn't move, show,
--- hide or click anything of it. "Roll hints" in Flow Settings (In a group)
+-- hide or click anything of it. "Roll hints" in Flow Settings (Gear and Loot)
 -- turns it off. /flow roll <item link> says the verdict for any item.
 
 local _, ns = ...
@@ -215,7 +215,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "group",
+        group = "gear.loot",
         label = "Roll hints: Need or Greed on loot rolls",
         tip = "When a roll comes up, Flow writes on the roll window whether the item is an upgrade for you (Need) or not (Greed), "
             .. "by the same scores as the icons in your bags. It never rolls for you.",

@@ -159,7 +159,7 @@ ns:On("BANKFRAME_OPENED", function() arrive("bank") end)
 ns:On("AUCTION_HOUSE_SHOW", function() arrive("house") end)
 
 if ns.settings and ns.settings.AddCheck then
-    ns.settings:AddCheck{ group = "loot", label = "Make money at the auction house (experimental)",
+    ns.settings:AddCheck{ group = "auctions", label = "Make money at the auction house (experimental)",
         tip = "Your Flow key does the selling errands: at the bank it takes out what's for the auction house, "
             .. "at the auction house it posts the next thing, one press an auction, at the price Flow would ask. "
             .. "Off: Flow Banker and Flow Auctions wait for your clicks, as before.",

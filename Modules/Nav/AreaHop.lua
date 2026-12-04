@@ -23,7 +23,7 @@
 -- near. Herb and ore steps have their own spot-to-spot rule (Nav.lua).
 -- Flow can't see what's alive: groups are where things can be, so a group may
 -- be empty when you get there. Standing in it a moment sends you on.
--- Off: Flow Settings, Finding your way.
+-- Off: Flow Settings, Travel and Questing.
 
 local _, ns = ...
 local N = ns.nav
@@ -291,7 +291,7 @@ end
 
 if ns.settings and ns.settings.AddCheck then
     ns.settings:AddCheck({
-        group = "route",
+        group = "travel.route",
         label = "Lead me from group to group in a quest's area",
         note = "(kill and collect steps)",
         tip = "In a kill or collect step's area the arrow is a ring. When you walk out of a group of its spots, or stand in one a while with no fight "
